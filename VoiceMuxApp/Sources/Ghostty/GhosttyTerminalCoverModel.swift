@@ -36,6 +36,16 @@ struct GhosttyTerminalCoverModel: Equatable {
         canShowDock ? AgentDockView.height : 0
     }
 
+    /// The height the agent's bar's place takes in the bottom chrome: its reservation, except in landscape with the
+    /// keyboard up, where the keyboard leaves the terminal a few rows and the bar riding on it would cover the
+    /// cursor's. There it folds away until the keyboard goes down. The reservation itself stays
+    /// (`terminalBottomInset`), so tmux's rows don't change as it folds.
+    static func dockPlaceHeight(
+        reservation: CGFloat, layout: GhosttyPhoneChromeLayout, keyboardOverlap: CGFloat
+    ) -> CGFloat {
+        layout.isLandscape && keyboardOverlap > 0 ? 0 : reservation
+    }
+
     /// Points from the terminal's bottom edge down to the screen's: the agent's bar's place, the toolbar row and
     /// the home indicator's inset, none of which any keyboard or composer changes.
     var terminalBottomInset: CGFloat {

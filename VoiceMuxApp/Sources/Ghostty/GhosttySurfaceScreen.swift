@@ -298,6 +298,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             let readHomeIndicatorInset = homeIndicatorInset
             let homeIndicatorHeight = Self.windowSafeAreaBottom ?? readHomeIndicatorInset ?? 0
             let dockReservation = GhosttyTerminalCoverModel.dockReservation(canShowDock: agentDockSession != nil)
+            let dockPlaceHeight = GhosttyTerminalCoverModel.dockPlaceHeight(
+                reservation: dockReservation, layout: chrome, keyboardOverlap: softwareKeyboardOverlapHeight
+            )
             // With the keyboard up only: a row the keyboard took down may not have said it's gone yet.
             let spellingRowShortfall = isSelected && softwareKeyboardOverlapHeight > 0
                 ? ComposerSuggestionBarPlacement.shortfall(
@@ -829,7 +832,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                             // keyboard carries it up with the keys. Its place is kept whether it shows or not, and
                             // the terminal ends above it, so it never hides a row nor resizes the terminal.
                             GhosttyAgentDockPlace(
-                                height: dockReservation,
+                                height: dockPlaceHeight,
+                                isFolded: dockReservation > 0 && dockPlaceHeight == 0,
                                 background: presentation.terminalTheme.terminalSurfaceBackground,
                                 horizontalBleed: chrome.surfaceHorizontalPadding
                             )
@@ -3663,15 +3667,20 @@ extension View {
 /// The agent's bar in its kept place (`GhosttyTerminalCoverModel.dockReservation`): laid out at the bar's height
 /// wherever a bar can show, so the terminal above it never resizes as the bar comes and goes. While the bar is
 /// away (under the voice screen, or swiped away during a conversation) its place shows the terminal's own
-/// background across the screen's width, so it reads as more terminal rather than a gap.
+/// background across the screen's width, so it reads as more terminal rather than a gap. Folded
+/// (`GhosttyTerminalCoverModel.dockPlaceHeight`), in landscape with the keyboard up, it takes no room and shows
+/// nothing.
 private struct GhosttyAgentDockPlace: View {
     let height: CGFloat
+    let isFolded: Bool
     let background: Color
     let horizontalBleed: CGFloat
     @Environment(\.agentDockSession) private var session
 
     var body: some View {
-        if let session, height > 0 {
+        if isFolded {
+            EmptyView()
+        } else if let session, height > 0 {
             Place(session: session, height: height, background: background, horizontalBleed: horizontalBleed)
         } else {
             AgentDockSlot()

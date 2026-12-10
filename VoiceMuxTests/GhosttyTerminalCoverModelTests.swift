@@ -36,6 +36,31 @@ final class GhosttyTerminalCoverModelTests: XCTestCase {
         XCTAssertEqual(GhosttyTerminalCoverModel.dockReservation(canShowDock: false), 0)
     }
 
+    /// The agent's bar rides on the keyboard in its place, except in landscape, where the keyboard leaves the
+    /// terminal a few rows and the bar would cover the cursor's: there it folds away until the keyboard goes down.
+    /// Its reservation stays, so tmux's rows don't change either way.
+    func testTheDockFoldsAwayOverTheKeyboardOnlyInLandscape() {
+        func shown(_ layout: GhosttyPhoneChromeLayout, keyboard: CGFloat, reservation: CGFloat = 68) -> CGFloat {
+            GhosttyTerminalCoverModel.dockPlaceHeight(reservation: reservation, layout: layout, keyboardOverlap: keyboard)
+        }
+        XCTAssertEqual(shown(landscape, keyboard: 200), 0)
+        XCTAssertEqual(shown(landscape, keyboard: 0), dock)
+        XCTAssertEqual(shown(portrait, keyboard: 336), dock)
+        XCTAssertEqual(shown(portrait, keyboard: 0), dock)
+        XCTAssertEqual(shown(landscape, keyboard: 200, reservation: 0), 0)
+    }
+
+    /// With the bar folded the cover is the keyboard and the composer alone, as without a bar, and a program's
+    /// rows take no bar's margin.
+    func testAFoldedDockLeavesTheCoverToTheKeyboardAndComposer() {
+        let landscapeToolbar = GhosttyTerminalCoverModel.toolbarChromeHeight(landscape)
+        let folded = model(keyboard: 200, chrome: landscapeToolbar + 40, home: 21, toolbar: landscapeToolbar, dock: dock)
+        let bare = model(keyboard: 200, chrome: landscapeToolbar + 40, home: 21, toolbar: landscapeToolbar)
+        XCTAssertEqual(folded.terminalBottomInset, bare.terminalBottomInset + dock)
+        XCTAssertEqual(folded.coverHeight, bare.coverHeight - dock)
+        XCTAssertEqual(folded.programCover, folded.coverHeight)
+    }
+
     /// Only the screen in front hands its cover to its panes. One behind it can't have heard the keyboard, so what it
     /// last worked out may be stale; nor does its cover reach the front screen's panes, each screen's viewport taking
     /// its own.
