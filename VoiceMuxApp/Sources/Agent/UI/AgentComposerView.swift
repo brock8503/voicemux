@@ -84,6 +84,8 @@ struct AgentComposerView: View {
         .onAppear {
             composer.draft = text
             composer.isDictationBlocked = isDictationBlocked
+            // New with each drawer, so the first tap on its mic would otherwise load the speech model.
+            composer.dictationController.prepare(.drawerAppeared)
         }
         .onChange(of: text) { _, newValue in
             if composer.draft != newValue { composer.draft = newValue }

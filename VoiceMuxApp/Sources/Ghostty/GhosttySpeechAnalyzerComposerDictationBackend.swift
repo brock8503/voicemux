@@ -183,8 +183,16 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         func prepare(locale: Locale) async {
             guard activeRun == nil else { return }
             let startedAt = GhosttyRuntimeTrace.nowNanos()
+            let reused = preparedSession?.locale.identifier == locale.identifier
             do {
-                _ = try await preparedSession(for: locale)
+                let prepared = try await preparedSession(for: locale)
+                // A session prepared a while ago may have had its model unloaded since: this loads it again, and
+                // costs little when it is still loaded.
+                if reused { try await prepared.analyzer.prepareToAnalyze(in: prepared.analyzerFormat) }
+                VoiceMuxLog.info(.dictation, "prepare.ready", [
+                    "backend": "analyzer", "reused": reused,
+                    "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
+                ])
                 GhosttyRuntimeTrace.perf(
                     "composer.dictation.analyzer.prepare result=ready locale=\(locale.identifier) "
                         + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt))"

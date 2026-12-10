@@ -1340,6 +1340,28 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertEqual(shown, ["2"], "focus_pane showed panes \(shown) on its way to pane 2")
     }
 
+    /// The drawer's composer warms dictation as it appears, so the first tap on its mic doesn't load the speech
+    /// model; each time the drawer shows, its composer is new.
+    func testTheDrawersComposerPreparesDictationAsItAppears() throws {
+        launchWithAgentScript("echo")
+        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10))
+        let mark = try loggedEvents().last?.number ?? 0
+
+        openAgentDrawer()
+        let probe = element("terminal.log.events")
+        let prepared = NSPredicate { _, _ in
+            ((probe.value as? String) ?? "").split(separator: "\n").contains { line in
+                let words = line.split(separator: " ")
+                return (Int(words.first ?? "") ?? 0) > mark && words.contains("prepare.requested")
+                    && words.contains("from=drawer")
+            }
+        }
+        XCTAssertEqual(
+            XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: prepared, object: nil)], timeout: 5), .completed,
+            "the drawer's composer didn't prepare dictation"
+        )
+    }
+
     /// The numbered log events the `terminal.log.events` probe keeps, with each one's `to` field.
     private func loggedEvents() throws -> [(number: Int, name: String, to: String?)] {
         let probe = element("terminal.log.events")

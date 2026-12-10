@@ -1,6 +1,7 @@
 import Combine
 import AVFoundation
 import Speech
+import UIKit
 import XCTest
 @testable import VoiceMux
 
@@ -252,6 +253,28 @@ final class GhosttyComposerDictationControllerTests: XCTestCase {
 
         await waitUntil { controller.phase == .recording }
         XCTAssertTrue(failures.isEmpty)
+        controller.stopImmediately()
+    }
+
+    /// The speech model unloads after a while unused, so coming back to the app warms dictation again, ready for
+    /// the next tap; a dictation under way is left alone.
+    func testBecomingActiveRePreparesDictationOnlyWhenIdle() async {
+        let backend = DictationBackendSpy(startEvent: .started)
+        let notifications = NotificationCenter()
+        let controller = GhosttyComposerDictationController(
+            backend: backend,
+            authorizationClient: .debugAuthorized,
+            notificationCenter: notifications
+        )
+        XCTAssertEqual(backend.prepareCount, 0)
+
+        notifications.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(backend.prepareCount, 1)
+
+        controller.start(draft: "", onTranscript: { _ in }, onFailure: { _ in })
+        await waitUntil { controller.phase == .recording }
+        notifications.post(name: UIApplication.didBecomeActiveNotification, object: nil)
+        XCTAssertEqual(backend.prepareCount, 1)
         controller.stopImmediately()
     }
 
@@ -935,7 +958,18 @@ final class DictationBackendSpy: GhosttyComposerDictationBackendProtocol,
         return storedActions
     }
 
-    func prepare(locale: Locale) {}
+    var prepareCount: Int {
+        lock.lock()
+        defer { lock.unlock() }
+        return storedPrepareCount
+    }
+    private var storedPrepareCount = 0
+
+    func prepare(locale: Locale) {
+        lock.lock()
+        storedPrepareCount += 1
+        lock.unlock()
+    }
 
     func start(
         id: UInt64,

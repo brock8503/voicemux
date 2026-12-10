@@ -187,7 +187,7 @@ final class GhosttyComposerModel: ObservableObject {
 
     func open() {
         statusMessage = nil
-        dictationController.prepare()
+        dictationController.prepare(.composerOpened)
         isPresented = true
     }
 

@@ -2,6 +2,7 @@
 import Accelerate
 import Combine
 @preconcurrency import Speech
+import UIKit
 
 enum GhosttyComposerDictationPhase: Equatable {
     case idle
@@ -243,6 +244,9 @@ final class GhosttyLegacyComposerDictationBackend: GhosttyComposerDictationBacke
             let startedAt = GhosttyRuntimeTrace.nowNanos()
             do {
                 _ = try recognizer(for: locale)
+                VoiceMuxLog.info(.dictation, "prepare.ready", [
+                    "backend": "speech", "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
+                ])
                 GhosttyRuntimeTrace.perf(
                     "composer.dictation.prepare result=ready locale=\(locale.identifier) "
                         + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt))"
@@ -671,6 +675,7 @@ final class GhosttyComposerDictationController: ObservableObject {
     }
     /// Run once the session ends and the backend has let go of the microphone (`finishReleasingMicrophone`).
     private var microphoneReleased: [@MainActor @Sendable () -> Void] = []
+    private var becameActiveObservation: AnyCancellable?
 
     static func makeDefault() -> GhosttyComposerDictationController {
 #if DEBUG
@@ -687,12 +692,21 @@ final class GhosttyComposerDictationController: ObservableObject {
     init(
         backend: any GhosttyComposerDictationBackendProtocol = GhosttyComposerDictationBackendFactory.makeDefault(),
         authorizationClient: GhosttyComposerDictationAuthorizationClient = .live,
-        startDeadline: Duration = .seconds(8)
+        startDeadline: Duration = .seconds(8),
+        notificationCenter: NotificationCenter = .default
     ) {
         self.backend = backend
         self.authorizationClient = authorizationClient
         self.startDeadline = startDeadline
         audioLevelModel = GhosttyComposerAudioLevelModel()
+        // The speech model unloads after a while unused: coming back to the app loads it again, ahead of a tap.
+        becameActiveObservation = notificationCenter.publisher(for: UIApplication.didBecomeActiveNotification)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.phase == .idle else { return }
+                    self.prepare(.appBecameActive)
+                }
+            }
     }
 
     deinit {
@@ -702,7 +716,16 @@ final class GhosttyComposerDictationController: ObservableObject {
         Task { @MainActor in ScreenAwakeController.shared.set(reason, false) }
     }
 
-    func prepare() {
+    /// What warms dictation ahead of a tap.
+    enum PrepareReason: String {
+        case composerOpened = "composer"
+        case drawerAppeared = "drawer"
+        case appBecameActive = "active"
+    }
+
+    /// Readies the recognizer and loads its model, so the next start doesn't wait for them.
+    func prepare(_ reason: PrepareReason) {
+        VoiceMuxLog.info(.dictation, "prepare.requested", ["from": reason.rawValue])
         backend.prepare(locale: .current)
     }
 
