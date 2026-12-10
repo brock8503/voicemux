@@ -630,20 +630,9 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         )
     }
 
-    /// A dot per page under the keys, in the proportions of iOS's page dots, the page on show brighter, both
-    /// quieter than the labels.
+    /// A dot per page under the keys, the page on show brighter.
     private func keyPageDots(_ pages: [DisplayedKeyPage]) -> some View {
-        let shown = shownPageIndex(pages)
-        let size = GhosttyKeyboardChromeSizing.pageDotSize
-        return HStack(spacing: GhosttyKeyboardChromeSizing.pageDotSpacing) {
-            ForEach(pages.indices, id: \.self) { index in
-                Circle()
-                    .fill(GhosttyPhoneChromePalette.chromeForeground.opacity(index == shown ? 0.75 : 0.75 * 0.45))
-                    .frame(width: size, height: size)
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        VoiceMuxPageDots(count: pages.count, current: shownPageIndex(pages))
     }
 
     private var keySpacing: CGFloat {

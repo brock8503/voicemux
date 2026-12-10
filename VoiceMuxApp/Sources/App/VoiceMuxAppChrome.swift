@@ -471,3 +471,23 @@ extension View {
             .foregroundStyle(VoiceMuxAccent.onFill)
     }
 }
+
+/// A dot per page in the proportions of iOS's page dots, the current one brighter, both quieter than labels: the key
+/// toolbar's pages and the setup wizard's steps. Hidden from VoiceOver; the owner says where it is.
+struct VoiceMuxPageDots: View {
+    let count: Int
+    let current: Int
+
+    var body: some View {
+        let size = GhosttyKeyboardChromeSizing.pageDotSize
+        HStack(spacing: GhosttyKeyboardChromeSizing.pageDotSpacing) {
+            ForEach(0..<count, id: \.self) { index in
+                Circle()
+                    .fill(GhosttyPhoneChromePalette.chromeForeground.opacity(index == current ? 0.75 : 0.75 * 0.45))
+                    .frame(width: size, height: size)
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+}
