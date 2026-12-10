@@ -2663,7 +2663,6 @@ private struct TerminalSettingsView: View {
     @State private var pickedServerID: UUID?
     /// The settings shown, which follow the model's but change at once as they are edited, before the save.
     @State private var settings: TerminalSettings
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     @State private var isImportingFont = false
     @State private var fontImportFailed = false
     /// Settings' Detailed Logging, which records debug lines for 24 hours (`VoiceMuxLogSettings`).
@@ -2684,10 +2683,6 @@ private struct TerminalSettingsView: View {
         let url: URL
         var id: URL { url }
     }
-
-    /// The terminal width's percents, as the slider takes them.
-    private static let terminalWidthPercentSliderRange = Double(TerminalSettings.terminalWidthPercentRange.lowerBound)
-        ... Double(TerminalSettings.terminalWidthPercentRange.upperBound)
 
     private static let fontContentTypes: [UTType] = ["otf", "ttf"].compactMap { UTType(filenameExtension: $0) }
 
@@ -2806,33 +2801,8 @@ private struct TerminalSettingsView: View {
         }
     }
 
-    /// Segmented at regular sizes; a menu at accessibility sizes, where segment labels clip. The menu is the app's
-    /// own, since a menu-style Picker draws its value in the system font and tint.
-    @ViewBuilder
     private var themePicker: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VoiceMuxMenuPicker(
-                title: "Terminal theme",
-                selection: themeBinding,
-                valueTitle: settings.theme.pickerTitle
-            ) {
-                themeOptions
-            }
-            .tint(.secondary)
-            .accessibilityIdentifier("settings.theme")
-        } else {
-            Picker("Terminal theme", selection: themeBinding) {
-                themeOptions
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("settings.theme")
-        }
-    }
-
-    private var themeOptions: some View {
-        ForEach(TerminalTheme.allCases) { theme in
-            Text(theme.pickerTitle).tag(theme)
-        }
+        TerminalThemePicker(selection: themeBinding)
     }
 
     var body: some View {
@@ -2904,38 +2874,14 @@ private struct TerminalSettingsView: View {
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.typeface.import")
 
-                Toggle("Use default size", isOn: useDefaultFontBinding)
-                    .tint(VoiceMuxAccent.fill)
-                    .accessibilityIdentifier("settings.use-default-font")
+                TerminalFontSizeRows(
+                    fontSize: settings.fontSize,
+                    useDefault: useDefaultFontBinding,
+                    explicitSize: explicitFontSizeBinding,
+                    sourceLine: sourceLine(.fontSize, title: "Font size")
+                )
 
-                Stepper(
-                    value: explicitFontSizeBinding,
-                    in: Double(TerminalSettings.minimumFontSize)...Double(TerminalSettings.maximumFontSize),
-                    step: 1
-                ) {
-                    LabeledContent("Font size") {
-                        Text(Int(settings.fontSize ?? TerminalSettings.defaultExplicitFontSize), format: .number)
-                            .font(VoiceMuxFont.body).monospacedDigit()
-                            .foregroundStyle(settings.fontSize == nil ? .secondary : .primary)
-                    }
-                    .accessibilityIdentifier("settings.font-size")
-                }
-                .disabled(settings.fontSize == nil)
-                .accessibilityIdentifier("settings.font-size.stepper")
-                .settingSourceLine(sourceLine(.fontSize, title: "Font size"))
-
-                Toggle(isOn: pinchResizesTextBinding) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Pinch to resize text")
-                        Text(settings.pinchResizesText
-                             ? "Pinching the terminal changes its text size. Zoom panes from the menu."
-                             : "Pinching the terminal zooms in and out of panes.")
-                            .font(VoiceMuxFont.footnote)
-                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    }
-                }
-                .tint(VoiceMuxAccent.fill)
-                .accessibilityIdentifier("settings.pinch-resizes-text")
+                TerminalPinchToggle(isOn: pinchResizesTextBinding)
             } header: {
                 VoiceMuxSectionHeader("Font")
             } footer: {
@@ -2952,52 +2898,7 @@ private struct TerminalSettingsView: View {
                 onCompletion: handleFontImport
             )
 
-            Section {
-                VStack(alignment: .leading, spacing: 8) {
-                    HStack {
-                        Text("Terminal width")
-                        Spacer()
-                        Text(
-                            TerminalSettings.terminalWidthLabel(
-                                percent: settings.terminalWidthPercent,
-                                screenColumns: model.focusedScreenColumns
-                            )
-                        )
-                        .monospacedDigit()
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                        .accessibilityIdentifier("settings.terminal-width.value")
-                    }
-                    Slider(
-                        value: terminalWidthPercentBinding,
-                        in: Self.terminalWidthPercentSliderRange,
-                        step: Double(TerminalSettings.terminalWidthPercentStep)
-                    )
-                    .tint(VoiceMuxAccent.fill)
-                    // The title above is a separate text, so VoiceOver would read the slider unnamed.
-                    .accessibilityLabel("Terminal width")
-                    .accessibilityValue("\(settings.terminalWidthPercent)%")
-                    .accessibilityIdentifier("settings.terminal-width")
-                    HStack {
-                        Text("Screen")
-                        Spacer()
-                        Text("2\u{00D7} screen")
-                    }
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .accessibilityHidden(true)
-                }
-            } header: {
-                VoiceMuxSectionHeader("Width")
-            } footer: {
-                Text(
-                    "Wider than the screen, the terminal scrolls left and right, and swiping no longer switches "
-                        + "windows; use the title menu to change windows. tmux sees the wider size, so programs lay "
-                        + "out for it."
-                )
-                .font(VoiceMuxFont.footnote)
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            }
-            .homeListRowSurface()
+            TerminalWidthSection(percent: terminalWidthPercentBinding, screenColumns: model.focusedScreenColumns)
 
             Section(voiceMuxHeader: "Theme") {
                 themePicker
@@ -3047,31 +2948,9 @@ private struct TerminalSettingsView: View {
             }
             .homeListRowSurface()
 
-            Section {
-                Toggle("Tall terminal", isOn: usesTallTerminalBinding)
-                    .tint(VoiceMuxAccent.fill)
-                    .accessibilityIdentifier("settings.tall-terminal")
-            } header: {
-                VoiceMuxSectionHeader("Scrolling")
-            } footer: {
-                Text("Keeps more rows above the screen, for smoother scrolling.")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            }
-            .homeListRowSurface()
+            TerminalTallTerminalSection(isOn: usesTallTerminalBinding)
 
-            Section {
-                Toggle("Keep screen on", isOn: keepsScreenOnBinding)
-                    .tint(VoiceMuxAccent.fill)
-                    .accessibilityIdentifier("settings.keep-screen-on")
-            } header: {
-                VoiceMuxSectionHeader("Screen")
-            } footer: {
-                Text("While VoiceMux is open, the screen doesn't dim or lock. This uses more battery.")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            }
-            .homeListRowSurface()
+            TerminalKeepScreenOnSection(isOn: keepsScreenOnBinding)
 
             Section {
                 setupGroupRow(.keyboard)
@@ -3120,25 +2999,7 @@ private struct TerminalSettingsView: View {
                 }
                 .accessibilityIdentifier("settings.composer-history")
 
-                Stepper(
-                    value: shellHistoryLimitBinding,
-                    in: TerminalSettings.shellHistoryLimits,
-                    step: TerminalSettings.shellHistoryLimitStep
-                ) {
-                    Label {
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text("Shell History")
-                            Text("Last \(settings.shellHistoryLimit) commands")
-                                .font(VoiceMuxFont.footnote)
-                                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                                .monospacedDigit()
-                        }
-                    } icon: {
-                        Image(systemName: "terminal")
-                            .foregroundStyle(VoiceMuxAccent.fill)
-                    }
-                }
-                .accessibilityIdentifier("settings.shellHistoryLimit")
+                ShellHistoryLimitStepper(limit: shellHistoryLimitBinding)
 
                 // Not offered for a server whose tmux can't run the hook (before 3.2).
                 if model.offersShellHistoryHookSetUp(serverID: shellHistoryServerID) {
@@ -3516,11 +3377,10 @@ private struct TerminalSettingsView: View {
         )
     }
 
-    private var terminalWidthPercentBinding: Binding<Double> {
+    private var terminalWidthPercentBinding: Binding<Int> {
         Binding(
-            get: { Double(settings.terminalWidthPercent) },
-            set: { value in
-                let percent = Int(value.rounded())
+            get: { settings.terminalWidthPercent },
+            set: { percent in
                 guard percent != settings.terminalWidthPercent else { return }
                 setDeviceOnly { $0.terminalWidthPercent = percent }
             }
@@ -3685,96 +3545,12 @@ private struct TerminalInputSurfaceSettingsView: View {
         "This iPhone (used when tmux sets no \(kindName))"
     }
 
-    @ViewBuilder
     private var toolbarBaseSections: some View {
-        Section {
-            ForEach(settings.toolbarKeys.values.indices, id: \.self) { index in
-                toolbarKeyPicker(index: index)
-                    .deleteDisabled(settings.toolbarKeys.count == 1)
-            }
-            .onDelete { settings.toolbarKeys.remove(atOffsets: $0) }
-            .onMove { settings.toolbarKeys.move(fromOffsets: $0, toOffset: $1) }
-
-            NavigationLink {
-                TerminalToolbarKeyAddView { settings.toolbarKeys.append($0) }
-            } label: {
-                Label {
-                    Text("Add Key")
-                } icon: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(VoiceMuxAccent.fill)
-                }
-            }
-            .accessibilityIdentifier("settings.toolbar-keys.add")
-        } header: {
-            VoiceMuxSectionHeader(baseHeader)
-        } footer: {
-            Text(
-                "The toolbar shows as many keys as fit; swipe it for the rest. Touch and hold the first key "
-                    + "on show to open Shortcuts."
-            )
-            .font(VoiceMuxFont.footnote)
-            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-        }
-        .homeListRowSurface()
-
-        if settings.toolbarKeys != .default {
-            Section {
-                Button("Reset to Defaults") {
-                    settings.toolbarKeys = .default
-                }
-                .accessibilityIdentifier("settings.toolbar-keys.reset")
-            }
-            .homeListRowSurface()
-        }
+        TerminalToolbarKeysSections(settings: $settings, header: baseHeader)
     }
 
-    @ViewBuilder
     private var composerBaseSections: some View {
-        DeviceInputItemsSection(
-            items: $settings.composerBase,
-            shortcutStore: shortcutStore,
-            header: baseHeader,
-            footer: "Shown in the composer's button row under the text field, after +. It starts empty.",
-            identifier: "settings.inputs.composer.base"
-        )
-
-        if !settings.composerBase.isEmpty {
-            Section {
-                Button("Reset to Defaults") {
-                    settings.composerBase = []
-                }
-                .accessibilityIdentifier("settings.inputs.composer.base.reset")
-            }
-            .homeListRowSurface()
-        }
-    }
-
-    private func toolbarKeyPicker(index: Int) -> some View {
-        Picker("Key \(index + 1)", selection: binding(index: index)) {
-            Section(voiceMuxHeader: "Modifiers") {
-                ForEach(TerminalToolbarKey.modifierKeys, id: \.self) { key in
-                    Text(key.settingsTitle).tag(key)
-                }
-            }
-            Section(voiceMuxHeader: "Keys") {
-                ForEach(TerminalToolbarKey.sendingKeys, id: \.self) { key in
-                    Text(key.settingsTitle).tag(key)
-                }
-            }
-        }
-        .pickerStyle(.navigationLink)
-        .accessibilityIdentifier("settings.toolbar-keys.slot.\(index)")
-    }
-
-    private func binding(index: Int) -> Binding<TerminalToolbarKey> {
-        Binding(
-            get: { settings.toolbarKeys.values.indices.contains(index) ? settings.toolbarKeys[index] : .escape },
-            set: { value in
-                guard settings.toolbarKeys.values.indices.contains(index) else { return }
-                settings.toolbarKeys[index] = value
-            }
-        )
+        TerminalComposerRowSections(settings: $settings, shortcutStore: shortcutStore, header: baseHeader)
     }
 }
 
@@ -3920,7 +3696,7 @@ private struct TmuxInputItemRow: View {
 
 /// This iPhone's items for a toolbar or composer list: built-in keys and its shortcuts, added, reordered and
 /// deleted here.
-private struct DeviceInputItemsSection: View {
+struct DeviceInputItemsSection: View {
     @Binding var items: [DeviceInputItem]
     @ObservedObject var shortcutStore: ShortcutStore
     let header: String
@@ -5564,7 +5340,7 @@ private extension View {
     }
 }
 
-private extension View {
+extension View {
     /// Puts a setting's source line under it, in the same Form row.
     func settingSourceLine<Line: View>(_ line: Line) -> some View {
         VStack(alignment: .leading, spacing: 6) {
