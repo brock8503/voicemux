@@ -38,6 +38,8 @@ targets:
         buildPhase: resources
       - path: VoiceMuxApp/Resources/install_authorized_key.sh
         buildPhase: resources
+      - path: VoiceMuxApp/Resources/tmux_plugin_setup.sh
+        buildPhase: resources
       - path: VoiceMuxApp/Resources/Acknowledgements.json
         buildPhase: resources
       - path: VoiceMuxApp/Resources/Fonts

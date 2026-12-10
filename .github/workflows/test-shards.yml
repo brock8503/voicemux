@@ -327,6 +327,7 @@ jobs:
         run: |
           set -euo pipefail
           scripts/test_install_authorized_key.sh
+          scripts/test_tmux_plugin_setup.sh
           scripts/test_remote_program_command.sh
           python3 scripts/test_sync_agent_tools.py
           scripts/test_agent_coverage.sh
