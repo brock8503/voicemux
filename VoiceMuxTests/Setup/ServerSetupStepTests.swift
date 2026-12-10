@@ -113,6 +113,29 @@ final class ServerSetupStepTests: XCTestCase {
         XCTAssertNil(other.run.connectedServerID, "another run saw this run's server")
     }
 
+    /// Connect saves the server, the control for the Close test below.
+    func testConnectSavesTheServer() async {
+        let (step, model) = makeStep()
+        step.begin()
+        step.update { $0.host = "mac-mini.local"; $0.username = "demo" }
+        await step.connect()
+        XCTAssertEqual(model.library.servers.count, 1, "Connect didn't save the server")
+        XCTAssertNotNil(step.connectedServerID)
+    }
+
+    /// Connect tapped, then Close before the connect starts: Close isn't held off yet, and the save must not follow.
+    func testACloseAheadOfAQueuedConnectStopsTheSave() async {
+        let (step, model) = makeStep()
+        step.begin()
+        step.update { $0.host = "mac-mini.local"; $0.username = "demo" }
+        let connect = Task { await step.connect() }
+        step.wizardClosed()
+        await connect.value
+        XCTAssertTrue(model.library.servers.isEmpty, "the server was saved after the wizard closed")
+        XCTAssertNil(step.connectedServerID)
+        XCTAssertNil(model.connectionSetup)
+    }
+
     func testDoneSummaryNamesTheServer() {
         XCTAssertEqual(ServerSetupStep.summary(name: "mac-mini", host: "mac-mini.local"), "mac-mini over SSH")
         XCTAssertEqual(ServerSetupStep.summary(name: " ", host: "mac-mini.local"), "mac-mini.local over SSH")
