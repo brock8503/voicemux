@@ -5,7 +5,7 @@ enum SetupStepCatalog {
     @MainActor static func makeStep(_ id: SetupStepID, context: SetupContext) -> any SetupStep {
         switch id {
         case .server:
-            PlaceholderSetupStep(id: .server, title: "Server", settingsRowTitle: "Set up a server…")
+            ServerSetupStep(context: context)
         case .voice:
             PlaceholderSetupStep(id: .voice, title: "Voice", settingsRowTitle: "Set up voice…")
         case .tour:

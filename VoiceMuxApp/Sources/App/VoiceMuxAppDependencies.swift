@@ -901,6 +901,12 @@ struct VoiceMuxAppDependencies: Sendable {
                 )
             },
             sshAccessVerifier: { target, _, sshRootService in
+                // The setup wizard's sign-in check, failing as a test asks.
+                switch VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_SETUP_SERVER_CHECK"] {
+                case "unreachable": throw ChannelError.connectTimeout(.seconds(10))
+                case "authentication": throw SSHClientError.allAuthenticationOptionsFailed
+                default: break
+                }
                 if target.sshAuth.credential == .none, let tailscaleSSHCheckChallenge {
                     try await simulateTailscaleSSHCheck(
                         tailscaleSSHCheckChallenge,

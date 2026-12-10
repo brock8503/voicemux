@@ -1,0 +1,71 @@
+@testable import VoiceMux
+import XCTest
+
+@MainActor
+final class ServerSetupStepTests: XCTestCase {
+    private func makeStep() -> (ServerSetupStep, VoiceMuxRootModel) {
+        let model = makeRootModelFixture(servers: []).model
+        let context = SetupContext(
+            model: model, shortcutStore: ShortcutStore(repository: EmptyShortcutRepository()), environment: [:]
+        )
+        return (ServerSetupStep(context: context), model)
+    }
+
+    private let challenge = SSHHostKeyTrustChallenge(
+        kind: .unknown, serverID: UUID(), host: "mac-mini.local", trustedKeyType: nil,
+        trustedOpenSSHPublicKey: nil, receivedKeyType: "ssh-ed25519",
+        receivedOpenSSHPublicKey: "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIOMqqnkVzrm0SdG6UOoqKLsabgH5C9okWi0dh2l9GKJl",
+        port: 22
+    )
+
+    func testAHostKeyIssueAsksToTrust() {
+        var setup = VoiceMuxRootModel.ConnectionSetupState(draft: TmuxConnectionDraft(), mode: .newServer)
+        XCTAssertNil(ServerSetupStep.issue(for: setup))
+        setup.submissionIssue = .hostKeyTrustRequired(challenge)
+        XCTAssertEqual(ServerSetupStep.issue(for: setup), .trust(challenge))
+        setup.submissionIssue = .verificationFailed("The server rejected these credentials.")
+        XCTAssertEqual(ServerSetupStep.issue(for: setup), .message("The server rejected these credentials."))
+        setup.submissionIssue = nil
+        setup.validation.host = "Host is required."
+        XCTAssertEqual(ServerSetupStep.issue(for: setup), .message("Host is required."))
+    }
+
+    func testTheStepOwnsANewServerSetupInTheWizard() {
+        let (step, model) = makeStep()
+        step.begin()
+        XCTAssertNotNil(model.connectionSetup)
+        XCTAssertTrue(model.isConnectionSetupInWizard)
+        XCTAssertFalse(step.isBlockedByAnotherSetup)
+        let draft = model.connectionSetup?.draft
+        XCTAssertTrue(
+            draft?.secureEnclaveKey != nil || !(draft?.privateKeyPEM.isEmpty ?? true), "no key was made for the server"
+        )
+        XCTAssertEqual(draft?.authenticationKind, .privateKey)
+    }
+
+    func testAnotherSetupInProgressIsReported() {
+        let (step, model) = makeStep()
+        model.beginNewServer()
+        step.begin()
+        XCTAssertTrue(step.isBlockedByAnotherSetup)
+        XCTAssertFalse(model.isConnectionSetupInWizard)
+    }
+
+    func testClosingTheWizardCancelsAnUnsavedServer() {
+        let (step, model) = makeStep()
+        step.begin()
+        step.wizardClosed()
+        XCTAssertNil(model.connectionSetup)
+        XCTAssertFalse(model.isConnectionSetupInWizard)
+    }
+
+    func testDoneSummaryNamesTheServer() {
+        XCTAssertEqual(ServerSetupStep.summary(name: "mac-mini", host: "mac-mini.local"), "mac-mini over SSH")
+        XCTAssertEqual(ServerSetupStep.summary(name: " ", host: "mac-mini.local"), "mac-mini.local over SSH")
+    }
+}
+
+private actor EmptyShortcutRepository: ShortcutRepository {
+    func loadSnapshot() async throws -> ShortcutStoreSnapshot { ShortcutStoreSnapshot() }
+    func saveSnapshot(_ snapshot: ShortcutStoreSnapshot) async throws {}
+}

@@ -644,6 +644,8 @@ final class VoiceMuxRootModel: ObservableObject {
         }
     }
     @Published private(set) var connectionSetup: ConnectionSetupState?
+    /// The open setup is the setup wizard's, which shows its own fields.
+    @Published private(set) var isConnectionSetupInWizard = false
     @Published private(set) var library: ConnectionLibrarySnapshot = .empty
     /// This device's settings layer: its overrides (`overriddenKeys`) and the device-only settings. What a
     /// session uses is `effectiveTerminalSettings(serverID:)`, which adds the server's tmux options.
@@ -1121,15 +1123,20 @@ final class VoiceMuxRootModel: ObservableObject {
         applyTmuxConfigSwitches(since: previous)
     }
 
-    func beginNewServer() {
-        guard activeSetupAction == nil, currentSetupID == nil else { return }
+    /// Begins adding a server, unless a setup is already open. `inWizard` marks it as the setup wizard's, which
+    /// shows its own fields, so the shell doesn't show its Add Server sheet for it.
+    @discardableResult
+    func beginNewServer(inWizard: Bool = false) -> Bool {
+        guard activeSetupAction == nil, currentSetupID == nil else { return false }
         currentSetupID = UUID()
+        isConnectionSetupInWizard = inWizard
         editServerTrustSnapshot = nil
         cancelLibrarySSHPrewarm()
         connectionSetup = ConnectionSetupState(
             draft: TmuxConnectionDraft(),
             mode: .newServer
         )
+        return true
     }
 
     @discardableResult
@@ -1498,6 +1505,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 return nil
             } catch {
                 guard isCurrentSetupAction(action) else { return nil }
+                VoiceMuxLog.warning(.settings, "server.verifyFailed", [:], error: error)
                 connectionSetup = setupWithSubmissionIssue(
                     .verificationFailed(Self.newServerVerificationMessage(for: error)),
                     from: setup
@@ -1789,6 +1797,7 @@ final class VoiceMuxRootModel: ObservableObject {
         guard currentSetupID == setupID else { return }
         connectionSetup = nil
         currentSetupID = nil
+        isConnectionSetupInWizard = false
         if editServerTrustSnapshot?.setupID == setupID {
             editServerTrustSnapshot = nil
         }

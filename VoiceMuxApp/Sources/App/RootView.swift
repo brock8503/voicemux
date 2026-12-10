@@ -426,7 +426,7 @@ private struct VoiceMuxWorkspaceShell: View {
     }
 
     private var showsConnectionSetupSheet: Bool {
-        model.connectionSetup != nil && !isSessionSwitcherPresented
+        model.connectionSetup != nil && !model.isConnectionSetupInWizard && !isSessionSwitcherPresented
     }
 
     @ViewBuilder
@@ -1115,7 +1115,7 @@ private struct VoiceMuxWorkspaceShell: View {
                 settingsModel: model,
                 shortcutStore: shortcutStore,
                 presentedServerID: $presentedServerID,
-                onAddServer: model.beginNewServer,
+                onAddServer: { model.beginNewServer() },
                 onAddWorkspace: { serverID, showsServerSummary in
                     connectionSetupSheetShowsServerSummary = showsServerSummary
                     _ = model.beginNewWorkspace(for: serverID)
@@ -2149,7 +2149,7 @@ private struct ServerDetailView: View {
     }
 }
 
-private func sshHostKeyTrustMessage(for challenge: SSHHostKeyTrustChallenge) -> String {
+func sshHostKeyTrustMessage(for challenge: SSHHostKeyTrustChallenge) -> String {
     guard let fingerprint = challenge.receivedKeyFingerprintLines else {
         return "VoiceMux couldn’t verify the SSH host key for \(challenge.displayHost), so trust is unavailable."
     }

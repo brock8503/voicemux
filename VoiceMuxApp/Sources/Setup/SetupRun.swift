@@ -147,6 +147,9 @@ import Observation
     func close() {
         guard !isClosed else { return }
         isClosed = true
+        for step in steps {
+            (step as? SetupStepEnding)?.wizardClosed()
+        }
         VoiceMuxLog.info(.ui, "setup.closed", ["kind": Self.label(kind), "at": positionLabel])
     }
 

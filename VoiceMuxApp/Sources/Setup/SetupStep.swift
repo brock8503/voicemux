@@ -52,6 +52,11 @@ enum SetupOutcome: String, Codable, Sendable {
     func doneSummary() -> String
 }
 
+/// A step with work to undo when the wizard closes, such as a server it began adding and didn't save.
+@MainActor protocol SetupStepEnding {
+    func wizardClosed()
+}
+
 struct SetupButton {
     let title: String
     var isEnabled = true

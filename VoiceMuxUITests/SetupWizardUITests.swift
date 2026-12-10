@@ -53,7 +53,7 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
         launchFirstRun()
         app.buttons["setup.primary"].tap()
         assertHeader("Setup · 1 of 6")
-        app.buttons["setup.primary"].tap()
+        app.buttons["setup.skip"].tap()
         assertHeader("Setup · 2 of 6")
 
         app.buttons["setup.back"].tap()
