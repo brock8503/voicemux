@@ -46,6 +46,10 @@ enum TmuxPluginFailure: Equatable, Sendable {
     let canSkip = true
 
     @ObservationIgnored private let model: VoiceMuxRootModel
+    /// What this run's earlier steps did: the server step 1 connected.
+    private let run: SetupRunShared
+    /// The user chose the server, so the default no longer moves it.
+    @ObservationIgnored private var userPicked = false
     @ObservationIgnored private let remote: any TmuxPluginRemote
     @ObservationIgnored private var work: Task<Void, Never>?
 
@@ -63,12 +67,14 @@ enum TmuxPluginFailure: Equatable, Sendable {
 
     init(context: SetupContext, remote: (any TmuxPluginRemote)? = nil) {
         model = context.model
+        run = context.run
         if let remote {
             self.remote = remote
         } else {
             self.remote = Self.fake(environment: context.environment) ?? LiveTmuxPluginRemote(model: context.model)
         }
         let serverID = Self.defaultServerID(
+            connected: context.run.connectedServerID,
             onScreen: context.model.settingsServerID,
             lastShown: context.model.lastShownServerID,
             servers: context.model.library.servers.map(\.id)
@@ -85,12 +91,25 @@ enum TmuxPluginFailure: Equatable, Sendable {
         #endif
     }
 
-    /// The server on screen, else the one last shown, else the newest.
+    /// The server step 1 connected in this run, else the one on screen, else the one last shown, else the last.
     static func defaultServerID(
-        onScreen: SavedServer.ID?, lastShown: SavedServer.ID?, servers: [SavedServer.ID]
+        connected: SavedServer.ID?, onScreen: SavedServer.ID?, lastShown: SavedServer.ID?, servers: [SavedServer.ID]
     ) -> SavedServer.ID? {
-        [onScreen, lastShown].compactMap { $0 }.first(where: servers.contains) ?? servers.last
+        [connected, onScreen, lastShown].compactMap { $0 }.first(where: servers.contains) ?? servers.last
     }
+
+    /// The default server now, which step 1 may have changed since the step was made.
+    private var currentDefaultServerID: SavedServer.ID? {
+        Self.defaultServerID(
+            connected: run.connectedServerID,
+            onScreen: model.settingsServerID,
+            lastShown: model.lastShownServerID,
+            servers: model.library.servers.map(\.id)
+        )
+    }
+
+    /// The server step 1 connected, which the page follows.
+    var runConnectedServerID: SavedServer.ID? { run.connectedServerID }
 
     var settingsBadge: String? {
         let installed = installedHere || model.library.servers.contains {
@@ -128,12 +147,25 @@ enum TmuxPluginFailure: Equatable, Sendable {
     /// Checks `id` instead, unless an install is running.
     func selectServer(_ id: SavedServer.ID) {
         guard canChangeServer, id != serverID else { return }
+        userPicked = true
         serverID = id
         startCheck()
     }
 
-    /// Checks the server when the page first shows.
+    /// When the page shows: moves to the default server if it changed (step 1 connected one after this step was
+    /// made, with the rest of the run's steps) and the user hasn't picked one, then checks it if it isn't checked.
     func checkIfNeeded() {
+        if !userPicked, canChangeServer, currentDefaultServerID != serverID {
+            serverID = currentDefaultServerID
+            if serverID == nil {
+                work?.cancel()
+                work = nil
+                phase = .noServer
+            } else {
+                startCheck()
+            }
+            return
+        }
         if phase == .checking, work == nil { startCheck() }
     }
 

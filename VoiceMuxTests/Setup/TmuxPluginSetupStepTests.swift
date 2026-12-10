@@ -62,6 +62,9 @@ final class TmuxPluginSetupStepTests: XCTestCase {
         return TmuxPluginProbe(report: Data(report.utf8))!
     }
 
+    /// The context the last `makeStep` built the step with.
+    private var lastContext: SetupContext?
+
     /// A step on a library of one server, Alpha (none with `noServer`).
     private func makeStep(
         noServer: Bool = false, withBravo: Bool = false, usesTmuxConfig: Bool = true, cached: [String: String]? = nil,
@@ -85,6 +88,7 @@ final class TmuxPluginSetupStepTests: XCTestCase {
             rootURL: FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString, isDirectory: true)
         ))
         let context = SetupContext(model: harness.model, shortcutStore: shortcuts, environment: [:])
+        lastContext = context
         return (TmuxPluginSetupStep(context: context, remote: remote), harness.model, servers)
     }
 
@@ -307,12 +311,44 @@ final class TmuxPluginSetupStepTests: XCTestCase {
         XCTAssertEqual(withPlugin.settingsBadge, "installed")
     }
 
-    func testDefaultServerPrefersTheOneOnScreen() {
+    func testDefaultServerPrefersTheOneConnectedThenOnScreen() {
         let a = UUID(), b = UUID(), c = UUID()
-        XCTAssertEqual(TmuxPluginSetupStep.defaultServerID(onScreen: b, lastShown: c, servers: [a, b, c]), b)
-        XCTAssertEqual(TmuxPluginSetupStep.defaultServerID(onScreen: nil, lastShown: a, servers: [a, b, c]), a)
-        XCTAssertEqual(TmuxPluginSetupStep.defaultServerID(onScreen: nil, lastShown: nil, servers: [a, b, c]), c)
-        XCTAssertNil(TmuxPluginSetupStep.defaultServerID(onScreen: nil, lastShown: nil, servers: []))
+        func pick(_ connected: UUID?, _ onScreen: UUID?, _ lastShown: UUID?, _ servers: [UUID]) -> UUID? {
+            TmuxPluginSetupStep.defaultServerID(connected: connected, onScreen: onScreen, lastShown: lastShown, servers: servers)
+        }
+        XCTAssertEqual(pick(a, b, c, [a, b, c]), a)
+        XCTAssertEqual(pick(nil, b, c, [a, b, c]), b)
+        XCTAssertEqual(pick(nil, nil, a, [a, b, c]), a)
+        XCTAssertEqual(pick(nil, nil, nil, [a, b, c]), c)
+        XCTAssertEqual(pick(UUID(), nil, nil, [a]), a, "a connected server no longer saved")
+        XCTAssertNil(pick(nil, nil, nil, []))
+    }
+
+    /// The step is made with the run's other steps, before step 1 connects; the page starts on the server step 1
+    /// connected once it shows.
+    func testThePageStartsOnTheServerStepOneConnected() async throws {
+        let remote = StubRemote(Self.probe())
+        let (step, _, servers) = try await makeStep(withBravo: true, remote: remote)
+        let other = try XCTUnwrap(servers.map(\.id).first { $0 != step.serverID })
+        lastContext?.run.serverConnected(other)
+        step.checkIfNeeded()
+        await step.waitForWork()
+        XCTAssertEqual(step.serverID, other)
+        guard case .ready = step.phase else { return XCTFail("\(step.phase)") }
+        XCTAssertEqual(remote.detects, 1)
+    }
+
+    /// A server the user picked stays picked.
+    func testAPickedServerStaysPicked() async throws {
+        let (step, _, servers) = try await makeStep(withBravo: true, remote: StubRemote(Self.probe()))
+        let first = try XCTUnwrap(step.serverID)
+        let other = try XCTUnwrap(servers.map(\.id).first { $0 != first })
+        step.selectServer(other)
+        await step.waitForWork()
+        lastContext?.run.serverConnected(first)
+        step.checkIfNeeded()
+        await step.waitForWork()
+        XCTAssertEqual(step.serverID, other)
     }
 
     func testASuccessfulInstallTurnsOnTmuxConfig() async throws {

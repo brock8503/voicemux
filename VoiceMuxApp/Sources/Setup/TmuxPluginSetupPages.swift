@@ -36,7 +36,8 @@ struct TmuxPluginSetupContent: View {
                 resultRows
             }
         }
-        .task { step.checkIfNeeded() }
+        // Again when step 1 connects a server after the page first showed (the user went Back to it).
+        .task(id: step.runConnectedServerID) { step.checkIfNeeded() }
         .confirmationDialog(
             "Change \(step.change?.configPath ?? "the tmux config") on \(step.serverName)?",
             isPresented: Binding(get: { step.isConfirming }, set: { step.isConfirming = $0 }),
