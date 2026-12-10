@@ -63,7 +63,15 @@ struct VoiceMuxApp: App {
 
     var body: some Scene {
         WindowGroup {
+            #if DEBUG
+            if let gallery = SetupPreviewGallery.requested {
+                gallery
+            } else {
+                RootView()
+            }
+            #else
             RootView()
+            #endif
         }
     }
 }
