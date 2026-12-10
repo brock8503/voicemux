@@ -7,10 +7,10 @@ import UIKit
 /// Turns a held thumb's travel into arrow keys by following it. Travel is measured along one axis from where the
 /// current run began: the hold, or the last place the thumb turned back. One arrow goes per step of travel, up to
 /// `Metrics.arrowsPerRun`; travelling further or holding still sends nothing more, so the count is always the
-/// distance and nothing repeats. The hold's first arrow takes `Metrics.firstArrowSteps`, a step and a half, so a hold
-/// that only shifts a little sends nothing; the arrows after it come a step apart. Turning back starts a new run from
-/// the turn, whose first arrow takes a whole step more: a thumb resting by a step's edge, wobbling less than a step,
-/// sends nothing either way. Points are in window coordinates.
+/// distance and nothing repeats. Every arrow takes the same step, `Metrics.stepTravel`, every way: the hold's first, so
+/// a hold that only shifts a little sends nothing, and each after it. Turning back starts a new run from the turn,
+/// whose first arrow takes a whole step: a thumb resting by a step's edge, wobbling less than a step, sends nothing
+/// either way. Points are in window coordinates.
 struct GhosttyKeyboardCursorTrackpad {
     enum Direction: Equatable, CaseIterable {
         case left
@@ -20,14 +20,10 @@ struct GhosttyKeyboardCursorTrackpad {
     }
 
     enum Metrics {
-        /// Thumb travel per arrow, the same every way: two rows going up or down. One row and one column (16 and
-        /// 7.8) made a single arrow too hard to send on its own, and two columns (15.6) made sideways steps feel
-        /// shorter than vertical ones.
-        static let rowTravel: CGFloat = 32
-        static let columnTravel: CGFloat = 32
-        /// Steps of travel the hold's first arrow takes: 48 points. Two (64) was too long a drag. Turns, switches of
-        /// axis and re-grips step once.
-        static let firstArrowSteps: CGFloat = 1.5
+        /// Thumb travel per arrow, the same for every arrow and every way: the hold's first, the ones after it, turns,
+        /// switches of axis and re-grips. A first arrow at 48 with 32 after it made later steps feel shorter; 64 was
+        /// too long a drag; one row or column (16 and 7.8) made a single arrow too hard to send on its own.
+        static let stepTravel: CGFloat = 48
         /// The most arrows one run sends: four rows or four columns.
         static let arrowsPerRun = 4
         /// Travel from the hold before the axis is chosen.
@@ -57,34 +53,21 @@ struct GhosttyKeyboardCursorTrackpad {
         var peak: CGFloat = 0
         /// Arrows the run has sent.
         var sent = 0
-        /// Steps of travel the run takes before its first arrow, beyond the one every arrow takes; a fraction for the
-        /// hold's first arrow.
-        var lead: CGFloat = 0
     }
 
     private let origin: CGPoint
     private var last: CGPoint
     private var isVertical: Bool?
     private var recentPath: [CGVector] = []
-    private var run: Run
-    /// Whether the next arrow is the hold's first, and so takes the hold's longer travel.
-    private var awaitsFirstArrow: Bool
+    private var run = Run()
     /// The way the arrows are going.
     private(set) var direction: Direction?
     /// 0 to 1, in steps of a quarter: how many of the run's arrows have gone.
     var progress: CGFloat { CGFloat(run.sent) / CGFloat(Metrics.arrowsPerRun) }
 
-    /// `afterHold` is false for a re-grip, which carries on a drag whose first arrow has gone.
-    init(at point: CGPoint, afterHold: Bool = true) {
+    init(at point: CGPoint) {
         origin = point
         last = point
-        awaitsFirstArrow = afterHold
-        run = Run(lead: afterHold ? Metrics.firstArrowSteps - 1 : 0)
-    }
-
-    /// A run that starts at `anchor`: until an arrow has gone it still takes the hold's longer travel.
-    private func newRun(anchor: CGFloat, sign: CGFloat = 0, peak: CGFloat) -> Run {
-        Run(anchor: anchor, sign: sign, peak: peak, lead: awaitsFirstArrow ? Metrics.firstArrowSteps - 1 : 0)
     }
 
     /// The thumb has moved far enough to choose an axis.
@@ -119,11 +102,11 @@ struct GhosttyKeyboardCursorTrackpad {
             if isVertical, sideways > 2 * upright, sideways >= Metrics.axisSwitchTravel {
                 self.isVertical = false
                 let turn = point.x - origin.x - recentPath.reduce(0) { $0 + $1.dx }
-                run = newRun(anchor: turn, peak: turn)
+                run = Run(anchor: turn, peak: turn)
             } else if !isVertical, upright > 2 * sideways, upright >= Metrics.axisSwitchTravel {
                 self.isVertical = true
                 let turn = point.y - origin.y - recentPath.reduce(0) { $0 + $1.dy }
-                run = newRun(anchor: turn, peak: turn)
+                run = Run(anchor: turn, peak: turn)
             }
         } else {
             let travel = CGVector(dx: point.x - origin.x, dy: point.y - origin.y)
@@ -133,7 +116,6 @@ struct GhosttyKeyboardCursorTrackpad {
         guard let isVertical else { return Step() }
 
         let position = isVertical ? point.y - origin.y : point.x - origin.x
-        let travelPerArrow = isVertical ? Metrics.rowTravel : Metrics.columnTravel
         let forward: Direction = isVertical ? .down : .right
         let backward: Direction = isVertical ? .up : .left
 
@@ -147,7 +129,7 @@ struct GhosttyKeyboardCursorTrackpad {
         let retreat = (position - run.peak) * run.sign
         if retreat < -Metrics.turnBack {
             // Turned back: a new run, stepping precisely from the turn.
-            run = newRun(anchor: run.peak, sign: -run.sign, peak: position)
+            run = Run(anchor: run.peak, sign: -run.sign, peak: position)
         } else if retreat > 0 {
             run.peak = position
         }
@@ -155,11 +137,9 @@ struct GhosttyKeyboardCursorTrackpad {
         let heading = run.sign > 0 ? forward : backward
         let travel = max(0, (position - run.anchor) * run.sign)
         direction = heading
-        let steps = (travel / travelPerArrow - run.lead).rounded(.down)
-        let target = min(Metrics.arrowsPerRun, max(0, Int(steps)))
+        let target = min(Metrics.arrowsPerRun, Int(travel / Metrics.stepTravel))
         let arrows = max(0, target - run.sent)
         run.sent += arrows
-        if arrows > 0 { awaitsFirstArrow = false }
         return Step(direction: heading, arrows: arrows)
     }
 }
@@ -283,7 +263,7 @@ final class GhosttyKeyboardCursorTrackpadDriver {
         regripDeadline = nil
         regripUntil = nil
         isRegripTouch = true
-        trackpad = GhosttyKeyboardCursorTrackpad(at: point, afterHold: false)
+        trackpad = GhosttyKeyboardCursorTrackpad(at: point)
         publish()
     }
 

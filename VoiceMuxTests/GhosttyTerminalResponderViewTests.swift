@@ -815,9 +815,9 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         XCTAssertNotNil(position, "tokenizer requires non-nil position for offset 0")
     }
 
-    /// Sideways travel for two arrows from the space bar: the hold's step and a half for the first and one for the
-    /// second, and a hair, as a point less the start isn't exact.
-    private static let twoArrows = 2.5 * GhosttyKeyboardCursorTrackpad.Metrics.columnTravel + 0.01
+    /// Sideways travel for two arrows from the space bar: a step each, and a hair, as a point less the start isn't
+    /// exact.
+    private static let twoArrows = 2 * GhosttyKeyboardCursorTrackpad.Metrics.stepTravel + 0.01
 
     @MainActor
     func testFloatingCursorSendsOneArrowPerStepOfTravel() {
@@ -904,9 +904,9 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
         // arrows and no more, with nothing repeating there.
         receivedEvents = []
         view.beginFloatingCursor(at: CGPoint(x: 120, y: 40))
-        view.updateFloatingCursor(at: CGPoint(x: 120, y: 200))
+        view.updateFloatingCursor(at: CGPoint(x: 120, y: 240))
         XCTAssertEqual(receivedEvents.map(\.keyCode), Array(repeating: .arrowDown, count: 4))
-        view.updateFloatingCursor(at: CGPoint(x: 120, y: 260))
+        view.updateFloatingCursor(at: CGPoint(x: 120, y: 300))
         XCTAssertEqual(receivedEvents.count, 4)
         view.endFloatingCursor()
         XCTAssertEqual(driver.feedback.state, .hidden)
