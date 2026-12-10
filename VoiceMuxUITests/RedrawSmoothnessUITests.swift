@@ -828,6 +828,55 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// The Ink switch soak: `VOICEMUX_SOAK_SWITCHES` menu switches (16 unless set) between the two panes of a zoomed
+    /// window running Claude Code, over a link 300 ms each way. Off unless `VOICEMUX_SOAK=1` reaches the test runner,
+    /// as the other soaks are. Each switch prints an `INKSOAK` line: the pane's tap's time, how many screens shown unheld in
+    /// the seconds sampled after it had rows narrower than the window, the first such screen's width, and the switch's hold
+    /// (`redraw.settled`), for comparing a build against another. It asserts nothing. `VOICEMUX_SOAK_SAMPLE_SECONDS`
+    /// (2.5) and `VOICEMUX_SOAK_REST_SECONDS` (1.5) pace it: a recording for people to watch goes faster.
+    @MainActor
+    func testSoakInkSwitchesOverASlowLink() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["VOICEMUX_SOAK"] == "1", "the Ink switch soak runs only with VOICEMUX_SOAK=1")
+        let count = Int(env["VOICEMUX_SOAK_SWITCHES"] ?? "16") ?? 16
+        let sampleSeconds = Double(env["VOICEMUX_SOAK_SAMPLE_SECONDS"] ?? "2.5") ?? 2.5
+        let restSeconds = Double(env["VOICEMUX_SOAK_REST_SECONDS"] ?? "1.5") ?? 1.5
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = "latency=300-300"
+        launch(redraw: "ink_box=30", panes: [0, 1])
+        func rowWidth(_ row: String?) -> Int { row.map { $0.trimmingCharacters(in: .whitespaces).count } ?? 0 }
+        let width = rowWidth(try readRows().rows.first)
+        XCTAssertGreaterThan(width, 20, "the zoomed pane didn't draw its rows")
+        for index in 0..<count {
+            let target = (index + 1) % 2
+            let mark = try eventMark()
+            // As goToPane, timed from the pane's own tap rather than the menu's.
+            app.buttons["terminal.navigation"].tap()
+            let window = app.buttons["terminal.navigation.window.window-0"]
+            XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+            window.tap()
+            let pane = app.buttons.matching(NSPredicate(
+                format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
+            )).element(boundBy: target)
+            XCTAssertTrue(pane.waitForExistence(timeout: 3), "no pane \(target) in the menu")
+            let tapped = Date()
+            pane.tap()
+            let samples = sampleScreens(for: sampleSeconds)
+            let unheld = samples.filter { !$0.isHeld }.map { rowWidth($0.top) }
+            let events = try readEvents(since: mark)
+            let settled = events.filter { $0.name == "redraw.settled" }.map {
+                "\($0["cause"] ?? "?")/\($0["ended"] ?? "?")/\($0["duration_ms"] ?? "?")/first=\($0["first_output_ms"] ?? "?")"
+            }.joined(separator: ",")
+            print(
+                "INKSOAK i=\(index) to=\(target) tap=\(String(format: "%.3f", tapped.timeIntervalSince1970)) "
+                    + "width=\(width) samples=\(samples.count) unheld=\(unheld.count) "
+                    + "narrow=\(unheld.filter { $0 != width }.count) first_unheld=\(unheld.first.map(String.init) ?? "none") "
+                    + "settled=[\(settled)]"
+            )
+            RunLoop.current.run(until: Date().addingTimeInterval(restSeconds))
+        }
+    }
+
     /// A reconnect while scrolled up, with a spinner redrawing 12 times a second: the restored place should hold
     /// with few reapplications and no visible jump.
     @MainActor
