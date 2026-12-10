@@ -3028,6 +3028,16 @@ final class VoiceMuxRootModel: ObservableObject {
         )
     }
 
+    /// Turns a saved server's tmux config on or off, as Edit Server's switch does, without its other fields.
+    func setUsesTmuxConfig(_ isOn: Bool, forServer id: SavedServer.ID) async throws {
+        guard var server = library.server(id: id) else { throw SavedServerLookupError.notFound }
+        guard server.usesTmuxConfig != isOn else { return }
+        server.usesTmuxConfig = isOn
+        try await dependencies.profileRepository.saveServer(server)
+        VoiceMuxLog.info(.settings, "server.usesTmuxConfig", ["on": isOn])
+        updateLibrary(try await dependencies.profileRepository.loadSnapshot())
+    }
+
     /// Runs `command` on a saved server over SSH with its saved credentials, as discovery connects, sending
     /// `stdin`. The command and its output are the caller's to keep out of the logs.
     func runSSHCommand(

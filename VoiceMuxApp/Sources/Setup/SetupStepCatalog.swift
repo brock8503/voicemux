@@ -17,7 +17,7 @@ enum SetupStepCatalog {
         case .keyboard:
             PlaceholderSetupStep(id: .keyboard, title: "Keyboard & Toolbar", settingsRowTitle: "Choose your keys…")
         case .tmuxPlugin:
-            PlaceholderSetupStep(id: .tmuxPlugin, title: "tmux plugin", settingsRowTitle: "Install the plugin…")
+            TmuxPluginSetupStep(context: context)
         }
     }
 

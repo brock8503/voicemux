@@ -47,7 +47,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
             "VOICEMUX_UI_TEST_SETUP_OUTCOMES": "server=skipped,voice=skipped,tour=skipped,appearance=done",
         ]
         try captureBeforeAnySession("done-skipped", environment: environment) {
-            self.waitFor("setup.page.tmuxPlugin.placeholder")
+            self.waitFor("setup.page.tmuxPlugin.install")
             self.app.buttons["setup.skip"].tap()
             self.waitFor("setup.page.done")
         }
@@ -231,6 +231,82 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         for _ in 0..<12 where !(target.exists && target.isHittable && target.frame.maxY <= buttonsTop) {
             page.swipeUp(velocity: .slow)
         }
+    }
+
+    /// The tmux plugin step on the seeded server, from Home before any session, so the light theme is VoiceMux
+    /// Light: each fake answer, the confirmation, the result, and the focused wizard's three pages.
+    func testTmuxPluginStep() throws {
+        func environment(_ outcome: String, focused: Bool = false) -> [String: String] {
+            var environment = Self.seededServerEnvironment
+            environment[focused ? "VOICEMUX_UI_TEST_SETUP_FOCUSED" : "VOICEMUX_UI_TEST_SETUP_START"] =
+                focused ? "tmux" : "tmuxPlugin"
+            environment["VOICEMUX_UI_TEST_SETUP_TMUX_PLUGIN"] = outcome
+            return environment
+        }
+        try captureBeforeAnySession("tmux-tpm", environment: environment("tpm")) {
+            self.waitFor("setup.tmuxPlugin.change")
+        }
+        try captureBeforeAnySession("tmux-no-tpm", environment: environment("noTpm")) {
+            self.waitFor("setup.tmuxPlugin.change")
+        }
+        try captureBeforeAnySession("tmux-installed", environment: environment("installed")) {
+            self.waitFor("setup.tmuxPlugin.status")
+            self.waitForPrimary("Continue")
+        }
+        try captureBeforeAnySession("tmux-confirm", environment: environment("tpm")) {
+            self.openTmuxPluginConfirmation()
+        }
+        try captureBeforeAnySession("tmux-result", environment: environment("tpm")) {
+            self.openTmuxPluginConfirmation().tap()
+            self.waitFor("setup.tmuxPlugin.result")
+        }
+        try captureBeforeAnySession("tmux-failed", environment: environment("failed")) {
+            self.openTmuxPluginConfirmation().tap()
+            self.waitFor("setup.tmuxPlugin.failure")
+        }
+        try captureBeforeAnySession(
+            "tmux-no-server", environment: ["VOICEMUX_UI_TEST_SETUP_START": "tmuxPlugin"]
+        ) {
+            self.waitFor("setup.page.tmuxPlugin.install")
+        }
+        try captureBeforeAnySession("tmux-focused-check", environment: environment("tpm", focused: true)) {
+            self.waitFor("setup.tmuxPlugin.status")
+            self.waitForPrimary("Next")
+        }
+        try captureBeforeAnySession("tmux-focused-change", environment: environment("tpm", focused: true)) {
+            self.waitForPrimary("Next")
+            self.app.buttons["setup.primary"].tap()
+            self.waitFor("setup.tmuxPlugin.change")
+        }
+        try captureBeforeAnySession("tmux-focused-result", environment: environment("tpm", focused: true)) {
+            self.waitForPrimary("Next")
+            self.app.buttons["setup.primary"].tap()
+            self.openTmuxPluginConfirmation().tap()
+            self.waitForPrimary("Next")
+            self.app.buttons["setup.primary"].tap()
+            self.waitFor("setup.page.tmuxPlugin.result")
+        }
+    }
+
+    /// Install plugin, once the check has answered; returns the confirmation's Back Up and Install.
+    @discardableResult
+    private func openTmuxPluginConfirmation() -> XCUIElement {
+        waitForPrimary("Install plugin")
+        app.buttons["setup.primary"].tap()
+        let confirm = app.buttons.matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", "setup.tmuxPlugin.confirm", "Back Up and Install")
+        ).firstMatch
+        XCTAssertTrue(confirm.waitForExistence(timeout: 3), "no confirmation")
+        return confirm
+    }
+
+    private func waitForPrimary(_ label: String) {
+        let primary = app.buttons["setup.primary"]
+        let deadline = Date().addingTimeInterval(5)
+        while primary.label != label, Date() < deadline {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        }
+        XCTAssertEqual(primary.label, label)
     }
 
     /// Swipes in the form's middle: in landscape, `scrollSettings`' drag at the leading edge lands in the inset, and
