@@ -58,6 +58,36 @@ final class ElevenLabsToolSyncTests: XCTestCase {
         XCTAssertNotNil(api.workspace["tool_old"], "a detached tool is never deleted")
     }
 
+    /// Detach removes from the agent only a client tool with a VoiceMux name the catalog no longer has, shown by
+    /// name in the plan. The user's own tools stay attached, deleted or not: a client tool with another name, an
+    /// MCP tool, a webhook, and inline copies of any of them.
+    func testDetachTouchesOnlyVoiceMuxNamedToolsTheCatalogDropped() async throws {
+        let mine = tool("my_lookup")
+        let mcp: [String: JSONValue] = ["type": .string("mcp"), "name": .string("list_servers")]
+        let api = FakeElevenLabs(
+            agent: agent(["tool_mine", "tool_mcp", "tool_dropped", "tool_kept"], inline: [.object(tool("my_inline"))]),
+            workspace: [
+                "tool_mine": mine,
+                "tool_mcp": mcp,
+                "tool_dropped": tool("get_settings"),
+                "tool_kept": tool("list_servers"),
+            ]
+        )
+        let sync = makeSync(api, desired: [tool("list_servers")])
+
+        let plan = try await sync.plan(agentID: agentID, apiKey: key)
+        XCTAssertEqual(plan.detach, ["get_settings"])
+        XCTAssertEqual(plan.dropInline, [])
+        _ = try await sync.apply(plan, agentID: agentID, apiKey: key)
+
+        let ids = ["tool_mine", "tool_mcp", "tool_kept"].map(JSONValue.string)
+        XCTAssertEqual(api.agentPromptPatches, [["tool_ids": .array(ids)]], "only tool_ids changes")
+        XCTAssertEqual(api.workspace["tool_mine"], mine)
+        XCTAssertEqual(api.workspace["tool_mcp"], mcp)
+        XCTAssertNotNil(api.workspace["tool_dropped"], "detached, never deleted")
+        XCTAssertFalse(api.writes.contains { $0.method == "DELETE" })
+    }
+
     /// The script skips these without --adopt-existing; the wizard shows them in its plan and adopts them.
     func testAnUnattachedToolWithAVoiceMuxNameIsAdopted() async throws {
         let api = FakeElevenLabs(agent: agent([]), workspace: ["shared1": tool("list_servers", "someone else's")])
