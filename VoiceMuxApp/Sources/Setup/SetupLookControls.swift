@@ -230,7 +230,10 @@ struct SetupLookForm<Content: View>: View {
         Form {
             Section {
                 VStack(alignment: .leading, spacing: 16) {
+                    // In line with the section headers under it: at the row's edge, a list row clips a title's
+                    // first letter where it overhangs, as Screen's "S" does.
                     SetupPageHeading(systemImage: systemImage, title: title, subtitle: subtitle)
+                        .padding(.horizontal, 16)
                     if let preview {
                         SetupLivePreview(settings: settings, parts: preview, menu: menu)
                     }
