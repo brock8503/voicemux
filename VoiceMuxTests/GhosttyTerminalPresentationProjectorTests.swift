@@ -106,6 +106,26 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         )
     }
 
+    /// Ghostty's renderer draws the floor of the surface's points times the scale. 36 columns and 70 rows of a
+    /// 35 x 67 px cell at 3x, with 14 overscan rows split below and above, is a 1260 x 5628 px surface: its frame
+    /// must floor back to that for every split. Summed row heights came to 1875.9999 pt for some, one pixel
+    /// short, and the pane never showed its first frame.
+    func testASurfaceFrameFloorsToItsPixelSizeAt36ColumnsAnd84RowsOn3x() throws {
+        let layout = try XCTUnwrap(GhosttyCompositeViewportLayout(
+            bounds: CGRect(x: 0, y: 0, width: 430, height: 932),
+            grid: .init(columns: 36, rows: 70),
+            cellMetrics: .init(pixelWidth: 35, pixelHeight: 67, contentScale: 3)
+        ))
+        let pane = GhosttyTerminalGridRect(x: 0, y: 0, columns: 36, rows: 70)
+
+        for below in UInt32(0)...14 {
+            let frame = layout.surfaceFrame(for: pane, rowsBelow: below, rowsAbove: 14 - below)
+            XCTAssertEqual(Int(frame.width * 3), 1260, "below \(below)")
+            XCTAssertEqual(Int(frame.height * 3), 5628, "below \(below)")
+            XCTAssertEqual(frame.minY, layout.origin.y - CGFloat(14 - below) * 67 / 3, accuracy: 1e-9)
+        }
+    }
+
     /// A grid wider than the viewport (a wider client owns the window) is fitted to its width: the panes show at
     /// that scale from the left edge, top unchanged, and a pane's points map onto the fitted canvas in proportion.
     func testAWiderGridIsFittedToTheViewportsWidth() throws {

@@ -830,22 +830,15 @@ private final class GhosttyCompositeViewportContainerView: UIView,
                 container.allowsDiagonalScroll = allowsDiagonalScroll
                 // The agent's highlight outlines panes with this same `frame(for:)`
                 // (`AgentHighlightViewportAnchors`); keep the two on one layout.
-                var targetFrame = layout.frame(for: visibleFrame)
-                if visibleFrame.y + visibleFrame.rows >= grid.rows {
-                    targetFrame.size.height += CGFloat(
-                        TerminalBottomOverscan.rows(cellHeight: layout.cellSize.height)
-                    ) * layout.cellSize.height
-                }
+                let rowsBelow = visibleFrame.y + visibleFrame.rows >= grid.rows
+                    ? UInt32(TerminalBottomOverscan.rows(cellHeight: layout.cellSize.height)) : 0
                 // A top pane's surface starts its rows above the bounds, so tmux's first row lands at the top.
-                if visibleFrame.y == 0 {
-                    let above = CGFloat(
-                        TerminalTopOverscan.rows(
-                            cellHeight: layout.cellSize.height, scale: CGFloat(cell.contentScale)
-                        )
-                    ) * layout.cellSize.height
-                    targetFrame.origin.y -= above
-                    targetFrame.size.height += above
-                }
+                let rowsAbove = visibleFrame.y == 0
+                    ? UInt32(TerminalTopOverscan.rows(
+                        cellHeight: layout.cellSize.height, scale: CGFloat(cell.contentScale)
+                    ))
+                    : 0
+                let targetFrame = layout.surfaceFrame(for: visibleFrame, rowsBelow: rowsBelow, rowsAbove: rowsAbove)
                 let shown = layout.fittedFrame(targetFrame)
                 guard place(container, size: targetFrame.size, shown: shown, scale: layout.fitScale) else {
                     updateCover(of: container, frame: shown)

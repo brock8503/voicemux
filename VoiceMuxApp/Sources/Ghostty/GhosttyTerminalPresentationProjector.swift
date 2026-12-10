@@ -607,6 +607,9 @@ struct GhosttyCompositeViewportLayout: Equatable {
     let fitScale: CGFloat
     /// The viewport's width, in points, which the pan range is measured against.
     private let boundsWidth: CGFloat
+    /// A cell's size in device pixels, and the pixels per point, for surface frames in whole pixels.
+    private let cellPixels: CGSize
+    private let pixelScale: CGFloat
 
     /// How far the canvas can pan left, in screen points (after `fitScale`) before its right edge meets the
     /// viewport's: 0 when the canvas is no wider than the viewport.
@@ -634,6 +637,8 @@ struct GhosttyCompositeViewportLayout: Equatable {
               cellMetrics.contentScale > 0
         else { return nil }
         let scale = CGFloat(cellMetrics.contentScale)
+        pixelScale = scale
+        cellPixels = CGSize(width: CGFloat(cellMetrics.pixelWidth), height: CGFloat(cellMetrics.pixelHeight))
         cellSize = CGSize(
             width: CGFloat(cellMetrics.pixelWidth) / scale,
             height: CGFloat(cellMetrics.pixelHeight) / scale
@@ -662,11 +667,16 @@ struct GhosttyCompositeViewportLayout: Equatable {
         boundsWidth = bounds.width
     }
 
-    private init(origin: CGPoint, canvasSize: CGSize, cellSize: CGSize, boundsWidth: CGFloat) {
+    private init(
+        origin: CGPoint, canvasSize: CGSize, cellSize: CGSize, boundsWidth: CGFloat,
+        cellPixels: CGSize, pixelScale: CGFloat
+    ) {
         self.origin = origin
         self.canvasSize = canvasSize
         self.cellSize = cellSize
         self.boundsWidth = boundsWidth
+        self.cellPixels = cellPixels
+        self.pixelScale = pixelScale
         fitScale = 1
     }
 
@@ -678,7 +688,9 @@ struct GhosttyCompositeViewportLayout: Equatable {
             origin: origin,
             canvasSize: CGSize(width: canvasSize.width * fitScale, height: canvasSize.height * fitScale),
             cellSize: CGSize(width: cellSize.width * fitScale, height: cellSize.height * fitScale),
-            boundsWidth: boundsWidth
+            boundsWidth: boundsWidth,
+            cellPixels: cellPixels,
+            pixelScale: pixelScale
         )
     }
 
@@ -699,6 +711,20 @@ struct GhosttyCompositeViewportLayout: Equatable {
             y: origin.y + CGFloat(gridRect.y) * cellSize.height,
             width: CGFloat(gridRect.columns) * cellSize.width,
             height: CGFloat(gridRect.rows) * cellSize.height
+        )
+    }
+
+    /// Where the surface of the pane at `gridRect` sits, in this layout's points: `rowsBelow` more rows past its
+    /// bottom and `rowsAbove` more over its top. Its size is whole device pixels over the scale. The renderer
+    /// draws the floor of points times scale, and row heights summed in points can land a hair under: 84 rows of
+    /// a 67 px cell at 3x came to 1875.9999 pt, a 5627 px frame for a 5628 px surface, which never showed.
+    func surfaceFrame(for gridRect: GhosttyTerminalGridRect, rowsBelow: UInt32, rowsAbove: UInt32) -> CGRect {
+        let rows = CGFloat(UInt64(gridRect.rows) + UInt64(rowsBelow) + UInt64(rowsAbove))
+        return CGRect(
+            x: origin.x + CGFloat(gridRect.x) * cellSize.width,
+            y: origin.y + CGFloat(gridRect.y) * cellSize.height - CGFloat(rowsAbove) * cellPixels.height / pixelScale,
+            width: CGFloat(gridRect.columns) * cellPixels.width / pixelScale,
+            height: rows * cellPixels.height / pixelScale
         )
     }
 }
