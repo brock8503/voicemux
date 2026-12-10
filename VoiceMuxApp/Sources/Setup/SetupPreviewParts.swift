@@ -135,6 +135,8 @@ private enum SetupPreviewSizing {
     /// Between the screen's edge and the chrome.
     static let inset: CGFloat = 8
     static let cornerRadius: CGFloat = 16
+    /// The width the phone's own chrome spans, which the previews are laid out at.
+    @MainActor static var phoneWidth: CGFloat { UIScreen.main.bounds.width }
     static let labelFont = VoiceMuxFont.fixed(GhosttyKeyboardChromeSizing.keyLabelFontSize, weight: .semibold)
 
     static func width(of item: InputSurfaceItem) -> CGFloat {
@@ -193,15 +195,29 @@ private struct SetupPreviewItemLabel: View {
 }
 
 /// The bottom of a terminal: its background, rounded as the mini terminal is.
+/// The chrome is laid out at the phone's own width and drawn scaled down to the card, so a row shows the keys the
+/// phone's toolbar would, not fewer for the page's margins.
 private struct SetupPreviewBackdrop<Content: View>: View {
     let theme: TerminalTheme
     @ViewBuilder let content: Content
+    @State private var width: CGFloat = 0
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
         let colors = SetupPreviewTheme(theme: theme)
+        let inset = SetupPreviewSizing.inset
+        let phone = SetupPreviewSizing.phoneWidth - inset * 2
+        let available = max(width - inset * 2, 0)
+        let scale = available > 0 ? min(1, available / phone) : 1
         content
+            .frame(width: available > 0 && scale == 1 ? available : phone, alignment: .leading)
+            .fixedSize(horizontal: false, vertical: true)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { contentHeight = $0 }
+            .scaleEffect(scale, anchor: .topLeading)
+            .frame(width: available, height: contentHeight * scale, alignment: .topLeading)
+            .padding(inset)
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(SetupPreviewSizing.inset)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
             .background(colors.backdrop)
             .clipShape(RoundedRectangle(cornerRadius: SetupPreviewSizing.cornerRadius, style: .continuous))
             .overlay {
