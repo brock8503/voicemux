@@ -221,12 +221,19 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
     private var firstResponderStateHandler: ((Bool) -> Void)?
     private var lastReportedFirstResponderState: Bool?
     private let trackpadDriver: GhosttyKeyboardCursorTrackpadDriver
+    /// Where a paste reads its text: the general pasteboard, or a fake in unit tests, whose calls to the
+    /// simulator's pasteboard server can hang.
+    private let pasteboard: any TerminalPasteboard
     lazy var floatingCursorTokenizer: UITextInputTokenizer =
         UITextInputStringTokenizer(textInput: self)
     weak var inputDelegate: UITextInputDelegate?
 
-    init(trackpadDriver: GhosttyKeyboardCursorTrackpadDriver) {
+    init(
+        trackpadDriver: GhosttyKeyboardCursorTrackpadDriver,
+        pasteboard: any TerminalPasteboard = UIPasteboard.general
+    ) {
         self.trackpadDriver = trackpadDriver
+        self.pasteboard = pasteboard
         super.init(frame: .zero)
     }
 
@@ -759,7 +766,7 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
     override func paste(_ sender: Any?) {
         guard
             isInputEnabled,
-            let text = UIPasteboard.general.string,
+            let text = pasteboard.string,
             !text.isEmpty
         else {
             return

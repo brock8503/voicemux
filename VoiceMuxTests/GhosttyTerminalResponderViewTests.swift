@@ -3,12 +3,8 @@ import XCTest
 @testable import VoiceMux
 
 final class GhosttyTerminalResponderViewTests: XCTestCase {
-    /// The paste tests set the general pasteboard, a synchronous XPC call to the simulator's pasteboard server that
-    /// once never returned and held a run for an hour. Every test here takes a second at most.
-    override func setUp() {
-        super.setUp()
-        armHangWatchdog(limit: 60, blocker: "the general pasteboard's XPC call")
-    }
+    // The paste tests read a fake pasteboard: setting the general one is a synchronous XPC call to the simulator's
+    // pasteboard server, which once never returned and held a run for an hour.
 
     @MainActor
     func testResponderReportsTextWhenEnabled() {
@@ -160,7 +156,10 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
 
     @MainActor
     func testPasteUsesPasteHandlerInsteadOfRawTextHandler() {
-        let view = GhosttyTerminalResponderUIView(trackpadDriver: GhosttyKeyboardCursorTrackpadDriver())
+        let pasteboard = FakePasteboard()
+        let view = GhosttyTerminalResponderUIView(
+            trackpadDriver: GhosttyKeyboardCursorTrackpadDriver(), pasteboard: pasteboard
+        )
         var rawText: [String] = []
         var pastedText: [String] = []
 
@@ -179,7 +178,7 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
             sendKeyEvent: { _ in true }
         )
 
-        UIPasteboard.general.string = "first\nsecond"
+        pasteboard.string = "first\nsecond"
         view.paste(nil)
 
         XCTAssertTrue(rawText.isEmpty)
@@ -188,7 +187,10 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
 
     @MainActor
     func testPasteIgnoresEmptyPasteboardString() {
-        let view = GhosttyTerminalResponderUIView(trackpadDriver: GhosttyKeyboardCursorTrackpadDriver())
+        let pasteboard = FakePasteboard()
+        let view = GhosttyTerminalResponderUIView(
+            trackpadDriver: GhosttyKeyboardCursorTrackpadDriver(), pasteboard: pasteboard
+        )
         var pastedText: [String] = []
 
         view.update(
@@ -203,7 +205,7 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
             sendKeyEvent: { _ in true }
         )
 
-        UIPasteboard.general.string = ""
+        pasteboard.string = ""
         view.paste(nil)
 
         XCTAssertTrue(pastedText.isEmpty)
@@ -989,8 +991,12 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
     }
 
     @MainActor
-    private func composingView(_ sent: Sent) -> GhosttyTerminalResponderUIView {
-        let view = GhosttyTerminalResponderUIView(trackpadDriver: GhosttyKeyboardCursorTrackpadDriver())
+    private func composingView(
+        _ sent: Sent, pasteboard: FakePasteboard = FakePasteboard()
+    ) -> GhosttyTerminalResponderUIView {
+        let view = GhosttyTerminalResponderUIView(
+            trackpadDriver: GhosttyKeyboardCursorTrackpadDriver(), pasteboard: pasteboard
+        )
         view.update(
             isEnabled: true,
             wantsFirstResponder: true,
@@ -1178,10 +1184,11 @@ final class GhosttyTerminalResponderViewTests: XCTestCase {
     @MainActor
     func testPasteCancelsTheDraftAndPastesOnce() {
         let sent = Sent()
-        let view = composingView(sent)
+        let pasteboard = FakePasteboard()
+        let view = composingView(sent, pasteboard: pasteboard)
 
         view.setMarkedText("ni", selectedRange: NSRange(location: 2, length: 0))
-        UIPasteboard.general.string = "PASTE"
+        pasteboard.string = "PASTE"
         view.paste(nil)
 
         XCTAssertNil(view.markedTextRange)
