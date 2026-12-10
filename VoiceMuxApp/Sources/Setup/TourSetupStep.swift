@@ -78,6 +78,10 @@ private struct TourSetupPage: View {
     let context: SetupContext
     @ObservedObject private var model: VoiceMuxRootModel
     @State private var selection = TourCard.composer
+    /// Compact in landscape on a phone: the cards turn sideways and shorter, so a card's words show above Next.
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    private var isShort: Bool { verticalSizeClass == .compact }
 
     init(context: SetupContext) {
         self.context = context
@@ -93,7 +97,7 @@ private struct TourSetupPage: View {
             )
             TabView(selection: $selection) {
                 ForEach(TourCard.allCases) { card in
-                    TourCardView(card: card, settings: settings)
+                    TourCardView(card: card, settings: settings, isSideways: isShort)
                         .padding(.horizontal, 2)
                         .tag(card)
                         .accessibilityElement(children: .contain)
@@ -101,7 +105,7 @@ private struct TourSetupPage: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: 300)
+            .frame(height: isShort ? 150 : 300)
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("setup.tour.pager")
             .accessibilityValue("\(index + 1) of \(TourCard.allCases.count)")
@@ -111,13 +115,17 @@ private struct TourSetupPage: View {
     }
 }
 
-/// A card: its demo in the terminal's colours, then its title and words.
+/// A card: its demo in the terminal's colours, then its title and words; sideways, the words beside the demo.
 private struct TourCardView: View {
     let card: TourCard
     let settings: TerminalSettings
+    var isSideways = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        let layout = isSideways
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: 10))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+        layout {
             TourTerminal(theme: settings.theme) {
                 switch card {
                 case .composer: TourComposerDemo(theme: settings.theme)
