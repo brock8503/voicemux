@@ -308,6 +308,9 @@ struct GhosttyComposerInputLayout: Layout {
 struct GhosttyComposeBar: View {
     /// The side of the bar's round controls' frames (attach, dictation, send): a full 44-point touch.
     static let controlSide: CGFloat = 44
+    /// The send button's circle: one of the accent circles.
+    static func sendDiameter(isCompact: Bool) -> CGFloat { AccentCircleMetrics.diameter(isCompact: isCompact) }
+    @ScreenIsCompact private var isCompactScreen
 
     /// What every composer's empty field says: the terminal's, the agent's and Home's.
     static let placeholder = "Compose\u{2026}"
@@ -1043,12 +1046,12 @@ struct GhosttyComposeBar: View {
                         .tint(AgentAccent.onFill)
                 } else {
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(size: AccentCircleMetrics.glyphSize(isCompact: isCompactScreen), weight: .bold))
                         .symbolRenderingMode(.monochrome)
                         .foregroundStyle(AgentAccent.onFill)
                 }
             }
-                .frame(width: 34, height: 34)
+                .frame(width: Self.sendDiameter(isCompact: isCompactScreen), height: Self.sendDiameter(isCompact: isCompactScreen))
                 .frame(width: Self.controlSide, height: Self.controlSide)
         }
         .buttonStyle(GhosttyComposerPressButtonStyle())

@@ -7,8 +7,8 @@ import UIKit
 /// The orb as a button, the same wherever it is: the terminal's toolbar, Home's bar, the agent's bar and the
 /// drawer's top right. Its size is fixed, like the toolbar keys beside it, at every text size.
 enum AgentOrbButtonMetrics {
-    /// The orb's drawn diameter: the composer's send button's size.
-    static let diameter: CGFloat = 34
+    /// The orb's drawn diameter: one of the accent circles, the composer's send button's size.
+    static func diameter(isCompact: Bool) -> CGFloat { AccentCircleMetrics.diameter(isCompact: isCompact) }
     /// The button's tap target: the toolbar orb's, its 38-point key with the group's touch padding around it.
     static let target = CGSize(width: 44, height: GhosttyKeyboardChromeSizing.baselineHeight)
 }

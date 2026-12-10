@@ -75,7 +75,8 @@ struct AgentDockView: View {
     }
 
     static let placeholder = GhosttyComposeBar.placeholder
-    static let orbDiameter = AgentOrbButtonMetrics.diameter
+    static func orbDiameter(isCompact: Bool) -> CGFloat { AgentOrbButtonMetrics.diameter(isCompact: isCompact) }
+    @ScreenIsCompact private var isCompactScreen
 
     /// Whether the bar draws: not while the drawer is up over it.
     static func isVisible(presentation: AgentPresentation) -> Bool {
@@ -229,7 +230,7 @@ struct AgentDockView: View {
                 startVoice?()
             }
         } label: {
-            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter)
+            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter(isCompact: isCompactScreen))
                 .frame(width: AgentOrbButtonMetrics.target.width, height: AgentOrbButtonMetrics.target.height)
                 .contentShape(Rectangle())
         }

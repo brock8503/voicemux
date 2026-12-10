@@ -146,6 +146,41 @@ struct VoiceMuxLegacyBarTint: ViewModifier {
     }
 }
 
+/// The accent circle buttons are one family, one size: the agent's orb wherever it's a button, a composer's send
+/// button and the menu's swipe Edit button. Smaller on compact screens (`GhosttyPhoneChromeLayout.isCompact`:
+/// landscape, or under 420 points wide), where the toolbar's groups go compact too.
+enum AccentCircleMetrics {
+    static let regularDiameter: CGFloat = 34
+    static let compactDiameter: CGFloat = 30
+
+    nonisolated static func diameter(isCompact: Bool) -> CGFloat {
+        isCompact ? compactDiameter : regularDiameter
+    }
+
+    /// The glyph in a circle (the send button's arrow, the Edit button's pencil), in step with the circle.
+    nonisolated static func glyphSize(isCompact: Bool) -> CGFloat {
+        isCompact ? 14 : 16
+    }
+}
+
+/// Whether the screen the app is on is compact, as `GhosttyPhoneChromeLayout.isCompact` says: for views that
+/// aren't handed the terminal's chrome layout. The size class is read so a turn of the phone redraws the view.
+@MainActor
+@propertyWrapper
+struct ScreenIsCompact: DynamicProperty {
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+
+    init() {}
+
+    var wrappedValue: Bool {
+        _ = verticalSizeClass
+        let screen = UIApplication.shared.connectedScenes
+            .compactMap { ($0 as? UIWindowScene)?.screen.bounds.size }
+            .first ?? .zero
+        return GhosttyPhoneChromeLayout(screenSize: screen).isCompact
+    }
+}
+
 /// The app's accent, which follows the terminal theme on show: `voicemuxAppTheme` sets the theme it reads.
 @MainActor
 enum VoiceMuxAccent {

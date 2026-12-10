@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The agent's own toolbar while it has nothing to report: the composer to type to it and the orb to talk to it
-/// (still, the size of the composer's send button),
+/// (still, one of the accent circles, the size of the composer's send button),
 /// in a group like the terminal toolbar's composer and keyboard, on the trailing edge of its own row.
 struct AgentIdleToolbar: View {
     @ObservedObject var session: AgentSession
@@ -16,7 +16,8 @@ struct AgentIdleToolbar: View {
     /// This toolbar's orb among `ToolbarPanelClearance.voiceOrbs`.
     @State private var orbID = UUID()
 
-    static let orbDiameter = AgentOrbButtonMetrics.diameter
+    static func orbDiameter(isCompact: Bool) -> CGFloat { AgentOrbButtonMetrics.diameter(isCompact: isCompact) }
+    @ScreenIsCompact private var isCompactScreen
     private static let spacing: CGFloat = 2
     private static let padding: CGFloat = 5
 
@@ -43,7 +44,7 @@ struct AgentIdleToolbar: View {
                     action: onText
                 )
                 Button { onVoice?() } label: {
-                    AgentOrb(level: 0, activity: .listening, diameter: Self.orbDiameter, isStill: true)
+                    AgentOrb(level: 0, activity: .listening, diameter: Self.orbDiameter(isCompact: isCompactScreen), isStill: true)
                         .frame(width: GhosttyKeyboardChromeSizing.dockButtonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight)
                         // The group's padding, which the buttons supply themselves so each takes touches over
                         // its full height.

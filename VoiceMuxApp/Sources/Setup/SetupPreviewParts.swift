@@ -325,10 +325,14 @@ struct SetupComposerPreview: View {
                     Image(systemName: "mic")
                         .font(.system(size: 18, weight: .regular))
                         .accessibilityHidden(true)
+                    // The compact accent circle, as the preview's toolbar uses the compact keys.
                     Image(systemName: "arrow.up")
-                        .font(.system(size: 16, weight: .bold))
+                        .font(.system(size: AccentCircleMetrics.glyphSize(isCompact: true), weight: .bold))
                         .foregroundStyle(colors.onAccent)
-                        .frame(width: AgentOrbButtonMetrics.diameter, height: AgentOrbButtonMetrics.diameter)
+                        .frame(
+                            width: AccentCircleMetrics.diameter(isCompact: true),
+                            height: AccentCircleMetrics.diameter(isCompact: true)
+                        )
                         .background { Circle().fill(colors.accent) }
                         .accessibilityHidden(true)
                 }

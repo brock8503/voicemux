@@ -153,7 +153,8 @@ struct AgentDrawerView: View {
     static let lineTransition: AnyTransition = .move(edge: .top).combined(with: .opacity)
     static let lineAnimation: Animation = .easeOut(duration: 0.2)
 
-    static let voiceOrbDiameter = AgentOrbButtonMetrics.diameter
+    static func voiceOrbDiameter(isCompact: Bool) -> CGFloat { AgentOrbButtonMetrics.diameter(isCompact: isCompact) }
+    @ScreenIsCompact private var isCompactScreen
     /// Clears the sheet's grabber above the orb's button.
     static let orbRowTopPadding: CGFloat = 12
 
@@ -163,7 +164,7 @@ struct AgentDrawerView: View {
     private var voiceButton: some View {
         if let startVoice {
             Button { startVoice() } label: {
-                AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.voiceOrbDiameter)
+                AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.voiceOrbDiameter(isCompact: isCompactScreen))
                     .frame(width: AgentOrbButtonMetrics.target.width, height: AgentOrbButtonMetrics.target.height)
                     .contentShape(Rectangle())
             }

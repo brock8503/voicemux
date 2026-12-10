@@ -12,7 +12,8 @@ struct AgentAskBar: View {
 
     static let placeholder = GhosttyComposeBar.placeholder
     static let height: CGFloat = 52
-    static let orbDiameter = AgentOrbButtonMetrics.diameter
+    static func orbDiameter(isCompact: Bool) -> CGFloat { AgentOrbButtonMetrics.diameter(isCompact: isCompact) }
+    @ScreenIsCompact private var isCompactScreen
 
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     @State private var width: CGFloat = 0
@@ -97,7 +98,7 @@ struct AgentAskBar: View {
             startVoice?()
         } label: {
             // The 52 pt square keeps the orb 9 pt in from the bar's ends, and the tap target full height.
-            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter)
+            AgentMeteredOrb(meter: session.meter, activity: session.activity, diameter: Self.orbDiameter(isCompact: isCompactScreen))
                 .frame(width: Self.height, height: Self.height)
                 .contentShape(Rectangle())
         }

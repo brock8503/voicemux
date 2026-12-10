@@ -1168,13 +1168,13 @@ enum TerminalNavigationIndicator: Equatable {
 /// How a list row's swipe settles: open on its Edit button, or closed. Only a mostly sideways drag counts, so a
 /// drag up or down scrolls the list instead.
 struct TerminalNavigationSwipe {
-    /// How far a row opens on its Edit button: as wide as Home's swipe actions, which the system draws as a 50-point
-    /// circle with 10 points either side from iOS 26 and as a 74-point column before it.
+    /// How far a row opens on its Edit button: as wide as Home's swipe actions, 70 points from iOS 26 and 74
+    /// before it.
     static var editWidth: CGFloat {
         if #available(iOS 26.0, *) { 70 } else { 74 }
     }
-    /// The Edit button's circle from iOS 26, as the system draws Home's.
-    static let editCircleDiameter: CGFloat = 50
+    /// The Edit button's circle: one of the accent circles, the composer's send button's size.
+    static func editCircleDiameter(isCompact: Bool) -> CGFloat { AccentCircleMetrics.diameter(isCompact: isCompact) }
     /// How far a drag goes left to open a row, or right to close an open one.
     static let threshold: CGFloat = 40
 
@@ -1215,7 +1215,7 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
 
     /// How far a sideways drag under way has gone; nil with none.
     @State private var dragWidth: CGFloat?
-    @Environment(\.voicemuxAppTheme) private var theme
+    @ScreenIsCompact private var isCompactScreen
 
     private var isOpen: Bool { editingRowID == rowID }
 
@@ -1263,35 +1263,20 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
             ))
     }
 
-    /// Home's swipe buttons' accent, from the same source.
-    private var accent: Color { theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill }
-
-    /// Drawn as the system draws Home's swipe buttons: the glyph alone, in white on the accent, in a circle from
-    /// iOS 26 and filling the row's height before it.
+    /// Drawn as the composer's send button is: an accent circle of the same size, its glyph in the accent's ink.
     private var editButton: some View {
         Button {
             close()
             onEdit()
         } label: {
-            Group {
-                if #available(iOS 26.0, *) {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 17))
-                        .frame(
-                            width: TerminalNavigationSwipe.editCircleDiameter,
-                            height: TerminalNavigationSwipe.editCircleDiameter
-                        )
-                        .background { Circle().fill(accent) }
-                } else {
-                    Image(systemName: "pencil")
-                        .font(.system(size: 22))
-                        .frame(maxWidth: .infinity, maxHeight: .infinity)
-                        // Square: a bare color would take the menu card's rounded shape.
-                        .background { Rectangle().fill(accent) }
-                }
-            }
-            .foregroundStyle(.white)
-            .frame(width: TerminalNavigationSwipe.editWidth)
+            let diameter = TerminalNavigationSwipe.editCircleDiameter(isCompact: isCompactScreen)
+            Image(systemName: "pencil")
+                .font(.system(size: AccentCircleMetrics.glyphSize(isCompact: isCompactScreen), weight: .bold))
+                .symbolRenderingMode(.monochrome)
+                .foregroundStyle(AgentAccent.onFill)
+                .frame(width: diameter, height: diameter)
+                .background { Circle().fill(AgentAccent.fill) }
+                .frame(width: TerminalNavigationSwipe.editWidth)
             .frame(maxHeight: .infinity)
             .contentShape(Rectangle())
         }
