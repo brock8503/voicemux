@@ -45,6 +45,7 @@ final class SetupLookStepsTests: XCTestCase {
     func testMakeItYoursPage() {
         let page = pages(AppearanceSetupStep(context: makeContext()), .full)[0]
         XCTAssertEqual(page.identifier, "setup.page.appearance.look")
+        XCTAssertTrue(page.scrollsItself, "Make it yours is a Form")
         XCTAssertEqual(page.primary.title, "Next")
         XCTAssertNil(page.secondary)
     }
@@ -57,6 +58,7 @@ final class SetupLookStepsTests: XCTestCase {
         )
         XCTAssertEqual(focused.map(\.primary.title), ["Next", "Next", "Done"])
         XCTAssertTrue(focused.allSatisfy { $0.secondary == nil })
+        XCTAssertTrue(focused.allSatisfy(\.scrollsItself), "the Terminal pages are Forms")
         let full = pages(TerminalLookSetupStep(context: makeContext()), .full)
         XCTAssertEqual(full.map(\.identifier), ["setup.page.terminal.theme"])
         XCTAssertEqual(full.map(\.primary.title), ["Next"])
@@ -101,6 +103,7 @@ final class SetupLookStepsTests: XCTestCase {
             ["setup.page.keyboard.keys", "setup.page.keyboard.composer", "setup.page.keyboard.menus"]
         )
         XCTAssertEqual(focused.map(\.primary.title), ["Next", "Next", "Done"])
+        XCTAssertTrue(focused.allSatisfy(\.scrollsItself), "the Keyboard & Toolbar pages are Forms")
         XCTAssertEqual(step.doneSummary(), TerminalToolbarKeys.default.compactSummary)
     }
 

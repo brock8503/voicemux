@@ -30,7 +30,8 @@ import SwiftUI
             content: AnyView(TerminalLookSetupPage(context: context, page: page)),
             primary: isLast && mode == .focused
                 ? SetupButton(title: "Done") { actions.finishStep() }
-                : SetupButton(title: "Next") { isLast ? actions.finishStep() : actions.next() }
+                : SetupButton(title: "Next") { isLast ? actions.finishStep() : actions.next() },
+            scrollsItself: true
         )
     }
 
@@ -45,60 +46,34 @@ private struct TerminalLookSetupPage: View {
 
     var body: some View {
         let model = context.model
+        let bindings = SetupLookBindings(writer: model)
         switch page {
         case .theme:
-            SetupLookPage(context: context, title: "Theme") { settings in
-                SetupLivePreview(settings: settings, parts: [.terminal])
-                SetupThemeChips(writer: model)
+            SetupLookForm(context: context, systemImage: "paintpalette", title: "Theme", preview: [.terminal]) { _ in
+                Section(voiceMuxHeader: "Theme") {
+                    TerminalThemePicker(selection: bindings.theme)
+                        .settingSourceLine(SetupSettingSourceLine(model: model, key: .theme, title: "Theme"))
+                }
+                .homeListRowSurface()
             }
         case .text:
-            SetupLookPage(context: context, title: "Text size") { settings in
-                SetupLivePreview(settings: settings, parts: [.terminal])
-                VStack(alignment: .leading, spacing: 8) {
-                    SetupSectionLabel(SetupLookRules.fontSizeLabel(settings.fontSize))
-                    SetupFontSizeControl(writer: model)
+            SetupLookForm(context: context, systemImage: "textformat.size", title: "Text size", preview: [.terminal]) { settings in
+                Section(voiceMuxHeader: "Font") {
+                    TerminalFontSizeRows(
+                        fontSize: settings.fontSize,
+                        useDefault: bindings.useDefaultFontSize,
+                        explicitSize: bindings.explicitFontSize,
+                        sourceLine: SetupSettingSourceLine(model: model, key: .fontSize, title: "Font size")
+                    )
+                    TerminalPinchToggle(isOn: bindings.pinchResizesText)
                 }
-                Toggle(isOn: Binding(
-                    get: { settings.pinchResizesText },
-                    set: { SetupLookEdits.setPinchResizesText($0, writer: model) }
-                )) {
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text("Pinch to resize text")
-                        SetupFootnote(settings.pinchResizesText
-                            ? "Pinching the terminal changes its text size. Zoom panes from the menu."
-                            : "Pinching the terminal zooms in and out of panes.")
-                    }
-                }
-                .accessibilityIdentifier("setup.pinch")
+                .homeListRowSurface()
             }
         case .screen:
-            SetupLookPage(context: context, title: "Screen") { settings in
-                Toggle("Keep screen on", isOn: Binding(
-                    get: { settings.keepsScreenOn },
-                    set: { SetupLookEdits.setKeepsScreenOn($0, writer: model) }
-                ))
-                .accessibilityIdentifier("setup.keep-screen-on")
-                Toggle("Tall terminal", isOn: Binding(
-                    get: { settings.usesTallTerminal },
-                    set: { SetupLookEdits.setUsesTallTerminal($0, writer: model) }
-                ))
-                .accessibilityIdentifier("setup.tall-terminal")
-                VStack(alignment: .leading, spacing: 8) {
-                    SetupSectionLabel("TERMINAL WIDTH · \(settings.terminalWidthPercent)%")
-                    Slider(
-                        value: Binding(
-                            get: { Double(settings.terminalWidthPercent) },
-                            set: { SetupLookEdits.setTerminalWidthPercent(Int($0.rounded()), writer: model) }
-                        ),
-                        in: Double(TerminalSettings.terminalWidthPercentRange.lowerBound)
-                            ... Double(TerminalSettings.terminalWidthPercentRange.upperBound),
-                        step: Double(TerminalSettings.terminalWidthPercentStep)
-                    )
-                    .accessibilityLabel("Terminal width")
-                    .accessibilityIdentifier("setup.terminal-width")
-                    .accessibilityValue("\(settings.terminalWidthPercent)%")
-                    SetupFootnote("Wider than the screen, the terminal scrolls left and right, and swiping no longer switches windows.")
-                }
+            SetupLookForm(context: context, systemImage: "iphone", title: "Screen", preview: nil) { _ in
+                TerminalWidthSection(percent: bindings.terminalWidthPercent, screenColumns: model.focusedScreenColumns)
+                TerminalTallTerminalSection(isOn: bindings.usesTallTerminal)
+                TerminalKeepScreenOnSection(isOn: bindings.keepsScreenOn)
             }
         }
     }

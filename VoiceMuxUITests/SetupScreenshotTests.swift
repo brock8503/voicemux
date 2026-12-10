@@ -303,8 +303,9 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
     // MARK: Tour, Make it yours, Terminal, Keyboard & Toolbar
 
     private func swipePageUp(times: Int = 1) {
+        let page = app.collectionViews.firstMatch.exists ? app.collectionViews.firstMatch : app.scrollViews.firstMatch
         for _ in 0..<times {
-            app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+            page.swipeUp(velocity: .slow)
         }
     }
 
@@ -315,7 +316,14 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         }
         try captureBeforeAnySession("tour-agent-dots", environment: environment) {
             self.waitFor("setup.page.tour.cards")
-            self.app.buttons["setup.tour.name.agentDots"].tap()
+            let pager = self.app.descendants(matching: .any)["setup.tour.pager"].firstMatch
+            // In landscape before features' sideways card, the pager is under the fold and not in the tree.
+            guard pager.waitForExistence(timeout: 2) else { return }
+            for shown in 2...5 {
+                guard pager.exists, pager.isHittable else { return }
+                pager.swipeLeft()
+                _ = pager.waitForValue("\(shown) of 5", timeout: 3)
+            }
         }
     }
 
@@ -330,10 +338,13 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         }
         try capture("look-latte-chosen", theme: .dracula, environment: environment) {
             self.waitFor("setup.page.appearance.look")
-            self.swipePageUp()
-            self.app.descendants(matching: .any)["setup.theme.voicemuxLight"].firstMatch.tap()
+            let latte = self.app.descendants(matching: .any)["settings.theme"].firstMatch.buttons["Latte"]
+            for _ in 0..<10 where !(latte.exists && latte.isHittable) {
+                self.swipePageUp()
+            }
+            latte.tap()
             self.swipePageUp(times: 2)
-            self.app.scrollViews.firstMatch.swipeDown(velocity: .slow)
+            self.app.collectionViews.firstMatch.swipeDown(velocity: .slow)
         }
     }
 

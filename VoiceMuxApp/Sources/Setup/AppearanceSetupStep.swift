@@ -22,7 +22,8 @@ import SwiftUI
         SetupPage(
             identifier: "setup.page.appearance.look",
             content: AnyView(AppearanceSetupPage(context: context)),
-            primary: SetupButton(title: "Next") { actions.finishStep() }
+            primary: SetupButton(title: "Next") { actions.finishStep() },
+            scrollsItself: true
         )
     }
 
@@ -36,28 +37,38 @@ private struct AppearanceSetupPage: View {
 
     var body: some View {
         let model = context.model
-        SetupLookPage(
+        let bindings = SetupLookBindings(writer: model)
+        SetupLookForm(
             context: context,
+            systemImage: "paintpalette",
             title: "Make it yours",
-            subtitle: "Change anything here and watch the preview. All of it lives in Settings, or in tmux with the plugin."
+            subtitle: "Change anything here and watch the preview. All of it lives in Settings, or in tmux with the plugin.",
+            preview: .all
         ) { settings in
-            SetupLivePreview(settings: settings, parts: .all, menu: .sample)
-            VStack(alignment: .leading, spacing: 8) {
-                SetupSectionLabel("THEME")
-                SetupThemeChips(writer: model)
+            Section(voiceMuxHeader: "Theme") {
+                TerminalThemePicker(selection: bindings.theme)
+                    .settingSourceLine(SetupSettingSourceLine(model: model, key: .theme, title: "Theme"))
             }
-            VStack(alignment: .leading, spacing: 8) {
-                SetupSectionLabel(SetupLookRules.fontSizeLabel(settings.fontSize))
-                SetupFontSizeControl(writer: model)
+            .homeListRowSurface()
+
+            Section(voiceMuxHeader: "Font") {
+                TerminalFontSizeRows(
+                    fontSize: settings.fontSize,
+                    useDefault: bindings.useDefaultFontSize,
+                    explicitSize: bindings.explicitFontSize,
+                    sourceLine: SetupSettingSourceLine(model: model, key: .fontSize, title: "Font size")
+                )
             }
-            VStack(alignment: .leading, spacing: 8) {
-                SetupSectionLabel("TOOLBAR KEYS")
-                SetupToolbarKeyChips(writer: model)
-                if let note = SetupLookRules.toolbarNote(tmuxSetsToolbar: model.setupTmuxSetsToolbar) {
-                    SetupFootnote(note)
-                }
-            }
-            SetupSettingsNote("Also: per-app keyboards, aliases, composer row, keep screen on, links at rest.")
+            .homeListRowSurface()
+
+            TerminalToolbarKeysSections(
+                settings: bindings.inputLists,
+                header: "Toolbar keys",
+                footer: [
+                    SetupLookRules.toolbarNote(tmuxSetsToolbar: model.setupTmuxSetsToolbar),
+                    "Also in Settings: per-app keyboards, aliases, composer row, keep screen on, links at rest.",
+                ].compactMap(\.self).joined(separator: " ")
+            )
         }
     }
 }

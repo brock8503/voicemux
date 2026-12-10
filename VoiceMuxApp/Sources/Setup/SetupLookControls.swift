@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Where the setup wizard's look and key controls read and write settings. Every edit applies at once, as Settings'
+/// Where the setup wizard's look and key pages read and write settings. Every edit applies at once, as Settings'
 /// do. `VoiceMuxRootModel` is the app's; the tests use a fake.
 @MainActor
 protocol SetupSettingsWriting: AnyObject {
@@ -10,8 +10,6 @@ protocol SetupSettingsWriting: AnyObject {
     var setupTmuxSetsToolbar: Bool { get }
     /// The settings the shown server's tmux config sets.
     var setupTmuxSets: Set<TerminalSettingKey> { get }
-    /// The settings this iPhone pins over every server's tmux config.
-    var setupPinnedKeys: Set<TerminalSettingKey> { get }
     /// Sets a setting tmux can set and pins it on this iPhone, so the pick wins over the server's.
     func setupSetPinned(_ key: TerminalSettingKey, _ mutation: @escaping (inout TerminalSettings) -> Void)
     /// Sets a setting only this iPhone has; `change` names it in the log.
@@ -31,10 +29,6 @@ extension VoiceMuxRootModel: SetupSettingsWriting {
 
     var setupTmuxSets: Set<TerminalSettingKey> {
         Set(TerminalSettingKey.allCases.filter { tmuxValueDescription(of: $0, serverID: settingsServerID) != nil })
-    }
-
-    var setupPinnedKeys: Set<TerminalSettingKey> {
-        terminalSettings.overriddenKeys
     }
 
     /// As Settings does: where the server's tmux sets `key`, the pick is pinned even when it is the server's own
@@ -63,62 +57,8 @@ extension VoiceMuxRootModel: SetupSettingsWriting {
     }
 }
 
-/// What the controls' chips show and what tapping one does, apart from the views.
+/// What the look and key pages say, apart from the views.
 enum SetupLookRules {
-    /// The key chips: the toolbar's keys (on), then the default keys not on it (off), in default order.
-    static func keyChips(_ keys: TerminalToolbarKeys) -> [(key: TerminalToolbarKey, isOn: Bool)] {
-        let missing = TerminalToolbarKeys.default.values.filter { !keys.values.contains($0) }
-        return keys.values.map { ($0, true) } + missing.map { ($0, false) }
-    }
-
-    /// The toolbar always keeps one key.
-    static func canRemove(_ key: TerminalToolbarKey, from keys: TerminalToolbarKeys) -> Bool {
-        keys.values.contains(key) && keys.count > 1
-    }
-
-    /// Takes an on key off the toolbar unless it is the last; puts an off key at the end.
-    static func toggling(_ key: TerminalToolbarKey, in keys: TerminalToolbarKeys) -> TerminalToolbarKeys {
-        guard keys.values.contains(key) else {
-            var added = keys
-            added.append(key)
-            return added
-        }
-        guard canRemove(key, from: keys) else { return keys }
-        return TerminalToolbarKeys(keys.values.filter { $0 != key })
-    }
-
-    /// The keys the composer row's chips offer.
-    static let composerChipKeys: [TerminalToolbarKey] = [.history, .tab, .escape, .control, .arrowUp, .arrowDown]
-
-    /// The row as it shows: an empty one holds history.
-    private static func shownComposer(_ base: [DeviceInputItem]) -> [DeviceInputItem] {
-        base.isEmpty ? [.key(.history)] : base
-    }
-
-    static func composerChipIsOn(_ key: TerminalToolbarKey, in base: [DeviceInputItem]) -> Bool {
-        shownComposer(base).contains(.key(key))
-    }
-
-    /// History alone can't go: the empty row would show it anyway.
-    static func canRemoveComposer(_ key: TerminalToolbarKey, from base: [DeviceInputItem]) -> Bool {
-        shownComposer(base) != [.key(.history)] || key != .history
-    }
-
-    /// Adds `key` to the end of the row as it shows, or takes it out; shortcuts stay where they are. A row left
-    /// empty is saved empty, so it holds history again.
-    static func togglingComposer(_ key: TerminalToolbarKey, in base: [DeviceInputItem]) -> [DeviceInputItem] {
-        let shown = shownComposer(base)
-        guard shown.contains(.key(key)) else { return shown + [.key(key)] }
-        guard canRemoveComposer(key, from: base) else { return base }
-        return shown.filter { $0 != .key(key) }
-    }
-
-    /// "FONT SIZE · 13 PT", or "FONT SIZE · DEFAULT" for the built-in size.
-    static func fontSizeLabel(_ size: Float32?) -> String {
-        guard let size else { return "FONT SIZE · DEFAULT" }
-        return "FONT SIZE · \(Int(size)) PT"
-    }
-
     /// "Dracula, 13 pt", or "Dracula, default size".
     static func lookSummary(_ settings: TerminalSettings) -> String {
         let size = settings.fontSize.map { "\(Int($0)) pt" } ?? "default size"
@@ -129,81 +69,19 @@ enum SetupLookRules {
     static func toolbarNote(tmuxSetsToolbar: Bool) -> String? {
         tmuxSetsToolbar ? "This server's tmux config sets its own toolbar; these keys are for other servers." : nil
     }
-
-    /// The line saying a pick wins over what the server's tmux sets, for theme and font size; nil when tmux sets
-    /// neither.
-    static func overrideNote(for key: TerminalSettingKey, tmuxSets: Set<TerminalSettingKey>) -> String? {
-        guard tmuxSets.contains(key) else { return nil }
-        let what: String
-        switch key {
-        case .theme: what = "theme"
-        case .fontSize: what = "font size"
-        default: return nil
-        }
-        return "Your pick overrides this server's tmux \(what) on this iPhone. Tap Default or use Settings to follow tmux again."
-    }
 }
 
-/// What each control's taps write, apart from the views so the tests can drive them.
+/// What each control's change writes, apart from the views so the tests can drive them.
 @MainActor
 enum SetupLookEdits {
-    static func themeShowsDefault(writer: some SetupSettingsWriting) -> Bool {
-        writer.setupTmuxSets.contains(.theme)
-    }
-
-    /// Whether the theme is the server's tmux one rather than this iPhone's pick.
-    static func themeFollowsTmux(writer: some SetupSettingsWriting) -> Bool {
-        themeShowsDefault(writer: writer) && !writer.setupPinnedKeys.contains(.theme)
-    }
-
-    /// Picks `theme`, or with nil follows the server's tmux theme again.
-    static func chooseTheme(_ theme: TerminalTheme?, writer: some SetupSettingsWriting) {
-        guard let theme else {
-            writer.setupFollowTmux(.theme)
-            return
-        }
+    static func setTheme(_ theme: TerminalTheme, writer: some SetupSettingsWriting) {
         writer.setupSetPinned(.theme) { $0.theme = theme }
     }
 
-    /// Default is tmux's size where the server's tmux sets one, else the built-in size.
-    static func fontSizeIsDefault(writer: some SetupSettingsWriting) -> Bool {
-        if writer.setupTmuxSets.contains(.fontSize) { return !writer.setupPinnedKeys.contains(.fontSize) }
-        return writer.setupShownSettings.fontSize == nil
-    }
-
-    /// Moving the slider pins the size, even onto tmux's own value.
-    static func setFontSize(_ size: Float32, writer: some SetupSettingsWriting) {
-        let clamped = min(max(size, TerminalSettings.minimumFontSize), TerminalSettings.maximumFontSize)
-        let followsTmux = writer.setupTmuxSets.contains(.fontSize) && !writer.setupPinnedKeys.contains(.fontSize)
-        guard clamped != writer.setupShownSettings.fontSize || followsTmux else { return }
+    /// Nil is the built-in size ("Use default size").
+    static func setFontSize(_ size: Float32?, writer: some SetupSettingsWriting) {
+        let clamped = size.map { min(max($0, TerminalSettings.minimumFontSize), TerminalSettings.maximumFontSize) }
         writer.setupSetPinned(.fontSize) { $0.fontSize = clamped }
-    }
-
-    static func chooseDefaultFontSize(writer: some SetupSettingsWriting) {
-        if writer.setupTmuxSets.contains(.fontSize) {
-            writer.setupFollowTmux(.fontSize)
-        } else {
-            writer.setupSetPinned(.fontSize) { $0.fontSize = nil }
-        }
-    }
-
-    static func toggleKey(_ key: TerminalToolbarKey, writer: some SetupSettingsWriting) {
-        let keys = writer.setupShownSettings.toolbarKeys
-        let toggled = SetupLookRules.toggling(key, in: keys)
-        guard toggled != keys else { return }
-        writer.setupSetDeviceOnly("toolbarKeys") { $0.toolbarKeys = toggled }
-    }
-
-    /// Add's list can add a key already on the toolbar, as Settings' can.
-    static func appendKey(_ key: TerminalToolbarKey, writer: some SetupSettingsWriting) {
-        writer.setupSetDeviceOnly("toolbarKeys") { $0.toolbarKeys.append(key) }
-    }
-
-    static func toggleComposer(_ key: TerminalToolbarKey, writer: some SetupSettingsWriting) {
-        let base = writer.setupShownSettings.composerBase
-        let toggled = SetupLookRules.togglingComposer(key, in: base)
-        guard toggled != base else { return }
-        writer.setupSetDeviceOnly("composerRow") { $0.composerBase = toggled }
     }
 
     /// Off, the pinched size goes too, as Settings does.
@@ -231,322 +109,139 @@ enum SetupLookEdits {
         guard limit != writer.setupShownSettings.shellHistoryLimit else { return }
         writer.setupSetDeviceOnly("historyLimit") { $0.shellHistoryLimit = limit }
     }
-}
 
-/// Lays chips out in rows, wrapping onto the next when one doesn't fit, 8 points apart both ways.
-struct SetupChipFlow: Layout {
-    var spacing: CGFloat = 8
-
-    func sizeThatFits(proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) -> CGSize {
-        let rows = rows(width: proposal.width ?? .infinity, subviews: subviews)
-        let width = rows.map(\.width).max() ?? 0
-        let height = rows.map(\.height).reduce(0, +) + spacing * CGFloat(max(rows.count - 1, 0))
-        return CGSize(width: proposal.width ?? width, height: height)
-    }
-
-    func placeSubviews(in bounds: CGRect, proposal: ProposedViewSize, subviews: Subviews, cache: inout ()) {
-        var y = bounds.minY
-        for row in rows(width: bounds.width, subviews: subviews) {
-            var x = bounds.minX
-            for index in row.indices {
-                let size = subviews[index].sizeThatFits(.init(width: bounds.width, height: nil))
-                subviews[index].place(at: CGPoint(x: x, y: y), proposal: .init(width: size.width, height: size.height))
-                x += size.width + spacing
-            }
-            y += row.height + spacing
+    /// The toolbar keys and composer row sections edit a whole `TerminalSettings`; only their lists are saved.
+    static func setInputLists(_ edited: TerminalSettings, writer: some SetupSettingsWriting) {
+        let shown = writer.setupShownSettings
+        if edited.toolbarKeys != shown.toolbarKeys {
+            writer.setupSetDeviceOnly("toolbarKeys") { $0.toolbarKeys = edited.toolbarKeys }
         }
-    }
-
-    private struct Row {
-        var indices: [Int] = []
-        var width: CGFloat = 0
-        var height: CGFloat = 0
-    }
-
-    private func rows(width: CGFloat, subviews: Subviews) -> [Row] {
-        var rows: [Row] = []
-        var row = Row()
-        for index in subviews.indices {
-            let size = subviews[index].sizeThatFits(.init(width: width, height: nil))
-            let needed = row.indices.isEmpty ? size.width : row.width + spacing + size.width
-            if needed > width, !row.indices.isEmpty {
-                rows.append(row)
-                row = Row()
-            }
-            row.width = row.indices.isEmpty ? size.width : row.width + spacing + size.width
-            row.height = max(row.height, size.height)
-            row.indices.append(index)
+        if edited.composerBase != shown.composerBase {
+            writer.setupSetDeviceOnly("composerRow") { $0.composerBase = edited.composerBase }
         }
-        if !row.indices.isEmpty { rows.append(row) }
-        return rows
     }
 }
 
-/// One chip: filled in the accent when on, plain otherwise.
-struct SetupChip: View {
+/// Bindings from the writer onto Settings' shared controls (App/TerminalSettingsControls.swift).
+@MainActor
+struct SetupLookBindings<Writer: SetupSettingsWriting> {
+    let writer: Writer
+
+    private var shown: TerminalSettings { writer.setupShownSettings }
+
+    var theme: Binding<TerminalTheme> {
+        Binding(get: { shown.theme }, set: { SetupLookEdits.setTheme($0, writer: writer) })
+    }
+
+    var useDefaultFontSize: Binding<Bool> {
+        Binding(
+            get: { shown.fontSize == nil },
+            set: { SetupLookEdits.setFontSize($0 ? nil : TerminalSettings.defaultExplicitFontSize, writer: writer) }
+        )
+    }
+
+    var explicitFontSize: Binding<Double> {
+        Binding(
+            get: { Double(shown.fontSize ?? TerminalSettings.defaultExplicitFontSize) },
+            set: { SetupLookEdits.setFontSize(Float32($0), writer: writer) }
+        )
+    }
+
+    var pinchResizesText: Binding<Bool> {
+        Binding(get: { shown.pinchResizesText }, set: { SetupLookEdits.setPinchResizesText($0, writer: writer) })
+    }
+
+    var terminalWidthPercent: Binding<Int> {
+        Binding(get: { shown.terminalWidthPercent }, set: { SetupLookEdits.setTerminalWidthPercent($0, writer: writer) })
+    }
+
+    var usesTallTerminal: Binding<Bool> {
+        Binding(get: { shown.usesTallTerminal }, set: { SetupLookEdits.setUsesTallTerminal($0, writer: writer) })
+    }
+
+    var keepsScreenOn: Binding<Bool> {
+        Binding(get: { shown.keepsScreenOn }, set: { SetupLookEdits.setKeepsScreenOn($0, writer: writer) })
+    }
+
+    var shellHistoryLimit: Binding<Int> {
+        Binding(get: { shown.shellHistoryLimit }, set: { SetupLookEdits.setHistoryLimit($0, writer: writer) })
+    }
+
+    var inputLists: Binding<TerminalSettings> {
+        Binding(get: { shown }, set: { SetupLookEdits.setInputLists($0, writer: writer) })
+    }
+}
+
+/// Where `key`'s value comes from, with Use tmux value, as Settings shows it under the control; nothing when the
+/// shown server has no tmux config.
+struct SetupSettingSourceLine: View {
+    @ObservedObject var model: VoiceMuxRootModel
+    let key: TerminalSettingKey
     let title: String
-    let isOn: Bool
-    let action: () -> Void
 
     var body: some View {
-        Button(action: action) {
-            Text(title)
-                .font(VoiceMuxFont.subheadline)
-                .lineLimit(1)
-                .padding(.horizontal, 14)
-                .padding(.vertical, 8)
-                .foregroundStyle(isOn ? AnyShapeStyle(VoiceMuxAccent.onFill) : AnyShapeStyle(.primary))
-                .background(
-                    Capsule().fill(isOn ? AnyShapeStyle(VoiceMuxAccent.fill) : AnyShapeStyle(VoiceMuxAppPalette.separator))
-                )
-                .contentShape(Capsule())
-        }
-        .buttonStyle(.plain)
-    }
-}
-
-/// The line under a control saying the pick wins over the server's tmux config.
-private struct SetupOverrideNote: View {
-    let text: String?
-
-    var body: some View {
-        if let text {
-            Text(text)
-                .font(VoiceMuxFont.footnote)
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                .fixedSize(horizontal: false, vertical: true)
-                .accessibilityIdentifier("setup.override-note")
+        if let serverID = model.settingsServerID, model.tmuxConfigs[serverID] != nil {
+            TerminalSettingSourceLine(
+                key: key,
+                title: title,
+                source: model.terminalSettingSource(of: key, serverID: serverID),
+                tmuxValue: model.tmuxValueDescription(of: key, serverID: serverID),
+                tmuxValueIsMissing: model.tmuxValueIsMissing(of: key, serverID: serverID),
+                onUseTmuxValue: { model.setupFollowTmux(key) }
+            )
         }
     }
 }
 
-/// The terminal themes as chips, with Default when the server's tmux sets one.
-struct SetupThemeChips<Writer: SetupSettingsWriting & ObservableObject>: View {
-    @ObservedObject var writer: Writer
-
-    init(writer: Writer) {
-        self.writer = writer
-    }
-
-    var body: some View {
-        let follows = SetupLookEdits.themeFollowsTmux(writer: writer)
-        let theme = writer.setupShownSettings.theme
-        VStack(alignment: .leading, spacing: 8) {
-            SetupChipFlow {
-                if SetupLookEdits.themeShowsDefault(writer: writer) {
-                    SetupChip(title: "Default", isOn: follows) { SetupLookEdits.chooseTheme(nil, writer: writer) }
-                        .accessibilityIdentifier("setup.theme.default")
-                        .accessibilityValue(follows ? "selected" : "")
-                }
-                ForEach(TerminalTheme.allCases) { option in
-                    let isOn = !follows && option == theme
-                    SetupChip(title: option.pickerTitle, isOn: isOn) { SetupLookEdits.chooseTheme(option, writer: writer) }
-                        .accessibilityIdentifier("setup.theme.\(option.rawValue)")
-                        .accessibilityValue(isOn ? "selected" : "")
-                }
-            }
-            SetupOverrideNote(text: SetupLookRules.overrideNote(for: .theme, tmuxSets: writer.setupTmuxSets))
-        }
-    }
-}
-
-/// The font size: a slider over the sizes the terminal draws, and Default.
-struct SetupFontSizeControl<Writer: SetupSettingsWriting & ObservableObject>: View {
-    @ObservedObject var writer: Writer
-
-    init(writer: Writer) {
-        self.writer = writer
-    }
-
-    var body: some View {
-        let size = writer.setupShownSettings.fontSize
-        let isDefault = SetupLookEdits.fontSizeIsDefault(writer: writer)
-        VStack(alignment: .leading, spacing: 8) {
-            HStack(spacing: 12) {
-                Slider(
-                    value: Binding(
-                        get: { Double(size ?? TerminalSettings.defaultExplicitFontSize) },
-                        set: { SetupLookEdits.setFontSize(Float32($0.rounded()), writer: writer) }
-                    ),
-                    in: Double(TerminalSettings.minimumFontSize)...Double(TerminalSettings.maximumFontSize),
-                    step: 1
-                )
-                .accessibilityIdentifier("setup.font-size")
-                .accessibilityValue(size.map { "\(Int($0)) pt" } ?? "default")
-                SetupChip(title: "Default", isOn: isDefault) { SetupLookEdits.chooseDefaultFontSize(writer: writer) }
-                    .accessibilityIdentifier("setup.font-size.default")
-                    .accessibilityValue(isDefault ? "selected" : "")
-            }
-            SetupOverrideNote(text: SetupLookRules.overrideNote(for: .fontSize, tmuxSets: writer.setupTmuxSets))
-        }
-    }
-}
-
-/// The toolbar's keys as chips: tapping an on key takes it off, an off one adds it, and add lists every key.
-struct SetupToolbarKeyChips<Writer: SetupSettingsWriting & ObservableObject>: View {
-    @ObservedObject var writer: Writer
-    @State private var isAdding = false
-
-    init(writer: Writer) {
-        self.writer = writer
-    }
-
-    var body: some View {
-        let keys = writer.setupShownSettings.toolbarKeys
-        SetupChipFlow {
-            ForEach(SetupLookRules.keyChips(keys), id: \.key) { chip in
-                SetupChip(title: chip.key.toolbarTitle, isOn: chip.isOn) { SetupLookEdits.toggleKey(chip.key, writer: writer) }
-                    .disabled(chip.isOn && !SetupLookRules.canRemove(chip.key, from: keys))
-                    .accessibilityIdentifier("setup.keys.\(chip.key.rawValue)")
-                    .accessibilityLabel(chip.key.settingsTitle)
-                    .accessibilityValue(chip.isOn ? "on" : "off")
-            }
-            SetupChip(title: "+ add", isOn: false) { isAdding = true }
-                .accessibilityIdentifier("setup.keys.add")
-        }
-        .sheet(isPresented: $isAdding) {
-            NavigationStack {
-                TerminalToolbarKeyAddView { key in
-                    SetupLookEdits.appendKey(key, writer: writer)
-                }
-            }
-        }
-    }
-}
-
-/// The keys the composer row can hold, as chips.
-struct SetupComposerRowChips<Writer: SetupSettingsWriting & ObservableObject>: View {
-    @ObservedObject var writer: Writer
-
-    init(writer: Writer) {
-        self.writer = writer
-    }
-
-    var body: some View {
-        let base = writer.setupShownSettings.composerBase
-        SetupChipFlow {
-            ForEach(SetupLookRules.composerChipKeys, id: \.self) { key in
-                let isOn = SetupLookRules.composerChipIsOn(key, in: base)
-                SetupChip(title: key.toolbarTitle, isOn: isOn) { SetupLookEdits.toggleComposer(key, writer: writer) }
-                    .disabled(isOn && !SetupLookRules.canRemoveComposer(key, from: base))
-                    .accessibilityIdentifier("setup.composer.\(key.rawValue)")
-                    .accessibilityLabel(key.settingsTitle)
-                    .accessibilityValue(isOn ? "on" : "off")
-            }
-        }
-    }
-}
-
-/// How many commands the history key lists.
-struct SetupHistoryLimitControl<Writer: SetupSettingsWriting & ObservableObject>: View {
-    @ObservedObject var writer: Writer
-
-    init(writer: Writer) {
-        self.writer = writer
-    }
-
-    var body: some View {
-        let limit = writer.setupShownSettings.shellHistoryLimit
-        Stepper(
-            value: Binding(get: { limit }, set: { SetupLookEdits.setHistoryLimit($0, writer: writer) }),
-            in: TerminalSettings.shellHistoryLimits,
-            step: TerminalSettings.shellHistoryLimitStep
-        ) {
-            Text("Last \(limit) commands")
-                .font(VoiceMuxFont.body)
-                .monospacedDigit()
-        }
-        .accessibilityIdentifier("setup.history-limit")
-        .accessibilityValue("\(limit)")
-    }
-}
-
-/// A rounded card of small print, like the mock's "Also:" note.
-struct SetupSettingsNote: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(VoiceMuxFont.footnote)
-            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            .fixedSize(horizontal: false, vertical: true)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(RoundedRectangle(cornerRadius: 12).fill(VoiceMuxAppPalette.separator))
-    }
-}
-
-/// A small-caps label over a control: "THEME", "FONT SIZE · 13 PT".
-struct SetupSectionLabel: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            .accessibilityAddTraits(.isHeader)
-    }
-}
-
-/// A look or keys page: its title, an optional subtitle, then `content` drawn from the settings on screen, redrawn as
-/// they change. The previews in it list this iPhone's shortcuts.
-struct SetupLookPage<Content: View>: View {
+/// A look or keys page: a Form, as Settings is, opening with the page's heading and its live preview, then
+/// `content`'s sections drawn from the settings on screen, redrawn as they change. The previews list this
+/// iPhone's shortcuts.
+struct SetupLookForm<Content: View>: View {
     @ObservedObject var model: VoiceMuxRootModel
     @ObservedObject var shortcutStore: ShortcutStore
+    let systemImage: String
     let title: String
     var subtitle: String?
+    let preview: SetupPreviewParts?
+    var menu: SetupPreviewMenu = .sample
     @ViewBuilder let content: (TerminalSettings) -> Content
 
     init(
         context: SetupContext,
+        systemImage: String,
         title: String,
         subtitle: String? = nil,
+        preview: SetupPreviewParts?,
+        menu: SetupPreviewMenu = .sample,
         @ViewBuilder content: @escaping (TerminalSettings) -> Content
     ) {
         model = context.model
         shortcutStore = context.shortcutStore
+        self.systemImage = systemImage
         self.title = title
         self.subtitle = subtitle
+        self.preview = preview
+        self.menu = menu
         self.content = content
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(title)
-                .font(VoiceMuxFont.font(.title2, weight: .bold))
-                .accessibilityAddTraits(.isHeader)
-            if let subtitle {
-                Text(subtitle)
-                    .font(VoiceMuxFont.body)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
+        let settings = model.setupShownSettings
+        Form {
+            Section {
+                VStack(alignment: .leading, spacing: 16) {
+                    SetupPageHeading(systemImage: systemImage, title: title, subtitle: subtitle)
+                    if let preview {
+                        SetupLivePreview(settings: settings, parts: preview, menu: menu)
+                    }
+                }
+                .listRowInsets(EdgeInsets())
+                .listRowBackground(Color.clear)
+                .listRowSeparator(.hidden)
             }
-            content(model.setupShownSettings)
+            content(settings)
         }
+        .libraryHomeGroupedScrollBackground()
         .environment(\.setupPreviewShortcuts, shortcutStore.snapshot.shortcuts)
-    }
-}
-
-/// A footnote under a control, such as the tmux toolbar note.
-struct SetupFootnote: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(VoiceMuxFont.footnote)
-            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            .fixedSize(horizontal: false, vertical: true)
     }
 }

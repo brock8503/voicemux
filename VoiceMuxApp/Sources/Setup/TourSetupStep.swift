@@ -76,11 +76,21 @@ enum TourCard: String, CaseIterable, Identifiable {
 
 private struct TourSetupPage: View {
     let context: SetupContext
+    @ObservedObject private var model: VoiceMuxRootModel
     @State private var selection = TourCard.composer
 
+    init(context: SetupContext) {
+        self.context = context
+        model = context.model
+    }
+
     var body: some View {
-        SetupLookPage(context: context, title: "What VoiceMux does", subtitle: "Swipe through. Each card is live: try it.") { settings in
-            let index = TourCard.allCases.firstIndex(of: selection) ?? 0
+        let settings = model.setupShownSettings
+        let index = TourCard.allCases.firstIndex(of: selection) ?? 0
+        VStack(alignment: .leading, spacing: 16) {
+            SetupPageHeading(
+                systemImage: "sparkles", title: "What VoiceMux does", subtitle: "Swipe through. Each card is live: try it."
+            )
             TabView(selection: $selection) {
                 ForEach(TourCard.allCases) { card in
                     TourCardView(card: card, settings: settings)
@@ -95,30 +105,8 @@ private struct TourSetupPage: View {
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("setup.tour.pager")
             .accessibilityValue("\(index + 1) of \(TourCard.allCases.count)")
-
-            VStack(spacing: 10) {
-                HStack(spacing: 6) {
-                    ForEach(TourCard.allCases) { card in
-                        Circle()
-                            .fill(card == selection ? AnyShapeStyle(VoiceMuxAccent.fill) : AnyShapeStyle(VoiceMuxAppPalette.separator))
-                            .frame(width: 7, height: 7)
-                    }
-                }
-                .accessibilityHidden(true)
-                SetupChipFlow(spacing: 4) {
-                    ForEach(TourCard.allCases) { card in
-                        Button(card.name) { selection = card }
-                            .font(VoiceMuxFont.footnote)
-                            .foregroundStyle(card == selection ? AnyShapeStyle(VoiceMuxAccent.fill) : AnyShapeStyle(.secondary))
-                            .buttonStyle(.plain)
-                            .accessibilityIdentifier("setup.tour.name.\(card.rawValue)")
-                        if card != TourCard.allCases.last {
-                            Text("·").font(VoiceMuxFont.footnote).foregroundStyle(.secondary).accessibilityHidden(true)
-                        }
-                    }
-                }
-            }
-            .frame(maxWidth: .infinity)
+            VoiceMuxPageDots(count: TourCard.allCases.count, current: index)
+                .frame(maxWidth: .infinity)
         }
     }
 }
@@ -149,8 +137,6 @@ private struct TourCardView: View {
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(12)
-            .background(VoiceMuxAppPalette.separator, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
         }
     }
 }
@@ -208,7 +194,6 @@ private struct TourComposerDemo: View {
     let theme: TerminalTheme
     @State private var lines = ["$ npm test", "✓ 128 passed", "$"]
     @State private var draft = "git commit -m \"fix login\""
-    @State private var showsHint = true
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
@@ -224,13 +209,6 @@ private struct TourComposerDemo: View {
                     .foregroundStyle(draft.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
-                if showsHint {
-                    Text("tap ↑ to send")
-                        .font(VoiceMuxFont.caption)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 3)
-                        .background(.secondary.opacity(0.2), in: Capsule())
-                }
                 Button(action: send) {
                     Image(systemName: "arrow.up")
                         .font(.system(size: 14, weight: .bold))
@@ -259,7 +237,6 @@ private struct TourComposerDemo: View {
                 lines.append("$")
                 draft = ""
             }
-            showsHint = false
         }
     }
 }
@@ -414,3 +391,4 @@ private struct TourAgentDotsDemo: View {
         .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
+

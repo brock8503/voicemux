@@ -37,7 +37,8 @@ import SwiftUI
             content: AnyView(KeyboardSetupPage(context: context, page: page)),
             primary: isLast && mode == .focused
                 ? SetupButton(title: "Done") { actions.finishStep() }
-                : SetupButton(title: "Next") { isLast ? actions.finishStep() : actions.next() }
+                : SetupButton(title: "Next") { isLast ? actions.finishStep() : actions.next() },
+            scrollsItself: true
         )
     }
 
@@ -66,44 +67,61 @@ import SwiftUI
 private struct KeyboardSetupPage: View {
     let context: SetupContext
     let page: KeyboardSetupStep.Page
+    /// Read here as well as in the form: which preview parts show follows the keys.
+    @ObservedObject private var model: VoiceMuxRootModel
     @State private var previewTitle = "History"
 
+    init(context: SetupContext, page: KeyboardSetupStep.Page) {
+        self.context = context
+        self.page = page
+        model = context.model
+    }
+
     var body: some View {
-        let model = context.model
+        let bindings = SetupLookBindings(writer: model)
         switch page {
         case .keys:
-            SetupLookPage(context: context, title: "Toolbar keys") { settings in
-                SetupLivePreview(
-                    settings: settings, parts: KeyboardSetupStep.keysPreviewParts(settings.toolbarKeys), menu: .sample
-                )
-                SetupToolbarKeyChips(writer: model)
-                ForEach(KeyboardSetupStep.notes(for: model), id: \.self) { SetupFootnote($0) }
+            SetupLookForm(
+                context: context, systemImage: "keyboard", title: "Toolbar keys",
+                preview: KeyboardSetupStep.keysPreviewParts(model.setupShownSettings.toolbarKeys)
+            ) { _ in
+                if let note = KeyboardSetupStep.notes(for: model).first {
+                    TerminalToolbarKeysSections(settings: bindings.inputLists, header: "Toolbar keys", footer: note)
+                } else {
+                    TerminalToolbarKeysSections(settings: bindings.inputLists, header: "Toolbar keys")
+                }
             }
         case .composer:
-            SetupLookPage(context: context, title: "Composer row") { settings in
-                SetupLivePreview(settings: settings, parts: [.composer])
-                SetupComposerRowChips(writer: model)
-                SetupFootnote("Shown under the composer's text, after +.")
+            SetupLookForm(context: context, systemImage: "keyboard.badge.ellipsis", title: "Composer row", preview: [.composer]) { _ in
+                TerminalComposerRowSections(
+                    settings: bindings.inputLists, shortcutStore: context.shortcutStore, header: "Composer row"
+                )
             }
         case .menus:
-            SetupLookPage(context: context, title: "Menus") { settings in
-                let choices = KeyboardSetupStep.previewMenus(
-                    model.settingsServerID.flatMap { model.tmuxConfigs[$0] }?.menus ?? [:]
-                )
-                let chosen = choices.first { $0.title == previewTitle } ?? choices[0]
-                SetupLivePreview(settings: settings, parts: [.toolbar, .menu], menu: chosen.menu)
-                if choices.count > 1 {
-                    Picker("Preview", selection: $previewTitle) {
-                        ForEach(choices) { Text($0.title).tag($0.title) }
+            let choices = KeyboardSetupStep.previewMenus(
+                model.settingsServerID.flatMap { model.tmuxConfigs[$0] }?.menus ?? [:]
+            )
+            let chosen = choices.first { $0.title == previewTitle } ?? choices[0]
+            SetupLookForm(
+                context: context, systemImage: "list.bullet", title: "Menus", preview: [.toolbar, .menu], menu: chosen.menu
+            ) { _ in
+                Section {
+                    if choices.count > 1 {
+                        Picker("Preview", selection: $previewTitle) {
+                            ForEach(choices) { Text($0.title).tag($0.title) }
+                        }
+                        .pickerStyle(.segmented)
+                        .accessibilityIdentifier("setup.menus.preview")
                     }
-                    .pickerStyle(.segmented)
-                    .accessibilityIdentifier("setup.menus.preview")
+                    ShellHistoryLimitStepper(limit: bindings.shellHistoryLimit)
+                } header: {
+                    VoiceMuxSectionHeader("History")
+                } footer: {
+                    Text("Menus of aliases come from tmux (@voicemux-menu-<name>) with the plugin.")
+                        .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
-                VStack(alignment: .leading, spacing: 8) {
-                    SetupSectionLabel("HISTORY MENU · LAST \(settings.shellHistoryLimit)")
-                    SetupHistoryLimitControl(writer: model)
-                }
-                SetupFootnote("Menus of aliases come from tmux (@voicemux-menu-<name>) with the plugin.")
+                .homeListRowSurface()
             }
         }
     }
