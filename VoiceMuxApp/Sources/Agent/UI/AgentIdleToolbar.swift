@@ -18,22 +18,27 @@ struct AgentIdleToolbar: View {
 
     static func orbDiameter(isCompact: Bool) -> CGFloat { AgentOrbButtonMetrics.diameter(isCompact: isCompact) }
     @ScreenIsCompact private var isCompactScreen
-    private static let spacing: CGFloat = 2
-    private static let padding: CGFloat = 5
+    /// The group's sizes are the terminal toolbar's composer and keyboard group's, compact where that is, so the
+    /// two groups stacked at the trailing edge are one width.
+    private var spacing: CGFloat { isCompactScreen ? 1 : 2 }
+    private var padding: CGFloat { isCompactScreen ? 3 : 5 }
+    private var buttonWidth: CGFloat {
+        isCompactScreen ? GhosttyKeyboardChromeSizing.compactDockButtonWidth : GhosttyKeyboardChromeSizing.dockButtonWidth
+    }
 
     var body: some View {
         HStack {
             Spacer(minLength: 0)
             // Each button takes touches over the gap between them and the group's padding: 44 pt across.
             let insets = GhosttyKeyboardChromeSizing.touchInsets(
-                widths: [GhosttyKeyboardChromeSizing.dockButtonWidth, GhosttyKeyboardChromeSizing.dockButtonWidth],
-                spacing: Self.spacing, edge: Self.padding
+                widths: [buttonWidth, buttonWidth],
+                spacing: spacing, edge: padding
             )
             HStack(spacing: 0) {
                 GhosttyKeyboardChromeDockButton(
                     systemName: "square.and.pencil",
                     badge: nil,
-                    width: GhosttyKeyboardChromeSizing.dockButtonWidth,
+                    width: buttonWidth,
                     height: GhosttyKeyboardChromeSizing.dockButtonHeight,
                     accessibilityLabel: "Ask VoiceMux",
                     accessibilityHint: "Type to the agent.",
@@ -45,7 +50,7 @@ struct AgentIdleToolbar: View {
                 )
                 Button { onVoice?() } label: {
                     AgentOrb(level: 0, activity: .listening, diameter: Self.orbDiameter(isCompact: isCompactScreen), isStill: true)
-                        .frame(width: GhosttyKeyboardChromeSizing.dockButtonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight)
+                        .frame(width: buttonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight)
                         // The group's padding, which the buttons supply themselves so each takes touches over
                         // its full height.
                         .padding(.vertical, GhosttyKeyboardChromeSizing.controlGroupVerticalPadding)
@@ -64,7 +69,7 @@ struct AgentIdleToolbar: View {
                 }
                 .onDisappear { ToolbarPanelClearance.voiceOrbs[orbID] = nil }
             }
-            .ghosttyTouchOverflow(GhosttyTouchInsets.overflow(insets, edge: Self.padding))
+            .ghosttyTouchOverflow(GhosttyTouchInsets.overflow(insets, edge: padding))
             .ghosttyToolbarGroupSurface()
         }
         .accessibilityElement(children: .contain)

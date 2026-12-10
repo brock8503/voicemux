@@ -2237,6 +2237,30 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
+    /// The agent's group (composer and orb) stacked over the toolbar's composer and keyboard group is that group's
+    /// width, compact or regular alike, in portrait and landscape: each button over the one under it, as wide.
+    func testTheAgentsGroupIsAsWideAsTheToolbarsButtonGroup() {
+        launchSeededSimulatorTerminal()
+        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
+            XCUIDevice.shared.orientation = orientation
+            let pairs = [
+                (app.buttons["agent.dock"], app.buttons["terminal.composer.toggle"].firstMatch),
+                (app.buttons["agent.dock.voice"], app.buttons["terminal.keyboard"]),
+            ]
+            for (upper, lower) in pairs {
+                XCTAssertTrue(upper.waitForExistence(timeout: 5), "\(orientation.rawValue): no \(upper)")
+                XCTAssertTrue(lower.waitForExistence(timeout: 5), "\(orientation.rawValue): no \(lower)")
+            }
+            Thread.sleep(forTimeInterval: 1)
+            for (upper, lower) in pairs {
+                let name = "\(orientation.rawValue): \(upper.identifier) over \(lower.identifier)"
+                XCTAssertEqual(upper.frame.minX, lower.frame.minX, accuracy: 0.5, name)
+                XCTAssertEqual(upper.frame.width, lower.frame.width, accuracy: 0.5, name)
+            }
+        }
+        XCUIDevice.shared.orientation = .portrait
+    }
+
     /// Keys too many for one page still take the room up to the composer and keyboard buttons, and page.
     func testToolbarKeyGroupStretchesWhenItsKeysPage() {
         app.launchEnvironment["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] = Self.twoPagesOfToolbarKeys
