@@ -303,6 +303,30 @@ final class SimulatedTmuxServerTests: XCTestCase {
         }.joined()
     }
 
+    /// `alt_chunks` splits a full-screen program's repaint into parts, the clear with the first; with `footer` its last
+    /// row comes first; a count under two, or no gap, sends it whole.
+    func testAFullScreenRepaintComesInTheChunksAsked() throws {
+        let whole = redrawingServer("alt=editor")
+        XCTAssertEqual(whole.alternateScreenParts(of: 0, width: 80), [whole.alternateScreen(of: 0, width: 80)])
+        XCTAssertNil(redrawingServer("alt_chunks=1:60").redraw.altChunks)
+        XCTAssertNil(redrawingServer("alt_chunks=3").redraw.altChunks)
+
+        let chunked = redrawingServer("alt=editor,alt_chunks=3:60")
+        XCTAssertEqual(chunked.redraw.altChunks, .init(count: 3, gap: .milliseconds(60)))
+        let parts = chunked.alternateScreenParts(of: 0, width: 80)
+        XCTAssertEqual(parts.count, 3)
+        XCTAssertTrue(parts[0].hasPrefix("\\033[H\\033[2J\\033[1;1Hpane 0 alternate row 1"), parts[0])
+        XCTAssertEqual(parts.joined(), chunked.alternateScreen(of: 0, width: 80))
+
+        let footer = redrawingServer("alt=editor,alt_chunks=3:60:footer")
+        XCTAssertEqual(footer.redraw.altChunks?.footerFirst, true)
+        let rows = footer.rows
+        XCTAssertTrue(
+            try XCTUnwrap(footer.alternateScreenParts(of: 0, width: 80).first)
+                .hasPrefix("\\033[H\\033[2J\\033[\(rows);1Hpane 0 alternate row \(rows)")
+        )
+    }
+
     func testRedrawsComeFromTheEnvironment() throws {
         let tmux = try XCTUnwrap(SimulatedTmuxServer(environment: [
             "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,

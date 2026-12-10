@@ -549,8 +549,11 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// the test runner (`TEST_RUNNER_VOICEMUX_MEAS=1 xcodebuild ...`), as the soaks are. `VOICEMUX_MEAS_KIND` is
     /// `split` (a zoomed window's two panes) or `windows` (two one-pane windows); `VOICEMUX_MEAS_VIA` is `menu` or
     /// `swipe`; `VOICEMUX_MEAS_NETWORK`, `_COUNT` and `_REDRAW` set the simulated link, the switches and the panes'
-    /// programs. Each switch prints a `SWITCHMEAS` line: the tap, when the arriving pane first showed, and the holds
-    /// the app logged for it (`redraw.settled`), each with whose frame it showed.
+    /// programs; `_SAMPLE` and `_PAUSE`, the seconds each switch's screens are read for and the pause after (3, 1.5).
+    /// Each switch prints a `SWITCHMEAS` line: the tap, when the arriving pane first showed, the holds the app logged
+    /// for it (`redraw.settled`), each with whose frame it showed, and the top row of the first screen shown after
+    /// the held frame (`shown_top`, or the first sample, `early:`, when none caught the frame) and how many of its
+    /// rows have anything on them (`shown_filled`).
     @MainActor
     func testMeasureSwitchTimes() throws {
         let env = ProcessInfo.processInfo.environment
@@ -558,6 +561,8 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let kind = env["VOICEMUX_MEAS_KIND"] ?? "split"
         let via = env["VOICEMUX_MEAS_VIA"] ?? "menu"
         let count = Int(env["VOICEMUX_MEAS_COUNT"] ?? "8") ?? 8
+        let sampleSeconds = Double(env["VOICEMUX_MEAS_SAMPLE"] ?? "") ?? 3
+        let pauseSeconds = Double(env["VOICEMUX_MEAS_PAUSE"] ?? "") ?? 1.5
         if let network = env["VOICEMUX_MEAS_NETWORK"], !network.isEmpty {
             app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = network
         }
@@ -603,12 +608,19 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
                 connect.tap()
             }
             let tapReturned = Date()
-            let samples = sampleScreens(for: 3)
+            let samples = sampleScreens(for: sampleSeconds)
             let events = try readEvents(since: mark)
             func ms(_ date: Date?) -> String { date.map { "\(Int($0.timeIntervalSince(tapped) * 1000))" } ?? "none" }
             let firstHeld = samples.first(where: \.isHeld)?.at
             let lastHeld = samples.last(where: \.isHeld)?.at
             let firstNew = samples.first { !$0.isHeld && $0.top != beforeTop }?.at
+            // The first screen shown after the held frame; when no sample caught the frame (the hold ended before the
+            // tap call returned), the first sample, marked `early:`.
+            let shownSample = samples.firstIndex(where: \.isHeld).map { samples[$0...].first { !$0.isHeld } }
+                ?? samples.first
+            let early = samples.contains(where: \.isHeld) ? "" : "early:"
+            let shownTop = shownSample.map { early + ($0.top ?? "none") } ?? "none"
+            let shownFilled = shownSample.map { "\($0.filled)/\($0.length)" } ?? "none"
             let settled = events.filter { $0.name == "redraw.settled" }.map {
                 "\($0["cause"] ?? "?")/\($0["ended"] ?? "?")/\($0["duration_ms"] ?? "?")/first=\($0["first_output_ms"] ?? "?")/send=\($0["from_send_ms"] ?? "?")/frame=\($0["frame"] ?? "?")"
             }.joined(separator: ",")
@@ -617,9 +629,10 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
                 "SWITCHMEAS kind=\(kind) via=\(via) i=\(index) tap=\(String(format: "%.3f", tapped.timeIntervalSince1970)) "
                     + "tapcall=\(ms(tapReturned)) held_first=\(ms(firstHeld)) held_last=\(ms(lastHeld)) new_shown=\(ms(firstNew)) "
                     + "samples=\(samples.count) resized=\(events.count("pane.resized")) size_sent=\(events.count("clientSize.sent")) "
-                    + "settled=[\(settled)] fit=[\(fit)]"
+                    + "settled=[\(settled)] fit=[\(fit)] shown_top=\(shownTop.replacingOccurrences(of: " ", with: "_"))"
+                    + " shown_filled=\(shownFilled)"
             )
-            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            RunLoop.current.run(until: Date().addingTimeInterval(pauseSeconds))
         }
     }
 
@@ -1259,6 +1272,8 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let offsetSets: Int
         /// How many of `offsetSets` were made with no frame held over the pane.
         let unheldOffsetSets: Int
+        /// How many of the viewport's rows have anything on them.
+        let filledRows: Int
         let rows: [String]
 
         var rowsAboveBottom: Int { max(0, maxRow - offset) }
@@ -1278,6 +1293,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             isHeld = head.contains("held=1")
             offsetSets = head.first { $0.hasPrefix("sets=") }.flatMap { Int($0.dropFirst("sets=".count)) } ?? 0
             unheldOffsetSets = head.first { $0.hasPrefix("unheld=") }.flatMap { Int($0.dropFirst("unheld=".count)) } ?? 0
+            filledRows = head.first { $0.hasPrefix("filled=") }.flatMap { Int($0.dropFirst("filled=".count)) } ?? 0
             rows = Array(lines.dropFirst())
         }
     }
@@ -1325,6 +1341,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let at: Date
         let isHeld: Bool
         let top: String?
+        /// The viewport's rows with anything on them, of `length`.
+        var filled = 0
+        var length = 0
     }
 
     /// Reads the held frame and the top row as often as the accessibility tree allows, for `seconds`.
@@ -1335,7 +1354,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         var samples: [Sample] = []
         while Date() < deadline {
             guard let rows = (probe.value as? String).flatMap(Rows.init) else { continue }
-            samples.append(Sample(at: Date(), isHeld: rows.isHeld, top: rows.rows.first))
+            samples.append(Sample(
+                at: Date(), isHeld: rows.isHeld, top: rows.rows.first, filled: rows.filledRows, length: rows.length
+            ))
         }
         return samples
     }

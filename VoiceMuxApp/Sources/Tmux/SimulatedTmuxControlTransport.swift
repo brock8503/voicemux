@@ -24,6 +24,9 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     private var resizeGeneration = 0
     /// The width each pane's ruler program draws its rows at next, once it has drawn them first (`Redraw.rulerDelay`).
     private var rulerTargets: [UInt64: Int]?
+    /// The width each pane on its alternate screen last had: its full-screen program repaints when tmux changes it
+    /// (`repaintAlternateScreensForNewWidths`).
+    private var alternateWidths: [UInt64: Int] = [:]
     /// The first pane's shell has been set to run a command and bump `@voicemux-hist` (`historyBump`).
     private var historyBumpScheduled = false
     /// The link's state (`SimulatedTmuxServer.network`): what is on its way, each with when it arrives, and when the
@@ -242,7 +245,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
                 case .spinner where !waits: self.yield(self.server.spinnerFrame(tick))
                 case .straddle: self.yield(self.server.straddleFrame(tick))
                 case .ink where !waits: self.yieldUnlessPaused(self.server.inkFrame(tick))
-                case .alternate: self.yieldUnlessPaused(self.server.alternateFrame(tick))
+                case .alternate where !waits: self.yieldUnlessPaused(self.server.alternateFrame(tick))
                 case .append where !waits: self.yieldUnlessPaused(self.server.appendPart(tick))
                 case .longLine where !waits: self.yieldUnlessPaused(self.server.longLinePart(tick))
                 case .regionClear where !waits: self.yieldUnlessPaused(self.server.regionClear())
@@ -294,6 +297,32 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             }
         }
         rulerTargets = targets
+    }
+
+    /// Each pane on its alternate screen that tmux gave a new width repaints its whole screen at it, `Redraw.redrawDelay`
+    /// later, as a full-screen program does on SIGWINCH (a zoomed window's pane a switch widens, say); a pane whose
+    /// width changes again first repaints only at the last.
+    private func repaintAlternateScreensForNewWidths() {
+        let widths = server.paneWidths
+        for pane in server.alternatePanes {
+            guard let width = widths[pane] else { continue }
+            defer { alternateWidths[pane] = width }
+            guard let previous = alternateWidths[pane], previous != width else { continue }
+            Task {
+                try? await Task.sleep(for: self.server.redraw.redrawDelay)
+                let parts = self.server.alternateScreenParts(of: pane, width: width)
+                // The program draws nothing else until its repaint is out, however the link splits it.
+                self.reprinting.insert(pane)
+                defer { self.reprinting.remove(pane) }
+                for (index, part) in parts.enumerated() {
+                    if index > 0, let gap = self.server.redraw.altChunks?.gap { try? await Task.sleep(for: gap) }
+                    guard !self.finished, self.server.paneWidths[pane] == width,
+                          self.server.alternatePanes.contains(pane)
+                    else { return }
+                    self.yield("%output %\(pane) " + part + "\n")
+                }
+            }
+        }
     }
 
     /// Sends each of `parts` after the delay before it, with `panes` marked as reprinting until the last, and
@@ -442,6 +471,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
             }
             if server.resizes != resizes { redrawAfterResize() }
             redrawRulersForNewWidths()
+            repaintAlternateScreensForNewWidths()
             if line.contains("refresh-client -B '\(TmuxShellHistoryMonitor.subscriptionName):") { scheduleHistoryBump() }
         }
     }
@@ -1490,6 +1520,15 @@ extension SimulatedTmuxServer {
         var altProgram: AlternateProgram?
         /// `alt_fps=<n>`: the alternate-screen program's frames a second.
         var altFPS = 10
+        /// `alt_chunks=<n>:<ms>[:footer]`: the program's repaint for a new width reaches the client in `n` parts,
+        /// this long apart, as a slow or lossy link delivers it, instead of all at once; with `footer` the program
+        /// draws its last row first, then its body, as htop and lazygit do.
+        var altChunks: AltChunks?
+        struct AltChunks: Sendable, Equatable {
+            let count: Int
+            let gap: Duration
+            var footerFirst = false
+        }
         /// `alt_toggle=<s>`: the program runs this long, quits back to the shell's primary screen for as long, and
         /// runs again, over and over; nil runs it for good.
         var altToggle: Double?
@@ -1557,6 +1596,13 @@ extension SimulatedTmuxServer {
                 case "ink_fps": inkFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? inkFPS
                 case "ink_stream": inkStream = value ?? inkStream
                 case "alt": altProgram = parts.count > 1 ? AlternateProgram(rawValue: parts[1]) : nil
+                case "alt_chunks":
+                    let fields = parts.count > 1 ? parts[1].split(separator: ":") : []
+                    let chunk = fields.prefix(2).compactMap { Int($0) }
+                    altChunks = chunk.count == 2 && chunk[0] > 1 && chunk[1] >= 0
+                        ? AltChunks(
+                            count: chunk[0], gap: .milliseconds(chunk[1]), footerFirst: fields.dropFirst(2).first == "footer"
+                        ) : nil
                 case "alt_fps": altFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? altFPS
                 case "alt_toggle": altToggle = value
                 case "appends": appendRate = value
@@ -1679,11 +1725,22 @@ extension SimulatedTmuxServer {
         return "%output %\(pane) " + Self.leaveAlternateScreen + "\\015\\033[2K\n"
     }
 
-    /// A full-screen program's screen at the windows' size: cleared, then each row placed and written, cut to the
-    /// width so no row wraps and the screen never scrolls.
-    func alternateScreen(of pane: UInt64) -> String {
+    /// `alternateScreen(of:width:)` in the parts `Redraw.altChunks` sends it in, the clear with the first rows (after
+    /// the last row, with `footerFirst`); one part when it isn't set.
+    func alternateScreenParts(of pane: UInt64, width: Int) -> [String] {
+        guard let chunks = redraw.altChunks, rows > 1 else { return [alternateScreen(of: pane, width: width)] }
+        var all = (1...rows).map { row in "\\033[\(row);1H" + String("pane \(pane) alternate row \(row)".prefix(width)) }
+        if chunks.footerFirst { all.insert(all.removeLast(), at: 0) }
+        let size = (all.count + chunks.count - 1) / chunks.count
+        let parts = stride(from: 0, to: all.count, by: size).map { all[$0..<min($0 + size, all.count)].joined() }
+        return ["\\033[H\\033[2J" + parts[0]] + parts.dropFirst()
+    }
+
+    /// A full-screen program's screen at the windows' size (or `width`): cleared, then each row placed and written,
+    /// cut to the width so no row wraps and the screen never scrolls.
+    func alternateScreen(of pane: UInt64, width: Int? = nil) -> String {
         "\\033[H\\033[2J" + (1...max(rows, 1)).map { row in
-            "\\033[\(row);1H" + String("pane \(pane) alternate row \(row)".prefix(columns))
+            "\\033[\(row);1H" + String("pane \(pane) alternate row \(row)".prefix(width ?? columns))
         }.joined()
     }
 
