@@ -53,10 +53,65 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         }
     }
 
-    func testFocusedHeader() throws {
-        try captureBeforeAnySession("focused-header", environment: ["VOICEMUX_UI_TEST_SETUP_FOCUSED": "voice"]) {
+    func testFocusedHeaderInDracula() throws {
+        try capture("focused-header", theme: .dracula, environment: ["VOICEMUX_UI_TEST_SETUP_FOCUSED": "voice"]) {
             self.waitFor("setup.page.voice.placeholder")
         }
+    }
+
+    /// Settings over a terminal, so Latte comes from the session's tmux options: its top, with Run setup again and
+    /// the Server row, and further down, the tmux and voice rows.
+    func testSettingsRows() throws {
+        for theme in [Theme.dracula, .latte] {
+            try capture("settings-top", theme: theme, environment: [:], seeded: true) {
+                self.openSettingsOverTheTerminal()
+            }
+            try capture("settings-tmux-voice", theme: theme, environment: [:], seeded: true) {
+                self.openSettingsOverTheTerminal()
+                let voice = self.app.descendants(matching: .any)["settings.setup.voice"].firstMatch
+                self.scrollToSetUpVoice(voice)
+            }
+        }
+    }
+
+    /// A focused wizard from Settings over a terminal, in Latte: opened in portrait, where the row takes a tap,
+    /// then turned.
+    func testFocusedHeaderInLatte() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"latte"}"#
+        XCUIDevice.shared.orientation = .portrait
+        launchSeededSimulatorTerminal()
+        openSettingsOverTheTerminal()
+        let voice = app.descendants(matching: .any)["settings.setup.voice"].firstMatch
+        scrollToSetUpVoice(voice)
+        voice.tap()
+        waitFor("setup.page.voice.placeholder")
+        for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
+            XCUIDevice.shared.orientation = orientation
+            _ = app.descendants(matching: .any)["setup.never"].waitForExistence(timeout: 1)
+            let file = directory.appendingPathComponent("focused-header-latte-\(name).png")
+            try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
+        }
+    }
+
+    /// Swipes in the form's middle: in landscape, `scrollSettings`' drag at the leading edge lands in the inset, and
+    /// frames don't say where the screen's edges are, so this stops at the first swipe that shows the row, and
+    /// swipes back if one went past it.
+    private func scrollToSetUpVoice(_ voice: XCUIElement) {
+        for _ in 0..<40 where !(voice.exists && voice.isHittable) {
+            settingsForm.swipeUp(velocity: .slow)
+        }
+        for _ in 0..<40 where !(voice.exists && voice.isHittable) {
+            settingsForm.swipeDown(velocity: .slow)
+        }
+        XCTAssertTrue(voice.exists && voice.isHittable, "no Set up voice row")
+    }
+
+    private func openSettingsOverTheTerminal() {
+        app.buttons["terminal.navigation"].tap()
+        let back = app.buttons["terminal.navigation.back"]
+        while back.waitForExistence(timeout: 1) { back.tap() }
+        app.buttons["terminal.navigation.settings"].tap()
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
     }
 
     /// A screen shown before any session: Dracula and VoiceMux Light, each in portrait and landscape.
