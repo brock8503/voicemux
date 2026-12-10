@@ -3673,6 +3673,47 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         recordLiveTmuxPaneCaptureExpectation(sessionName: sessionName, paneIndex: 2, marker: marker)
     }
 
+    /// Over real SSH, with Detailed Logging on, opening a session leaves no host, address, user name or server name
+    /// in Export Logs: the app counts each of them it finds in the log ring or the exported text.
+    func testLiveConnectLeavesNoHostOrUserInTheExportedLogs() throws {
+        let sessionName = try generatedLiveLatencySessionName("log-privacy")
+        defer {
+            cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
+        }
+        let configuration = try JSONDecoder().decode(
+            LiveSSHConfiguration.self,
+            from: Data(contentsOf: URL(fileURLWithPath: try liveSSHConfigurationPath()))
+        )
+        let markers = [configuration.host, configuration.username, configuration.displayName ?? "Live SSH"]
+        app.launchEnvironment["VOICEMUX_UI_TESTING_LOG_MARKERS"] = markers.joined(separator: "\n")
+        app.launchArguments += ["-VoiceMuxLog.detailedLoggingUntil", "<date>2099-01-01T00:00:00Z</date>"]
+
+        try launchLiveSSHAppIfConfigured(sessionNameOverride: sessionName)
+        // The ring keeps earlier launches; this test is about this one's connect.
+        app.buttons["library.settings"].tap()
+        let clear = app.buttons["settings.clear-logs"]
+        XCTAssertTrue(scrollSettings { isTappableInSettings(clear) }, "Clear Logs isn't whole on screen")
+        clear.tap()
+        app.navigationBars.buttons.firstMatch.tap()
+        openFirstSavedSession()
+        waitForLiveTerminalReady(timeout: 90)
+
+        app.buttons["terminal.navigation"].tap()
+        let back = app.buttons["terminal.navigation.back"]
+        while back.waitForExistence(timeout: 1) { back.tap() }
+        app.buttons["terminal.navigation.settings"].tap()
+        let export = app.buttons["settings.export-logs"]
+        XCTAssertTrue(scrollSettings { isTappableInSettings(export) }, "Export Logs isn't whole on screen")
+        export.tap()
+        let summary = export.value as? String ?? ""
+        XCTAssertTrue(summary.hasSuffix("; 0 markers"), summary)
+        // A live run shows the real share sheet; close it so teardown can go home.
+        let closeSheet = app.buttons["Close"].firstMatch
+        if closeSheet.waitForExistence(timeout: 8) { closeSheet.tap() }
+        app.buttons["terminal.settings.done"].tap()
+        closeMenuIfOpen()
+    }
+
     func testLiveWindowNamesAndRenameWhenConfigured() throws {
         let sessionName = try generatedLiveLatencySessionName("window-names")
         defer {

@@ -18,7 +18,7 @@ enum VoiceMuxLogCategory: String, CaseIterable, Sendable {
     case agent
     /// Audio session category and activation, route changes, interruptions.
     case audio
-    /// Servers added, edited and removed, by name; config reloads.
+    /// Servers added, edited and removed, by their local id; config reloads.
     case settings
     /// Screen changes: home, server, pane, drawer, settings.
     case ui
@@ -45,7 +45,8 @@ enum VoiceMuxLogLevel: Int, Comparable, Sendable {
 /// Privacy is the logger's, not each caller's: an event's name is a `StaticString`, so nothing can be interpolated
 /// into it, and each field value is scrubbed by `AgentSecretRedactor`, made one line and cut to `maxValueLength`,
 /// so terminal content, a draft or a transcript can't pass whole. Callers log names, ids, sizes, timings and
-/// errors; never terminal content, keystrokes, drafts, transcripts, agent speech, the clipboard or file contents.
+/// errors; never terminal content, keystrokes, drafts, transcripts, agent speech, the clipboard or file contents,
+/// and never a server's host, address, user name or display name (which is often its host): a server is its id.
 ///
 /// info and above are always recorded; debug only while Detailed Logging is on (`VoiceMuxLogSettings`).
 enum VoiceMuxLog {

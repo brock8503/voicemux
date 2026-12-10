@@ -642,7 +642,6 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         let applied = log.lines("tmuxConfig.reloadApplied")
         XCTAssertEqual(applied.count, 1, "\(log.lines)")
         XCTAssertTrue(log.contains("info", "settings", "tmuxConfig.reloadApplied"))
-        XCTAssertTrue(applied[0].contains(" server=Alpha "), applied[0])
         XCTAssertTrue(applied[0].contains(" server_id=\(fixture.serverA.id.uuidString) "), applied[0])
         XCTAssertTrue(applied[0].hasSuffix(" options=2 problems=1 source=live"), applied[0])
 
@@ -675,7 +674,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         let forgotten = log.lines("tmuxConfig.forgotten")
         XCTAssertEqual(forgotten.count, 1, "\(log.lines)")
         XCTAssertTrue(forgotten[0].hasSuffix(" reason=optedOut"), forgotten[0])
-        XCTAssertTrue(forgotten[0].contains(" server=Alpha "), forgotten[0])
+        XCTAssertTrue(forgotten[0].contains(" server_id=\(fixture.serverA.id.uuidString) "), forgotten[0])
     }
 
     // MARK: Spelling words

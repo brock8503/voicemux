@@ -528,7 +528,6 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
         startupTrace.event(
             "begin",
             fields: [
-                "host": configuration.host,
                 "port": "\(configuration.port)",
                 "session": configuration.sessionName,
             ]

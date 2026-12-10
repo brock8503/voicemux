@@ -1095,11 +1095,11 @@ actor VoiceMuxSSHRootService {
                 )
             } catch {
                 var fields = poolTraceFields(key: key, reason: reason, readiness: .connecting)
-                fields["error"] = String(describing: error)
+                fields["error"] = VoiceMuxLogger.errorLabel(error)
                 trace.event("sshRoot.prewarm.failed", fields: fields)
                 let wait = prewarmBackoff.failed(key, at: now())
                 VoiceMuxLog.warning(.ssh, "root.prewarmFailed", [
-                    "user": key.username, "host": key.host, "port": key.port, "reason": reason,
+                    "server_id": key.serverID.uuidString, "port": key.port, "reason": reason,
                     "next_prewarm_s": Int(wait / .seconds(1)),
                 ], error: error)
             }
@@ -1746,10 +1746,9 @@ actor VoiceMuxSSHRootService {
         readiness: VoiceMuxSSHRootReadiness
     ) -> [String: String] {
         var fields = [
-            "host": "\(key.host):\(key.port)",
+            "port": "\(key.port)",
             "readiness": readiness.traceValue,
             "serverID": key.serverID.uuidString,
-            "username": key.username,
         ]
         if let reason {
             fields["reason"] = reason
@@ -1813,7 +1812,6 @@ enum VoiceMuxSSHRootBootstrap {
             let connection = try await trace.stage(
                 "tcpConnect",
                 fields: [
-                    "host": configuration.host,
                     "port": "\(configuration.port)",
                 ]
             ) {

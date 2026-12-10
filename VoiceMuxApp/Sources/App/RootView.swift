@@ -3201,7 +3201,8 @@ private struct TerminalSettingsView: View {
             } footer: {
                 Text(
                     "Export Logs saves the recent logs, from this launch and those before it, to share. They name "
-                        + "servers and sessions, but never hold terminal text, typing, passwords, keys or tokens."
+                        + "sessions, but never a server’s name, address or user, and never hold terminal text, typing, "
+                        + "passwords, keys or tokens."
                 )
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)

@@ -16,8 +16,12 @@ enum VoiceMuxLogExport {
         let summary: String
     }
 
-    /// Whether the Export Logs button exposes `Export.summary`, which only UI tests read.
-    static var exposesSummary: Bool { VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1" }
+    /// Whether the Export Logs button exposes `Export.summary`, which only UI tests read: a simulated session's, or a
+    /// live one's that gives markers to count (a live run can't set `VOICEMUX_UI_TESTING`, which simulates the server).
+    static var exposesSummary: Bool {
+        let environment = VoiceMuxProcessEnvironment.current
+        return environment["VOICEMUX_UI_TESTING"] == "1" || environment["VOICEMUX_UI_TESTING_LOG_MARKERS"] != nil
+    }
 
     @MainActor static func make(
         sessions: [String],

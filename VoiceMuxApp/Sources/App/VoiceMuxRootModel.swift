@@ -1505,9 +1505,7 @@ final class VoiceMuxRootModel: ObservableObject {
             savedIdentity = true
             try await dependencies.profileRepository.saveServer(server)
             savedServer = true
-            VoiceMuxLog.info(.settings, "server.added", [
-                "server": server.displayName, "host": server.host, "port": server.port, "user": server.username,
-            ])
+            logger.log(.info, .settings, "server.added", ["server_id": server.id.uuidString, "port": server.port])
             updateLibrary(try await dependencies.profileRepository.loadSnapshot())
             guard isCurrentSetupAction(action) else { return nil }
             finishSetupSession(action.setupID)
@@ -1626,8 +1624,8 @@ final class VoiceMuxRootModel: ObservableObject {
                     }
                     let previous = library.server(id: server.id)
                     try await dependencies.profileRepository.saveServer(server)
-                    VoiceMuxLog.info(.settings, "server.edited", [
-                        "server": server.displayName, "host": server.host, "port": server.port, "user": server.username,
+                    logger.log(.info, .settings, "server.edited", [
+                        "server_id": server.id.uuidString, "port": server.port,
                         "host_changed": previous.map { $0.host != server.host || $0.port != server.port } ?? false,
                         "live_sessions": activeSessions.filter { $0.target.server.id == server.id }.count,
                     ])
@@ -2988,10 +2986,10 @@ final class VoiceMuxRootModel: ObservableObject {
             case .privateKey: "privateKey"
             case .none: "none"
             }
-            VoiceMuxLog.info(.ssh, "auth.resolved", ["server": server.displayName, "user": auth.username, "method": method])
+            logger.log(.info, .ssh, "auth.resolved", ["server_id": server.id.uuidString, "method": method])
             return auth
         } catch {
-            VoiceMuxLog.error(.ssh, "auth.resolveFailed", ["server": server.displayName], error: error)
+            logger.log(.error, .ssh, "auth.resolveFailed", ["server_id": server.id.uuidString], error: error)
             throw error
         }
     }
@@ -3279,7 +3277,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 guard isCurrentSessionRefresh(server, refreshID: refreshID) else { continue }
                 if case .failure(let error) = result, Self.isDiscoveryFailure(error) {
                     VoiceMuxLog.error(.ssh, "discovery.failed", [
-                        "server": server.displayName, "backend": backend.rawValue,
+                        "server_id": server.id.uuidString, "backend": backend.rawValue,
                         "cause": error is RemoteProgramFailure
                             ? "program"
                             : "\(ServerCheckFailure(error).markingOffline(isNetworkUsable: networkPathObserver.isUsable))",
@@ -3560,7 +3558,6 @@ final class VoiceMuxRootModel: ObservableObject {
             // A read given up for a newer one isn't a failure.
             if Task.isCancelled { return nil }
             logger.log(.error, .settings, "tmuxConfig.wordsFileFailed", [
-                "server": server.displayName,
                 "server_id": server.id.uuidString,
             ], error: error)
             return []
@@ -3576,7 +3573,6 @@ final class VoiceMuxRootModel: ObservableObject {
         source: StaticString
     ) {
         logger.log(.info, .settings, "tmuxConfig.reloadApplied", [
-            "server": server.displayName,
             "server_id": server.id.uuidString,
             "options": optionCount,
             "problems": config.problems.count,
@@ -3584,7 +3580,6 @@ final class VoiceMuxRootModel: ObservableObject {
         ])
         guard !config.problems.isEmpty else { return }
         logger.log(.info, .settings, "tmuxConfig.problems", [
-            "server": server.displayName,
             "server_id": server.id.uuidString,
             "count": config.problems.count,
             "codes": Set(config.problems.map(\.code.rawValue)).sorted().joined(separator: ","),
@@ -3621,7 +3616,6 @@ final class VoiceMuxRootModel: ObservableObject {
         writeTmuxConfigCache { await $0.delete(serverID: serverID) }
         guard tmuxConfigs[serverID] != nil else { return }
         logger.log(.info, .settings, "tmuxConfig.forgotten", [
-            "server": library.server(id: serverID)?.displayName ?? "unknown",
             "server_id": serverID.uuidString,
             "reason": reason.rawValue,
         ])
@@ -3752,10 +3746,10 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     /// The open sessions for Export Logs, one line each: the server's name and host, the session, its state.
+    /// The open sessions for Export Logs: each by its server's id, never the server's name, user or host.
     func logExportSessionLines() -> [String] {
         activeSessions.map { session in
-            let server = session.target.server
-            return "\(server.displayName) (\(server.username)@\(server.host)): \(session.target.workspace.sessionName), "
+            "server \(session.target.server.id.uuidString): \(session.target.workspace.sessionName), "
                 + session.runtimeState.traceLabel
         }
     }

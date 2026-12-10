@@ -318,7 +318,7 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
 
         do {
             let sftpOpenStartedAt = GhosttyRuntimeTrace.latencyEnabled ? GhosttyRuntimeTrace.nowNanos() : nil
-            GhosttyRuntimeTrace.latency("sftp.open begin host=\(rootConfiguration.host):\(rootConfiguration.port)")
+            GhosttyRuntimeTrace.latency("sftp.open begin port=\(rootConfiguration.port)")
             // The SFTP subsystem takes one of the server's sessions, so a refused or unanswered start moves the
             // claim to another of the server's connections, as an exec session's does.
             let sftp = try await claimedRoot.openSession(trace: VoiceMuxTransportStartupTrace(flowID: nil)) { root in
@@ -337,7 +337,7 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
             }
             if let sftpOpenStartedAt {
                 GhosttyRuntimeTrace.latency(
-                    "sftp.open end host=\(rootConfiguration.host):\(rootConfiguration.port) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: sftpOpenStartedAt))"
+                    "sftp.open end port=\(rootConfiguration.port) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: sftpOpenStartedAt))"
                 )
             }
             let leaseState = VoiceMuxSFTPLeaseTeardown(

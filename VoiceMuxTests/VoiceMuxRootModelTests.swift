@@ -263,6 +263,44 @@ final class VoiceMuxRootModelTests: XCTestCase {
         }
     }
 
+    /// Opening a session and adding a server log what happened by the server's id: never its host, address, user
+    /// name or display name (often the host itself), in the log or in Export Logs' list of open sessions.
+    func testConnectingAndAddingAServerLogNoHostUserOrName() async throws {
+        let pair = makePasswordBackedServer(displayName: "build-box.tail1234.ts.net", host: "100.64.1.2", username: "kyle-user")
+        let workspace = SavedWorkspace(serverID: pair.server.id, sessionName: "main")
+        let log = TestLogSink()
+        let harness = makeRootModelHarness(
+            servers: [pair.server],
+            workspaces: [workspace],
+            identities: [pair.identity],
+            logger: log.logger
+        )
+        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+        await harness.model.load()
+        await harness.model.connect(to: workspace.id)
+        XCTAssertEqual(harness.model.activeSessions.map(\.id), [workspace.id])
+
+        harness.model.beginNewServer()
+        harness.model.updateDraft { draft in
+            draft.displayName = "lab.example.net"
+            draft.host = "10.20.30.40"
+            draft.port = "2222"
+            draft.username = "second-user"
+            draft.password = "demo-password"
+        }
+        let added = await harness.model.saveAndConnect()
+        XCTAssertNotNil(added)
+
+        XCTAssertFalse(log.lines("auth.resolved").isEmpty, "\(log.lines)")
+        XCTAssertEqual(log.lines("server.added").count, 1, "\(log.lines)")
+        XCTAssertTrue(log.lines("server.added")[0].contains(" port=2222"), "\(log.lines)")
+        let text = log.lines.joined(separator: "\n") + "\n" + harness.model.logExportSessionLines().joined(separator: "\n")
+        for secret in ["build-box", "100.64.1.2", "kyle-user", "lab.example.net", "10.20.30.40", "second-user"] {
+            XCTAssertFalse(text.contains(secret), "\(secret) in \(text)")
+        }
+        XCTAssertTrue(text.contains(pair.server.id.uuidString), text)
+    }
+
     func testInteractiveConnectionCancelsDiscoveryForItsServer() async throws {
         let pair = makePasswordBackedServer()
         let workspace = SavedWorkspace(serverID: pair.server.id, sessionName: "main")
