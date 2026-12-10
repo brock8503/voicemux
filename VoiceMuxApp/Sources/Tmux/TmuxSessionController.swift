@@ -242,6 +242,12 @@ final class TmuxSessionController: @unchecked Sendable {
         /// A pane's output cleared its screen and history (`TmuxClearScanner`), found at the instant given, before
         /// that output is fed.
         var onPaneCleared: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
+        /// A pane's output cleared its alternate screen (`TmuxClearScanner.clearsOnAlternateScreen`): a full-screen
+        /// program begins a repaint, found before that output is fed.
+        var onPaneClearedOnAlternateScreen: @Sendable (TmuxPaneID) -> Void = { _ in }
+        /// A full-screen program's repaint after its clear reached the pane's bottom
+        /// (`TmuxClearScanner.repaintsReachingBottom`), found before that output is fed: its screen is whole.
+        var onPaneRepaintReachedBottom: @Sendable (TmuxPaneID) -> Void = { _ in }
         /// tmux paused a pane (`%pause`), found before that output is fed: the client recaptures it, which can rewrite
         /// its history in place.
         var onPanePaused: @Sendable (TmuxPaneID) -> Void = { _ in }
@@ -812,8 +818,19 @@ final class TmuxSessionController: @unchecked Sendable {
             // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
             // draw the cleared screen.
             let cleared = clearScanner.scan(data)
-            for paneID in clearScanner.clearsOnAlternateScreen {
+            let alternateClears = clearScanner.clearsOnAlternateScreen
+            for paneID in alternateClears {
                 VoiceMuxLog.debug(.terminal, "pane.clearOnAlternateScreen", ["pane": paneID.rawValue])
+            }
+            let wholeRepaints = clearScanner.repaintsReachingBottom
+            for paneID in wholeRepaints {
+                VoiceMuxLog.debug(.terminal, "pane.repaintReachedBottom", ["pane": paneID.rawValue])
+            }
+            if !alternateClears.isEmpty || !wholeRepaints.isEmpty {
+                DispatchQueue.main.async {
+                    for paneID in alternateClears { self.callbacks.onPaneClearedOnAlternateScreen(paneID) }
+                    for paneID in wholeRepaints { self.callbacks.onPaneRepaintReachedBottom(paneID) }
+                }
             }
             if !cleared.isEmpty {
                 let scannedAt = ContinuousClock.now
@@ -1146,6 +1163,7 @@ final class TmuxSessionController: @unchecked Sendable {
         let removed = previousPaneIDs.subtracting(nextPaneIDs).sorted()
         topology = snapshot
         topologyRevision &+= 1
+        clearScanner.setPaneRows(Dictionary(snapshot.panes.map { ($0.id, Int($0.height)) }, uniquingKeysWith: { $1 }))
         clearSatisfiedMutationBarrier()
         clearSatisfiedViewportClaim()
 

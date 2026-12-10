@@ -156,6 +156,16 @@ final class TmuxTerminalSession: ObservableObject {
             onPaneCleared: { paneID, scannedAt in
                 MainActor.assumeIsolated { relay.target?.handlePaneCleared(paneID, scannedAt: scannedAt) }
             },
+            onPaneClearedOnAlternateScreen: { paneID in
+                MainActor.assumeIsolated {
+                    relay.target?.surfacesByPaneID[paneID]?.renderer.managedSurface?.noteFullScreenClear()
+                }
+            },
+            onPaneRepaintReachedBottom: { paneID in
+                MainActor.assumeIsolated {
+                    relay.target?.surfacesByPaneID[paneID]?.renderer.managedSurface?.noteFullScreenRepaintDrawn()
+                }
+            },
             onPanePaused: { paneID in
                 MainActor.assumeIsolated { relay.target?.handlePanePaused(paneID) }
             },

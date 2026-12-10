@@ -53,6 +53,10 @@ struct GhosttyRedrawSettle {
         /// A switch's hold over a pane whose program won't reprint ended once the pane took tmux's size for the
         /// switch (`noteSwitchSize`): Ghostty rewrapped its rows, and nothing more is coming.
         case sized
+        /// A switch's hold over a full-screen program's pane ended at the program's repaint for the size: its clear
+        /// on the alternate screen, then its output until the repaint was whole and paused (`noteFullScreenClear`,
+        /// `noteFullScreenRepaintDrawn`).
+        case repainted
     }
 
     /// Whose frame a hold shows: the pane's own as it was (`current`), the leaving pane's over a switch to this one
@@ -127,6 +131,20 @@ struct GhosttyRedrawSettle {
     /// How long a switch's hold waits for the reprint of a pane tmux resized for the switch to begin, counted from its
     /// start or the size's arrival. pi's began 800 ms after the tap on a phone, later than a resize's usually does.
     static let switchOutputWait: Duration = .seconds(1)
+    /// A full-screen program's repaint that reached the pane's bottom (`TmuxClearScanner`) is whole once its output pauses this long: it
+    /// draws every row at once, unlike Ink's paced reprint (`noteFullScreenRepaintDrawn`).
+    static let repaintGap: Duration = .milliseconds(50)
+    /// The longest a switch's hold waits after a full-screen program's repaint reached the bottom for its output to
+    /// pause: the rest of the repaint comes with that row, and a program that draws without pause (10 frames a
+    /// second, say) mustn't keep the frame up once it has.
+    static let repaintLimit: Duration = .milliseconds(100)
+    /// A full-screen program's repaint not seen to reach the bottom (one moving the cursor otherwise, or a cursor
+    /// address the network split) is taken for whole once its output pauses this long: longer than the gaps a slow
+    /// link leaves between the parts of one repaint (`noteFullScreenClear`).
+    static let unfinishedRepaintGap: Duration = .milliseconds(250)
+    /// The longest a switch's hold waits after a full-screen program's clear for a repaint not seen to reach the
+    /// bottom.
+    static let unfinishedRepaintLimit: Duration = .seconds(1)
     /// How late a clear's hop to main may be and still hold the frame (`TerminalPaneRenderer.noteCleared`). The layer
     /// shows a frame from before the clear until main applies the renderer's next one, but the renderer reuses its
     /// three buffers once the GPU is done with them, so a main thread blocked for a few frames after the feed can
@@ -158,6 +176,11 @@ struct GhosttyRedrawSettle {
     private var placeBy: ContinuousClock.Instant?
     /// When the program's synchronized update ended with the reprint: the hold ends `placeDelay` after it.
     private var syncedAt: ContinuousClock.Instant?
+    /// When a full-screen program cleared its alternate screen to repaint it, during a switch's hold that waits for
+    /// the reprint (`noteFullScreenClear`).
+    private var repaintedAt: ContinuousClock.Instant?
+    /// When that repaint reached the pane's bottom, or ended a synchronized update (`noteFullScreenRepaintDrawn`).
+    private var repaintDrawnAt: ContinuousClock.Instant?
     /// When a switch's hold that doesn't wait for the reprint saw the pane take tmux's size for the switch: the hold
     /// ends `placeDelay` after it, once the renderer has drawn the rows at that size (`noteSwitchSize`).
     private var sizedAt: ContinuousClock.Instant?
@@ -226,6 +249,7 @@ struct GhosttyRedrawSettle {
             return min(layoutBy, capsFrom + Self.cap)
         }
         if isArmed { return min(lastActivity + outputWait, capsFrom + Self.cap) }
+        if let repaint = repaintEnd { return min(repaint, capsFrom + Self.cap) }
         let synced = syncedAt.map { $0 + Self.placeDelay }
         // Caps a render hold's timeout moved end at `cap` from it: the frame has already been up for the timeout.
         guard !capsMoved else {
@@ -239,6 +263,19 @@ struct GhosttyRedrawSettle {
             end = min(end, capsFrom + Self.cap)
         }
         return synced.map { min(end, $0) } ?? end
+    }
+
+    /// When a full-screen program's repaint ends: once drawn to the bottom, a `repaintGap` after its last output
+    /// since, or `repaintLimit` after; before that, an `unfinishedRepaintGap` after its last output since its clear,
+    /// or `unfinishedRepaintLimit` after the clear. Nil until the clear.
+    private var repaintEnd: ContinuousClock.Instant? {
+        guard let repaintedAt, let lastActivity else { return nil }
+        if let repaintDrawnAt {
+            return min(max(lastActivity, repaintDrawnAt) + Self.repaintGap, repaintDrawnAt + Self.repaintLimit)
+        }
+        return min(
+            max(lastActivity, repaintedAt) + Self.unfinishedRepaintGap, repaintedAt + Self.unfinishedRepaintLimit
+        )
     }
 
     /// Whether a clear found at `scannedAt`, on the controller's queue, reached main at `now` soon enough that the
@@ -296,6 +333,8 @@ struct GhosttyRedrawSettle {
         awaitsSwitchReprint = true
         awaitsProgramOutput = true
         syncedAt = nil
+        repaintedAt = nil
+        repaintDrawnAt = nil
         sawClear = false
     }
 
@@ -318,6 +357,8 @@ struct GhosttyRedrawSettle {
         recentOutputs = []
         firstOutput = nil
         syncedAt = nil
+        repaintedAt = nil
+        repaintDrawnAt = nil
         sawClear = false
         awaitsLayout = false
         layoutAwaitedSince = nil
@@ -340,9 +381,11 @@ struct GhosttyRedrawSettle {
     /// it does. False, and nothing changes, before the reprint's clear reached the hold (a resize's frames at the old
     /// size, before tmux's size or while the program waits to reprint), before any output reached it (an update from
     /// before the clear), for a hold that doesn't wait for the reprint, or for none. A resize whose reprint has no
-    /// clear ends at quiet or the cap instead.
+    /// clear ends at quiet or the cap instead. After a full-screen program's clear, the update's end marks its repaint
+    /// drawn instead (`noteFullScreenRepaintDrawn`).
     @discardableResult
     mutating func noteSynchronizedUpdateEnded(at now: ContinuousClock.Instant) -> Bool {
+        if repaintedAt != nil { return noteFullScreenRepaintDrawn(at: now) }
         guard start != nil, waitsForReprint, sawClear, outputs > 0, syncedAt == nil else { return false }
         syncedAt = now
         return true
@@ -429,6 +472,29 @@ struct GhosttyRedrawSettle {
         noteOutput(at: now)
     }
 
+    /// A full-screen program cleared its alternate screen during a switch's hold that waits for the pane's reprint:
+    /// its repaint at the size tmux gave the pane begins. Until it is drawn (`noteFullScreenRepaintDrawn`) the hold
+    /// ends once that output pauses for `unfinishedRepaintGap`, or `unfinishedRepaintLimit` from now. The clear is
+    /// the program's output. False, and nothing changes, for any other hold, or after a clear already noted.
+    @discardableResult
+    mutating func noteFullScreenClear(at now: ContinuousClock.Instant) -> Bool {
+        guard start != nil, awaitsSwitchReprint, repaintedAt == nil else { return false }
+        if awaitsProgramOutput { noteProgramOutput(at: now) } else { noteOutput(at: now) }
+        repaintedAt = now
+        return true
+    }
+
+    /// The full-screen program's repaint after its clear reached the pane's bottom, or ended a synchronized update:
+    /// its screen is whole, however the network split it. The hold ends once its output pauses for `repaintGap`, or
+    /// `repaintLimit` from now, so a program that draws without pause doesn't keep the frame. False, and nothing
+    /// changes, before the clear (`noteFullScreenClear`), once already drawn, or for any other hold.
+    @discardableResult
+    mutating func noteFullScreenRepaintDrawn(at now: ContinuousClock.Instant) -> Bool {
+        guard start != nil, awaitsSwitchReprint, repaintedAt != nil, repaintDrawnAt == nil else { return false }
+        repaintDrawnAt = now
+        return true
+    }
+
     /// Typing shows the live terminal at once, so the hold never delays an echo.
     mutating func noteInput(at now: ContinuousClock.Instant) -> Summary? {
         end(.input, at: now)
@@ -451,6 +517,7 @@ struct GhosttyRedrawSettle {
         if awaitsLayout { return end(.awaitingLayout, at: now) }
         if now >= capsFrom + Self.burstCap { return end(.cap, at: now) }
         if isArmed { return end(now >= capsFrom + Self.cap ? .cap : .noOutput, at: now) }
+        if let repaintEnd, now >= repaintEnd { return end(.repainted, at: now) }
         if let syncedAt, now >= syncedAt + Self.placeDelay { return end(.synced, at: now) }
         if let lastActivity, now >= lastActivity + Self.quietWindow { return end(.quiet, at: now) }
         return end(.cap, at: now)
@@ -470,6 +537,8 @@ struct GhosttyRedrawSettle {
         placedAt = nil
         placeBy = nil
         syncedAt = nil
+        repaintedAt = nil
+        repaintDrawnAt = nil
         sizedAt = nil
         sawClear = false
         awaitsLayout = false

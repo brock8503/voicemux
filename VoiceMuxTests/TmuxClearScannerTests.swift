@@ -193,4 +193,78 @@ final class TmuxClearScannerTests: XCTestCase {
         scanner.seedAlternateScreens([2: false])
         XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)), [2])
     }
+
+    // MARK: A full-screen program's repaint
+
+    private func reaching(_ scanner: inout TmuxClearScanner, _ line: String) -> [TmuxPaneID] {
+        _ = scanner.scan(Data((line + "\n").utf8))
+        return scanner.repaintsReachingBottom
+    }
+
+    /// Rows `from` through `to`, each placed by a cursor address, as a full-screen program draws them.
+    private func rows(_ from: Int, _ to: Int) -> String {
+        (from...to).map { #"\033["# + "\($0)" + #";1Hrow "# + "\($0)" }.joined()
+    }
+
+    /// After a clear on its alternate screen, the program's repaint is whole once its cursor reaches the pane's last
+    /// two rows, however the network split it into parts: vim ends with its status row and leaves the empty command
+    /// row under it alone. Once a clear, and the moves before it don't count.
+    func testARepaintIsWholeOnceItReachesTheBottom() {
+        var scanner = TmuxClearScanner()
+        scanner.setPaneRows([2: 8, 3: 8])
+        XCTAssertEqual(reaching(&scanner, #"%output %2 \033[?1049h\033[8;1Hold status"#), [], "before any clear")
+        XCTAssertEqual(reaching(&scanner, #"%output %2 \033[H\033[2J"# + rows(1, 3)), [])
+        XCTAssertEqual(scanner.clearsOnAlternateScreen, [2])
+        XCTAssertEqual(reaching(&scanner, #"%output %3 "# + rows(1, 8)), [], "another pane's rows")
+        XCTAssertEqual(reaching(&scanner, #"%output %2 "# + rows(4, 6)), [])
+        XCTAssertEqual(reaching(&scanner, #"%output %2 \033[7;1H[No Name]\033[2;3H"#), [2], "the status row")
+        XCTAssertEqual(reaching(&scanner, #"%output %2 \033[8;1H:"#), [], "once a repaint")
+
+        XCTAssertEqual(reaching(&scanner, #"%output %2 \033[8;1Hold\033[H\033[2J"# + rows(1, 8)), [2],
+                       "a clear and its bottom in one chunk, the bottom before it aside")
+        XCTAssertEqual(reaching(&scanner, #"%output %2 \033[H\033[J\033[1;1H[No Name]\033[2;1H1\033[3;4H2\015\0123\015\0124"#), [])
+        XCTAssertEqual(reaching(&scanner, #"%output %2 \015\012\033[7;4H[No Name]"#), [2], "rows drawn by line feeds, as vim does")
+    }
+
+    /// A program that draws its footer first, then its body, reaches its last row before most of its moves: the
+    /// repaint isn't whole there, but once its body reaches the bottom.
+    func testAFooterDrawnBeforeTheBodyIsNotTheRepaintsEnd() {
+        var scanner = TmuxClearScanner()
+        scanner.setPaneRows([5: 8])
+        XCTAssertEqual(reaching(&scanner, #"%output %5 \033[?1049h\033[H\033[2J\033[8;1HF1 Help"# + rows(1, 2)), [])
+        XCTAssertEqual(reaching(&scanner, #"%output %5 "# + rows(3, 6)), [])
+        XCTAssertEqual(reaching(&scanner, #"%output %5 \033[7;1Hlast of the body"#), [5])
+    }
+
+    /// Only a cursor address or a line feed moves the cursor: `ESC[<row>H`, `ESC[<row>;<col>H` or `f`, or one the
+    /// chunk cuts off after its row. A colour (`ESC[33;1m` on a 33-row pane) isn't one.
+    func testOnlyACursorAddressToTheBottomCounts() {
+        var scanner = TmuxClearScanner()
+        scanner.setPaneRows([4: 33])
+        let clear = #"%output %4 \033[?1049h\033[H\033[2J"# + rows(1, 30)
+        for (address, counts) in [
+            (#"\033[33;1m"#, false), (#"\033[3;1H"#, false), (#"\033[31;1m"#, false),
+            (#"\033[32;1H"#, true), (#"\033[33H"#, true), (#"\033[33;12f"#, true), (#"\033[33;1H"#, true),
+            (#"\015\012\015\012"#, true),
+        ] {
+            XCTAssertEqual(reaching(&scanner, clear + address).isEmpty, !counts, address)
+            _ = reaching(&scanner, #"%output %4 \033[?1049l"#)
+        }
+        _ = scanner.scan(Data((clear + #"\033[33;1"#).utf8))
+        XCTAssertEqual(scanner.repaintsReachingBottom, [4], "cut off after the row by the chunk's end")
+    }
+
+    /// A repaint stops being followed when its pane leaves the alternate screen, is paused or goes; a pane whose
+    /// height isn't known is never followed.
+    func testARepaintStopsBeingWatchedWhenItsScreenGoes() {
+        var scanner = TmuxClearScanner()
+        scanner.setPaneRows([6: 10])
+        _ = reaching(&scanner, #"%output %6 \033[?1049h\033[H\033[2J"# + rows(1, 7))
+        XCTAssertEqual(reaching(&scanner, #"%output %6 \033[?1049l\033[10;1H"#), [], "left its alternate screen")
+        _ = reaching(&scanner, #"%output %6 \033[?1049h\033[H\033[2J"# + rows(1, 7))
+        scanner.followTmux(6)
+        XCTAssertEqual(reaching(&scanner, #"%output %6 \033[10;1H"#), [], "paused")
+        _ = reaching(&scanner, #"%output %7 \033[?1049h\033[H\033[2J"# + rows(1, 7))
+        XCTAssertEqual(reaching(&scanner, #"%output %7 \033[10;1H"#), [], "no height for pane 7")
+    }
 }

@@ -515,6 +515,105 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         ))
     }
 
+    /// A full-screen program that draws without pause (10 frames a second) after its repaint for the switch's size:
+    /// the hold ends `repaintLimit` after the repaint reached the bottom, its whole screen drawn by then, not at
+    /// the cap. The hold ran to the cap, since the program's output was never quiet.
+    func testASwitchToAFullScreenProgramThatNeverPausesEndsAfterItsRepaint() {
+        XCTAssertEqual(GhosttyRedrawSettle.repaintLimit, .milliseconds(100))
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        XCTAssertFalse(settle.noteFullScreenRepaintDrawn(at: at(100)), "drawn before its clear")
+        XCTAssertTrue(settle.noteFullScreenClear(at: at(150)))
+        XCTAssertFalse(settle.noteFullScreenClear(at: at(160)), "a second clear moved the repaint's start")
+        XCTAssertTrue(settle.noteFullScreenRepaintDrawn(at: at(170)))
+        XCTAssertFalse(settle.noteFullScreenRepaintDrawn(at: at(180)), "drawn twice")
+        for ms in stride(from: 170, through: 2000, by: 40) {
+            settle.noteOutput(at: at(ms))
+            if ms >= 250 { break }
+        }
+        XCTAssertNil(settle.expire(at: at(269)))
+        XCTAssertEqual(settle.expire(at: at(270)), .init(
+            cause: .paneSwitch, ending: .repainted, duration: .milliseconds(270), outputs: 4,
+            firstOutput: .milliseconds(150), start: at(0), awaitedResizeReprint: true
+        ))
+    }
+
+    /// A full-screen program's repaint drawn at once: the hold ends `repaintGap` after its output pauses.
+    func testASwitchToAFullScreenProgramEndsOnceItsRepaintPauses() {
+        XCTAssertEqual(GhosttyRedrawSettle.repaintGap, .milliseconds(50))
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        settle.noteFullScreenClear(at: at(150))
+        settle.noteFullScreenRepaintDrawn(at: at(150))
+        settle.noteOutput(at: at(170))
+        XCTAssertEqual(settle.deadline, at(220))
+        XCTAssertEqual(settle.expire(at: at(220))?.ending, .repainted)
+    }
+
+    /// A repaint the link splits into parts a pause apart isn't cut short at a pause before its bottom: until
+    /// drawn the hold waits for `unfinishedRepaintGap`, and once drawn ends `repaintGap` after its output pauses.
+    func testARepaintSplitByTheLinkWaitsForItsLastRow() {
+        XCTAssertEqual(GhosttyRedrawSettle.unfinishedRepaintGap, .milliseconds(250))
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        settle.noteFullScreenClear(at: at(150))
+        settle.noteOutput(at: at(150))
+        settle.noteOutput(at: at(350))
+        XCTAssertEqual(settle.deadline, at(600))
+        XCTAssertNil(settle.expire(at: at(550)), "ended at a pause between the repaint's parts")
+        settle.noteFullScreenRepaintDrawn(at: at(550))
+        settle.noteOutput(at: at(550))
+        XCTAssertEqual(settle.deadline, at(600))
+        XCTAssertEqual(settle.expire(at: at(600))?.ending, .repainted)
+    }
+
+    /// A repaint never seen to reach the bottom (one moving the cursor otherwise) ends once its output pauses for
+    /// `unfinishedRepaintGap`, or `unfinishedRepaintLimit` after its clear.
+    func testARepaintNeverSeenWholeEndsAfterALongerPauseOrTheLimit() {
+        XCTAssertEqual(GhosttyRedrawSettle.unfinishedRepaintLimit, .seconds(1))
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        settle.noteFullScreenClear(at: at(150))
+        settle.noteOutput(at: at(170))
+        XCTAssertEqual(settle.expire(at: at(420))?.ending, .repainted)
+
+        settle.begin(.paneSwitch, at: at(1000), awaitsReprint: true)
+        settle.noteFullScreenClear(at: at(1150))
+        for ms in stride(from: 1200, through: 2200, by: 200) { settle.noteOutput(at: at(ms)) }
+        XCTAssertEqual(settle.deadline, at(2150))
+    }
+
+    /// A synchronized update's end after the clear marks the repaint drawn, as reaching the bottom does.
+    func testASynchronizedUpdateEndAfterTheClearMarksTheRepaintDrawn() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        settle.noteFullScreenClear(at: at(150))
+        settle.noteOutput(at: at(170))
+        XCTAssertTrue(settle.noteSynchronizedUpdateEnded(at: at(180)))
+        XCTAssertEqual(settle.deadline, at(230))
+        XCTAssertEqual(settle.expire(at: at(230))?.ending, .repainted)
+    }
+
+    /// A clear on the alternate screen ends no other hold early: not a switch's that doesn't wait for a reprint, nor
+    /// a resize's. tmux's size arriving after it waits for the repaint at that size.
+    func testAFullScreenClearOutsideASwitchReprintChangesNothing() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0))
+        XCTAssertFalse(settle.noteFullScreenClear(at: at(10)))
+        settle.noteInput(at: at(20))
+        settle.begin(.resize, at: at(100))
+        XCTAssertFalse(settle.noteFullScreenClear(at: at(110)))
+        settle.noteInput(at: at(120))
+
+        settle.begin(.paneSwitch, at: at(200), awaitsReprint: true)
+        settle.noteFullScreenClear(at: at(220))
+        XCTAssertTrue(settle.rearm(at: at(260)))
+        XCTAssertNil(settle.expire(at: at(600)), "the repaint before tmux's size ended the hold")
+        XCTAssertTrue(settle.noteFullScreenClear(at: at(700)))
+        settle.noteFullScreenRepaintDrawn(at: at(700))
+        XCTAssertEqual(settle.expire(at: at(750))?.ending, .repainted)
+    }
+
     /// A program that never redraws for the size leaves the frame up for `switchOutputWait`, no longer.
     func testASwitchWhoseReprintNeverComesEndsAfterTheWait() {
         XCTAssertEqual(GhosttyRedrawSettle.switchOutputWait, .seconds(1))

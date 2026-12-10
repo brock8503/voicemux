@@ -644,6 +644,20 @@ final class GhosttyManagedSurface {
         scheduleRedrawSettle()
     }
 
+    /// The pane's full-screen program cleared its alternate screen: a switch's hold waiting for its reprint ends once
+    /// the repaint that follows is drawn (`GhosttyRedrawSettle.noteFullScreenClear`).
+    func noteFullScreenClear() {
+        guard redrawSettle.noteFullScreenClear(at: .now) else { return }
+        scheduleRedrawSettle()
+    }
+
+    /// The full-screen program's repaint reached the pane's bottom: the hold over it ends once its output pauses
+    /// (`GhosttyRedrawSettle.noteFullScreenRepaintDrawn`).
+    func noteFullScreenRepaintDrawn() {
+        guard redrawSettle.noteFullScreenRepaintDrawn(at: .now) else { return }
+        scheduleRedrawSettle()
+    }
+
     /// The pane's output cleared its screen during a hold: its reprint begins (`GhosttyRedrawSettle.noteClear`). A
     /// resize's hold over a pane scrolled up to a kept place puts that place back once it ends, as a clear's own hold
     /// does (`beginRedrawSettleKeepingPlace`): the clear wipes the history, and the reprint, wrapped at the new width,

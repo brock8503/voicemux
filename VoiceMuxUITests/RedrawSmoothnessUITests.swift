@@ -716,6 +716,32 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(currentPaneIndex(), 0, "the switch didn't make pane 0 current")
     }
 
+    /// A switch back to a full-screen program's pane that draws without pause (10 frames a second): the switch's hold
+    /// ends at the program's repaint for the size tmux gives the pane back, not at its 2 s cap, and the first screen
+    /// shown after it is the repaint. The hold waited for output to go quiet, which never came.
+    @MainActor
+    func testASwitchBackToAFullScreenPaneEndsItsHoldAtTheRepaint() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        launch(redraw: "alt=editor", panes: [0, 1])
+        goToPane(at: 1)
+        RunLoop.current.run(until: Date().addingTimeInterval(2.5))
+        let mark = try eventMark()
+        goToPane(at: 0)
+        let samples = sampleScreens(for: 1.5)
+        let hold = try waitForEvent(
+            "redraw.settled", since: mark, where: { $0["pane"] == "0" && $0["cause"] == "pane_switch" }, timeout: 10
+        )
+        XCTAssertEqual(hold["ended"], "repainted", "\(hold)")
+        XCTAssertLessThan(Int(hold["duration_ms"] ?? "") ?? .max, 600, "\(hold)")
+        // After the held frame, if a sample caught it.
+        let afterHold = samples.firstIndex(where: \.isHeld).map { samples[$0...] } ?? samples[...]
+        let firstShown = afterHold.first { !$0.isHeld }
+        XCTAssertEqual(
+            firstShown?.top?.hasPrefix("pane 0 alternate row 1"), true,
+            "the first screen after the hold wasn't the repaint: \(firstShown?.top ?? "none")"
+        )
+    }
+
     /// A Go to on the hidden pane of another, zoomed window shows that pane and no other: the window's active pane
     /// before it never shows on the way. The app selected the window first and its pane after, so tmux showed the
     /// window with its old active pane, under its own hold, a round trip before the chosen one.

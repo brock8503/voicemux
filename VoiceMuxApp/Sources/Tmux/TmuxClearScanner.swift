@@ -23,12 +23,25 @@ import Foundation
 /// taken for one on its main screen until its output or tmux says otherwise, so its clears count: an answer that is
 /// late, or never comes, must not leave Claude Code's clears unheld. Never by the program's name.
 ///
+/// After a clear on a pane's alternate screen the scanner follows the program's repaint down the pane: a cursor address
+/// (`ESC[<row>;<col>H`, or `f`, or without a column) puts the cursor on its row, a line feed moves it down one. The
+/// repaint is whole once the cursor reaches the pane's last two rows (tmux's height for the pane, `setPaneRows`) after
+/// most of the pane's moves (`wholeRepaintMoves`): a full-screen program paints top to bottom, its status row last
+/// (vim leaves its empty command row under it alone), so its screen is whole by then however the network split its
+/// output. One that draws its footer first (htop, lazygit) reaches the bottom before its body and isn't taken for
+/// whole there. A cursor address that the chunk's end cuts off after its row counts. Anything the scanner misses (a
+/// move split across chunks, a program moving otherwise) leaves the hold to its pause (`GhosttyRedrawSettle`).
+///
 /// Each chunk is searched with `memmem`; the line a match is on is read only then. Used on the controller's queue.
 struct TmuxClearScanner {
     enum Event: Equatable {
         case clear
         /// The pane went to (true) or left its alternate screen.
         case alternateScreen(Bool)
+        /// The cursor went to this row, counted from 1.
+        case row(Int)
+        /// A line feed (`\012`): the cursor went down a row.
+        case lineFeed
     }
 
     /// The sequences, as tmux escapes them.
@@ -61,6 +74,31 @@ struct TmuxClearScanner {
     private var seededPanes: Set<TmuxPaneID> = []
     /// The panes the last scan found a clear for on their alternate screen, which it didn't count.
     private(set) var clearsOnAlternateScreen: [TmuxPaneID] = []
+    /// The panes whose repaint after a clear on their alternate screen reached their bottom in the last scan.
+    private(set) var repaintsReachingBottom: [TmuxPaneID] = []
+    /// tmux's height for each pane, from its layout.
+    private var paneRows: [TmuxPaneID: Int] = [:]
+    /// Panes cleared on their alternate screen whose repaint hasn't reached their bottom yet.
+    private var repaintingPanes: [TmuxPaneID: Repaint] = [:]
+    /// A repaint followed down its pane: the cursor's moves since the clear, and its row, counted from 1.
+    private struct Repaint {
+        var moves = 0
+        var row = 1
+    }
+    /// A repaint that has moved the cursor this many times without being whole stops being watched: the program is
+    /// drawing on, not repainting.
+    static let repaintMoveLimit = 4096
+
+    /// The cursor moves since the clear after which a repaint reaching the bottom of a pane `rows` high is whole: most
+    /// of the rows, so a footer drawn before the body isn't taken for the repaint's end.
+    static func wholeRepaintMoves(rows: Int) -> Int {
+        rows * 3 / 4
+    }
+
+    /// tmux's height for each pane, from its layout: a repaint is whole once it reaches the bottom.
+    mutating func setPaneRows(_ rows: [TmuxPaneID: Int]) {
+        paneRows = rows
+    }
 
     /// tmux's word on panes' screens (`#{alternate_on}`, `TmuxAlternateScreenMonitor.onAnswer`), taken for the panes
     /// whose output hasn't switched screens: a program already running when the client attached.
@@ -76,6 +114,7 @@ struct TmuxClearScanner {
     /// output showed no longer holds, and tmux's word (asked again after a pause) decides from here.
     mutating func followTmux(_ pane: TmuxPaneID) {
         switchedPanes.remove(pane)
+        repaintingPanes.removeValue(forKey: pane)
         if seededPanes.contains(pane) { alternatePanes.insert(pane) } else { alternatePanes.remove(pane) }
     }
 
@@ -84,6 +123,8 @@ struct TmuxClearScanner {
         alternatePanes.remove(pane)
         switchedPanes.remove(pane)
         seededPanes.remove(pane)
+        repaintingPanes.removeValue(forKey: pane)
+        paneRows.removeValue(forKey: pane)
     }
 
     /// The panes `chunk` clears, each once, in the order their clears come.
@@ -110,24 +151,53 @@ struct TmuxClearScanner {
                 if let pane = pane(ofLineAt: at, in: chunk) { found.append((at, pane, event)) }
             }
         }
+        // The cursor's moves in the lines of the panes a repaint may be under way on: one already, or one this
+        // chunk clears.
+        let watched = Set(repaintingPanes.keys).union(found.compactMap { $0.event == .clear ? $0.pane : nil })
+            .filter { paneRows[$0] != nil }
+        if !watched.isEmpty { found += cursorMoves(in: chunk, of: watched) }
         keepUnfinishedLine(of: chunk)
 
         var panes: [TmuxPaneID] = []
         clearsOnAlternateScreen = []
+        repaintsReachingBottom = []
         for hit in found.sorted(by: { $0.offset < $1.offset }) {
             switch hit.event {
             case .alternateScreen(let isOn):
                 if isOn { alternatePanes.insert(hit.pane) } else { alternatePanes.remove(hit.pane) }
+                if !isOn { repaintingPanes.removeValue(forKey: hit.pane) }
                 switchedPanes.insert(hit.pane)
             case .clear:
                 if alternatePanes.contains(hit.pane) {
                     if !clearsOnAlternateScreen.contains(hit.pane) { clearsOnAlternateScreen.append(hit.pane) }
+                    repaintingPanes[hit.pane] = Repaint()
                     continue
                 }
                 if !panes.contains(hit.pane) { panes.append(hit.pane) }
+            case .row(let row):
+                follow(hit.pane) { $0 = row }
+            case .lineFeed:
+                follow(hit.pane) { $0 += 1 }
             }
         }
         return panes
+    }
+
+    /// Moves `pane`'s repaint's cursor with `move`, if it is being followed, and notes the repaint whole once it reached
+    /// the bottom after most of the pane's moves.
+    private mutating func follow(_ pane: TmuxPaneID, _ move: (inout Int) -> Void) {
+        guard var repaint = repaintingPanes[pane], let rows = paneRows[pane] else { return }
+        move(&repaint.row)
+        repaint.row = min(repaint.row, rows)
+        repaint.moves += 1
+        if repaint.row >= rows - 1, repaint.moves >= Self.wholeRepaintMoves(rows: rows) {
+            repaintingPanes.removeValue(forKey: pane)
+            repaintsReachingBottom.append(pane)
+        } else if repaint.moves >= Self.repaintMoveLimit {
+            repaintingPanes.removeValue(forKey: pane)
+        } else {
+            repaintingPanes[pane] = repaint
+        }
     }
 
     /// The pane of the line `offset` is on: read from the line's header when the line starts in `chunk`, else the
@@ -184,6 +254,77 @@ struct TmuxClearScanner {
             digits += 1
         }
         return nil
+    }
+
+    /// The cursor addresses (`ESC[<row>;<col>H`, or `f`, or without a column) and line feeds in the lines of
+    /// `panes` in `chunk`, each line walked once. An address the chunk's end cuts off after its row counts.
+    private func cursorMoves(
+        in chunk: UnsafeRawBufferPointer, of panes: Set<TmuxPaneID>
+    ) -> [(offset: Int, pane: TmuxPaneID, event: Event)] {
+        var moves: [(offset: Int, pane: TmuxPaneID, event: Event)] = []
+        var lineStart = 0
+        while lineStart < chunk.count {
+            var lineEnd = lineStart
+            while lineEnd < chunk.count, chunk[lineEnd] != Self.newline { lineEnd += 1 }
+            // Read past the header, which a line starting in this chunk has in its first bytes.
+            if let pane = pane(ofLineAt: min(lineStart + Self.tailLimit, lineEnd), in: chunk), panes.contains(pane) {
+                for (offset, event) in Self.cursorMoves(in: chunk, from: lineStart, to: lineEnd) {
+                    moves.append((offset, pane, event))
+                }
+            }
+            lineStart = lineEnd + 1
+        }
+        return moves
+    }
+
+    private static let backslash = UInt8(ascii: "\\")
+    private static let escape = Array("033[".utf8)
+    private static let lineFeedEscape = Array("012".utf8)
+
+    private static func cursorMoves(
+        in buffer: UnsafeRawBufferPointer, from start: Int, to end: Int
+    ) -> [(offset: Int, event: Event)] {
+        var moves: [(offset: Int, event: Event)] = []
+        func has(_ bytes: [UInt8], at index: Int) -> Bool {
+            index + bytes.count <= end && bytes.indices.allSatisfy { buffer[index + $0] == bytes[$0] }
+        }
+        func number(from index: inout Int) -> Int? {
+            var value = 0
+            var digits = 0
+            while index < end, (UInt8(ascii: "0")...UInt8(ascii: "9")).contains(buffer[index]), digits < 6 {
+                value = value * 10 + Int(buffer[index] - UInt8(ascii: "0"))
+                digits += 1
+                index += 1
+            }
+            return digits > 0 ? value : nil
+        }
+        var index = start
+        while index < end {
+            guard buffer[index] == backslash else {
+                index += 1
+                continue
+            }
+            let at = index
+            if has(lineFeedEscape, at: index + 1) {
+                moves.append((at, .lineFeed))
+                index += 1 + lineFeedEscape.count
+                continue
+            }
+            guard has(escape, at: index + 1) else {
+                index += 1
+                continue
+            }
+            index += 1 + escape.count
+            let row = number(from: &index) ?? 1
+            if index < end, buffer[index] == UInt8(ascii: ";") {
+                index += 1
+                _ = number(from: &index)
+            }
+            if index >= end || buffer[index] == UInt8(ascii: "H") || buffer[index] == UInt8(ascii: "f") {
+                moves.append((at, .row(row)))
+            }
+        }
+        return moves
     }
 
     private static func matches(of pattern: [UInt8], in buffer: UnsafeRawBufferPointer) -> [Int] {
