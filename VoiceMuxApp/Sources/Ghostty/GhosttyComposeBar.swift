@@ -1423,8 +1423,18 @@ private struct GhosttyComposeBarPerfMarker: View {
 }
 #endif
 
+/// What the composer asks of a pasteboard before it offers Paste for a picture.
+protocol ComposerPasteboard: AnyObject {
+    var hasImages: Bool { get }
+}
+
+extension UIPasteboard: ComposerPasteboard {}
+
 final class GhosttyComposerUITextView: UITextView {
     private var suggestionBar: ComposerSuggestionBar?
+    /// The pasteboard checked for a picture: the general one, or a fake in unit tests, whose calls to the simulator's
+    /// pasteboard server can hang.
+    var pasteboard: any ComposerPasteboard = UIPasteboard.general
 
     /// Tells `spelling` the text was set from outside the field (dictation filled it, a send cleared it), on the
     /// next main-loop turn: the text is set in SwiftUI's view update, and the model publishes what it finds, which
@@ -1458,8 +1468,8 @@ final class GhosttyComposerUITextView: UITextView {
         reloadInputViews()
     }
 
-    /// False while a send is in flight. The field then takes no pasted attachment either: the send clears the draft it
-    /// took, which would drop one added meanwhile.
+    /// False while a send is in flight. The field then takes no paste either, of text or an attachment: the send
+    /// clears the draft it took, which would drop one added meanwhile.
     var allowsUserEdits = true
     var onPasteAttachment: (() -> Bool)?
     var onAttachedToWindow: (() -> Void)?
@@ -1536,19 +1546,19 @@ final class GhosttyComposerUITextView: UITextView {
         return presses.subtracting(handled)
     }
 
-    /// A text view offers Paste for text alone; the composer also takes a copied picture as an attachment.
+    /// A text view offers Paste for text alone; the composer also takes a copied picture as an attachment. While a
+    /// send is in flight it offers no Paste: the field takes no edit then.
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
-        if action == #selector(paste(_:)), isEditable, allowsUserEdits, onPasteAttachment != nil,
-           UIPasteboard.general.hasImages {
-            return true
+        if action == #selector(paste(_:)) {
+            guard allowsUserEdits else { return false }
+            if isEditable, onPasteAttachment != nil, pasteboard.hasImages { return true }
         }
         return super.canPerformAction(action, withSender: sender)
     }
 
     override func paste(_ sender: Any?) {
-        if allowsUserEdits, onPasteAttachment?() == true {
-            return
-        }
+        guard allowsUserEdits else { return }
+        if onPasteAttachment?() == true { return }
         super.paste(sender)
     }
 }

@@ -2,17 +2,40 @@ import XCTest
 import UIKit
 @testable import VoiceMux
 
+/// A pasteboard that holds a picture or not, without the simulator's pasteboard server.
+final class FakeComposerPasteboard: ComposerPasteboard {
+    var hasImages = false
+}
+
 @MainActor
 final class GhosttyComposerTextViewPasteTests: XCTestCase {
-    /// The test sets and reads the general pasteboard, a synchronous XPC call to the simulator's pasteboard server.
-    override func setUp() {
-        super.setUp()
-        armHangWatchdog(limit: 60, blocker: "the general pasteboard's XPC call")
+    // The test reads a fake pasteboard: the general one is a synchronous XPC call to the simulator's pasteboard
+    // server, which once never returned and held a run for an hour.
+
+    /// With edits allowed, a copied picture is offered for Paste and pasted as an attachment. Text on the clipboard
+    /// is UITextView's own to offer and paste, as before, and it reads the general pasteboard, so no test here does.
+    func testAPictureIsOfferedAndPastedWhenEditsAreAllowed() {
+        let pasteboard = FakeComposerPasteboard()
+        pasteboard.hasImages = true
+        let textView = GhosttyComposerUITextView()
+        textView.pasteboard = pasteboard
+        var pastedAttachments = 0
+        textView.onPasteAttachment = {
+            pastedAttachments += 1
+            return true
+        }
+
+        XCTAssertTrue(textView.allowsUserEdits)
+        XCTAssertTrue(textView.canPerformAction(#selector(UITextView.paste(_:)), withSender: nil))
+        textView.paste(nil)
+        XCTAssertEqual(pastedAttachments, 1)
     }
 
     func testAPictureIsNotPastedWhileASendIsInFlight() {
-        UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 4, height: 4)).image { _ in }
+        let pasteboard = FakeComposerPasteboard()
+        pasteboard.hasImages = true
         let textView = GhosttyComposerUITextView()
+        textView.pasteboard = pasteboard
         var pastedAttachments = 0
         textView.onPasteAttachment = {
             pastedAttachments += 1
