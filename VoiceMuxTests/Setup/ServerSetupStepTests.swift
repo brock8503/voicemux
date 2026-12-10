@@ -99,6 +99,20 @@ final class ServerSetupStepTests: XCTestCase {
         XCTAssertNotNil(model.connectionSetup, "going back to the step didn't begin again")
     }
 
+    /// Later steps in the same run (the tmux plugin's) open on the server step 1 connected.
+    func testTheConnectedServerIsSharedWithTheRunsOtherSteps() {
+        let (step, _) = makeStep()
+        let laterStepsContext = step.context
+        XCTAssertNil(laterStepsContext.run.connectedServerID)
+        let id = UUID()
+        step.recordConnected(id, name: "mac-mini")
+        XCTAssertEqual(laterStepsContext.run.connectedServerID, id)
+        XCTAssertEqual(step.connectedServerID, id)
+        XCTAssertEqual(step.connectedServerName, "mac-mini")
+        let other = SetupContext(model: step.context.model, shortcutStore: step.context.shortcutStore, environment: [:])
+        XCTAssertNil(other.run.connectedServerID, "another run saw this run's server")
+    }
+
     func testDoneSummaryNamesTheServer() {
         XCTAssertEqual(ServerSetupStep.summary(name: "mac-mini", host: "mac-mini.local"), "mac-mini over SSH")
         XCTAssertEqual(ServerSetupStep.summary(name: " ", host: "mac-mini.local"), "mac-mini.local over SSH")

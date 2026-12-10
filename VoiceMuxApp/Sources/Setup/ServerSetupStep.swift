@@ -166,8 +166,9 @@ import SwiftUI
         }
         savedDraft = snapshot
         setupSessionID = nil
-        connectedServerID = serverID
-        connectedServerName = model.library.servers.first { $0.id == serverID }?.displayName ?? snapshot.displayName
+        recordConnected(
+            serverID, name: model.library.servers.first { $0.id == serverID }?.displayName ?? snapshot.displayName
+        )
         await model.refreshSessionsAndWait(for: serverID)
         let version = await model.tmuxVersion(for: serverID)
         check = ServerSetupCheck.from(
@@ -176,6 +177,13 @@ import SwiftUI
             version: version
         )
         VoiceMuxLog.info(.settings, "setup.serverChecked", ["tmux": check.map { Self.label($0.tmux) } ?? "unknown"])
+    }
+
+    /// The server is saved: Done opens it, and the run's later steps start on it.
+    func recordConnected(_ id: SavedServer.ID, name: String) {
+        connectedServerID = id
+        connectedServerName = name
+        context.run.serverConnected(id)
     }
 
     func trust(_ challenge: SSHHostKeyTrustChallenge) {

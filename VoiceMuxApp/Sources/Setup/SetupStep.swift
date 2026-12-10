@@ -1,3 +1,4 @@
+import Observation
 import SwiftUI
 
 /// Every step, in the full wizard or alone as a group's focused wizard.
@@ -98,4 +99,24 @@ struct SetupPage {
     let shortcutStore: ShortcutStore
     /// `VoiceMuxProcessEnvironment.current`, for a step's UI-test fakes.
     let environment: [String: String]
+    /// Shared by the steps made from this context, one run's: what one step did that a later one reads.
+    let run: SetupRunShared
+
+    init(model: VoiceMuxRootModel, shortcutStore: ShortcutStore, environment: [String: String]) {
+        self.model = model
+        self.shortcutStore = shortcutStore
+        self.environment = environment
+        run = SetupRunShared()
+    }
+}
+
+/// What a run's steps tell each other.
+@Observable @MainActor final class SetupRunShared {
+    /// The server step 1 connected in this run, for the steps after it to start on.
+    fileprivate(set) var connectedServerID: SavedServer.ID?
+
+    /// For the server step.
+    func serverConnected(_ id: SavedServer.ID) {
+        connectedServerID = id
+    }
 }
