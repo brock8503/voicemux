@@ -85,4 +85,39 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         primary.tap()
         XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "Done didn't close the wizard")
     }
+    func testKeyboardWizardsPreviewsFollowEachChange() {
+        launch("VOICEMUX_UI_TEST_SETUP_FOCUSED", "keyboard")
+        assertHeader("Keyboard & Toolbar · 1 of 3")
+        let menu = element("setup.preview.menu")
+        XCTAssertTrue(menu.waitForExistence(timeout: 3), "the default toolbar's hist menu isn't open")
+        let hist = element("setup.keys.history")
+        scrollTo(hist)
+        hist.tap()
+        XCTAssertTrue(menu.waitForNonExistence(timeout: 3), "the menu stayed open without a hist key")
+        XCTAssertTrue(element("setup.preview.toolbar").exists)
+
+        primary.tap()
+        assertHeader("Keyboard & Toolbar · 2 of 3")
+        let composer = element("setup.preview.composer")
+        XCTAssertFalse(item("tab", in: composer).exists)
+        let tab = element("setup.composer.tab")
+        scrollTo(tab)
+        tab.tap()
+        XCTAssertTrue(item("tab", in: composer).waitForExistence(timeout: 3), "the composer preview has no tab")
+
+        primary.tap()
+        assertHeader("Keyboard & Toolbar · 3 of 3")
+        let limit = element("setup.history-limit")
+        scrollTo(limit)
+        // SwiftUI names the stepper's buttons after its identifier.
+        app.buttons.matching(
+            NSPredicate(format: "identifier == %@ OR label == %@", "setup.history-limit-Increment", "Increment")
+        ).firstMatch.tap()
+        let header = element("setup.preview.menu.header")
+        XCTAssertTrue(header.waitForLabel(containing: "last 60", timeout: 3), "header read \(header.label)")
+
+        XCTAssertEqual(primary.label, "Done")
+        primary.tap()
+        XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "Done didn't close the wizard")
+    }
 }

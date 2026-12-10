@@ -87,6 +87,48 @@ final class SetupLookStepsTests: XCTestCase {
         XCTAssertTrue(SetupStepCatalog.makeStep(.appearance, context: context) is AppearanceSetupStep)
         XCTAssertTrue(SetupStepCatalog.makeStep(.terminal, context: context) is TerminalLookSetupStep)
     }
+
+    func testKeyboardStepTitlesPagesAndButtons() {
+        let step = KeyboardSetupStep(context: makeContext())
+        XCTAssertEqual(step.id, .keyboard)
+        XCTAssertEqual(step.title, "Keyboard & Toolbar")
+        XCTAssertEqual(step.settingsRowTitle, "Choose your keys…")
+        XCTAssertNil(step.settingsBadge)
+        XCTAssertEqual(step.pageCount(in: .full), 1)
+        let focused = pages(step, .focused)
+        XCTAssertEqual(
+            focused.map(\.identifier),
+            ["setup.page.keyboard.keys", "setup.page.keyboard.composer", "setup.page.keyboard.menus"]
+        )
+        XCTAssertEqual(focused.map(\.primary.title), ["Next", "Next", "Done"])
+        XCTAssertEqual(step.doneSummary(), TerminalToolbarKeys.default.compactSummary)
+    }
+
+    func testKeyPagesSayWhenTmuxSetsTheToolbar() {
+        let writer = FakeSetupSettingsWriter()
+        XCTAssertEqual(KeyboardSetupStep.notes(for: writer), [])
+        writer.setupTmuxSetsToolbar = true
+        XCTAssertEqual(
+            KeyboardSetupStep.notes(for: writer),
+            ["This server's tmux config sets its own toolbar; these keys are for other servers."]
+        )
+    }
+
+    func testTheKeysPreviewOpensHistoryOnlyWithAHistKey() {
+        XCTAssertEqual(KeyboardSetupStep.keysPreviewParts(TerminalToolbarKeys([.escape, .history])), [.toolbar, .menu])
+        XCTAssertEqual(KeyboardSetupStep.keysPreviewParts(TerminalToolbarKeys([.escape])), [.toolbar])
+    }
+
+    func testTheMenusPickerOffersHistoryThenTwoOfTheServersMenus() {
+        func menu(_ name: String) -> TmuxMenu { TmuxMenu(name: name, label: name, symbol: nil, entries: []) }
+        let offered = KeyboardSetupStep.previewMenus(["git": menu("git"), "build": menu("build"), "ai": menu("ai")])
+        XCTAssertEqual(offered.map(\.title), ["History", "ai", "build"])
+        XCTAssertEqual(KeyboardSetupStep.previewMenus([:]).map(\.title), ["History"])
+    }
+
+    func testCatalogMakesTheKeyboardStep() {
+        XCTAssertTrue(SetupStepCatalog.makeStep(.keyboard, context: makeContext()) is KeyboardSetupStep)
+    }
 }
 
 private actor NoShortcutsRepository: ShortcutRepository {

@@ -383,6 +383,7 @@
 		7C48CD7D61BA5754385F1697 /* ToolbarMenuHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4A2D48DDC99A36ED728D54AB /* ToolbarMenuHost.swift */; };
 		7D044C9F8ABC07765893856A /* shell-history-bash.txt in Resources */ = {isa = PBXBuildFile; fileRef = 877F871CA7E43ED8F30E82B6 /* shell-history-bash.txt */; };
 		7D3B6212EF5836D2F9BBAEC5 /* FeedbackReportTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8187066AACD63D8DE4E51617 /* FeedbackReportTests.swift */; };
+		7E1050609C460500066F3D37 /* KeyboardSetupStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = E2E5150C3EF20B197AC60A34 /* KeyboardSetupStep.swift */; };
 		7F508ACAA570B318BF95D361 /* Citadel in Frameworks */ = {isa = PBXBuildFile; productRef = 1AD1130ED30C44290F22A85A /* Citadel */; };
 		7F7F51A21AD659CDC5E7C01A /* AgentHighlightModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F82013FEB758C1B89F1DA66 /* AgentHighlightModel.swift */; };
 		80737DED41EFFDF3428D451D /* GhosttyAttachmentPhotoPreparation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80C557BA667A0645C6D5E64B /* GhosttyAttachmentPhotoPreparation.swift */; };
@@ -1386,6 +1387,7 @@
 		E275A2264DDD351AD9A18340 /* TmuxPluginSetupStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPluginSetupStep.swift; sourceTree = "<group>"; };
 		E295DA316BBB696296E5E947 /* StarterShortcuts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = StarterShortcuts.swift; sourceTree = "<group>"; };
 		E2B76DB28D2E06CD83EB7A9F /* TmuxZoomOwnershipTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxZoomOwnershipTests.swift; sourceTree = "<group>"; };
+		E2E5150C3EF20B197AC60A34 /* KeyboardSetupStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardSetupStep.swift; sourceTree = "<group>"; };
 		E317C3B0CDC2FCC16E303610 /* AgentConfiguration.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentConfiguration.swift; sourceTree = "<group>"; };
 		E34223E388705F2AED750367 /* GhosttyQuickLookPreview.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyQuickLookPreview.swift; sourceTree = "<group>"; };
 		E3575D83EF758B347F6F7C33 /* FeedbackSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FeedbackSheet.swift; sourceTree = "<group>"; };
@@ -1655,6 +1657,7 @@
 			children = (
 				868E104AF7214FE7ED73D896 /* AppearanceSetupStep.swift */,
 				D6E0D535B3C17D7B3E82B36F /* ElevenLabsToolSync.swift */,
+				E2E5150C3EF20B197AC60A34 /* KeyboardSetupStep.swift */,
 				2D29D526627490F8138B7E9C /* PlaceholderSetupStep.swift */,
 				9D9864F4778FE3B99C8BE41C /* ServerSetupCheck.swift */,
 				E4626F9AA5FE4D75173F9FC9 /* ServerSetupStep.swift */,
@@ -2853,6 +2856,7 @@
 				4DAAAE018EB6369450E42E80 /* JSONFileStore.swift in Sources */,
 				50945F8ADE9F609CA0F99D10 /* JSONSchema.swift in Sources */,
 				76EBE445D4A0B39FE6B27457 /* KeepScreenOn.swift in Sources */,
+				7E1050609C460500066F3D37 /* KeyboardSetupStep.swift in Sources */,
 				89C3E798D3CFBD3F32D6085B /* KittyImageDiskCache.swift in Sources */,
 				2BEB978B14B8B677192584EF /* LiveAgentConfiguration.swift in Sources */,
 				BCBA2ADE001CBBCE44592B89 /* LiveAgentConfigurationFile.swift in Sources */,

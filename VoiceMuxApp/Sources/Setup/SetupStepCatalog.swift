@@ -15,7 +15,7 @@ enum SetupStepCatalog {
         case .terminal:
             TerminalLookSetupStep(context: context)
         case .keyboard:
-            PlaceholderSetupStep(id: .keyboard, title: "Keyboard & Toolbar", settingsRowTitle: "Choose your keys…")
+            KeyboardSetupStep(context: context)
         case .tmuxPlugin:
             TmuxPluginSetupStep(context: context)
         }

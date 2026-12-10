@@ -116,7 +116,7 @@ final class SetupLookControlsTests: XCTestCase {
 
 /// Applies edits to its own settings and records which kind of write each was.
 @MainActor
-private final class FakeSetupSettingsWriter: ObservableObject, SetupSettingsWriting {
+final class FakeSetupSettingsWriter: ObservableObject, SetupSettingsWriting {
     @Published var setupShownSettings = TerminalSettings.default
     var setupTmuxSetsToolbar = false
     var setupTmuxSets: Set<TerminalSettingKey> = []
