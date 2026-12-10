@@ -167,7 +167,7 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         XCTAssertEqual(entry(0).label, "git status --short")
         dismissMenu()
         RunLoop.current.run(until: Date().addingTimeInterval(3))
-        XCTAssertFalse(app.staticTexts["Disconnected"].exists, "the session ended")
+        XCTAssertFalse(app.descendants(matching: .any)["terminal.status.failed"].exists, "the session ended")
         XCTAssertTrue(historyKey.exists)
     }
 

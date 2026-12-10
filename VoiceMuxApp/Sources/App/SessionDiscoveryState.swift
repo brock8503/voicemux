@@ -145,6 +145,16 @@ enum ServerCheckFailure: Equatable, Sendable {
     func markingOffline(isNetworkUsable: Bool) -> Self {
         self == .unreachable && !isNetworkUsable ? .offline : self
     }
+
+    /// The server page's line for it, in the words the terminal's panel and the add-server alert use.
+    var message: String {
+        switch self {
+        case .unreachable: ErrorCopy.unreachable.sentence
+        case .offline: "\(ErrorCopy.offline.title), so this server can’t be checked."
+        case .authentication: ErrorCopy.credentialsRejected.sentence
+        case .other: "Couldn’t check this server, so its other sessions aren’t listed."
+        }
+    }
 }
 
 /// Discovery on one server.

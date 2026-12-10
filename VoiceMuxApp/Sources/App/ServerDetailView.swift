@@ -34,9 +34,9 @@ struct ServerDetailView: View {
         case .authentication:
             ServerStateRow(
                 systemImage: "lock.trianglebadge.exclamationmark",
-                message: "The server turned down the saved credentials.",
+                message: failure.message,
                 messageIdentifier: "library.server.check-failed",
-                actionTitle: "Update Credentials",
+                actionTitle: ErrorCopy.updateCredentials,
                 actionIdentifier: "library.server.update-credentials"
             ) {
                 onEditServer(server.id)
@@ -44,25 +44,25 @@ struct ServerDetailView: View {
         case .offline:
             ServerStateRow(
                 systemImage: "wifi.slash",
-                message: "No network, so this server can't be checked.",
+                message: failure.message,
                 messageIdentifier: "library.server.check-failed",
-                actionTitle: "Try Again",
+                actionTitle: ErrorCopy.tryAgain,
                 actionIdentifier: "library.server.retry"
             ) { Task { await onRefreshSessions(server.id) } }
         case .unreachable:
             ServerStateRow(
                 systemImage: "network.slash",
-                message: "Couldn't reach the server. Check the address, port, network, or VPN.",
+                message: failure.message,
                 messageIdentifier: "library.server.check-failed",
-                actionTitle: "Try Again",
+                actionTitle: ErrorCopy.tryAgain,
                 actionIdentifier: "library.server.retry"
             ) { Task { await onRefreshSessions(server.id) } }
         case .other:
             ServerStateRow(
                 systemImage: "exclamationmark.triangle",
-                message: "Couldn't check this server, so its other sessions aren't listed.",
+                message: failure.message,
                 messageIdentifier: "library.server.check-failed",
-                actionTitle: "Try Again",
+                actionTitle: ErrorCopy.tryAgain,
                 actionIdentifier: "library.server.retry"
             ) { Task { await onRefreshSessions(server.id) } }
         }
@@ -81,9 +81,9 @@ struct ServerDetailView: View {
                 if notices.isNeitherBackendInstalled {
                     ServerStateRow(
                         systemImage: "terminal",
-                        message: "VoiceMux couldn't find tmux on this server.",
+                        message: ErrorCopy.backend(.notFound, .tmux).sentence,
                         messageIdentifier: "library.server.no-backend",
-                        actionTitle: "Set Paths",
+                        actionTitle: ErrorCopy.setPath,
                         actionIdentifier: "library.server.set-paths"
                     ) {
                         onEditServer(server.id)
@@ -217,13 +217,13 @@ struct ServerDetailView: View {
             }
         }
         .alert(
-            "Trust This Server?",
+            discovery.hostKeyChallenge.map { ErrorCopy.HostKey($0).title } ?? "",
             isPresented: $isReviewingHostKey,
             presenting: discovery.hostKeyChallenge
         ) { challenge in
             Button("Cancel", role: .cancel) {}
-            if challenge.receivedKeyFingerprint != nil {
-                Button(challenge.kind == .changed ? "Update Trust" : "Trust Server") {
+            if let trust = ErrorCopy.HostKey(challenge).trust {
+                Button(trust) {
                     onTrustHostKey(challenge)
                 }
             }
@@ -263,10 +263,10 @@ struct ServerDetailView: View {
                     .frame(width: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
-                    Text(isChanged ? "Host key changed" : "Verify this server")
+                    Text(ErrorCopy.HostKey(challenge).title)
                         .font(VoiceMuxFont.headline)
                         .foregroundStyle(isChanged ? Color.red : VoiceMuxAccent.fill)
-                    Text(isChanged ? "VoiceMux won't connect until you review it." : "First connection. Check its host key.")
+                    Text(ErrorCopy.HostKey.reviewLine)
                         .font(VoiceMuxFont.subheadline)
                         .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
@@ -284,13 +284,8 @@ struct ServerDetailView: View {
 }
 
 func sshHostKeyTrustMessage(for challenge: SSHHostKeyTrustChallenge) -> String {
-    guard let fingerprint = challenge.receivedKeyFingerprintLines else {
-        return "VoiceMux couldn’t verify the SSH host key for \(challenge.displayHost), so trust is unavailable."
-    }
-    if challenge.kind == .changed {
-        return "The SSH host key for \(challenge.displayHost) changed. Update trust only if this fingerprint is correct:\n\n\(fingerprint)"
-    }
-    return "Trust only if this fingerprint matches \(challenge.displayHost):\n\n\(fingerprint)"
+    let message = ErrorCopy.HostKey(challenge).message
+    return challenge.receivedKeyFingerprintLines.map { "\(message)\n\n\($0)" } ?? message
 }
 
 private struct AvailableServerSessionRow: View {

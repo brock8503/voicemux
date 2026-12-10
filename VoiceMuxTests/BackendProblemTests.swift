@@ -47,7 +47,8 @@ final class BackendProblemTests: XCTestCase {
         let reason = BackendProblem.unsupportedVersion("3.0a").disconnectReason(for: .tmux)
         XCTAssertEqual(reason, TerminalDisconnectReason(
             kind: .backendUnavailable(.tmux),
-            message: "tmux 3.0a on this server is too old. VoiceMux needs 3.1 or later."
+            message: "tmux 3.0a on this server is too old. VoiceMux needs 3.1 or later.",
+            backendProblem: .unsupportedVersion("3.0a")
         ))
         XCTAssertFalse(reason.allowsAutomaticReconnect)
     }

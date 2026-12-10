@@ -175,8 +175,8 @@ extension VoiceMuxWorkspaceShell {
         _ issue: VoiceMuxRootModel.ConnectionSetupState.SubmissionIssue?
     ) -> String {
         switch issue {
-        case .hostKeyTrustRequired:
-            "Trust This Server?"
+        case .hostKeyTrustRequired(let challenge):
+            ErrorCopy.HostKey(challenge).title
         case .verificationFailed, nil:
             "Couldn’t Add Server"
         case .saveFailed:
@@ -194,8 +194,8 @@ extension VoiceMuxWorkspaceShell {
             Button("Cancel", role: .cancel) {
                 model.dismissSetupSubmissionIssue(issue)
             }
-            if challenge.receivedKeyFingerprint != nil {
-                Button(challenge.kind == .changed ? "Update Trust" : "Trust Server") {
+            if let trust = ErrorCopy.HostKey(challenge).trust {
+                Button(trust) {
                     if model.trustNewServerHostKey(
                         challenge,
                         setupSessionID: setupSessionID

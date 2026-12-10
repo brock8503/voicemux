@@ -159,7 +159,7 @@ struct TerminalPreviewView: View {
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(.secondary)
                     .multilineTextAlignment(.center)
-                Button("Retry", action: session.restart)
+                Button(ErrorCopy.tryAgain, action: session.restart)
                     .buttonStyle(.borderedProminent)
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("terminal.preview.retry")

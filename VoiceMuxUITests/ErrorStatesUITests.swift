@@ -20,6 +20,13 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// The server page's line for each failure, in the words the terminal's panel uses (`ErrorCopy`).
+    private static let serverPageWords = [
+        "unreachable": "Can’t reach the server. Check the address, port, network or VPN.",
+        "authentication": "Sign-in refused. Update the saved credentials to connect.",
+        "tmuxMissing": "tmux isn’t on the server. Install it, or set its path."
+    ]
+
     func testServerPageStates() {
         let actions = [
             "unreachable": "library.server.retry",
@@ -36,6 +43,10 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
                     "\(failure): the server page shows no state"
                 )
                 XCTAssertTrue(app.buttons[action].exists, "\(failure): no \(action)")
+                if let words = Self.serverPageWords[failure] {
+                    let line = app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch
+                    XCTAssertTrue(line.exists, "\(failure): the server page doesn't say \(words)")
+                }
                 attach(name: "server-\(failure)", theme: theme)
             }
         }
@@ -44,10 +55,10 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
     func testTerminalStates() {
         // By title: the panel's own identifier covers its buttons'.
         let actions = [
-            "unreachable": "Retry",
+            "unreachable": "Try Again",
             "authentication": "Update Credentials",
             "sessionEnded": "Close",
-            "tmuxMissing": "Retry",
+            "tmuxMissing": "Try Again"
         ]
         for (failure, action) in actions.sorted(by: { $0.key < $1.key }) {
             for theme in Self.themes {
@@ -83,7 +94,7 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
         let failed = app.staticTexts.matching(identifier: "terminal.status.failed")
         XCTAssertTrue(failed.firstMatch.waitForExistence(timeout: 10), "no repair panel")
         let shown = failed.allElementsBoundByIndex.map { $0.label }
-        XCTAssertTrue(shown.contains("Something went wrong with this session."), "the panel said \(shown)")
+        XCTAssertTrue(shown.contains("Reconnect to open it again."), "the panel said \(shown)")
         let failure = try XCTUnwrap(try loggedEvents().first { $0.contains("pane.presentationFailed") })
         XCTAssertTrue(failure.contains("cause=first_frame_timeout"), failure)
         XCTAssertTrue(failure.contains("published=false"), failure)

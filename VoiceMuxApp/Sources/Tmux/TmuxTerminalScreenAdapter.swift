@@ -199,7 +199,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     private func presentCommandFailure(for request: TmuxSessionController.Request) {
         let label = Self.failureLabel(for: request)
         VoiceMuxLog.error(.tmux, "command.failed", ["request": label])
-        commandFailure.presentFailure("tmux: \(label) failed")
+        commandFailure.presentFailure("Couldn’t \(Self.failurePhrase(for: request))")
     }
 }
 

@@ -356,11 +356,9 @@ struct ServerSetupPage: View {
             }
         }
         .libraryHomeGroupedScrollBackground()
-        .alert("Trust This Server?", isPresented: trustAlertIsShown, presenting: trustChallenge) { challenge in
+        .alert(trustTitle, isPresented: trustAlertIsShown, presenting: trustChallenge) { challenge in
             Button("Cancel", role: .cancel) { step.dismissTrust(challenge) }
-            if challenge.receivedKeyFingerprint != nil {
-                Button(challenge.kind == .changed ? "Update Trust" : "Trust Server") { step.trust(challenge) }
-            }
+            if let trust = ErrorCopy.HostKey(challenge).trust { Button(trust) { step.trust(challenge) } }
         } message: { challenge in
             Text(sshHostKeyTrustMessage(for: challenge))
         }
@@ -390,6 +388,7 @@ struct ServerSetupPage: View {
         if case .trust(let challenge)? = step.issue { return challenge }
         return nil
     }
+    private var trustTitle: String { trustChallenge.map { ErrorCopy.HostKey($0).title } ?? "" }
 
     private var trustAlertIsShown: Binding<Bool> {
         Binding(

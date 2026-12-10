@@ -184,42 +184,24 @@ struct SSHPublicKeyInstallSheet: View {
         )
     }
 
-    private var hostTrustTitle: String {
-        guard let challenge = coordinator.pendingTrust?.challenge else {
-            return "Verify Server"
-        }
+    private var hostTrustCopy: ErrorCopy.HostKey? {
+        coordinator.pendingTrust.map { ErrorCopy.HostKey($0.challenge) }
+    }
 
-        switch challenge.kind {
-        case .unknown:
-            return "Verify Server"
-        case .changed:
-            return "Host Key Changed"
-        }
+    private var hostTrustTitle: String {
+        hostTrustCopy?.title ?? ""
     }
 
     private var hostTrustActionTitle: String {
-        guard coordinator.pendingTrust?.challenge.kind == .changed else {
-            return "Trust Server"
-        }
-        return "Update Trust"
+        hostTrustCopy?.trust ?? ""
     }
 
+    /// The fingerprint after the words, on lines that wrap where the key does, as the server page's alert has it.
     private var hostTrustMessage: String {
-        guard let challenge = coordinator.pendingTrust?.challenge else {
+        guard let challenge = coordinator.pendingTrust?.challenge, let copy = hostTrustCopy else {
             return ""
         }
-
-        guard let fingerprint = challenge.receivedKeyFingerprint else {
-            return "VoiceMux couldn’t verify the SSH host key for \(challenge.displayHost), so trust is unavailable."
-        }
-        let verification = "Received \(challenge.receivedKeyType) \(fingerprint)"
-
-        switch challenge.kind {
-        case .unknown:
-            return "This is the first time VoiceMux has seen the SSH host key for \(challenge.displayHost). Trust it only if this fingerprint matches the server you expect.\n\n\(verification)"
-        case .changed:
-            return "The SSH host key for \(challenge.displayHost) changed. Update trust only if this matches the server you expect.\n\n\(verification)"
-        }
+        return challenge.receivedKeyFingerprintLines.map { "\(copy.message)\n\n\($0)" } ?? copy.message
     }
 
     private func confirmHostTrust() {

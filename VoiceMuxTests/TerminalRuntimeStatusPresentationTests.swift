@@ -32,8 +32,8 @@ final class TerminalRuntimeStatusPresentationTests: XCTestCase {
 
     func testDisconnectedLabelsKeepFailureCategoryVisible() {
         let cases: [(TerminalDisconnectReason.Kind, String)] = [
-            (.authentication, "Auth Failed"),
-            (.serverUnreachable, "Unreachable"),
+            (.authentication, "Sign-in Refused"),
+            (.serverUnreachable, "Can’t Reach"),
             (.hostKey, "Host Key"),
             (.profile, "Profile Error"),
             (.remoteExit, "Exited"),

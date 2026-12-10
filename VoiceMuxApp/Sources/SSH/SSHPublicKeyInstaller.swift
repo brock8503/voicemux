@@ -29,7 +29,7 @@ enum SSHPublicKeyInstallerError: Error, Equatable, LocalizedError {
         case .keyAcceptedButProbeFailed:
             return "The SSH key was accepted, but VoiceMux could not run the compatibility check."
         case .passwordRejected:
-            return "The SSH server rejected password authentication."
+            return "The server turned down the password."
         case .installationCommandExecutionFailed:
             return "VoiceMux could not complete the authenticated public-key installation command."
         case .installationCommandFailed(let exitStatus, let diagnostic):

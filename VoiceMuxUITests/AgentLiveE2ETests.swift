@@ -283,7 +283,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
 
     /// Trusts the server's key only when the panel shows the fingerprint the harness expects.
     private func trustExpectedHostKeyIfAsked(_ expected: String?) -> Bool {
-        guard app.staticTexts["Verify Server"].exists else { return false }
+        guard app.staticTexts["Check this server’s key"].exists else { return false }
         guard let expected, !acceptedHostKey else { return acceptedHostKey }
         let shown = app.staticTexts.matching(identifier: "terminal.status.failed").allElementsBoundByIndex.map { $0.label }
         guard shown.contains(expected) else {

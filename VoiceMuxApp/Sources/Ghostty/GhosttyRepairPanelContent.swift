@@ -37,40 +37,32 @@ struct GhosttyRepairPanelContent: Equatable {
         hostKey = reason?.hostKeyChallenge.flatMap(Self.hostKey)
 
         if let challenge = reason?.hostKeyChallenge {
-            let canTrust = challenge.receivedKeyFingerprint != nil
-            switch challenge.kind {
-            case .unknown:
-                title = "Verify Server"
-                systemImage = "checkmark.shield"
-                message = canTrust
-                    ? "First connection to \(challenge.displayHost). Trust it only if this fingerprint matches the server."
-                    : Self.unreadableKeyMessage(host: challenge.displayHost)
-            case .changed:
-                title = "Host Key Changed"
-                systemImage = "exclamationmark.shield"
-                message = canTrust
-                    ? "\(challenge.displayHost) has a different key than last time. Trust it only if you expected this."
-                    : Self.unreadableKeyMessage(host: challenge.displayHost)
+            let copy = ErrorCopy.HostKey(challenge)
+            title = copy.title
+            systemImage = challenge.kind == .unknown ? "checkmark.shield" : "exclamationmark.shield"
+            message = copy.message
+            let trust = copy.trust.map {
+                Action(
+                    kind: .trustHostKey,
+                    title: $0,
+                    systemImage: "checkmark.shield",
+                    accessibilityIdentifier: "terminal.status.hostKey.updateTrust",
+                    isPrimary: true
+                )
             }
-            let trust = Action(
-                kind: .trustHostKey,
-                title: challenge.kind == .unknown ? "Trust Server" : "Trust New Key",
-                systemImage: "checkmark.shield",
-                accessibilityIdentifier: "terminal.status.hostKey.updateTrust",
-                isPrimary: true
-            )
-            actions = [Self.cancel] + (canTrust ? [trust] : [])
+            actions = [Self.cancel] + (trust.map { [$0] } ?? [])
             return
         }
 
         switch reason?.kind {
         case .authentication:
-            title = "Authentication Failed"
+            let copy = ErrorCopy.credentialsRejected
+            title = copy.title
             systemImage = "lock.trianglebadge.exclamationmark"
-            message = "Check the saved credentials for \(serverName)."
+            message = copy.fix
             actions = [Action(
                 kind: .updateCredentials,
-                title: "Update Credentials",
+                title: ErrorCopy.updateCredentials,
                 systemImage: "key",
                 accessibilityIdentifier: "terminal.status.auth.updateCredentials",
                 isPrimary: true
@@ -81,21 +73,23 @@ struct GhosttyRepairPanelContent: Equatable {
             message = "Tailscale verification wasn't completed in time."
             actions = [Self.retry("verificationExpired")]
         case .serverUnreachable where reason?.isOffline == true:
-            title = "No Network"
+            title = ErrorCopy.offline.title
             systemImage = "wifi.slash"
-            message = "VoiceMux reconnects when the network is back."
+            message = ErrorCopy.offline.fix
             // The server's settings aren't the problem, so Edit Server isn't offered.
             actions = [Self.retry("unreachable")]
         case .serverUnreachable:
-            title = "Server Unreachable"
+            let copy = ErrorCopy.unreachable
+            title = copy.title
             systemImage = "network.slash"
-            message = "Check the address, port, network, or VPN."
+            message = copy.fix
             actions = [Self.retry("unreachable"), Self.editServer("unreachable")]
         case .backendUnavailable(let backend):
-            title = "\(backend.displayName) Unavailable"
+            let copy = reason?.backendProblem.map { ErrorCopy.backend($0, backend) }
+            title = copy?.title ?? "\(backend.displayName) Unavailable"
             systemImage = "terminal"
-            message = reason?.message ?? ""
-            actions = [Self.retry(backend.rawValue), Self.editServer(backend.rawValue)]
+            message = copy?.fix ?? reason?.message ?? ""
+            actions = [Self.retry(backend.rawValue), Self.editServer(backend.rawValue, title: ErrorCopy.setPath)]
         case .sessionEnded:
             title = "Session Ended"
             systemImage = "stop.circle"
@@ -116,36 +110,34 @@ struct GhosttyRepairPanelContent: Equatable {
                 ),
             ]
         case .remoteExit:
-            title = "Disconnected"
+            title = ErrorCopy.sessionLost.title
             systemImage = "bolt.horizontal.circle"
             message = reason?.message ?? ""
             actions = [Self.reconnect]
         case .transportIO:
-            title = "Disconnected"
+            let copy = ErrorCopy.connectionLost
+            title = copy.title
             systemImage = "bolt.horizontal.circle"
-            message = "The connection was lost."
+            message = copy.fix
             actions = [Self.reconnect]
         case .hostKey:
             // Without a challenge: the key couldn't be read, or its trust changed while connecting. Reconnecting
             // asks again when there's a key to review.
-            title = "Disconnected"
+            title = ErrorCopy.connectionLost.title
             systemImage = "bolt.horizontal.circle"
-            message = "VoiceMux couldn't verify this server's key."
+            message = "VoiceMux couldn’t verify this server’s key."
             actions = [Self.reconnect]
         case .profile, .runtime, .userClosed, .unknown, nil:
-            title = "Disconnected"
+            let copy = ErrorCopy.sessionLost
+            title = copy.title
             systemImage = "bolt.horizontal.circle"
-            message = "Something went wrong with this session."
+            message = copy.fix
             actions = [Self.reconnect]
         }
     }
 
     private static func hostKey(_ challenge: SSHHostKeyTrustChallenge) -> String? {
         challenge.receivedKeyFingerprint.map { "\(challenge.receivedKeyType) \($0)" }
-    }
-
-    private static func unreadableKeyMessage(host: String) -> String {
-        "VoiceMux couldn't read the key \(host) offered, so it can't be trusted."
     }
 
     private static let cancel = Action(
@@ -166,17 +158,17 @@ struct GhosttyRepairPanelContent: Equatable {
     private static func retry(_ identifierKind: String) -> Action {
         Action(
             kind: .retry,
-            title: "Retry",
+            title: ErrorCopy.tryAgain,
             systemImage: "arrow.clockwise",
             accessibilityIdentifier: "terminal.status.\(identifierKind).retry",
             isPrimary: true
         )
     }
 
-    private static func editServer(_ identifierKind: String) -> Action {
+    private static func editServer(_ identifierKind: String, title: String = "Edit Server") -> Action {
         Action(
             kind: .editServer,
-            title: "Edit Server",
+            title: title,
             systemImage: "slider.horizontal.3",
             accessibilityIdentifier: "terminal.status.\(identifierKind).editServer"
         )

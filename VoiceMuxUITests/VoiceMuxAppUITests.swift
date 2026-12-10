@@ -3063,7 +3063,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             "With tmux missing, Edit Server should open Advanced on the tmux path."
         )
         let note = app.staticTexts["connection.tmux-executable.note"]
-        XCTAssertEqual(note.label, "VoiceMux couldn't find tmux on this server.")
+        XCTAssertEqual(note.label, "tmux isn’t on the server.")
         tapFormField(executable)
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
         XCTAssertTrue(waitForElementToSettle(executable))
@@ -6226,7 +6226,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     private func trustExpectedUnknownLiveHostKeyIfNeeded(expectedHostKey: String? = nil) -> Bool {
-        let verifyTitle = app.staticTexts["Verify Server"]
+        let verifyTitle = app.staticTexts["Check this server’s key"]
         guard verifyTitle.exists else { return false }
         guard let expectedHostKey = expectedHostKey ?? liveCleanupHarnessFieldsIfEnabled()?["expectedHostKey"] else {
             XCTFail("Live SSH host-key verification requires the cleanup harness's expected host key.")

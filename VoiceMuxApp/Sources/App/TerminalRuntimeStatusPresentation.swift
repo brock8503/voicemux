@@ -53,19 +53,19 @@ struct TerminalRuntimeStatusPresentation: Equatable, Sendable {
     private static func disconnectedLabel(for reason: TerminalDisconnectReason) -> String {
         switch reason.kind {
         case .authentication:
-            "Auth Failed"
+            ErrorCopy.credentialsRejected.status
         case .verificationExpired:
             "Not Verified"
         case .sessionEnded:
             "Ended"
         case .serverUnreachable:
-            reason.isOffline ? "Offline" : "Unreachable"
+            reason.isOffline ? ErrorCopy.offline.status : ErrorCopy.unreachable.status
         case .hostKey:
-            "Host Key"
+            ErrorCopy.hostKeyStatus
         case .profile:
             "Profile Error"
         case .backendUnavailable(let backend):
-            "\(backend.displayName) Error"
+            reason.backendProblem.map { ErrorCopy.backendStatus($0, backend) } ?? "\(backend.displayName) Error"
         case .remoteExit:
             "Exited"
         case .runtime:

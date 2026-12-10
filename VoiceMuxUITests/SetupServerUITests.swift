@@ -73,7 +73,7 @@ final class SetupServerUITests: VoiceMuxUITestCase {
         fillAndConnect()
         let error = element("setup.server.error")
         XCTAssertTrue(error.waitForExistence(timeout: 10), "no error shown")
-        XCTAssertTrue(error.label.contains("rejected"), "read \(error.label)")
+        XCTAssertTrue(error.label.contains("Check the user and the password or key"), "read \(error.label)")
         XCTAssertEqual(app.textFields["setup.server.host"].value as? String, "127.0.0.1")
         XCTAssertEqual(primary.label, "Connect")
         XCTAssertTrue(primary.isEnabled)

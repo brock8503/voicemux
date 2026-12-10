@@ -14,7 +14,7 @@ extension TmuxTerminalScreenAdapter {
         do {
             return try await controller.renameSession(to: name)
         } catch {
-            sessionActionFailed(error, event: "menu.renameSession.failed", label: "rename session")
+            sessionActionFailed(error, event: "menu.renameSession.failed", label: "rename the session")
             return nil
         }
     }
@@ -45,7 +45,7 @@ extension TmuxTerminalScreenAdapter {
                 throw error
             }
         } catch {
-            sessionActionFailed(error, event: "menu.detachOthers.failed", label: "detach clients")
+            sessionActionFailed(error, event: "menu.detachOthers.failed", label: "detach the other clients")
         }
     }
 
@@ -72,7 +72,7 @@ extension TmuxTerminalScreenAdapter {
             return true
         } catch {
             guard !Self.sessionIsGone(after: error) else { return true }
-            sessionActionFailed(error, event: "menu.closeSession.failed", label: "close session")
+            sessionActionFailed(error, event: "menu.closeSession.failed", label: "close the session")
             return false
         }
     }
@@ -83,11 +83,12 @@ extension TmuxTerminalScreenAdapter {
         (error as? TmuxCommandError) == .sessionUnavailable
     }
 
-    /// Logs a session action's failure by its error's domain and code alone, and tells the user.
+    /// Logs a session action's failure by its error's domain and code alone, and tells the user. `label` says what
+    /// the action was, after "Couldn’t".
     private func sessionActionFailed(_ error: any Error, event: StaticString, label: String) {
         let nsError = error as NSError
         VoiceMuxLog.error(.tmux, event, ["domain": nsError.domain, "code": nsError.code])
-        commandFailure.presentFailure("tmux: \(label) failed")
+        commandFailure.presentFailure("Couldn’t \(label)")
     }
 
     /// Titles a tmux pane (`select-pane -T`), from the menu's Rename, and reads the titles again so the menu shows it.
@@ -125,7 +126,7 @@ extension TmuxTerminalScreenAdapter {
                 } catch {
                     guard !(error is CancellationError) else { return }
                     VoiceMuxLog.error(.tmux, "tmuxKeys.bindingFailed", ["commands": aimed.count], error: error)
-                    self?.commandFailure.presentFailure("tmux: that key's command failed")
+                    self?.commandFailure.presentFailure("Couldn’t run that key’s command")
                     return
                 }
             }
@@ -243,4 +244,20 @@ extension TmuxSessionController.CloseReason {
             BackendProblem.unsupportedVersion(version).disconnectReason(for: .tmux)
         }
     }
+}
+
+extension TmuxTerminalScreenAdapter {
+    /// What the request was, in words, after "Couldn’t".
+    nonisolated static func failurePhrase(for request: TmuxSessionController.Request) -> String {
+        failurePhrases[request] ?? "run that tmux command"
+    }
+
+    nonisolated private static let failurePhrases: [TmuxSessionController.Request: String] = [
+        .newWindow: "open a new window", .renameWindow: "rename the window", .splitPane: "split the pane",
+        .closePane: "close the pane", .closeWindow: "close the window", .selectWindow: "switch windows",
+        .selectPane: "switch panes", .zoomPane: "zoom the pane", .resizePane: "resize the pane",
+        .copyMode: "scroll back", .setClientSize: "resize the session", .sendInput: "send the input",
+        .joinPane: "move the pane", .moveWindow: "move the window", .swapWindow: "swap the windows",
+        .selectLayout: "change the layout", .renamePane: "rename the pane"
+    ]
 }

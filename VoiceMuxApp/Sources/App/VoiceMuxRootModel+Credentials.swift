@@ -61,7 +61,12 @@ extension VoiceMuxRootModel {
         }
     }
 
-    static func newServerVerificationMessage(for error: any Error) -> String {
+    /// What the add-server alert says went wrong, in the words the server's page and its sessions use; never the
+    /// error's own text.
+    nonisolated static func newServerVerificationMessage(for error: any Error) -> String {
+        if let accessError = error as? SSHAccessVerificationError {
+            return accessError.localizedDescription
+        }
         if let tailscaleCheckError = error as? TailscaleSSHCheckError {
             return tailscaleCheckError.localizedDescription
         }
@@ -72,16 +77,16 @@ extension VoiceMuxRootModel {
         let reason = GhosttyTerminalDisconnectReasonClassifier.transportStartFailure(error)
         switch reason.kind {
         case .serverUnreachable:
-            return "VoiceMux could not reach the server. Check the address, port, network, or VPN."
+            return ErrorCopy.unreachable.sentence
         case .authentication:
-            return "The server rejected these credentials. Check the user and authentication details."
-        case .backendUnavailable:
-            return reason.message
+            return ErrorCopy.newCredentialsRejected.sentence
+        case .backendUnavailable(let backend):
+            return reason.backendProblem.map { ErrorCopy.backend($0, backend).sentence } ?? reason.message
         case .hostKey:
-            return "VoiceMux could not verify the SSH host key."
+            return "VoiceMux couldn’t verify the server’s key."
         case .verificationExpired, .sessionEnded, .transportIO, .profile, .remoteExit, .runtime, .userClosed,
              .unknown:
-            return error.localizedDescription
+            return ErrorCopy.couldNotConnect.sentence
         }
     }
 

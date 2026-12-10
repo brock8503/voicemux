@@ -404,6 +404,8 @@ struct TerminalDisconnectReason: Equatable, Sendable {
     let message: String
     /// The server's own words, shown under `message`.
     let detail: String?
+    /// What's wrong with the backend's program, for a backend that's unavailable.
+    let backendProblem: BackendProblem?
     let hostKeyChallenge: SSHHostKeyTrustChallenge?
     /// The keepalive closed the connection after it went quiet and didn't answer a probe.
     let closedByKeepalive: Bool
@@ -417,6 +419,7 @@ struct TerminalDisconnectReason: Equatable, Sendable {
         kind: Kind,
         message: String,
         detail: String? = nil,
+        backendProblem: BackendProblem? = nil,
         hostKeyChallenge: SSHHostKeyTrustChallenge? = nil,
         closedByKeepalive: Bool = false,
         closedForPathChange: Bool = false,
@@ -426,6 +429,7 @@ struct TerminalDisconnectReason: Equatable, Sendable {
         self.kind = kind
         self.message = message
         self.detail = detail
+        self.backendProblem = backendProblem
         self.hostKeyChallenge = hostKeyChallenge
         self.closedByKeepalive = closedByKeepalive
         self.closedForPathChange = closedForPathChange
@@ -435,17 +439,8 @@ struct TerminalDisconnectReason: Equatable, Sendable {
         switch kind {
         case .transportIO:
             true
-        case .serverUnreachable,
-             .authentication,
-             .verificationExpired,
-             .sessionEnded,
-             .hostKey,
-             .profile,
-             .backendUnavailable,
-             .remoteExit,
-             .runtime,
-             .userClosed,
-             .unknown:
+        case .serverUnreachable, .authentication, .verificationExpired, .sessionEnded, .hostKey, .profile,
+             .backendUnavailable, .remoteExit, .runtime, .userClosed, .unknown:
             false
         }
     }

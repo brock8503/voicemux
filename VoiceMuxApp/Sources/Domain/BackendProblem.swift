@@ -66,7 +66,7 @@ enum BackendProblem: Equatable, Sendable {
     func sessionRowLine(for backend: SessionBackend) -> String {
         let name = backend.displayName
         return switch self {
-        case .notFound: "\(name) not found · Set path"
+        case .notFound: "\(name) missing · Set path"
         case .notAtPath: "Can't run \(name) · Check path"
         case .couldNotStart: "Running \(name) failed · Check path"
         case .failed: "Running \(name) failed"
@@ -79,7 +79,7 @@ enum BackendProblem: Equatable, Sendable {
     func pathNote(for backend: SessionBackend) -> String {
         let name = backend.displayName
         return switch self {
-        case .notFound: "VoiceMux couldn't find \(name) on this server."
+        case .notFound: "\(name) isn’t on the server."
         case .notAtPath: "VoiceMux can't run \(name) from this path."
         case .couldNotStart, .failed: detail == nil ? "Running it failed." : "Running it failed:"
         case .unsupportedVersion(let version):
@@ -92,7 +92,7 @@ enum BackendProblem: Equatable, Sendable {
         let name = backend.displayName
         return switch self {
         case .notFound:
-            "VoiceMux couldn't find \(name) on this server. Install it, or set its path in Edit Server."
+            "\(name) isn’t on the server. Install it, or set its path in Edit Server."
         case .notAtPath(let path):
             "VoiceMux can't run \(name) from \(path). Check the path in Edit Server."
         case .couldNotStart(let path, _):
@@ -111,7 +111,9 @@ enum BackendProblem: Equatable, Sendable {
         case .failed: .remoteExit
         case .notFound, .notAtPath, .couldNotStart, .unsupportedVersion: .backendUnavailable(backend)
         }
-        return TerminalDisconnectReason(kind: kind, message: message(for: backend), detail: detail)
+        return TerminalDisconnectReason(
+            kind: kind, message: message(for: backend), detail: detail, backendProblem: self
+        )
     }
 }
 
