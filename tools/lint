@@ -3,7 +3,9 @@
 # version fetched once and checked against its release checksum.
 #
 #   tools/lint                    fails on any violation that isn't in .swiftlint-baseline.json: new code must
-#                                 pass, while the existing violations are paid down over time
+#                                 pass, while the existing violations are paid down over time. A function,
+#                                 type or file the baseline already lists as too long or too complex may
+#                                 shrink but not grow
 #   tools/lint --all              every violation, the baseline's included
 #   tools/lint --report           the size and complexity report: counts per rule, then the largest offenders
 #   tools/lint --update-baseline  rewrites the baseline from the current tree; run it only after fixing
@@ -82,12 +84,87 @@ PY
   rm -f "${json}"
 }
 
+# Lints and compares with the baseline. SwiftLint's own --baseline matches on the reason text, which for the size
+# and complexity rules holds the current count, so shrinking an oversized function would count as new. Here
+# those rules match on rule, file and the line they point at, and pass while the count is at most the
+# baseline's; other rules match as SwiftLint does, on rule, file, reason and line text.
+check() {
+  local json
+  json="$(mktemp)"
+  "${swiftlint}" lint --quiet --reporter json > "${json}" || true
+  python3 -I - "${json}" "${baseline}" "${repo_root}" <<'PY'
+import collections
+import json
+import re
+import sys
+
+current = json.load(open(sys.argv[1]))
+baseline = json.load(open(sys.argv[2]))
+root = sys.argv[3].rstrip("/") + "/"
+measured = {"cyclomatic_complexity", "function_body_length", "type_body_length", "file_length",
+            "function_parameter_count", "closure_body_length"}
+lines = {}
+
+
+def text(path, line):
+    if path not in lines:
+        try:
+            lines[path] = open(root + path, encoding="utf-8", errors="replace").read().split("\n")
+        except OSError:
+            lines[path] = []
+    rows = lines[path]
+    return rows[line - 1] if 0 < line <= len(rows) else ""
+
+
+def count(reason):
+    found = re.findall(r"\d+", reason.split("currently", 1)[1]) if "currently" in reason else []
+    return int(found[0]) if found else None
+
+
+def key(rule, path, reason, line_text):
+    if rule == "file_length":
+        return (rule, path)
+    if rule in measured:
+        return (rule, path, line_text.strip())
+    return (rule, path, reason, line_text.strip())
+
+
+allowed = collections.defaultdict(list)
+for entry in baseline:
+    v = entry["violation"]
+    path = v["location"]["file"]
+    allowed[key(v["ruleIdentifier"], path, v["reason"], entry.get("text", ""))].append(count(v["reason"]))
+
+new = []
+for v in current:
+    path = v["file"].replace(root, "")
+    k = key(v["rule_id"], path, v["reason"], text(path, v["line"] or 0))
+    room = allowed.get(k)
+    now = count(v["reason"])
+    if room:
+        fits = [c for c in room if c is None or now is None or now <= c]
+        if fits:
+            room.remove(fits[0])
+            continue
+    new.append(v)
+
+for v in new:
+    print(f"{v['file']}:{v['line']}:{v['character'] or 1}: error: {v['reason']} ({v['rule_id']})")
+if new:
+    print(f"lint: {len(new)} new violation(s); fix them (the baseline only shrinks)", file=sys.stderr)
+    sys.exit(2)
+PY
+  local rc=$?
+  rm -f "${json}"
+  return "${rc}"
+}
+
 fetch_swiftlint
 cd "${repo_root}"
 case "${1:-}" in
-  "") exec "${swiftlint}" lint --quiet --strict --baseline "${baseline}" ;;
+  "") check ;;
   --all) exec "${swiftlint}" lint --quiet ;;
   --report) report ;;
   --update-baseline) "${swiftlint}" lint --quiet --write-baseline "${baseline}" > /dev/null || true ;;
-  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac
