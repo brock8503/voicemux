@@ -38,6 +38,8 @@ struct SimulatedTmuxKeys: Sendable {
         bind-key    -T prefix       |                      split-window -h
         bind-key    -T prefix       c                      new-window
         bind-key -r -T prefix       h                      select-pane -L
+        bind-key -r -T prefix       H                      resize-pane -L 5
+        bind-key    -T prefix       d                      detach-client
         bind-key    -T prefix       [                      copy-mode
         bind-key    -T prefix       x                      confirm-before -p "kill-pane #P? (y/n)" kill-pane
         bind-key    -T prefix       S                      set-window-option synchronize-panes

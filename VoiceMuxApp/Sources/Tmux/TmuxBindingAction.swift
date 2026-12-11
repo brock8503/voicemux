@@ -19,6 +19,9 @@ enum TmuxBindingAction: Equatable {
     /// `confirm-before kill-pane`: the app's close confirmation.
     case confirmClosePane
     case confirmCloseWindow
+    /// `detach-client`: back to the app's Home, as its Home button does. The session stays on the server, and
+    /// detach-client is never sent: VoiceMux's control client stays attached until the app leaves the session.
+    case goHome
     /// The commands to send in order; `targeted(_:at:)` aims the first at the focused pane.
     case run([String])
     /// A short message for the user.
@@ -46,7 +49,7 @@ enum TmuxBindingAction: Equatable {
     private static let paneTargetFlags: [String: String] = [
         "split-window": "clptFe", "select-pane": "tT", "kill-pane": "t", "send-keys": "Nt", "swap-pane": "st",
         "respawn-pane": "cet", "clear-history": "t", "clock-mode": "t", "paste-buffer": "bst",
-        "display-message": "cFt", "copy-mode": "st",
+        "display-message": "cFt", "copy-mode": "st", "resize-pane": "txy"
     ]
 
     /// What the trace names the action by: never the binding's key or commands.
@@ -59,6 +62,7 @@ enum TmuxBindingAction: Equatable {
         case .showWindows: "showWindows"
         case .confirmClosePane: "confirmClosePane"
         case .confirmCloseWindow: "confirmCloseWindow"
+        case .goHome: "goHome"
         case .run: "run"
         case .refuse: "refuse"
         }
@@ -66,7 +70,8 @@ enum TmuxBindingAction: Equatable {
 
     static func plan(_ binding: TmuxKeyBinding) -> TmuxBindingAction {
         let commands = binding.commands.map { (text: $0, words: TmuxEscapeHatchPolicy.words($0)) }
-        if commands.count == 1, let single = commands.first, let mapped = appAction(single.words) {
+        if commands.count == 1, let single = commands.first,
+           let mapped = appAction(single.words) ?? homeAction(single.words) {
             return mapped
         }
         for command in commands {
@@ -106,6 +111,11 @@ enum TmuxBindingAction: Equatable {
         default:
             return nil
         }
+    }
+
+    /// `detach-client`, with any flags: none of them leaves the session another way VoiceMux could follow.
+    private static func homeAction(_ words: [String]) -> TmuxBindingAction? {
+        words.first.flatMap(TmuxEscapeHatchPolicy.resolve) == "detach-client" ? .goHome : nil
     }
 
     private static func runsShellCommand(_ name: String, _ words: [String]) -> Bool {

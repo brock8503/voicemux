@@ -105,4 +105,46 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
         XCTAssertTrue(close.waitForNonExistence(timeout: 3))
         XCTAssertEqual(paneRows(of: "main").count, 1, "Close Pane left both panes")
     }
+
+    /// Ctrl+A d goes back to Home, as the app's Home button does; the session stays on the server.
+    func testDetachGoesHome() {
+        launchWithCustomKeys()
+        warmUpHardwareKeyboard()
+
+        app.typeKey("a", modifierFlags: .control)
+        app.typeText("d")
+        let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
+        XCTAssertTrue(server.waitForExistence(timeout: 5), "Ctrl+A d didn't go Home")
+        XCTAssertFalse(app.buttons["terminal.keyboard"].exists, "the terminal is still up")
+        save("home")
+    }
+
+    /// Ctrl+A H, bound `-r` to `resize-pane -L 5`, moves the border between the panes: the left pane is 5 cells
+    /// narrower, and a second H within the repeat time, with no prefix, moves it 5 more.
+    func testResizeInOneDirectionMovesTheBorder() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"main","panes":[0,1]}]"#
+        launchWithCustomKeys()
+        warmUpHardwareKeyboard()
+        var before = 0
+        wait("pane 0 never reported its size: \(logLines(of: "pane.resized"))") {
+            before = self.tmuxColumns(of: "0") ?? 0
+            return before > 0
+        }
+
+        app.typeKey("a", modifierFlags: .control)
+        app.typeText("H")
+        app.typeText("H")
+        wait("Ctrl+A H H didn't make pane 0 ten cells narrower than \(before): \(tmuxColumns(of: "0") ?? 0)") {
+            self.tmuxColumns(of: "0") == before - 10
+        }
+        save("resized")
+    }
+
+    /// The columns tmux last gave the pane numbered `pane`, from the newest `pane.resized` line.
+    private func tmuxColumns(of pane: String) -> Int? {
+        guard let line = logLines(of: "pane.resized").last(where: { $0.contains(" pane=\(pane) ") }),
+              let cells = line.split(separator: " ").first(where: { $0.hasPrefix("tmux_cells=") })
+        else { return nil }
+        return Int(cells.dropFirst("tmux_cells=".count).split(separator: "x").first ?? "")
+    }
 }

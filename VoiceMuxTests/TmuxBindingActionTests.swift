@@ -31,10 +31,27 @@ final class TmuxBindingActionTests: XCTestCase {
     }
 
     func testWhatThePolicyRefusesIsRefused() {
-        guard case .refuse = action("detach-client") else { return XCTFail("detach-client ran") }
-        guard case .refuse = action("resize-pane -L 5") else { return XCTFail("resize-pane ran") }
+        guard case .refuse = action("kill-server") else { return XCTFail("kill-server ran") }
+        guard case .refuse = action("resize-pane -x 10") else { return XCTFail("resize-pane -x ran") }
         guard case .refuse = action("source-file ~/.tmux.conf") else { return XCTFail("source-file ran") }
         guard case .refuse = action("switch-client -n") else { return XCTFail("switch-client ran") }
+    }
+
+    /// Detaching goes back to the app's Home, as its own Home button does: the session stays on the server and
+    /// detach-client is never sent.
+    func testDetachGoesHome() {
+        XCTAssertEqual(action("detach-client"), .goHome)
+        XCTAssertEqual(action("detach"), .goHome)
+        XCTAssertEqual(action("detach-client -P"), .goHome)
+        guard case .refuse = action("detach-client", "new-window") else { return XCTFail("detach-client ran") }
+    }
+
+    func testAResizeInOneDirectionRunsAtTheFocusedPane() {
+        XCTAssertEqual(action("resize-pane -L 5"), .run(["resize-pane -L 5"]))
+        XCTAssertEqual(action("resize-pane -U"), .run(["resize-pane -U"]))
+        XCTAssertEqual(TmuxBindingAction.targeted(["resize-pane -L 5"], at: TmuxPaneID(rawValue: 7)),
+                       ["resize-pane -t %7 -L 5"])
+        XCTAssertEqual(TmuxEscapeHatchPolicy.check("resize-pane -t %7 -L 5"), .allowed)
     }
 
     func testOneRefusedCommandRefusesTheWholeList() {

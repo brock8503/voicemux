@@ -39,7 +39,8 @@ extension SimulatedTmuxServer {
     }
 
     /// `resize-pane -t T` unzooms T's window; `resize-pane -Z -t T` toggles its zoom, on T when T is a pane.
-    /// Other resizes leave the simulated layout as it is.
+    /// `-L n` and `-R n` move the window's first border n cells (one without n), short of closing a pane; up and
+    /// down leave side-by-side panes as they are.
     mutating func resizePane(_ words: [String]) -> String {
         let pane = target(words, "%")
         guard let index = windows.firstIndex(where: { window in
@@ -52,7 +53,8 @@ extension SimulatedTmuxServer {
             notifications += "%window-pane-changed @\(windows[index].id) %\(pane)\n"
         }
         windows[index].zoomed = words.contains("-Z") ? !wasZoomed : false
-        if isZoomed(windows[index]) != wasZoomed || (wasZoomed && !notifications.isEmpty) {
+        let moved = moveBorder(of: windows[index], words)
+        if moved || isZoomed(windows[index]) != wasZoomed || (wasZoomed && !notifications.isEmpty) {
             notifications += layoutChange(windows[index])
         }
         return notifications

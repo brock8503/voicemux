@@ -48,7 +48,7 @@ extension SimulatedTmuxServer {
     /// How wide tmux has `pane` of `window`: the window's width when it fills it, its share of it side by side else.
     private func width(of pane: UInt64, in window: Window) -> Int {
         let fills = window.panes.count == 1 || (isZoomed(window) && activePane(of: window) == pane)
-        let widths = columnWidths(window.panes.count)
+        let widths = columnWidths(of: window)
         return fills ? columns : window.panes.firstIndex(of: pane).map { widths[$0] } ?? columns
     }
 
@@ -93,9 +93,30 @@ extension SimulatedTmuxServer {
         return Array(repeating: each, count: count - 1) + [columns - (count - 1) - each * (count - 1)]
     }
 
+    /// `window`'s pane widths, its first border where `resize-pane` left it.
+    private func columnWidths(of window: Window) -> [Int] {
+        var widths = columnWidths(window.panes.count)
+        guard widths.count > 1, let shift = borderShifts[window.id] else { return widths }
+        let moved = min(max(shift, 1 - widths[0]), widths[1] - 1)
+        widths[0] += moved
+        widths[1] -= moved
+        return widths
+    }
+
+    /// Moves `window`'s first border for `resize-pane -L` or `-R`, by the count or one cell, short of closing a
+    /// pane; whether it was one.
+    mutating func moveBorder(of window: Window, _ words: [String]) -> Bool {
+        let sign = words.contains("-L") ? -1 : words.contains("-R") ? 1 : 0
+        guard sign != 0, window.panes.count > 1 else { return false }
+        let natural = columnWidths(window.panes.count)
+        let wanted = (borderShifts[window.id] ?? 0) + sign * (words.last.flatMap { Int($0) } ?? 1)
+        borderShifts[window.id] = min(max(wanted, 1 - natural[0]), natural[1] - 1)
+        return true
+    }
+
     /// tmux's layout string for `window`: its one pane, or its panes side by side.
     private func layout(of window: Window) -> String {
-        let widths = columnWidths(window.panes.count)
+        let widths = columnWidths(of: window)
         let body = if window.panes.count > 1 {
             "\(columns)x\(rows),0,0{" + zip(window.panes, widths).enumerated().map { index, pane in
                 let x = widths.prefix(index).reduce(0, +) + index

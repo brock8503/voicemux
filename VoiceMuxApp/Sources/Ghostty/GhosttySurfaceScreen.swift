@@ -2643,14 +2643,11 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             return model.enterFocusedTmuxCopyMode().isQueued
         case .toggleZoom:
             return model.toggleFocusedPaneZoom().isQueued
-        case .showSessions:
-            openNavigationMenu(from: .session)
-        case .showWindows:
-            openNavigationMenu(from: .window)
-        case .confirmClosePane:
-            bindingCloseRequest = model.focusedPaneCloseRequest()
-        case .confirmCloseWindow:
-            bindingCloseRequest = model.focusedWindowCloseRequest()
+        case .showSessions, .showWindows: openNavigationMenu(from: action == .showSessions ? .session : .window)
+        case .confirmClosePane: bindingCloseRequest = model.focusedPaneCloseRequest()
+        case .confirmCloseWindow: bindingCloseRequest = model.focusedWindowCloseRequest()
+        // The app's own Home, never tmux's detach: the session stays on the server, as Home leaves it.
+        case .goHome: navigationContext().goHome()
         case .run(let commands):
             return model.runTmuxBindingCommands(commands).isQueued
         case .refuse(let message):

@@ -183,7 +183,7 @@ enum TmuxEscapeHatchPolicy {
         case "refresh-client":
             return .denied(reason: "refresh-client changes how VoiceMux's own tmux client is sized and fed, so the tmux tool can't run it.")
         case "resize-pane", "resize-window":
-            return .denied(reason: "\(name) would fight VoiceMux, which sizes panes and windows to the phone's screen, so the tmux tool can't run it.")
+            return Self.sizeDecision(name, arguments: arguments)
         case "detach-client":
             return .denied(reason: "detach-client would disconnect VoiceMux from tmux, so the tmux tool can't run it.")
         case "kill-server":
