@@ -339,12 +339,6 @@ enum TmuxEscapeHatchPolicy {
 
     // MARK: Words
 
-    private struct Parsed {
-        var words: [String]
-        /// Why the command can't be checked, for the model; nil when it can.
-        var problem: String?
-    }
-
     /// `command` split into words as tmux's parser splits them, with quotes
     /// removed: single quotes are literal, double quotes and bare words take
     /// backslash escapes. An escaped punctuation mark or space stands for
@@ -353,95 +347,12 @@ enum TmuxEscapeHatchPolicy {
         parse(command).words
     }
 
-    /// Splits `command` as `words(_:)` does and notes the first thing tmux would read differently from
-    /// those words: outside single quotes, a backslash before an ASCII letter or digit or before nothing
-    /// (tmux decodes `\e`, `\n`, `\u0023`, `\043` and more into other characters), a `$` that starts an
-    /// environment variable, and a `~` that starts a word (a home directory); and an unquoted `;`, which
-    /// ends the command.
-    ///
-    /// It reads Unicode scalars, as tmux's lexer reads bytes: every character tmux treats specially is
-    /// ASCII, and a Swift `Character` can join one to a scalar before it (a Prepend scalar such as U+0600)
-    /// and hide it.
-    private static func parse(_ command: String) -> Parsed {
-        enum Quote { case none, single, double }
-        var words: [String] = []
-        var current = String.UnicodeScalarView()
-        var inWord = false
-        var quote = Quote.none
-        var problem: String?
-        let scalars = Array(command.unicodeScalars)
-        var index = 0
-        func note(_ text: String) { if problem == nil { problem = text } }
-        while index < scalars.count {
-            let scalar = scalars[index]
-            let previous = index > 0 ? scalars[index - 1] : nil
-            let next = index + 1 < scalars.count ? scalars[index + 1] : nil
-            index += 1
-            switch (quote, scalar) {
-            case (.single, "'"):
-                quote = .none
-            case (.single, _):
-                current.append(scalar)
-            case (_, "\\"):
-                inWord = true
-                guard let next else {
-                    note("The tmux command ends in a backslash, which tmux reads as joining the next line. Remove it.")
-                    continue
-                }
-                if isASCIIAlphanumeric(next) {
-                    note("`\\\(next)` is a tmux escape the tmux tool can't check, so it can't run the command. Write the character itself.")
-                }
-                current.append(next)
-                index += 1
-            case (_, "$") where next.map { $0 == "{" || $0 == "_" || isASCIIAlphanumeric($0) } ?? false:
-                note(
-                    "`$` before a name expands an environment variable when tmux reads the command, which the tmux "
-                        + "tool can't check. Put the text in single quotes to keep it literal."
-                )
-                current.append(scalar)
-                inWord = true
-            case (_, "~") where previous.map { [" ", "\t", "'", "\""].contains($0) } ?? true:
-                note(
-                    "A `~` that starts a word expands to a home directory when tmux reads the command, which the tmux "
-                        + "tool can't check. Put it in single quotes to keep it literal."
-                )
-                current.append(scalar)
-                inWord = true
-            case (.double, "\""):
-                quote = .none
-            case (.double, _):
-                current.append(scalar)
-            case (.none, "'"):
-                quote = .single
-                inWord = true
-            case (.none, "\""):
-                quote = .double
-                inWord = true
-            case (.none, ";"):
-                note("An unquoted `;` starts another tmux command, and the tmux tool runs one command at a time. Send each on its own.")
-                current.append(scalar)
-                inWord = true
-            case (.none, " "), (.none, "\t"):
-                if inWord {
-                    words.append(String(current))
-                    current = String.UnicodeScalarView()
-                    inWord = false
-                }
-            case (.none, _):
-                current.append(scalar)
-                inWord = true
-            }
-        }
-        if inWord { words.append(String(current)) }
-        return Parsed(words: words, problem: problem)
-    }
-
     // MARK: Scalars
 
     // tmux reads bytes, so words are compared scalar by scalar, never by Swift's `Character` or its
     // Unicode-equivalence rules.
 
-    private static func isASCIIAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {
+    static func isASCIIAlphanumeric(_ scalar: Unicode.Scalar) -> Bool {
         ("a"..."z").contains(scalar) || ("A"..."Z").contains(scalar) || ("0"..."9").contains(scalar)
     }
 
