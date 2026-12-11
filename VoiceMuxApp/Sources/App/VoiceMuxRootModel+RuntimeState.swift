@@ -15,6 +15,21 @@ extension VoiceMuxRootModel {
         }
         traceTerminalRuntimeStateUpdate(update, outcome: outcome)
         logTerminalRuntimeStateUpdate(update, outcome: outcome)
+        followSessionList(after: update, outcome: outcome)
+        thawLastScreenIfSettledFailure(update, outcome: outcome)
+        settleForegroundReconnectOwed(update, outcome: outcome)
+        if case .automaticReconnectStarted(let source, _) = outcome {
+            reconnectActiveSession(update.workspaceID, source: source)
+        }
+        return outcome
+    }
+
+    /// A session that connected is in its server's list, and its screen and held input come back; one that ended
+    /// isn't, so the list is checked again.
+    private func followSessionList(
+        after update: TerminalRuntimeStateUpdate,
+        outcome: ActiveSessionRuntimeTransitionOutcome
+    ) {
         switch outcome {
         case .applied(.connected),
              .automaticReconnectStarted(_, .connected),
@@ -23,23 +38,7 @@ extension VoiceMuxRootModel {
                 update.workspaceID,
                 in: activeSessions
             ) {
-                // The last screen stays until the new screen draws (`handleReconnectedScreenDrawn`). What was
-                // typed while offline then goes to the composer, to be sent only if the user sends it.
-                offerHeldInputIfSelected(session.id)
-                // Only a tmux session has a viewport to claim.
-                if case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] {
-                    claimActiveTmuxViewportIfSelectedAndActive(model, for: session)
-                }
-                let serverID = session.target.server.id
-                let backend = session.target.workspace.backend
-                var discovery = sessionDiscovery(for: serverID)
-                let previousPhase = discovery[backend].phase
-                discovery[backend] = discovery[backend]
-                    .confirmingExistingSession(named: session.target.workspace.sessionName)
-                setSessionDiscovery(discovery, for: serverID)
-                if previousPhase == .failed || discovery.hasIdleBackend {
-                    refreshSessions(for: serverID)
-                }
+                sessionConnected(session)
             }
         case .applied(.disconnected(let reason)) where reason.kind == .sessionEnded:
             // The server's list no longer has it.
@@ -50,9 +49,36 @@ extension VoiceMuxRootModel {
              .automaticReconnectStarted, .automaticReconnectSkipped:
             break
         }
-        // A session that settles failed, with no retry coming, drops its last screen under the error panel. What
-        // was typed stays, for a manual reconnect to offer. In the background a retry is still to come: returning
-        // to the foreground tries again, and that retry shows the last screen under its pill.
+    }
+
+    /// `session` connected: its held input, its tmux viewport, and its place in its server's session list.
+    private func sessionConnected(_ session: ActiveTerminalSession) {
+        // The last screen stays until the new screen draws (`handleReconnectedScreenDrawn`). What was
+        // typed while offline then goes to the composer, to be sent only if the user sends it.
+        offerHeldInputIfSelected(session.id)
+        // Only a tmux session has a viewport to claim.
+        if case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] {
+            claimActiveTmuxViewportIfSelectedAndActive(model, for: session)
+        }
+        let serverID = session.target.server.id
+        let backend = session.target.workspace.backend
+        var discovery = sessionDiscovery(for: serverID)
+        let previousPhase = discovery[backend].phase
+        discovery[backend] = discovery[backend]
+            .confirmingExistingSession(named: session.target.workspace.sessionName)
+        setSessionDiscovery(discovery, for: serverID)
+        if previousPhase == .failed || discovery.hasIdleBackend {
+            refreshSessions(for: serverID)
+        }
+    }
+
+    /// A session that settles failed, with no retry coming, drops its last screen under the error panel. What
+    /// was typed stays, for a manual reconnect to offer. In the background a retry is still to come: returning
+    /// to the foreground tries again, and that retry shows the last screen under its pill.
+    private func thawLastScreenIfSettledFailure(
+        _ update: TerminalRuntimeStateUpdate,
+        outcome: ActiveSessionRuntimeTransitionOutcome
+    ) {
         switch outcome {
         case .applied(.disconnected(let reason)), .automaticReconnectSkipped(_, .disconnected(let reason)):
             let foregroundRetryComing = currentAppLifecyclePhase != .active && reason.allowsForegroundReconnect
@@ -62,6 +88,14 @@ extension VoiceMuxRootModel {
         default:
             break
         }
+    }
+
+    /// A foreground retry that started, or a session connected in the foreground, owes no retry on the return to
+    /// the foreground.
+    private func settleForegroundReconnectOwed(
+        _ update: TerminalRuntimeStateUpdate,
+        outcome: ActiveSessionRuntimeTransitionOutcome
+    ) {
         switch outcome {
         case .automaticReconnectStarted(.foreground, _):
             foregroundReconnectOwed.remove(update.workspaceID)
@@ -74,10 +108,6 @@ extension VoiceMuxRootModel {
         default:
             break
         }
-        if case .automaticReconnectStarted(let source, _) = outcome {
-            reconnectActiveSession(update.workspaceID, source: source)
-        }
-        return outcome
     }
 
     func handleAppLifecyclePhase(_ phase: GhosttyAppLifecyclePhase) {
