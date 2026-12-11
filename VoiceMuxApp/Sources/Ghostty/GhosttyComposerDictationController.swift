@@ -898,67 +898,20 @@ final class GhosttyComposerDictationController: ObservableObject {
         sessionID requestedSessionID: UInt64
     ) {
         guard requestedSessionID == sessionID, phase.isActive else { return }
-
         switch event {
-        case .preparing:
-            guard phase == .starting || phase == .preparing else { return }
-            startDeadlineTask?.cancel()
-            startDeadlineTask = nil
-            phase = .preparing
-
-        case .starting:
-            guard phase == .starting || phase == .preparing else { return }
-            phase = .starting
-            scheduleStartDeadline(sessionID: requestedSessionID)
-
-        case .started:
-            guard phase == .starting else { return }
-            startDeadlineTask?.cancel()
-            startDeadlineTask = nil
-            phase = .recording
-            traceStartupFromUI("ui.recording", id: requestedSessionID)
-            if finishesOnceStarted {
-                finishesOnceStarted = false
-                finish()
-            }
-
+        case .preparing, .starting, .started:
+            handleStartupEvent(event, sessionID: requestedSessionID)
         case .audioLevel(let level):
             guard phase == .recording else { return }
             audioLevelModel.append(level)
-
         case .hypothesis(let hypothesis):
             if latestHypothesis.isEmpty, !hypothesis.isEmpty {
                 traceStartupFromUI("ui.firstHypothesis", id: requestedSessionID)
             }
             latestHypothesis = hypothesis
-            onTranscript?(
-                GhosttyComposerDictationDraft.merging(
-                    snapshot: draftSnapshot,
-                    hypothesis: hypothesis
-                )
-            )
-
-        case .completed:
-            if latestHypothesis.isEmpty {
-                fail(
-                    sessionID: requestedSessionID,
-                    message: "No speech detected. Try again."
-                )
-            } else {
-                complete(sessionID: requestedSessionID)
-            }
-
-        case .recognitionFailed:
-            fail(
-                sessionID: requestedSessionID,
-                message: "Dictation stopped unexpectedly. Try again."
-            )
-
-        case .captureLost(let loss):
-            fail(sessionID: requestedSessionID, message: loss.userMessage, reason: loss.rawValue)
-
-        case .failed(let message):
-            fail(sessionID: requestedSessionID, message: message)
+            onTranscript?(GhosttyComposerDictationDraft.merging(snapshot: draftSnapshot, hypothesis: hypothesis))
+        case .completed, .recognitionFailed, .captureLost, .failed:
+            handleEndEvent(event, sessionID: requestedSessionID)
         }
     }
 
@@ -1072,4 +1025,51 @@ enum GhosttyComposerDictationError: Error {
     case unsupportedLocale
     case unsupportedOnDeviceLocale
     case recognizerUnavailable
+}
+
+extension GhosttyComposerDictationController {
+    /// A backend event: getting ready and recording, or finishing with a transcript, without one, or failing.
+    private typealias Event = GhosttyComposerDictationBackendEvent
+    private func handleStartupEvent(_ event: Event, sessionID requestedSessionID: UInt64) {
+        switch event {
+        case .preparing:
+            guard phase == .starting || phase == .preparing else { return }
+            startDeadlineTask?.cancel()
+            startDeadlineTask = nil
+            phase = .preparing
+        case .starting:
+            guard phase == .starting || phase == .preparing else { return }
+            phase = .starting
+            scheduleStartDeadline(sessionID: requestedSessionID)
+        case .started:
+            guard phase == .starting else { return }
+            startDeadlineTask?.cancel()
+            startDeadlineTask = nil
+            phase = .recording
+            traceStartupFromUI("ui.recording", id: requestedSessionID)
+            if finishesOnceStarted {
+                finishesOnceStarted = false
+                finish()
+            }
+        default:
+            return
+        }
+    }
+
+    private func handleEndEvent(_ event: Event, sessionID requestedSessionID: UInt64) {
+        switch event {
+        case .completed where latestHypothesis.isEmpty:
+            fail(sessionID: requestedSessionID, message: "No speech detected. Try again.")
+        case .completed:
+            complete(sessionID: requestedSessionID)
+        case .recognitionFailed:
+            fail(sessionID: requestedSessionID, message: "Dictation stopped unexpectedly. Try again.")
+        case .captureLost(let loss):
+            fail(sessionID: requestedSessionID, message: loss.userMessage, reason: loss.rawValue)
+        case .failed(let message):
+            fail(sessionID: requestedSessionID, message: message)
+        default:
+            return
+        }
+    }
 }
