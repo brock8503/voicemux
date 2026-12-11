@@ -206,57 +206,12 @@ struct ElevenLabsToolSync: Sendable {
         let inline = prompt["tools"]?.array ?? []
         let workspace = try await workspaceClientTools(apiKey: apiKey)
 
-        var attached: [String: String] = [:]   // name -> id, catalog tools attached by id
-        for id in toolIDs {
-            if let config = workspace[id], isCatalogClient(config), let name = config["name"]?.string {
-                attached[name] = id
-            }
-        }
-        var inlineCatalog: Set<String> = []
-        for tool in inline {
-            if let config = tool.object, isCatalogClient(config), let name = config["name"]?.string {
-                inlineCatalog.insert(name)
-            }
-        }
-        var byName: [String: String] = [:]
-        for (id, config) in workspace where isCatalogClient(config) {
-            guard let name = config["name"]?.string else { continue }
-            guard byName[name] == nil else { throw Failure.duplicateWorkspaceTool }
-            byName[name] = id
-        }
-
-        var create: [String] = [], update: [String] = [], adopt: [String] = [], attach: [String] = []
-        var unchanged: [String] = []
-        var writes: [Write] = []
-        var attachments: [Attachment] = []
-        var desiredNames: Set<String> = []
-        for config in desired {
-            guard let name = config["name"]?.string else { continue }
-            desiredNames.insert(name)
-            if let id = attached[name] {
-                if Self.sameTool(config, workspace[id] ?? [:]) {
-                    if !inlineCatalog.contains(name) { unchanged.append(name) }
-                } else {
-                    update.append(name)
-                    writes.append(.update(toolID: id, config: config))
-                }
-            } else if let id = byName[name] {
-                if Self.sameTool(config, workspace[id] ?? [:]) {
-                    attach.append(name)
-                } else {
-                    adopt.append(name)
-                    writes.append(.update(toolID: id, config: config))
-                }
-                attachments.append(.existing(toolID: id))
-            } else {
-                create.append(name)
-                writes.append(.create(name: name, config: config))
-                attachments.append(.created(name: name))
-            }
-        }
-        let removedIDs = Set(attached.filter { !desiredNames.contains($0.key) }.map(\.value))
-        let detach = attached.keys.filter { !desiredNames.contains($0) }.sorted()
-        let dropInline = inlineCatalog.sorted()
+        let held = try held(toolIDs: toolIDs, inline: inline, workspace: workspace)
+        var sorted = Sorted()
+        for config in desired { sort(config, held: held, workspace: workspace, into: &sorted) }
+        let removedIDs = Set(held.attached.filter { !sorted.desiredNames.contains($0.key) }.map(\.value))
+        let detach = held.attached.keys.filter { !sorted.desiredNames.contains($0) }.sorted()
+        let dropInline = held.inlineCatalog.sorted()
 
         // Legacy inline copies go only once their replacements are attached; every catalog copy is replaced or,
         // gone from the catalog, dropped.
@@ -265,19 +220,19 @@ struct ElevenLabsToolSync: Sendable {
             return !isCatalogClient(config)
         }
         let inlineChanged = remainingInline.count != inline.count
-        let changesIDs = !removedIDs.isEmpty || !attachments.isEmpty
+        let changesIDs = !removedIDs.isEmpty || !sorted.attachments.isEmpty
         let patch = changesIDs || inlineChanged
             ? AgentPatch(
                 keptIDs: toolIDs.filter { !removedIDs.contains($0) },
-                attach: attachments,
+                attach: sorted.attachments,
                 changesIDs: changesIDs,
                 inline: inlineChanged ? remainingInline : nil
             )
             : nil
         return Plan(
             agentName: agent["name"]?.string,
-            create: create, update: update, adopt: adopt, attach: attach, detach: detach,
-            dropInline: dropInline, unchanged: unchanged, writes: writes, patch: patch
+            create: sorted.create, update: sorted.update, adopt: sorted.adopt, attach: sorted.attach, detach: detach,
+            dropInline: dropInline, unchanged: sorted.unchanged, writes: sorted.writes, patch: patch
         )
     }
 
@@ -433,6 +388,75 @@ struct ElevenLabsToolSync: Sendable {
             return .array(array.map(stripNulls))
         default:
             return value
+        }
+    }
+}
+
+/// The steps of `plan`: what the agent and the workspace hold, and where each catalog tool goes.
+extension ElevenLabsToolSync {
+    /// The catalog tools the agent has attached and inline, and the workspace's, each by name.
+    fileprivate struct Held {
+        var attached: [String: String] = [:]
+        var inlineCatalog: Set<String> = []
+        var byName: [String: String] = [:]
+    }
+
+    /// The plan's lists so far, and the names the catalog wants.
+    fileprivate struct Sorted {
+        var create: [String] = [], update: [String] = [], adopt: [String] = [], attach: [String] = []
+        var unchanged: [String] = []
+        var writes: [Write] = []
+        var attachments: [Attachment] = []
+        var desiredNames: Set<String> = []
+    }
+
+    fileprivate func held(
+        toolIDs: [String], inline: [JSONValue], workspace: [String: [String: JSONValue]]
+    ) throws -> Held {
+        var held = Held()
+        for id in toolIDs {
+            if let config = workspace[id], isCatalogClient(config), let name = config["name"]?.string {
+                held.attached[name] = id
+            }
+        }
+        for tool in inline {
+            if let config = tool.object, isCatalogClient(config), let name = config["name"]?.string {
+                held.inlineCatalog.insert(name)
+            }
+        }
+        for (id, config) in workspace where isCatalogClient(config) {
+            guard let name = config["name"]?.string else { continue }
+            guard held.byName[name] == nil else { throw Failure.duplicateWorkspaceTool }
+            held.byName[name] = id
+        }
+        return held
+    }
+
+    /// Attached tools are left or updated; a workspace tool with the name is attached or adopted; else it's created.
+    fileprivate func sort(
+        _ config: [String: JSONValue], held: Held, workspace: [String: [String: JSONValue]], into sorted: inout Sorted
+    ) {
+        guard let name = config["name"]?.string else { return }
+        sorted.desiredNames.insert(name)
+        if let id = held.attached[name] {
+            if Self.sameTool(config, workspace[id] ?? [:]) {
+                if !held.inlineCatalog.contains(name) { sorted.unchanged.append(name) }
+            } else {
+                sorted.update.append(name)
+                sorted.writes.append(.update(toolID: id, config: config))
+            }
+        } else if let id = held.byName[name] {
+            if Self.sameTool(config, workspace[id] ?? [:]) {
+                sorted.attach.append(name)
+            } else {
+                sorted.adopt.append(name)
+                sorted.writes.append(.update(toolID: id, config: config))
+            }
+            sorted.attachments.append(.existing(toolID: id))
+        } else {
+            sorted.create.append(name)
+            sorted.writes.append(.create(name: name, config: config))
+            sorted.attachments.append(.created(name: name))
         }
     }
 }
