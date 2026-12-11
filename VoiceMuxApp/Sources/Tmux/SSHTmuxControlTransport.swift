@@ -691,9 +691,7 @@ private enum SSHTmuxControlBootstrap {
         // size comes from refresh-client, not the pty.
         let execConnection = try await VoiceMuxSSHExecSession.open(
             using: claimedConnection,
-            command: command,
-            pseudoTerminal: true,
-            trace: trace,
+            request: VoiceMuxSSHExecRequest(command: command, pseudoTerminal: true, trace: trace),
             onData: { type, data in
                 switch router.route(type: type, data: data) {
                 case .controlOutput(let output, let isFirst):

@@ -264,10 +264,7 @@ enum VoiceMuxSSHExecSession {
     /// the reader SSH flow control.
     static func open(
         using claimedRoot: VoiceMuxSSHClaimedRoot,
-        command: String,
-        pseudoTerminal: Bool,
-        readsOnDemand: Bool = false,
-        trace: VoiceMuxTransportStartupTrace,
+        request: VoiceMuxSSHExecRequest,
         onData: @escaping @Sendable (SSHChannelData.DataType, Data) -> Void,
         onFinish: @escaping @Sendable (Int?, Error?) -> Void
     ) async throws -> VoiceMuxSSHExecConnection {
@@ -275,14 +272,11 @@ enum VoiceMuxSSHExecSession {
         return try await open(lifetime: lifetime) {
             try await open(
                 using: claimedRoot,
-                command: command,
-                trace: trace,
+                request: request,
                 lifetime: lifetime,
-                closeOnRemoteEOFAndExitStatus: false,
-                pseudoTerminal: pseudoTerminal,
-                readsOnDemand: readsOnDemand,
-                onData: onData,
-                onFinish: onFinish
+                handler: VoiceMuxSSHExecChannelHandler(
+                    closeOnRemoteEOFAndExitStatus: false, onData: onData, onFinish: onFinish
+                )
             )
         }
     }
@@ -305,24 +299,21 @@ enum VoiceMuxSSHExecSession {
         }
     }
 
+    /// `handler` carries the caller's data and finish callbacks, and whether the channel closes on the remote's
+    /// EOF and exit status.
     private static func open(
         using claimedRoot: VoiceMuxSSHClaimedRoot,
-        command: String,
-        trace: VoiceMuxTransportStartupTrace,
+        request: VoiceMuxSSHExecRequest,
         lifetime: VoiceMuxSSHExecLifetimeOwner,
-        closeOnRemoteEOFAndExitStatus: Bool,
-        pseudoTerminal: Bool = false,
-        readsOnDemand: Bool = false,
-        onData: @escaping @Sendable (SSHChannelData.DataType, Data) -> Void,
-        onFinish: @escaping @Sendable (Int?, Error?) -> Void
+        handler: VoiceMuxSSHExecChannelHandler
     ) async throws -> VoiceMuxSSHExecConnection {
         do {
             // With reads on demand, NIOSSH still delivers channel requests, their replies and the exit
             // status at once; data, stderr and EOF are queued in arrival order and delivered only for a
             // read. A refused or unanswered open moves the claim to another of the server's connections.
             let sessionChannel = try await claimedRoot.openSessionChannel(
-                trace: trace,
-                readsOnDemand: readsOnDemand
+                trace: request.trace,
+                readsOnDemand: request.readsOnDemand
             )
             let openedConnection = lifetime.makeConnection(
                 sessionChannel: sessionChannel,
@@ -330,27 +321,21 @@ enum VoiceMuxSSHExecSession {
                     claimedRoot.sshRoot.rootChannel.isActive
                 }
             )
-            let handler = VoiceMuxSSHExecChannelHandler(
-                closeOnRemoteEOFAndExitStatus: closeOnRemoteEOFAndExitStatus,
-                onData: onData,
-                onFinish: onFinish
-            )
-
-            try await trace.stage("sessionChannel.handler.add") {
+            try await request.trace.stage("sessionChannel.handler.add") {
                 try await sessionChannel.pipeline.addHandler(handler).get()
             }
-            try await trace.stage(
+            try await request.trace.stage(
                 "exec.request",
-                fields: ["commandBytes": "\(command.lengthOfBytes(using: .utf8))"]
+                fields: ["commandBytes": "\(request.command.lengthOfBytes(using: .utf8))"]
             ) {
                 try Task.checkCancellation()
-                if pseudoTerminal {
+                if request.pseudoTerminal {
                     try await sessionChannel.triggerUserOutboundEvent(rawPseudoTerminalRequest)
                 }
                 handler.expectExecReply()
                 try await sessionChannel.triggerUserOutboundEvent(
                     SSHChannelRequestEvent.ExecRequest(
-                        command: command,
+                        command: request.command,
                         wantReply: true
                     )
                 )
@@ -376,16 +361,17 @@ enum VoiceMuxSSHExecSession {
                 try Task.checkCancellation()
                 let openedConnection = try await open(
                     using: claimedRoot,
-                    command: command,
-                    trace: trace,
+                    request: VoiceMuxSSHExecRequest(command: command, trace: trace),
                     lifetime: lifetime,
-                    closeOnRemoteEOFAndExitStatus: true,
-                    onData: { type, data in
-                        collector.receive(type: type, data: data)
-                    },
-                    onFinish: { exitStatus, error in
-                        collector.finish(exitStatus: exitStatus, error: error)
-                    }
+                    handler: VoiceMuxSSHExecChannelHandler(
+                        closeOnRemoteEOFAndExitStatus: true,
+                        onData: { type, data in
+                            collector.receive(type: type, data: data)
+                        },
+                        onFinish: { exitStatus, error in
+                            collector.finish(exitStatus: exitStatus, error: error)
+                        }
+                    )
                 )
                 try Task.checkCancellation()
 
@@ -539,6 +525,15 @@ final class VoiceMuxSSHExecResultCollector: @unchecked Sendable {
         self.continuation = nil
         return continuation
     }
+}
+
+/// What an exec channel runs: the command, whether it runs on a raw pseudo-terminal, whether data waits for a read
+/// (`VoiceMuxSSHExecConnection.requestRead()`), and the startup trace.
+struct VoiceMuxSSHExecRequest {
+    let command: String
+    var pseudoTerminal = false
+    var readsOnDemand = false
+    let trace: VoiceMuxTransportStartupTrace
 }
 
 final class VoiceMuxSSHExecChannelHandler: ChannelInboundHandler, @unchecked Sendable {

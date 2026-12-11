@@ -413,10 +413,7 @@ final class VoiceMuxSSHExecSessionTests: XCTestCase {
         let trace = VoiceMuxTransportStartupTrace(flowID: "reads-on-demand-test")
         let connection = try await VoiceMuxSSHExecSession.open(
             using: try await claimedLoopbackRoot(server: server, trace: trace),
-            command: "bridge",
-            pseudoTerminal: false,
-            readsOnDemand: true,
-            trace: trace,
+            request: VoiceMuxSSHExecRequest(command: "bridge", readsOnDemand: true, trace: trace),
             onData: { recorder.record(type: $0, data: $1) },
             onFinish: { _, _ in }
         )
@@ -438,9 +435,7 @@ final class VoiceMuxSSHExecSessionTests: XCTestCase {
         let trace = VoiceMuxTransportStartupTrace(flowID: "automatic-reads-test")
         let connection = try await VoiceMuxSSHExecSession.open(
             using: try await claimedLoopbackRoot(server: server, trace: trace),
-            command: "bridge",
-            pseudoTerminal: false,
-            trace: trace,
+            request: VoiceMuxSSHExecRequest(command: "bridge", trace: trace),
             onData: { recorder.record(type: $0, data: $1) },
             onFinish: { _, _ in }
         )

@@ -307,9 +307,7 @@ final class SSHPoolLiveEndpoint: @unchecked Sendable {
         let echo = SSHPoolLiveEcho()
         let connection = try await VoiceMuxSSHExecSession.open(
             using: claimed,
-            command: "exec cat",
-            pseudoTerminal: true,
-            trace: VoiceMuxTransportStartupTrace(flowID: nil),
+            request: .init(command: "exec cat", pseudoTerminal: true, trace: .init(flowID: nil)),
             onData: { [echo] _, data in echo.receive(data) },
             onFinish: { [echo] _, error in echo.fail(error ?? SSHPoolLiveError("the session closed")) }
         )
