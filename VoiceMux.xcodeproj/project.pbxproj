@@ -688,6 +688,7 @@
 		C5C7E1236ADB287B19B2CEDB /* TerminalSettingsControls.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2934BDC713D83D07FDA0722B /* TerminalSettingsControls.swift */; };
 		C5FA6ECF3180F3F662B74466 /* AgentDockSummary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 081197102D0759A87F2DA6BA /* AgentDockSummary.swift */; };
 		C619677ADAC35141F577E214 /* AgentApprovalCopy.swift in Sources */ = {isa = PBXBuildFile; fileRef = 58144C5B4483271801C292BB /* AgentApprovalCopy.swift */; };
+		C662A84637DD337A05A7AA8C /* AgentAudioLevel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F1F7D765976E060B719ECF9 /* AgentAudioLevel.swift */; };
 		C679B16A605C975B90E325BB /* InputSurfaceResolver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FCF2E9EB500DE1B44921B61 /* InputSurfaceResolver.swift */; };
 		C75D60D2F4B1AA5758E736BF /* TmuxPassthroughFilter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 43E39BA55F9C7BB0AF5B9731 /* TmuxPassthroughFilter.swift */; };
 		C7689A3A69AA4456F44E3D26 /* SSHTmuxControlTransport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F714C9CB6571408FE04DF2F /* SSHTmuxControlTransport.swift */; };
@@ -1468,6 +1469,7 @@
 		9EA792B50D4AED65BF76BB32 /* ThemeShade.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemeShade.swift; sourceTree = "<group>"; };
 		9ED14D73E15BDA4E717C4B78 /* TmuxWindowSplitMemory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxWindowSplitMemory.swift; sourceTree = "<group>"; };
 		9F1065233B68BD9E82A0D7CF /* TerminalPreviewDocument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPreviewDocument.swift; sourceTree = "<group>"; };
+		9F1F7D765976E060B719ECF9 /* AgentAudioLevel.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAudioLevel.swift; sourceTree = "<group>"; };
 		9F4A8639619401D4B9CAFC9D /* VoiceMuxReconnectLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxReconnectLog.swift; sourceTree = "<group>"; };
 		9F5E5B52D6C15C8CEC1ACBF8 /* TmuxKittyImageCarryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxKittyImageCarryTests.swift; sourceTree = "<group>"; };
 		9F9C0AC00DEE8472B06B2DF8 /* TmuxEscapeHatchPolicyLexerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxEscapeHatchPolicyLexerTests.swift; sourceTree = "<group>"; };
@@ -2949,6 +2951,7 @@
 			isa = PBXGroup;
 			children = (
 				45B82F7936BD1D2CA02E1338 /* AgentAudioCoordinator.swift */,
+				9F1F7D765976E060B719ECF9 /* AgentAudioLevel.swift */,
 				C34B29C6C681E48202E333EF /* AgentAudioLevelMeter.swift */,
 				E317C3B0CDC2FCC16E303610 /* AgentConfiguration.swift */,
 				2A45FB06DC5B913D195C24F5 /* AgentContextBuilder.swift */,
@@ -3220,6 +3223,7 @@
 				7942FACA9CE77574732A4177 /* AgentApprovalPolicy.swift in Sources */,
 				E1526B10BABF796B447C99F5 /* AgentAskBar.swift in Sources */,
 				1770F8CD741A657A78C3749E /* AgentAudioCoordinator.swift in Sources */,
+				C662A84637DD337A05A7AA8C /* AgentAudioLevel.swift in Sources */,
 				71A92523FFEAFF601BF8AC39 /* AgentAudioLevelMeter.swift in Sources */,
 				576441742E5EB5040A14B1DB /* AgentAutoScrollPolicy.swift in Sources */,
 				4F6018687979AD859EB3DD16 /* AgentBubbleView.swift in Sources */,
