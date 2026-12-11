@@ -278,12 +278,6 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         return state.windows.contains { $0.id == window }
     }
 
-    /// The window `argument` names on screen, resolved as the control resolves it, for pinning.
-    private func pinnedWindow(_ argument: String) throws -> AgentWindowSummary {
-        guard case .terminal(let state) = control.screen else { throw AgentControlError.noTerminal }
-        return try VoiceMuxAppControl.resolveWindow(argument, in: state.windows)
-    }
-
     private func run(
         _ tool: VoiceMuxToolDefinition,
         callID: String,
@@ -471,77 +465,17 @@ struct AgentApprovalCancellation: Equatable, Sendable {
     /// pane focused now; window tools to the stable id of the window their
     /// `window` argument names now, which must exist.
     private func approvalRequest(for call: AgentToolCall, arguments args: AgentToolArguments) throws -> AgentApprovalRequest {
-        let title: String
-        let detail: String
-        /// Set when `detail` is already escaped, so quoted parts keep their quotes unambiguous.
-        var escapedDetail: String?
         var target = try args.stringIfPresent("pane").map(AgentApprovalTarget.pane)
-        switch call.name {
-        case "type_text":
-            title = try args.bool("submit", default: false) ? "Type text and press Enter" : "Type text"
-            detail = try VoiceMuxToolCatalog.typedText(args)
-        case "send_keys":
-            _ = try VoiceMuxToolCatalog.keys(args)
-            title = "Send keys"
-            detail = try args.strings("keys").joined(separator: " ")
-        case "run_command":
-            title = "Run command"
-            detail = try VoiceMuxToolCatalog.commandLine(args)
-        case "new_window":
-            title = "Create a window"
-            detail = try args.stringIfPresent("name") ?? ""
-        case "split_pane":
-            title = "Split the pane"
-            detail = try VoiceMuxToolCatalog.direction(args).rawValue
-        case "rename_window":
-            let window = try pinnedWindow(try args.string("window"))
-            title = "Rename window"
-            detail = ""
-            escapedDetail = "\(Self.describeQuoted(window)) → \(Self.quoted(try args.string("name")))"
-            target = .window(window.id)
-        case "run_shortcut":
-            title = "Run shortcut"
-            detail = try args.string("name")
-            // A tmux alias's label is the server's to write, so the card shows what it sends, as its detail view
-            // does: every character that wouldn't show written out.
-            if let alias = control.tmuxAlias(forShortcut: detail) {
-                let action = alias.sends ? "sends" : "puts in the draft"
-                escapedDetail = "tmux alias \(Self.escapingNonPrintables(alias.name)) \(action): \(alias.visibleSourceText)"
-            }
-        case "update_settings":
-            let change = try VoiceMuxToolCatalog.settingsChange(args)
-            title = "Change terminal settings"
-            detail = [
-                change.theme.map { "Theme \($0.displayName)" },
-                change.fontSize.map { "Font size \(Int($0))" },
-            ].compactMap { $0 }.joined(separator: ", ")
-        case "close_pane":
-            let pane = try args.string("pane")
-            title = "Close pane"
-            detail = pane
-        case "close_window":
-            let window = try pinnedWindow(try args.string("window"))
-            title = "Close window"
-            detail = ""
-            escapedDetail = Self.describeQuoted(window)
-            target = .window(window.id)
-        case "kill_session":
-            title = "Kill session"
-            detail = try args.string("session")
-        case "disconnect":
-            title = "Disconnect"
-            detail = try args.stringIfPresent("session") ?? "The session on screen"
-        case "tmux":
-            let command = try VoiceMuxToolCatalog.tmuxCommand(args)
-            if case .denied(let reason) = TmuxEscapeHatchPolicy.check(command) {
-                throw AgentControlError.failed(reason)
-            }
-            title = "Run tmux command"
-            detail = command
-        default:
-            title = call.name
+        let prompt: ApprovalPrompt
+        if let known = try approvalPrompt(for: call.name, arguments: args) {
+            prompt = known
+        } else {
+            // A tool without a prompt of its own: its name, and its arguments as sent.
+            let detail: String
             detail = String(decoding: call.arguments, as: UTF8.self)
+            prompt = ApprovalPrompt(title: call.name, detail: detail)
         }
+        if let window = prompt.pinnedWindow { target = .window(window) }
         if target == nil, Self.focusedPaneTools.contains(call.name) {
             guard case .terminal(let state) = control.screen, let focused = state.focusedPane else {
                 throw AgentControlError.failed("No pane is focused. Call focus_pane first.")
@@ -549,8 +483,8 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             target = .pane(focused)
         }
         return AgentApprovalRequest(
-            id: call.id, toolName: call.name, title: Self.escapingNonPrintables(title),
-            detail: escapedDetail ?? Self.escapingNonPrintables(detail), target: target,
+            id: call.id, toolName: call.name, title: Self.escapingNonPrintables(prompt.title),
+            detail: prompt.escapedDetail ?? Self.escapingNonPrintables(prompt.detail), target: target,
             scope: Self.sessionPinnedTools.contains(call.name) ? currentScope : nil, isMCP: false, call: call
         )
     }
