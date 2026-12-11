@@ -5,9 +5,8 @@ import XCTest
 
 @testable import VoiceMux
 
-/// What the session hands the creator of a pane's surface: its app, the pane's terminal, the pane's metrics and
-/// the theme, and a renderer failure that reaches the session. Pins them ahead of the creator taking the
-/// renderer's setup whole.
+/// What the session hands the creator of a pane's surface (its app, the pane's terminal, the pane's metrics and
+/// the theme, and a renderer failure that reaches the session), and what it does with what the creator gives back.
 @MainActor
 final class TmuxPaneSurfaceCreatorTests: XCTestCase {
     func testTheSessionHandsTheCreatorWhatThePaneDrawsWith() async throws {
@@ -18,7 +17,13 @@ final class TmuxPaneSurfaceCreatorTests: XCTestCase {
             transport: DeterministicTmuxControlTransport(chunks: []),
             baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
             paneViewTheme: { .dracula },
-            createPaneSurface: { setup, _, terminal, failure, completion in
+            createPaneSurface: { setup, controller, terminal, failure, completion in
+                received.create = {
+                    TmuxPaneSurface.create(
+                        setup: setup, controller: controller, terminal: terminal, onRendererFailure: failure,
+                        completion: completion
+                    )
+                }
                 received.app = setup.app
                 received.paneID = terminal.paneID
                 received.metrics = setup.metrics
@@ -47,6 +52,83 @@ final class TmuxPaneSurfaceCreatorTests: XCTestCase {
         received.completion?(.failure(.registrationFailed(CancellationError())))
         await session.shutdown()
         withExtendedLifetime(runtime) {}
+    }
+
+    /// A creation that fails fails the pane's presentation; nothing is left creating or created.
+    func testAFailedCreationFailsThePane() async throws {
+        let pending = try await sessionAwaitingCreation()
+        let (runtime, session, received) = (pending.runtime, pending.session, pending.received)
+        received.completion?(.failure(.registrationFailed(CancellationError())))
+        XCTAssertEqual(session.presentation(for: 0), .failed(TerminalDisconnectReason(
+            kind: .runtime, message: "Terminal renderer could not be created. Reconnect to try again."
+        )))
+        XCTAssertEqual(session.creatingPaneIDsForTesting, [])
+        XCTAssertNil(session.surfacesByPaneID[0])
+        await session.shutdown()
+        withExtendedLifetime(runtime) {}
+    }
+
+    /// A renderer failure reported while the surface was being created fails the surface it gives.
+    func testAFailureWhileCreatingFailsTheSurfaceItGives() async throws {
+        let pending = try await sessionAwaitingCreation()
+        let (runtime, session, received) = (pending.runtime, pending.session, pending.received)
+        received.failure?(0)
+        received.create?()
+        try await waitUntil { session.surfacesByPaneID[0] != nil }
+        let surface = try XCTUnwrap(session.surfacesByPaneID[0])
+        XCTAssertEqual(surface.renderer.presentation, .failed(TerminalDisconnectReason(
+            kind: .runtime, message: "Terminal pane could not be initialized. Reconnect to try again."
+        )))
+        XCTAssertEqual(session.creatingPaneIDsForTesting, [])
+        await session.shutdown()
+        withExtendedLifetime(runtime) {}
+    }
+
+    /// A surface that arrives once the session is shutting down is closed, and the shutdown then finishes.
+    func testASurfaceArrivingDuringShutdownIsClosed() async throws {
+        let pending = try await sessionAwaitingCreation()
+        let (runtime, session, received) = (pending.runtime, pending.session, pending.received)
+        let shutDown = Task { await session.shutdown() }
+        try await Task.sleep(for: .milliseconds(50))
+        received.create?()
+        await shutDown.value
+        XCTAssertNil(session.surfacesByPaneID[0])
+        XCTAssertEqual(session.creatingPaneIDsForTesting, [])
+        withExtendedLifetime(runtime) {}
+    }
+
+    /// A session whose one pane's surface is being created, held until the test ends the creation.
+    private struct PendingCreation {
+        let runtime: GhosttyKitRuntime
+        let session: TmuxTerminalSession
+        let received: Received
+    }
+
+    private func sessionAwaitingCreation() async throws -> PendingCreation {
+        let runtime = try GhosttyKitRuntime()
+        let received = Received()
+        let session = TmuxTerminalSession(
+            app: runtime.appHandleForTesting,
+            transport: DeterministicTmuxControlTransport(chunks: []),
+            baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
+            paneViewTheme: { .voicemuxDark },
+            createPaneSurface: { setup, controller, terminal, failure, completion in
+                received.failure = failure
+                received.completion = completion
+                received.create = {
+                    TmuxPaneSurface.create(
+                        setup: setup, controller: controller, terminal: terminal, onRendererFailure: failure,
+                        completion: completion
+                    )
+                }
+            }
+        )
+        session.updateViewportMeasurement(try XCTUnwrap(runtime.measureTmuxViewportLayout(
+            size: CGSize(width: 390, height: 600), scale: UIScreen.main.scale
+        )))
+        try await hydratePane(in: session)
+        try await waitUntil { received.create != nil }
+        return PendingCreation(runtime: runtime, session: session, received: received)
     }
 
     private func hydratePane(in session: TmuxTerminalSession) async throws {
@@ -93,4 +175,6 @@ private final class Received {
     var theme: TerminalTheme?
     var failure: (@MainActor (TmuxPaneID) -> Void)?
     var completion: (@MainActor (Result<TmuxPaneSurface, TerminalPaneRenderer.CreateError>) -> Void)?
+    /// Creates the pane's surface for real with what the creator was handed.
+    var create: (() -> Void)?
 }
