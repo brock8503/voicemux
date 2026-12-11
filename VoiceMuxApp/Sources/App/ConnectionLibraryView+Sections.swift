@@ -120,36 +120,7 @@ extension ConnectionLibraryView {
                     .padding(.vertical, 4)
                 }
                 .accessibilityIdentifier("library.server.row")
-                .contextMenu {
-                    Button {
-                        beginNewWorkspace(
-                            for: server.id,
-                            showsServerSummary: true
-                        )
-                    } label: {
-                        Label("New Session", systemImage: "plus")
-                    }
-
-                    if let latest {
-                        Button {
-                            onConnect(latest.id)
-                        } label: {
-                            Label("Resume Latest", systemImage: "play.fill")
-                        }
-                    }
-
-                    Button {
-                        onEditServer(server.id)
-                    } label: {
-                        Label("Edit Server", systemImage: "pencil")
-                    }
-
-                    Button(role: .destructive) {
-                        serverPendingDeletion = server
-                    } label: {
-                        Label("Delete Server", systemImage: "trash")
-                    }
-                }
+                .contextMenu { serverContextMenu(for: server, latest: latest) }
                 .swipeActions(edge: .trailing, allowsFullSwipe: false) {
                     // Asks first (`serverPendingDeletion`'s alert).
                     HomeSwipeButton("Delete", systemImage: "trash", role: .destructive) {
@@ -174,6 +145,39 @@ extension ConnectionLibraryView {
             }
         } header: {
             VoiceMuxSectionHeader("Servers")
+        }
+    }
+
+    /// A server row's context menu: a new session, the latest to resume, edit, and delete.
+    @ViewBuilder
+    func serverContextMenu(for server: SavedServer, latest: SavedWorkspace?) -> some View {
+        Button {
+            beginNewWorkspace(
+                for: server.id,
+                showsServerSummary: true
+            )
+        } label: {
+            Label("New Session", systemImage: "plus")
+        }
+
+        if let latest {
+            Button {
+                onConnect(latest.id)
+            } label: {
+                Label("Resume Latest", systemImage: "play.fill")
+            }
+        }
+
+        Button {
+            onEditServer(server.id)
+        } label: {
+            Label("Edit Server", systemImage: "pencil")
+        }
+
+        Button(role: .destructive) {
+            serverPendingDeletion = server
+        } label: {
+            Label("Delete Server", systemImage: "trash")
         }
     }
 
