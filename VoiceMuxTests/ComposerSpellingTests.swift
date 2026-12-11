@@ -53,6 +53,43 @@ final class ComposerSpellingTests: XCTestCase {
         XCTAssertTrue(vocabulary.taughtWords.isSuperset(of: ShellWordList.words))
     }
 
+    /// The built-in words a launch taught are remembered by their list: a later launch with the same list checks
+    /// one of them rather than asking the checker about each, which re-opened its user dictionary for every word
+    /// (300 ms on the main thread before Home was drawn). A checker that lost them (its dictionary reset) gets the
+    /// whole list again, and so does a changed list.
+    func testALaunchWithTheSameBuiltInWordsDoesNotCheckEachOne() throws {
+        let suite = "ComposerSpellingTests.\(UUID().uuidString)"
+        let defaults = try XCTUnwrap(UserDefaults(suiteName: suite))
+        defer { defaults.removePersistentDomain(forName: suite) }
+        var known: Set<String> = []
+        var checks = 0
+        var learned = 0
+        func vocabulary() -> ComposerVocabulary {
+            ComposerVocabulary(
+                learn: { known.insert($0); learned += 1 }, unlearn: { known.remove($0) },
+                hasLearned: { checks += 1; return known.contains($0) }, defaults: defaults
+            )
+        }
+
+        vocabulary().refresh()
+        XCTAssertEqual(checks, ShellWordList.words.count)
+        XCTAssertEqual(learned, ShellWordList.words.count)
+
+        checks = 0
+        learned = 0
+        let second = vocabulary()
+        second.refresh()
+        XCTAssertLessThanOrEqual(checks, 1, "a launch with the same built-in words checked each one")
+        XCTAssertEqual(learned, 0)
+        XCTAssertEqual(second.taughtWords, ShellWordList.words, "the remembered words weren't counted as taught")
+
+        // The checker's dictionary was reset: the next launch teaches them all again.
+        known = []
+        checks = 0
+        vocabulary().refresh()
+        XCTAssertEqual(known, ShellWordList.words)
+    }
+
     /// A provider word the vocabulary taught is unlearned when no provider supplies it any more, even in a
     /// later run, while built-in words, words the checker knew already, and words not yet supplied in this run
     /// stay.

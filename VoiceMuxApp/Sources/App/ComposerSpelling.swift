@@ -1,3 +1,4 @@
+import CryptoKit
 import UIKit
 
 /// The composers' text settings: nothing rewrites what is typed, since autocorrect and the smart quotes, dashes
@@ -118,6 +119,8 @@ struct ComposerMisspelling: Equatable {
 @MainActor final class ComposerVocabulary {
     static let shared = ComposerVocabulary()
     static let providerLearnedWordsKey = "composer.spelling.providerLearnedWords"
+    /// The digest of the built-in word list a launch taught the checker (`ShellWordList.digest`).
+    static let builtInWordsTaughtKey = "composer.spelling.builtInWordsTaught"
 
     private var providers: [ObjectIdentifier: () -> [String]] = [:]
     private var taught: Set<String> = []
@@ -166,6 +169,14 @@ struct ComposerMisspelling: Equatable {
             learnedFromProviders.remove(word)
             taught.remove(word)
         }
+        // The checker keeps what it learns across launches: once a launch taught this list, a later one checks a
+        // single word of it rather than each, as each check re-opens the checker's user dictionary (300 ms on the
+        // main thread before Home was drawn). A checker that lost it (its dictionary reset) is taught it again.
+        let rememberedBuiltIns = !taught.isSuperset(of: ShellWordList.words)
+            && defaults?.string(forKey: Self.builtInWordsTaughtKey) == ShellWordList.digest
+            && ShellWordList.sentinel.map(hasLearned) == true
+        if rememberedBuiltIns { taught.formUnion(ShellWordList.words) }
+        let teachesBuiltIns = !taught.isSuperset(of: ShellWordList.words)
         var added = 0
         for word in ShellWordList.words.union(providerWords).subtracting(taught) {
             taught.insert(word)
@@ -174,6 +185,7 @@ struct ComposerMisspelling: Equatable {
             if providerWords.contains(word) { learnedFromProviders.insert(word) }
             added += 1
         }
+        if teachesBuiltIns { defaults?.set(ShellWordList.digest, forKey: Self.builtInWordsTaughtKey) }
         if learnedFromProviders != providerLearned {
             providerLearned = learnedFromProviders
             defaults?.set(providerLearned.sorted(), forKey: Self.providerLearnedWordsKey)
@@ -202,6 +214,13 @@ enum ShellWordList {
     }
 
     static let words: Set<String> = Set((commands + tools + flags).compactMap(normalized))
+
+    /// The list's digest, the same in every launch while the list is: a launch that taught it records this.
+    static let digest: String = SHA256.hash(data: Data(words.sorted().joined(separator: "\n").utf8))
+        .map { String(format: "%02x", $0) }.joined()
+
+    /// One word of the list, which a checker that still has the list knows.
+    static let sentinel: String? = words.min()
 
     static let commands = [
         "ls", "cd", "pwd", "mkdir", "rmdir", "rm", "cp", "mv", "ln", "touch", "cat", "less", "more", "head", "tail",
