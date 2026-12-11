@@ -1,0 +1,93 @@
+#!/usr/bin/env bash
+# Lints the Swift sources with SwiftLint, using its default rules and limits (.swiftlint.yml), at a pinned
+# version fetched once and checked against its release checksum.
+#
+#   tools/lint                    fails on any violation that isn't in .swiftlint-baseline.json: new code must
+#                                 pass, while the existing violations are paid down over time
+#   tools/lint --all              every violation, the baseline's included
+#   tools/lint --report           the size and complexity report: counts per rule, then the largest offenders
+#   tools/lint --update-baseline  rewrites the baseline from the current tree; run it only after fixing
+#                                 violations, so the baseline shrinks
+#
+# The tool goes to ~/Library/Caches/voicemux-tools (VOICEMUX_TOOLS_CACHE to choose another).
+set -euo pipefail
+unset CDPATH
+
+swiftlint_version="0.65.1"
+swiftlint_sha256="c1e429b0599cf1b516f369a2d9ec04eaf0e436f3c12b637df8851fa52ff694d0"
+swiftlint_url="https://github.com/realm/SwiftLint/releases/download/${swiftlint_version}/portable_swiftlint.zip"
+
+repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cache="${VOICEMUX_TOOLS_CACHE:-${HOME}/Library/Caches/voicemux-tools}/swiftlint-${swiftlint_version}"
+swiftlint="${cache}/swiftlint"
+baseline="${repo_root}/.swiftlint-baseline.json"
+
+fetch_swiftlint() {
+  [ -x "${swiftlint}" ] && return 0
+  mkdir -p "${cache}"
+  local zip="${cache}/portable_swiftlint.zip"
+  curl -fsSL -o "${zip}" "${swiftlint_url}"
+  if ! echo "${swiftlint_sha256}  ${zip}" | shasum -a 256 -c --status; then
+    rm -f "${zip}"
+    echo "lint: portable_swiftlint.zip ${swiftlint_version} failed its checksum" >&2
+    exit 1
+  fi
+  (cd "${cache}" && unzip -q -o "${zip}" swiftlint)
+  rm -f "${zip}"
+}
+
+report() {
+  local json
+  json="$(mktemp)"
+  "${swiftlint}" lint --quiet --reporter json > "${json}" || true
+  python3 -I - "${json}" "${repo_root}" <<'PY'
+import collections
+import json
+import re
+import sys
+
+violations = json.load(open(sys.argv[1]))
+root = sys.argv[2].rstrip("/") + "/"
+size_rules = ["cyclomatic_complexity", "function_body_length", "type_body_length", "file_length",
+              "function_parameter_count", "nesting", "large_tuple"]
+
+
+def where(v):
+    return f"{v['file'].replace(root, '')}:{v['line']}"
+
+
+def number(v):
+    """The measured value: the number after "currently", else the reason's last number."""
+    reason = v["reason"]
+    tail = reason.split("currently", 1)[1] if "currently" in reason else reason
+    found = re.findall(r"\d+", tail)
+    return int(found[-1] if "currently" not in reason else found[0]) if found else 0
+
+
+print(f"{len(violations)} violations in {len({v['file'] for v in violations})} files")
+print()
+print("By rule (errors / warnings):")
+counts = collections.Counter((v["rule_id"], v["severity"]) for v in violations)
+for rule in sorted({r for r, _ in counts}, key=lambda r: -(counts[(r, "Error")] + counts[(r, "Warning")])):
+    print(f"  {rule:36} {counts[(rule, 'Error')]:5} / {counts[(rule, 'Warning')]}")
+for rule in size_rules:
+    hits = sorted((v for v in violations if v["rule_id"] == rule), key=number, reverse=True)
+    if not hits:
+        continue
+    print()
+    print(f"Largest {rule} ({len(hits)}):")
+    for v in hits[:10]:
+        print(f"  {number(v):6}  {where(v)}")
+PY
+  rm -f "${json}"
+}
+
+fetch_swiftlint
+cd "${repo_root}"
+case "${1:-}" in
+  "") exec "${swiftlint}" lint --quiet --strict --baseline "${baseline}" ;;
+  --all) exec "${swiftlint}" lint --quiet ;;
+  --report) report ;;
+  --update-baseline) "${swiftlint}" lint --quiet --write-baseline "${baseline}" > /dev/null || true ;;
+  *) sed -n '2,12p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+esac

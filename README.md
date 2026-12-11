@@ -93,6 +93,13 @@ xcodebuild test \
   -destination 'platform=iOS Simulator,name=iPhone 17,OS=latest'
 ```
 
+Lint the Swift sources (SwiftLint with its default rules, including limits on cyclomatic complexity and on the length of functions, types and files):
+
+```bash
+tools/lint            # fails on new violations; existing ones are listed in .swiftlint-baseline.json
+tools/lint --report   # counts per rule and the largest functions, types and files
+```
+
 To build GhosttyKit yourself, see [docs/development.md](docs/development.md#build-ghosttykit).
 
 ### Let the agent work on a host directly

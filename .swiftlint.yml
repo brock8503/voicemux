@@ -1,0 +1,40 @@
+# SwiftLint, off the shelf: its default rule set with its default limits.
+# tools/lint pins the SwiftLint version and runs it.
+#
+# The size and complexity rules are spelled out below with SwiftLint's own
+# default limits, so the goal is visible here: functions, types and files that
+# are small, readable and testable.
+included:
+  - VoiceMuxApp
+  - VoiceMuxTests
+  - VoiceMuxUITests
+
+# Decision points (if, guard, case, loops, &&, ||, ?:) in one function.
+cyclomatic_complexity:
+  warning: 10
+  error: 20
+
+# Lines in one function's body, not counting comments and blank lines.
+function_body_length:
+  warning: 50
+  error: 100
+
+# Lines in one class, struct, enum or actor body.
+type_body_length:
+  warning: 250
+  error: 350
+
+# Lines in one file.
+file_length:
+  warning: 400
+  error: 1000
+
+# Parameters to one function.
+function_parameter_count:
+  warning: 5
+  error: 8
+
+# Types nested in types, and functions nested in functions.
+nesting:
+  type_level: 1
+  function_level: 2
