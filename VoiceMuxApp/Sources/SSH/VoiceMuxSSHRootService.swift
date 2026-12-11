@@ -713,21 +713,12 @@ struct VoiceMuxSSHPreparedRoot {
     fileprivate static func pooled(
         trace: VoiceMuxTransportStartupTrace,
         pool: VoiceMuxSSHRootService,
-        key: VoiceMuxSSHRootKey,
-        generation: UUID,
-        reservationID: UUID,
-        configuration: VoiceMuxSSHRootConfiguration,
+        reservation: VoiceMuxSSHRootReservation,
         attempt: VoiceMuxSSHRootAttempt
     ) -> VoiceMuxSSHPreparedRoot {
         VoiceMuxSSHPreparedRoot(
             trace: trace,
-            ownership: .pooled(
-                pool: pool,
-                key: key,
-                generation: generation,
-                reservationID: reservationID,
-                configuration: configuration
-            ),
+            ownership: .pooled(pool: pool, reservation: reservation),
             cancelAuthenticationOnClose: false,
             attempt: attempt
         )
@@ -766,16 +757,9 @@ struct VoiceMuxSSHPreparedRoot {
                 lease: nil
             )
 
-        case .pooled(let pool, let key, let generation, let reservationID, let configuration):
+        case .pooled(let pool, let reservation):
             let lease = try await trace.stage("sshRoot.pool.lease") {
-                try await pool.leaseConnection(
-                    sshRoot,
-                    for: key,
-                    generation: generation,
-                    reservationID: reservationID,
-                    configuration: configuration,
-                    consumer: consumer
-                )
+                try await pool.leaseConnection(sshRoot, for: reservation, consumer: consumer)
             }
             return VoiceMuxSSHClaimedRoot(
                 sshRoot: sshRoot,
@@ -786,11 +770,11 @@ struct VoiceMuxSSHPreparedRoot {
 
     func cancelAndCleanup() async {
         switch ownership {
-        case .pooled(let pool, let key, let generation, let reservationID, _):
+        case .pooled(let pool, let reservation):
             await pool.releaseReservation(
-                for: key,
-                generation: generation,
-                reservationID: reservationID
+                for: reservation.key,
+                generation: reservation.generation,
+                reservationID: reservation.reservationID
             )
             return
 
@@ -814,13 +798,16 @@ struct VoiceMuxSSHPreparedRoot {
 
 private enum VoiceMuxSSHPreparedRootOwnership {
     case dedicated
-    case pooled(
-        pool: VoiceMuxSSHRootService,
-        key: VoiceMuxSSHRootKey,
-        generation: UUID,
-        reservationID: UUID,
-        configuration: VoiceMuxSSHRootConfiguration
-    )
+    case pooled(pool: VoiceMuxSSHRootService, reservation: VoiceMuxSSHRootReservation)
+}
+
+/// A place reserved on a pooled connection: the server's key, the connection's generation, the reservation
+/// itself, and the configuration the connection was made with.
+private struct VoiceMuxSSHRootReservation {
+    let key: VoiceMuxSSHRootKey
+    let generation: UUID
+    let reservationID: UUID
+    let configuration: VoiceMuxSSHRootConfiguration
 }
 
 /// A consumer's place on a server connection. Opening a session can move it, once, to another of the pool's
@@ -1124,10 +1111,12 @@ actor VoiceMuxSSHRootService {
         return VoiceMuxSSHPreparedRoot.pooled(
             trace: trace,
             pool: self,
-            key: key,
-            generation: snapshot.generation,
-            reservationID: reservationID,
-            configuration: configuration,
+            reservation: VoiceMuxSSHRootReservation(
+                key: key,
+                generation: snapshot.generation,
+                reservationID: reservationID,
+                configuration: configuration
+            ),
             attempt: snapshot.attempt
         )
     }
@@ -1154,13 +1143,11 @@ actor VoiceMuxSSHRootService {
 
     fileprivate func leaseConnection(
         _ connection: VoiceMuxSSHRoot,
-        for key: VoiceMuxSSHRootKey,
-        generation: UUID,
-        reservationID: UUID,
-        configuration: VoiceMuxSSHRootConfiguration,
+        for reservation: VoiceMuxSSHRootReservation,
         consumer: VoiceMuxSSHRootConsumer
     ) async throws -> VoiceMuxSSHRootLease {
-        switch leaseEntry(for: key, generation: generation, reservationID: reservationID) {
+        let key = reservation.key, generation = reservation.generation
+        switch leaseEntry(for: key, generation: generation, reservationID: reservation.reservationID) {
         case .leased:
             connection.notePoolLeases(leaseCount(generation))
             logLease("root.leased", key: key, generation: generation, consumer: consumer)
@@ -1178,7 +1165,7 @@ actor VoiceMuxSSHRootService {
             pool: self,
             key: key,
             generation: generation,
-            configuration: configuration,
+            configuration: reservation.configuration,
             consumer: consumer
         )
     }
