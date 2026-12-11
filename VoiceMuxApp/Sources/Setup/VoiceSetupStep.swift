@@ -38,6 +38,7 @@ import UIKit
     var tokenEndpointText = ""
     /// Typed in this run; empty keeps the stored secret.
     var appSecretText = ""
+    /// Private agent: the token endpoint and app secret count only while it is on.
     var showsPrivateAgent = false
     /// Used once by the sync. Never stored.
     var apiKey = ""
@@ -46,8 +47,6 @@ import UIKit
     private(set) var saveError: String?
     /// The tools were synced in this run: row 4's check.
     private(set) var didSync = false
-    /// Return in the checklist's Agent ID field asks for the API key field next; the key field takes it.
-    var wantsAPIKeyFocus = false
 
     @ObservationIgnored private let dependencies: Dependencies
     @ObservationIgnored private var clipboard = VoiceSetupClipboard()
@@ -93,7 +92,10 @@ import UIKit
     /// The field's Agent ID, when it is one.
     var agentID: String? { VoiceSetupClipboard.agentID(in: agentIDText) }
 
-    var endpoint: AgentEndpointInput { AgentEndpointInput(text: tokenEndpointText) }
+    /// The token endpoint, none while Private agent is off.
+    var endpoint: AgentEndpointInput {
+        showsPrivateAgent ? AgentEndpointInput(text: tokenEndpointText) : .none
+    }
 
     /// Continue and the test call need an ID, and an endpoint that is either absent or https.
     var canSave: Bool { agentID != nil && endpoint != .invalid }
@@ -130,7 +132,7 @@ import UIKit
             ?? AgentConfiguration(agentID: "", tokenEndpoint: nil, voiceEnabled: true)
         configuration.agentID = agentID
         configuration.tokenEndpoint = endpoint.url
-        let secret: AgentSecretEdit = appSecretText.isEmpty ? .keep : .set(appSecretText)
+        let secret: AgentSecretEdit = showsPrivateAgent && !appSecretText.isEmpty ? .set(appSecretText) : .keep
         isSaving = true
         saveError = nil
         defer { isSaving = false }

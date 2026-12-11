@@ -83,9 +83,10 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         app.buttons["setup.voice.sync"].tap()
         let apply = app.buttons["setup.voice.applySync"]
         XCTAssertTrue(apply.waitForExistence(timeout: 5), "no plan to apply")
-        let plan = element("setup.voice.syncPlan")
-        XCTAssertTrue(plan.staticTexts["For the agent “VoiceMux”:"].exists, "the plan doesn't name the agent")
-        XCTAssertTrue(plan.staticTexts["Create"].exists, "the plan doesn't list what it creates")
+        let named = element("setup.voice.syncPlan").label
+        XCTAssertEqual(named, "For the agent “VoiceMux”:", "the plan doesn't name the agent")
+        let line = element("setup.voice.syncPlan.line")
+        XCTAssertTrue(line.label.hasPrefix("Create"), "the plan doesn't list what it creates: \(line.label)")
         assertRow(4, "todo")
         reveal(apply)
         apply.tap()
@@ -134,7 +135,7 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         XCTAssertFalse(app.buttons["setup.primary"].isEnabled, "Next without an ID")
 
         leaveAndReturn()
-        XCTAssertTrue(element("setup.voice.agentID.found").waitForExistence(timeout: 5), "no ✓ found")
+        XCTAssertTrue(element("setup.voice.agentID.note").waitForExistence(timeout: 5), "no Agent ID note")
         XCTAssertEqual(app.textFields["setup.voice.agentID"].value as? String, agentID)
         app.buttons["setup.primary"].tap()
 

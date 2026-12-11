@@ -72,10 +72,30 @@ final class VoiceSetupStepTests: XCTestCase {
         XCTAssertFalse(step.canSave)
         step.agentIDText = " \(id) "
         XCTAssertTrue(step.canSave)
+        step.showsPrivateAgent = true
         step.tokenEndpointText = "http://token.example"
         XCTAssertFalse(step.canSave)
         step.tokenEndpointText = "https://token.example"
         XCTAssertTrue(step.canSave)
+    }
+
+    /// With Private agent switched off, a token endpoint and secret typed before are left out: a bad endpoint no
+    /// longer holds up Continue, and the save carries neither.
+    func testAPrivateAgentSwitchedOffSavesNoEndpointOrSecret() async {
+        let step = makeStep()
+        step.agentIDText = id
+        step.showsPrivateAgent = true
+        step.tokenEndpointText = "http://token.example"
+        step.appSecretText = "app-secret"
+        XCTAssertFalse(step.canSave)
+
+        step.showsPrivateAgent = false
+        XCTAssertTrue(step.canSave)
+        let saved = await step.saveConfiguration()
+
+        XCTAssertTrue(saved)
+        XCTAssertNil(saves.last?.0.tokenEndpoint)
+        XCTAssertEqual(saves.last?.1, .keep)
     }
 
     // MARK: Saving
@@ -100,6 +120,7 @@ final class VoiceSetupStepTests: XCTestCase {
     func testATypedSecretIsSetOnceAndNotKept() async {
         let step = makeStep()
         step.agentIDText = id
+        step.showsPrivateAgent = true
         step.tokenEndpointText = "https://token.example"
         step.appSecretText = "app-secret"
 

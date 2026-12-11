@@ -134,7 +134,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
             XCTAssertTrue(self.app.descendants(matching: .any)["setup.voice.callStatus"].firstMatch
                 .waitForLabel(containing: "Heard", timeout: 5))
             self.tapVoice("setup.voice.hangUp")
-            self.app.scrollViews.firstMatch.swipeDown()
+            self.voicePage.swipeDown()
         }
     }
 
@@ -150,7 +150,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
             self.typeVoiceKey()
             self.tapVoice("setup.voice.sync")
             self.waitFor("setup.voice.applySync")
-            self.app.scrollViews.firstMatch.swipeUp(velocity: .slow)
+            self.voicePage.swipeUp(velocity: .slow)
         }
     }
 
@@ -180,7 +180,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
             self.app.buttons["setup.primary"].tap()
             self.waitFor("setup.page.voice.agentID")
             self.leaveAndReturn()
-            self.waitFor("setup.voice.agentID.found")
+            self.revealVoiceIDNote()
         }
         try captureBeforeAnySession("voice-focused-3", environment: environment) {
             self.showFocusedVoiceToolsPage()
@@ -192,7 +192,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         app.buttons["setup.primary"].tap()
         waitFor("setup.page.voice.agentID")
         leaveAndReturn()
-        waitFor("setup.voice.agentID.found")
+        revealVoiceIDNote()
         app.buttons["setup.primary"].tap()
         waitFor("setup.page.voice.tools")
     }
@@ -221,15 +221,31 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         button.tap()
     }
 
+    /// The Voice step's page: a Form, scrolled by its collection view, as the other Form pages' shots are.
+    private var voicePage: XCUIElement { app.collectionViews.firstMatch }
+
+    /// The note under the Agent ID that it is one. The page is a Form, which makes a row only once it scrolls into
+    /// view, and in landscape the field starts below it.
+    private func revealVoiceIDNote() {
+        let found = app.descendants(matching: .any)["setup.voice.agentID.note"].firstMatch
+        revealVoice(found)
+        XCTAssertTrue(found.waitForExistence(timeout: 5), "no setup.voice.agentID.note")
+    }
+
     private func revealVoice(_ target: XCUIElement) {
         dropVoiceKeyboard()
-        let page = app.descendants(matching: .any).matching(
-            NSPredicate(format: "identifier BEGINSWITH 'setup.page.voice.'")
-        ).firstMatch
+        let page = voicePage
         // The page scrolls under the pinned buttons, where a tap would land on Continue.
         let buttonsTop = app.buttons["setup.primary"].frame.minY - 12
-        for _ in 0..<12 where !(target.exists && target.isHittable && target.frame.maxY <= buttonsTop) {
-            page.swipeUp(velocity: .slow)
+        // A drag between the bar and the buttons: a swipe on the Form doesn't scroll it in landscape, where little
+        // of the page shows between them.
+        let barBottom = app.navigationBars.firstMatch.frame.maxY
+        let frame = page.frame
+        let origin = page.coordinate(withNormalizedOffset: .zero)
+        let start = origin.withOffset(CGVector(dx: frame.width / 2, dy: buttonsTop - 16 - frame.minY))
+        let end = origin.withOffset(CGVector(dx: frame.width / 2, dy: barBottom + 16 - frame.minY))
+        for _ in 0..<30 where !(target.exists && target.isHittable && target.frame.maxY <= buttonsTop) {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: .slow, thenHoldForDuration: 0.1)
         }
     }
 
