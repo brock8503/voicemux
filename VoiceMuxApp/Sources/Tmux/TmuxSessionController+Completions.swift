@@ -5,6 +5,38 @@ import OSLog
 extension TmuxSessionController {
     func handleCommandCompletion(_ completion: ghostty_tmux_command_completion_s) {
         preconditionOnWriterQueue()
+        settleTokenTracking(of: completion)
+        guard let outstanding = requestsByToken.removeValue(forKey: completion.token) else { return }
+        switch outstanding {
+        case .viewportClaim:
+            viewportClaimAwaitingTopology = completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS
+                && !activeViewportMatchesClientSize
+        case .trackedInput(let completionHandler):
+            completeTrackedInput(completion, completionHandler)
+        case .paneCurrentDirectory(let query, let completionHandler):
+            completionHandler(paneQueryResult(query, for: completion))
+        case .commandReply(let completionHandler):
+            completionHandler(commandReplyResult(for: completion))
+        case .zoomMarks:
+            adoptZoomMarks(from: completion)
+        case .zoomReadback(let windowID):
+            adoptZoomReadback(of: windowID, from: completion)
+        case .unsettledAction(let request):
+            if completion.status != GHOSTTY_TMUX_COMMAND_SUCCESS,
+               completion.status != GHOSTTY_TMUX_COMMAND_SKIPPED {
+                reportRequestFailure(request)
+            }
+        case .action(let request, let topologyRevisionAtSubmission):
+            handleActionCompletion(
+                completion,
+                request: request,
+                topologyRevisionAtSubmission: topologyRevisionAtSubmission
+            )
+        }
+    }
+
+    /// The completed token's zoom in flight is done, and a timed send's round trip is measured.
+    private func settleTokenTracking(of completion: ghostty_tmux_command_completion_s) {
         if let windowID = zoomsInFlight.first(where: { $0.value.lastToken == completion.token })?.key {
             zoomsInFlight.removeValue(forKey: windowID)
         }
@@ -12,51 +44,30 @@ extension TmuxSessionController {
            completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS {
             recordRoundTrip(startedAt: start)
         }
-        guard let outstanding = requestsByToken.removeValue(forKey: completion.token) else { return }
-        switch outstanding {
-        case .viewportClaim:
-            viewportClaimAwaitingTopology = completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS
-                && !activeViewportMatchesClientSize
-            return
-        case .trackedInput(let completionHandler):
-            let succeeded = completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS
-            if !succeeded {
-                reportRequestFailure(.sendInput)
-            }
-            completionHandler(succeeded)
-            return
-        case .paneCurrentDirectory(let query, let completionHandler):
-            completionHandler(paneQueryResult(query, for: completion))
-            return
-        case .commandReply(let completionHandler):
-            completionHandler(commandReplyResult(for: completion))
-            return
-        case .zoomMarks:
-            adoptZoomMarks(from: completion)
-            return
-        case .zoomReadback(let windowID):
-            guard completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS,
-                  let mark = zoomOwner?.marks(fromQueryReply: decodeTmuxString(completion.body))
-                      .first(where: { $0.windowID == windowID })
-            else { return }
-            if mark.isOwn, mark.zoomed {
-                ownedZoomWindowIDs.insert(windowID)
-            } else {
-                ownedZoomWindowIDs.remove(windowID)
-            }
-            return
-        case .unsettledAction(let request):
-            if completion.status != GHOSTTY_TMUX_COMMAND_SUCCESS,
-               completion.status != GHOSTTY_TMUX_COMMAND_SKIPPED {
-                reportRequestFailure(request)
-            }
-            return
-        case .action(let request, let topologyRevisionAtSubmission):
-            handleActionCompletion(
-                completion,
-                request: request,
-                topologyRevisionAtSubmission: topologyRevisionAtSubmission
-            )
+    }
+
+    /// A tracked input's completion: a refused one is reported as a failed send.
+    private func completeTrackedInput(
+        _ completion: ghostty_tmux_command_completion_s,
+        _ completionHandler: @Sendable (Bool) -> Void
+    ) {
+        let succeeded = completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS
+        if !succeeded {
+            reportRequestFailure(.sendInput)
+        }
+        completionHandler(succeeded)
+    }
+
+    /// A zoom's readback of `windowID`'s mark: the zoom is VoiceMux's while the window is zoomed with its mark.
+    private func adoptZoomReadback(of windowID: TmuxWindowID, from completion: ghostty_tmux_command_completion_s) {
+        guard completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS,
+              let mark = zoomOwner?.marks(fromQueryReply: decodeTmuxString(completion.body))
+                  .first(where: { $0.windowID == windowID })
+        else { return }
+        if mark.isOwn, mark.zoomed {
+            ownedZoomWindowIDs.insert(windowID)
+        } else {
+            ownedZoomWindowIDs.remove(windowID)
         }
     }
 
