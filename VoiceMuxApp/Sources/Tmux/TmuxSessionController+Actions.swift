@@ -26,24 +26,7 @@ extension TmuxSessionController {
         if action.tag != GHOSTTY_TMUX_ACTION_TOPOLOGY { publishPendingTopology() }
         switch action.tag {
         case GHOSTTY_TMUX_ACTION_EXIT:
-            failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
-            failOutstandingCommandReplies()
-            failOutstandingTrackedInput()
-            deferredNavigationIntent = nil
-            successfulMutationRequiredAfterRevision = nil
-            viewportClaimAwaitingTopology = false
-            endRenderHoldTracking()
-            let exit = action.value.exit
-            let detail = decodeTmuxString(exit.detail)
-            VoiceMuxLog.info(.tmux, "exit", ["reason": exit.reason.rawValue, "detail": detail])
-            switch exit.reason {
-            case GHOSTTY_TMUX_EXIT_UNSUPPORTED_VERSION:
-                publishState(.closed(.unsupportedVersion(detail)))
-            case GHOSTTY_TMUX_EXIT_SERVER:
-                publishState(.detached(.serverExited(detail.isEmpty ? nil : detail)))
-            default:
-                publishState(.detached(.channelAborted))
-            }
+            handleExit(action.value.exit)
 
         case GHOSTTY_TMUX_ACTION_TOPOLOGY:
             handleTopology(action.value.topology)
@@ -59,14 +42,7 @@ extension TmuxSessionController {
             DispatchQueue.main.async { self.callbacks.onRequestFailed(.sendInput) }
 
         case GHOSTTY_TMUX_ACTION_HISTORY_TRUNCATED:
-            // The pane's history capture was too large to keep; it's captured again with fewer rows, and the
-            // rows above them are lost, so a reconnect's anchor up there can't be found.
-            let truncation = action.value.history_truncation
-            VoiceMuxLog.warning(.terminal, "history.dropped", [
-                "reason": "reply_too_large", "pane": truncation.pane_id,
-                "requested_rows": truncation.requested_rows, "kept_rows": truncation.kept_rows,
-                "bytes": truncation.dropped_bytes,
-            ])
+            logHistoryTruncation(action.value.history_truncation)
 
         case GHOSTTY_TMUX_ACTION_SUBSCRIPTION_CHANGED:
             // The bytes are borrowed for this callback only.
@@ -80,6 +56,37 @@ extension TmuxSessionController {
             // the app and the framework needn't move in lockstep.
             VoiceMuxLog.warning(.tmux, "action.unknown", ["tag": action.tag.rawValue])
         }
+    }
+
+    /// tmux ended the client: whatever waits on it fails, and the state says why it ended.
+    private func handleExit(_ exit: ghostty_tmux_exit_action_s) {
+        failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
+        failOutstandingCommandReplies()
+        failOutstandingTrackedInput()
+        deferredNavigationIntent = nil
+        successfulMutationRequiredAfterRevision = nil
+        viewportClaimAwaitingTopology = false
+        endRenderHoldTracking()
+        let detail = decodeTmuxString(exit.detail)
+        VoiceMuxLog.info(.tmux, "exit", ["reason": exit.reason.rawValue, "detail": detail])
+        switch exit.reason {
+        case GHOSTTY_TMUX_EXIT_UNSUPPORTED_VERSION:
+            publishState(.closed(.unsupportedVersion(detail)))
+        case GHOSTTY_TMUX_EXIT_SERVER:
+            publishState(.detached(.serverExited(detail.isEmpty ? nil : detail)))
+        default:
+            publishState(.detached(.channelAborted))
+        }
+    }
+
+    /// The pane's history capture was too large to keep; it's captured again with fewer rows, and the rows above
+    /// them are lost, so a reconnect's anchor up there can't be found.
+    private func logHistoryTruncation(_ truncation: ghostty_tmux_history_truncated_s) {
+        VoiceMuxLog.warning(.terminal, "history.dropped", [
+            "reason": "reply_too_large", "pane": truncation.pane_id,
+            "requested_rows": truncation.requested_rows, "kept_rows": truncation.kept_rows,
+            "bytes": truncation.dropped_bytes,
+        ])
     }
 
     private func handleTopology(_ action: ghostty_tmux_topology_action_s) {
