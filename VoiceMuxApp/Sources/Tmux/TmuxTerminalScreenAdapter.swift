@@ -88,6 +88,12 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         self.viewportStabilityHandler = viewportStabilityHandler
         self.bottomCoverHandler = bottomCoverHandler
 
+        observeTopology(of: session)
+        observeFailuresAndRedraws(of: session)
+    }
+
+    /// Follows the session's state, topology and pane surfaces.
+    private func observeTopology(of session: TmuxTerminalSession) {
         session.$state
             .sink { [weak self] _ in self?.objectWillChange.send() }
             .store(in: &subscriptions)
@@ -115,6 +121,10 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
                 self.objectWillChange.send()
             }
             .store(in: &subscriptions)
+    }
+
+    /// Follows the session's viewport, failed requests, presentation and transport.
+    private func observeFailuresAndRedraws(of session: TmuxTerminalSession) {
         session.$viewportMeasurement
             .sink { [weak self] measurement in
                 self?.latestViewportMeasurement = measurement
@@ -194,9 +204,7 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         cachedTopologySnapshot
     }
 
-    private var terminalViewportPresentationProjection:
-        GhosttyTerminalViewportPresentationProjection
-    {
+    private var terminalViewportPresentationProjection: GhosttyTerminalViewportPresentationProjection {
         guard let topology = latestTopology,
               let activeWindowID = topology.activeWindowID,
               let window = topology.windows.first(where: { $0.id == activeWindowID })
@@ -456,8 +464,11 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
         VoiceMuxLog.error(.tmux, "command.failed", ["request": label])
         commandFailure.presentFailure("tmux: \(label) failed")
     }
+}
 
-    private static func failureLabel(for request: TmuxSessionController.Request) -> String {
+private extension TmuxTerminalScreenAdapter {
+    /// What a command failure's notice calls the request.
+    static func failureLabel(for request: TmuxSessionController.Request) -> String {
         switch request {
         case .newWindow: "new window"
         case .renameWindow: "rename window"
@@ -983,7 +994,6 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         refreshPaneTitles()
         return .queued
     }
-
 
     /// Splits the window's active pane, as the menu's Split on a window that may not be the one on screen.
     func splitTopLevel(_ id: UUID, direction: ghostty_action_split_direction_e) -> GhosttyTerminalActionOutcome {
