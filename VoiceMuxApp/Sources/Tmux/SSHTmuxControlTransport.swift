@@ -323,12 +323,10 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
             GhosttyRuntimeTrace.tmuxViewport(
                 "startup.attach session=\(configuration.sessionName) viewport=\(GhosttyRuntimeTrace.viewportDescription(startupViewport)) initialProvided=\(initialViewport != nil)"
             )
-            establishedConnection = try await SSHTmuxControlBootstrap.openControlSession(
+            establishedConnection = try await SSHTmuxControlBootstrap.activateControlSession(
                 using: claimedConnection,
-                viewport: startupViewport,
-                command: tmuxAttachCommand(viewport: startupViewport),
-                controlNoResponseTimeout: configuration.controlNoResponseTimeout,
-                trace: startupTrace,
+                request: .init(viewport: startupViewport, command: tmuxAttachCommand(viewport: startupViewport),
+                               controlNoResponseTimeout: configuration.controlNoResponseTimeout, trace: startupTrace),
                 onOutput: { [inboundStream] data in
                     inboundStream.yield(data)
                 },
@@ -659,17 +657,32 @@ private final class SSHTmuxControlConnection: @unchecked Sendable {
     }
 }
 
+/// What a control session is started with: the viewport it attaches at, the tmux command that attaches, how long
+/// the control client may stay silent at startup, and the startup's trace.
+private struct SSHTmuxControlRequest {
+    let viewport: TmuxControlViewport
+    let command: String
+    let controlNoResponseTimeout: TimeAmount
+    let trace: VoiceMuxTransportStartupTrace
+
+    /// Built only when the trace is on, as the message is an autoclosure.
+    func traceExecRequest() {
+        GhosttyRuntimeTrace.tmuxViewport(
+            "startup.exec.request viewport=\(GhosttyRuntimeTrace.viewportDescription(viewport)) "
+                + "commandBytes=\(command.lengthOfBytes(using: .utf8)) "
+                + "preview=\(GhosttyRuntimeTrace.tracePreview(Data(command.utf8), limit: 220))"
+        )
+    }
+}
+
 private enum SSHTmuxControlBootstrap {
     static func activateControlSession(
         using claimedConnection: VoiceMuxSSHClaimedRoot,
-        viewport: TmuxControlViewport,
-        command: String,
-        controlNoResponseTimeout: TimeAmount,
-        trace: VoiceMuxTransportStartupTrace,
+        request: SSHTmuxControlRequest,
         onOutput: @escaping @Sendable (Data) -> Void,
         onFinish: @escaping @Sendable (Error?) -> Void
     ) async throws -> SSHTmuxControlConnection {
-        let viewportTraceState = SSHTmuxControlViewportTraceState(viewport: viewport)
+        let viewportTraceState = SSHTmuxControlViewportTraceState(viewport: request.viewport)
         let firstOutputPromise = claimedConnection.sshRoot.rootChannel.eventLoop.makePromise(
             of: Void.self
         )
@@ -677,9 +690,7 @@ private enum SSHTmuxControlBootstrap {
         let router = SSHTmuxControlChannelDataRouter()
         let completionState = SSHTmuxControlChannelCompletionState()
 
-        GhosttyRuntimeTrace.tmuxViewport(
-            "startup.exec.request viewport=\(GhosttyRuntimeTrace.viewportDescription(viewport)) commandBytes=\(command.lengthOfBytes(using: .utf8)) preview=\(GhosttyRuntimeTrace.tracePreview(Data(command.utf8), limit: 220))"
-        )
+        request.traceExecRequest()
 
         // `tmux -C` (never `-CC`, which wraps the stream in a DCS envelope)
         // runs on a raw pseudo-terminal: the bytes are those of a plain exec
@@ -691,7 +702,7 @@ private enum SSHTmuxControlBootstrap {
         // size comes from refresh-client, not the pty.
         let execConnection = try await VoiceMuxSSHExecSession.open(
             using: claimedConnection,
-            request: VoiceMuxSSHExecRequest(command: command, pseudoTerminal: true, trace: trace),
+            request: VoiceMuxSSHExecRequest(command: request.command, pseudoTerminal: true, trace: request.trace),
             onData: { type, data in
                 switch router.route(type: type, data: data) {
                 case .controlOutput(let output, let isFirst):
@@ -706,7 +717,7 @@ private enum SSHTmuxControlBootstrap {
                     )
                     if isFirst {
                         firstOutputGate.succeed()
-                        trace.event(
+                        request.trace.event(
                             "firstOutput",
                             fields: [
                                 "bytes": "\(output.count)",
@@ -742,7 +753,7 @@ private enum SSHTmuxControlBootstrap {
                 let failure = completion.failure
                 firstOutputGate.fail(
                     failure ?? SSHTmuxControlTransportError.controlSessionNoResponse(
-                        controlNoResponseTimeout
+                        request.controlNoResponseTimeout
                     )
                 )
                 onFinish(failure)
@@ -750,16 +761,16 @@ private enum SSHTmuxControlBootstrap {
         )
 
         let firstOutputTimeout = claimedConnection.sshRoot.rootChannel.eventLoop.scheduleTask(
-            deadline: .now() + controlNoResponseTimeout
+            deadline: .now() + request.controlNoResponseTimeout
         ) { [firstOutputGate] in
             firstOutputGate.fail(
-                SSHTmuxControlTransportError.controlSessionNoResponse(controlNoResponseTimeout)
+                SSHTmuxControlTransportError.controlSessionNoResponse(request.controlNoResponseTimeout)
             )
         }
         do {
-            try await trace.stage(
+            try await request.trace.stage(
                 "controlSession.firstOutput",
-                fields: ["timeout": "\(controlNoResponseTimeout)"]
+                fields: ["timeout": "\(request.controlNoResponseTimeout)"]
             ) {
                 try await firstOutputPromise.futureResult.get()
             }
@@ -769,32 +780,12 @@ private enum SSHTmuxControlBootstrap {
             await execConnection.close(disposition: .invalidated)
             throw error
         }
-        trace.event("bootstrap.connected")
+        request.trace.event("bootstrap.connected")
 
         return SSHTmuxControlConnection(
             execConnection: execConnection,
             viewportTraceState: viewportTraceState,
             serverIdentity: router.serverIdentity
-        )
-    }
-
-    static func openControlSession(
-        using claimedConnection: VoiceMuxSSHClaimedRoot,
-        viewport: TmuxControlViewport,
-        command: String,
-        controlNoResponseTimeout: TimeAmount,
-        trace: VoiceMuxTransportStartupTrace,
-        onOutput: @escaping @Sendable (Data) -> Void,
-        onFinish: @escaping @Sendable (Error?) -> Void
-    ) async throws -> SSHTmuxControlConnection {
-        try await activateControlSession(
-            using: claimedConnection,
-            viewport: viewport,
-            command: command,
-            controlNoResponseTimeout: controlNoResponseTimeout,
-            trace: trace,
-            onOutput: onOutput,
-            onFinish: onFinish
         )
     }
 }
