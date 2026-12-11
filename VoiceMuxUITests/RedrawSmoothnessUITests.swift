@@ -934,6 +934,54 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(split, [], "switches that showed the window split")
     }
 
+    /// A session whose window was zoomed when last seen attaches at the zoomed pane's tall size. It was attached at
+    /// the rows shown, as for a split window, and sent the tall size once tmux said zoomed: tmux resized the shown
+    /// pane and the client paused it to recapture it, which the pane settled after. No policy goes by a split, and
+    /// the attach sends no size for the zoom.
+    @MainActor
+    func testASessionLastSeenZoomedAttachesTallWithoutARecapture() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REMEMBERED_SPLIT"] = "0"
+        // tmux kept the zoom an earlier client made.
+        launch(redraw: "client_pause", panes: [0, 1], zoomed: true)
+        let events = try readEvents()
+        let attach = attachSummary(events)
+        let attachment = XCTAttachment(string: attach.joined(separator: "\n"))
+        attachment.name = "attach"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        // The screen's first measurement can come before its bars and change once, which sends a size of its own.
+        let policies = events.filter { $0.name == "clientSize.policy" }
+        XCTAssertFalse(policies.isEmpty, "no size policy: \(attach)")
+        XCTAssertEqual(policies.filter { $0["split"] != "0" }.count, 0, "the attach went by a split: \(attach)")
+        XCTAssertLessThanOrEqual(
+            events.filter { $0.name == "clientSize.sent" }.count, 1, "the zoom sent the tall size after the attach: \(attach)"
+        )
+    }
+
+    /// A session last seen zoomed whose window is now split attaches tall and goes to the rows shown once tmux
+    /// says split: one size more, as a window last seen split and now zoomed had before.
+    @MainActor
+    func testASessionLastSeenZoomedButNowSplitTakesTheRowsShownOnce() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REMEMBERED_SPLIT"] = "0"
+        launch(redraw: "client_pause", panes: [0, 1])
+        let events = try readEvents()
+        let attach = attachSummary(events)
+        let attachment = XCTAttachment(string: attach.joined(separator: "\n"))
+        attachment.name = "attach"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let policies = events.filter { $0.name == "clientSize.policy" }.map { "split=\($0["split"] ?? "?")" }
+        XCTAssertEqual(policies.first, "split=0", "the attach didn't go by the remembered zoom: \(attach)")
+        XCTAssertEqual(policies.last, "split=1", "the split window kept the tall size: \(attach)")
+    }
+
+    private func attachSummary(_ events: [Event]) -> [String] {
+        events.filter { ["clientSize.policy", "clientSize.sent", "pane.paused", "redraw.settled"].contains($0.name) }.map {
+            "\($0.name) " + $0.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+        }
+    }
+
     /// The Ink switch soak: `VOICEMUX_SOAK_SWITCHES` menu switches (16 unless set) between the two panes of a zoomed
     /// window running Claude Code, over a link 300 ms each way. Off unless `VOICEMUX_SOAK=1` reaches the test runner,
     /// as the other soaks are. Each switch prints an `INKSOAK` line: the pane's tap's time, how many screens shown unheld in
@@ -1320,10 +1368,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// Opens the seeded session on the simulated server with `redraw`'s modes (any list, even empty, makes the
     /// server follow the app's size), each pane printing `scrollback` lines, and waits `settle` seconds for them.
     @MainActor
-    private func launch(redraw: String, scrollback: Int = 0, panes: [Int] = [0], settle: TimeInterval = 4) {
+    private func launch(
+        redraw: String, scrollback: Int = 0, panes: [Int] = [0], zoomed: Bool = false, settle: TimeInterval = 4
+    ) {
         let paneList = panes.map(String.init).joined(separator: ",")
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"window-0","panes":["# + paneList + #"]}]"#
+            #"[{"id":0,"index":0,"name":"window-0","panes":["# + paneList + #"],"zoomed":"# + "\(zoomed)" + "}]"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = redraw
         if scrollback > 0 { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(scrollback)" }
         launchSeededSimulatorTerminal()

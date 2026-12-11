@@ -37,7 +37,7 @@ private struct VoiceMuxRootContentView: View {
 
     init(dependencies: VoiceMuxAppDependencies) {
         // The App's body builds this view once, so the model is made once.
-        _model = State(initialValue: VoiceMuxRootModel(dependencies: dependencies))
+        _model = State(initialValue: VoiceMuxRootModel(dependencies: dependencies, windowSplitMemory: .current))
         _shortcutStore = State(
             initialValue: ShortcutStore(repository: dependencies.shortcutRepository)
         )

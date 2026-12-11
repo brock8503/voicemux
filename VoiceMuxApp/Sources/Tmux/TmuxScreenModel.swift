@@ -119,6 +119,8 @@ final class TmuxScreenModel: ObservableObject {
     /// new session goes by it rather than going to the rows shown and back. A window split while the phone was away
     /// gets the carried tall size at the connect, then the rows shown once.
     var carriedWindowIsSplit: Bool?
+    /// Told whenever tmux's topology says the shown window is split or not, for the next attach to start from.
+    var onShownWindowSplit: ((Bool) -> Void)?
     /// The size policy of the last measurement: the rows shown and the factor, and so the size sent.
     private(set) var clientSizePolicy: TmuxClientSizePolicy?
     /// The columns of the last measured screen, before the terminal width widens them; nil until measured.
@@ -486,6 +488,7 @@ final class TmuxScreenModel: ObservableObject {
         let isSplit = shown.paneIDs.count > 1
         guard isSplit != shownWindowIsSplit else { return }
         shownWindowIsSplit = isSplit
+        onShownWindowSplit?(isSplit)
         resubmitClientSize()
     }
 

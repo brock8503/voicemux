@@ -694,6 +694,8 @@ final class VoiceMuxRootModel {
     private var tmuxConfigCacheWrites: Task<Void, Never>?
     /// The spelling words each server's tmux config gives the composers.
     let composerWords: TmuxComposerWords
+    /// Whether each workspace's window was split when last seen, which a cold attach is sized by.
+    private let windowSplitMemory: TmuxWindowSplitMemory
     /// Each server's words file being read, by the path it was asked for.
     private var wordsFileLoads: [UUID: (path: String, task: Task<Void, Never>)] = [:]
     private(set) var activeSessions: [ActiveTerminalSession] = [] {
@@ -1005,6 +1007,7 @@ final class VoiceMuxRootModel {
         reconnectLog: VoiceMuxReconnectLog = .shared,
         logger: VoiceMuxLogger = .shared,
         composerVocabulary: ComposerVocabulary = .shared,
+        windowSplitMemory: TmuxWindowSplitMemory = TmuxWindowSplitMemory(defaults: nil),
         makeNetworkPathObserver: (
             @escaping @Sendable () -> Void
         ) -> any VoiceMuxNetworkPathObserving = { VoiceMuxNetworkPathObserver(onUsablePathChange: $0) }
@@ -1013,6 +1016,7 @@ final class VoiceMuxRootModel {
         self.reconnectLog = reconnectLog
         self.logger = logger
         self.composerWords = TmuxComposerWords(vocabulary: composerVocabulary)
+        self.windowSplitMemory = windowSplitMemory
         let networkRelay = VoiceMuxNetworkPathRelay()
         self.networkPathObserver = makeNetworkPathObserver {
             Task { await dependencies.checkSSHConnections(reason: VoiceMuxSSHRootService.networkCheckReason) }
@@ -3535,6 +3539,8 @@ final class VoiceMuxRootModel {
                     VoiceMuxLog.warning(.reconnect, "kittyImages.carrySkipped", ["reason": "no_source", "hops": 0])
                 }
             }
+            // A cold attach goes by how the window was last seen, as a reconnect goes by its old session's.
+            carriedWindowIsSplit = carriedWindowIsSplit ?? windowSplitMemory.isSplit(workspaceID: session.id)
             let transportFactory: TmuxScreenModel.TransportFactory = { [preparedTransportCoordinator] target in
                 preparedTransportCoordinator.claimOrCreateTransport(for: target)
             }
@@ -3547,6 +3553,10 @@ final class VoiceMuxRootModel {
                 kittyImageSource
             )
             screen.carriedWindowIsSplit = carriedWindowIsSplit
+            let workspaceID = session.id
+            screen.onShownWindowSplit = { [windowSplitMemory] isSplit in
+                windowSplitMemory.remember(isSplit, workspaceID: workspaceID)
+            }
             let serverID = session.target.server.id
             screen.onTmuxOptions = { [weak self] options in
                 self?.receiveTmuxOptions(options, serverID: serverID)

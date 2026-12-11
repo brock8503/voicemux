@@ -377,6 +377,34 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
+    /// The shown window's split, once the topology says it, is told for the next attach to start from.
+    func testTheShownWindowsSplitIsToldForTheNextAttach() async throws {
+        let transport = ForegroundInactiveTransport(isActive: true)
+        let clock = ManualClientSizeClock()
+        let model = TmuxScreenModel(
+            target: makeTarget(),
+            sessionInstanceID: UUID(),
+            transportFactory: { _ in transport },
+            onRuntimeStateChange: { _ in },
+            clientSizeScheduler: clock.scheduler
+        )
+        defer {
+            Task { @MainActor in
+                await model.stop()
+            }
+        }
+        model.tallScreenEnabled = true
+        var told: [Bool] = []
+        model.onShownWindowSplit = { told.append($0) }
+        model.terminalScreenAdapter.prepareInitialViewport(size: CGSize(width: 420, height: 756), scale: 3)
+        try await waitUntil("transport did not start") {
+            await transport.didStart()
+        }
+        try await settleSinglePane(model, clock)
+        XCTAssertEqual(told, [false])
+        await model.stop()
+    }
+
     /// A new factor sends tmux one new size, through the settling wait; the same factor again sends nothing.
     func testAFactorChangeResendsTheSizeOnce() async throws {
         let transport = ForegroundInactiveTransport(isActive: true)
