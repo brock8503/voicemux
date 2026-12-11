@@ -12,13 +12,13 @@ final class VoiceMuxRootModel {
 
     private static let libraryPrewarmServerLimit = 3
 
-    private struct EditServerTrustSnapshot {
+    struct EditServerTrustSnapshot {
         let setupID: UUID
         let serverID: SavedServer.ID
         let identity: TrustedHostIdentity?
     }
 
-    private struct SetupAction: Equatable {
+    struct SetupAction: Equatable {
         let id: UUID
         let setupID: UUID
     }
@@ -114,12 +114,12 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private(set) var connectionSetup: ConnectionSetupState?
+    var connectionSetup: ConnectionSetupState?
 
     /// The open setup is the setup wizard's, which shows its own fields.
-    private(set) var isConnectionSetupInWizard = false
+    var isConnectionSetupInWizard = false
 
-    private(set) var library: ConnectionLibrarySnapshot = .empty
+    var library: ConnectionLibrarySnapshot = .empty
 
     /// This device's settings layer: its overrides (`overriddenKeys`) and the device-only settings. What a
     /// session uses is `effectiveTerminalSettings(serverID:)`, which adds the server's tmux options.
@@ -175,7 +175,7 @@ final class VoiceMuxRootModel {
     /// Each server's words file being read, by the path it was asked for.
     private var wordsFileLoads: [UUID: (path: String, task: Task<Void, Never>)] = [:]
 
-    private(set) var activeSessions: [ActiveTerminalSession] = [] {
+    var activeSessions: [ActiveTerminalSession] = [] {
         didSet {
             refreshAgentContext()
             refreshComposerDraftPane()
@@ -186,7 +186,7 @@ final class VoiceMuxRootModel {
     /// The server of the session last on screen, in memory only; `lastShownServerID` reads it.
     private var lastShownServerRecord: SavedServer.ID?
 
-    private(set) var isSetupActionInProgress = false
+    var isSetupActionInProgress = false
 
     private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
 
@@ -307,10 +307,6 @@ final class VoiceMuxRootModel {
         }
 #endif
         return live
-    }
-
-    var setupSessionID: UUID? {
-        currentSetupID
     }
 
     /// Follows the shortcut store, whose shortcuts the toolbar's device additions name.
@@ -471,11 +467,11 @@ final class VoiceMuxRootModel {
         return carryover
     }
 
-    private let dependencies: VoiceMuxAppDependencies
+    let dependencies: VoiceMuxAppDependencies
 
     private let preparedTransportCoordinator: VoiceMuxPreparedTransportCoordinator
 
-    private let librarySSHPrewarmCoordinator: VoiceMuxLibrarySSHPrewarmCoordinator
+    let librarySSHPrewarmCoordinator: VoiceMuxLibrarySSHPrewarmCoordinator
 
     private let terminalScreenModelFactory: TerminalScreenModelFactory
 
@@ -495,15 +491,15 @@ final class VoiceMuxRootModel {
     let reconnectLog: VoiceMuxReconnectLog
 
     /// Where the tmux config's reloads are logged; tests read their own.
-    private let logger: VoiceMuxLogger
+    let logger: VoiceMuxLogger
 
     private let networkPathObserver: any VoiceMuxNetworkPathObserving
 
-    private var currentSetupID: UUID?
+    var currentSetupID: UUID?
 
-    private var activeSetupAction: SetupAction?
+    var activeSetupAction: SetupAction?
 
-    private var editServerTrustSnapshot: EditServerTrustSnapshot?
+    var editServerTrustSnapshot: EditServerTrustSnapshot?
 
     private var sessionRefreshes: [SavedServer.ID: SessionRefresh] = [:]
 
@@ -593,859 +589,6 @@ final class VoiceMuxRootModel {
             }
             stopAllTerminalRuntimes()
         }
-    }
-
-    func load() async {
-        guard setupAllowsLibraryReload else { return }
-        do {
-#if DEBUG || VOICEMUX_LIVE_UI_TESTING
-            try await dependencies.seedDebugConnectionIfRequested()
-#endif
-
-            await reloadAgentConfiguration()
-            let terminalSettings = try await dependencies.settingsRepository.loadSettings()
-            dependencies.applyHostKeyPolicy(allowInsecureRSA: terminalSettings.allowInsecureRSAHostKeys)
-            let library = try await dependencies.profileRepository.loadSnapshot()
-            // Cached tmux options apply from the start, so the library's prewarmed targets match the sessions.
-            for server in library.servers {
-                await loadCachedTmuxConfig(for: server)
-            }
-            guard setupAllowsLibraryReload else { return }
-            self.terminalSettings = terminalSettings
-            updateLibrary(library)
-            state = .library
-            scheduleLibrarySSHPrewarm(snapshot: library)
-            // Each launch check is registered before load returns, so a later
-            // request for the same server joins it instead of repeating it.
-            refreshSessions()
-        } catch {
-            guard setupAllowsLibraryReload else { return }
-            transitionToFailed(error)
-        }
-    }
-
-    func showLibrary() async {
-        guard setupAllowsLibraryReload else { return }
-        do {
-            let terminalSettings = try await dependencies.settingsRepository.loadSettings()
-            dependencies.applyHostKeyPolicy(allowInsecureRSA: terminalSettings.allowInsecureRSAHostKeys)
-            let library = try await dependencies.profileRepository.loadSnapshot()
-            guard setupAllowsLibraryReload else { return }
-            self.terminalSettings = terminalSettings
-            updateLibrary(library)
-            state = .library
-            scheduleLibrarySSHPrewarm(snapshot: library)
-        } catch {
-            guard setupAllowsLibraryReload else { return }
-            transitionToFailed(error)
-        }
-    }
-
-    private var setupAllowsLibraryReload: Bool {
-        activeSetupAction == nil && currentSetupID == nil && connectionSetup == nil
-    }
-
-    private func updateLibrary(_ snapshot: ConnectionLibrarySnapshot) {
-        let previous = library
-        library = snapshot
-        forgetTmuxConfigsNoLongerUsed()
-        applyTmuxConfigSwitches(since: previous)
-    }
-
-    /// Begins adding a server, unless a setup is already open. `inWizard` marks it as the setup wizard's, which
-    /// shows its own fields, so the shell doesn't show its Add Server sheet for it.
-    @discardableResult
-    func beginNewServer(inWizard: Bool = false) -> Bool {
-        guard activeSetupAction == nil, currentSetupID == nil else { return false }
-        currentSetupID = UUID()
-        isConnectionSetupInWizard = inWizard
-        editServerTrustSnapshot = nil
-        cancelLibrarySSHPrewarm()
-        connectionSetup = ConnectionSetupState(
-            draft: TmuxConnectionDraft(),
-            mode: .newServer
-        )
-        return true
-    }
-
-    @discardableResult
-    func beginNewWorkspace(for serverID: SavedServer.ID) -> Bool {
-        guard activeSetupAction == nil, currentSetupID == nil else { return false }
-        guard let server = library.server(id: serverID) else { return false }
-
-        currentSetupID = UUID()
-        editServerTrustSnapshot = nil
-        cancelLibrarySSHPrewarm()
-        let backend = lastUsedBackend(on: serverID)
-        let workspace = SavedWorkspace(
-            serverID: serverID,
-            backend: backend,
-            sessionName: backend.defaultSessionName
-        )
-        connectionSetup = ConnectionSetupState(
-            draft: TmuxConnectionDraft(server: server, workspace: workspace),
-            mode: .newWorkspace(serverID)
-        )
-        return true
-    }
-
-    /// A new session starts on the kind most recently opened on its server, else tmux.
-    private func lastUsedBackend(on serverID: SavedServer.ID) -> SessionBackend {
-        library.workspaces
-            .filter { $0.serverID == serverID }
-            .max { $0.lastOpenedAt < $1.lastOpenedAt }?
-            .backend ?? .tmux
-    }
-
-    func beginEditServer(serverID: SavedServer.ID) async {
-        await beginEditServer(serverID: serverID, reconnectWorkspaceID: nil)
-    }
-
-    func beginServerRepair(for workspaceID: SavedWorkspace.ID) async {
-        guard let workspace = library.workspace(id: workspaceID) else {
-            return
-        }
-
-        await beginEditServer(serverID: workspace.serverID, reconnectWorkspaceID: workspaceID)
-    }
-
-    func beginCredentialRepair(for workspaceID: SavedWorkspace.ID) async {
-        guard let workspace = library.workspace(id: workspaceID) else {
-            return
-        }
-
-        await beginEditServer(serverID: workspace.serverID, reconnectWorkspaceID: workspaceID)
-    }
-
-    private func beginEditServer(
-        serverID: SavedServer.ID,
-        reconnectWorkspaceID: SavedWorkspace.ID?,
-        unsavedReconnect: SavedWorkspace? = nil
-    ) async {
-        guard activeSetupAction == nil, currentSetupID == nil else { return }
-        guard let server = library.server(id: serverID) else { return }
-        let setupID = UUID()
-        currentSetupID = setupID
-        editServerTrustSnapshot = nil
-
-        let identity: SSHIdentity
-        let credential: SSHCredential?
-        do {
-            (identity, credential) = try await loadDraftIdentityCredential(for: server)
-        } catch {
-            guard activeSetupAction == nil, currentSetupID == setupID else { return }
-            finishSetupSession(setupID)
-            transitionToFailed(error)
-            return
-        }
-        guard activeSetupAction == nil, currentSetupID == setupID else { return }
-        let workspace = reconnectWorkspaceID.flatMap { library.workspace(id: $0) }
-            ?? unsavedReconnect
-            ?? library.workspaces(for: serverID).first
-            ?? SavedWorkspace(serverID: serverID, sessionName: "")
-        do {
-            editServerTrustSnapshot = EditServerTrustSnapshot(
-                setupID: setupID,
-                serverID: serverID,
-                identity: try dependencies.trustedHostStore.identity(for: serverID)
-            )
-        } catch {
-            finishSetupSession(setupID)
-            transitionToFailed(error)
-            return
-        }
-        cancelLibrarySSHPrewarm()
-        connectionSetup = ConnectionSetupState(
-            draft: TmuxConnectionDraft(
-                server: server,
-                workspace: workspace,
-                identity: identity,
-                credential: credential
-            ),
-            mode: .editServer(serverID, reconnectWorkspaceID: reconnectWorkspaceID, unsavedReconnect: unsavedReconnect)
-        )
-    }
-
-    func beginEditWorkspace(serverID: SavedServer.ID, workspaceID: SavedWorkspace.ID) async {
-        guard activeSetupAction == nil, currentSetupID == nil else { return }
-        guard
-            let server = library.server(id: serverID),
-            let workspace = library.workspace(id: workspaceID)
-        else {
-            return
-        }
-
-        currentSetupID = UUID()
-        editServerTrustSnapshot = nil
-        cancelLibrarySSHPrewarm()
-        connectionSetup = ConnectionSetupState(
-            draft: TmuxConnectionDraft(server: server, workspace: workspace),
-            mode: .editWorkspace(serverID, workspaceID)
-        )
-    }
-
-    func updateDraft(_ mutation: (inout TmuxConnectionDraft) -> Void) {
-        guard activeSetupAction == nil else { return }
-        guard var setup = connectionSetup else { return }
-        mutation(&setup.draft)
-        setup.submissionIssue = nil
-        connectionSetup = setup
-    }
-
-    func dismissSetupSubmissionIssue(
-        _ issue: ConnectionSetupState.SubmissionIssue
-    ) {
-        guard activeSetupAction == nil,
-              var setup = connectionSetup,
-              setup.submissionIssue == issue else {
-            return
-        }
-        setup.submissionIssue = nil
-        connectionSetup = setup
-    }
-
-    @discardableResult
-    func trustNewServerHostKey(
-        _ challenge: SSHHostKeyTrustChallenge,
-        setupSessionID: UUID?
-    ) -> Bool {
-        guard activeSetupAction == nil,
-              let setupSessionID,
-              currentSetupID == setupSessionID,
-              var setup = connectionSetup,
-              setup.mode == .newServer,
-              setup.draft.serverID == challenge.serverID,
-              setup.submissionIssue == .hostKeyTrustRequired(challenge) else {
-            return false
-        }
-
-        do {
-            try dependencies.trustedHostStore.trustHostKey(challenge)
-            setup.submissionIssue = nil
-            connectionSetup = setup
-            return true
-        } catch {
-            setup.submissionIssue = .verificationFailed(error.localizedDescription)
-            connectionSetup = setup
-            return false
-        }
-    }
-
-    func publicKeyInstallTarget(
-        for draft: TmuxConnectionDraft
-    ) throws -> SSHPublicKeyInstallTarget {
-        let host = draft.host.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !host.isEmpty else {
-            throw SSHPublicKeyInstallDraftError.invalidHost
-        }
-        guard let port = draft.resolvedPort else {
-            throw SSHPublicKeyInstallDraftError.invalidPort
-        }
-        let username = draft.username.trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !username.isEmpty else {
-            throw SSHPublicKeyInstallDraftError.invalidUsername
-        }
-        let privateKey = draft.privateKeyCredential
-        guard let inspection = try? privateKey.inspect() else {
-            throw SSHPublicKeyInstallDraftError.invalidPrivateKey
-        }
-
-        return SSHPublicKeyInstallTarget(
-            serverID: draft.serverID,
-            host: host,
-            port: port,
-            username: username,
-            privateKey: privateKey,
-            publicKeyLine: inspection.publicKeyLine
-        )
-    }
-
-    func preflightPublicKeyInstallation(
-        _ draft: TmuxConnectionDraft,
-        setupSessionID: UUID?
-    ) async throws -> SSHPublicKeyPreflightOutcome {
-        try requireSetupInstallerAccess(setupSessionID)
-        return try await dependencies.publicKeyInstaller.preflight(
-            publicKeyInstallTarget(for: draft)
-        )
-    }
-
-    func appendPublicKey(
-        _ draft: TmuxConnectionDraft,
-        password: String,
-        setupSessionID: UUID?
-    ) async throws {
-        try requireSetupInstallerAccess(setupSessionID)
-        try await dependencies.publicKeyInstaller.append(
-            publicKeyInstallTarget(for: draft),
-            password: password
-        )
-    }
-
-    func verifyPublicKeyInstallation(
-        _ draft: TmuxConnectionDraft,
-        setupSessionID: UUID?
-    ) async throws {
-        try requireSetupInstallerAccess(setupSessionID)
-        try await dependencies.publicKeyInstaller.verify(
-            publicKeyInstallTarget(for: draft)
-        )
-    }
-
-    func trustSetupHostKey(
-        _ challenge: SSHHostKeyTrustChallenge,
-        setupSessionID: UUID?
-    ) throws {
-        try requireSetupInstallerAccess(setupSessionID)
-        try dependencies.trustedHostStore.trustHostKey(challenge)
-    }
-
-    private func requireSetupInstallerAccess(_ setupSessionID: UUID?) throws {
-        guard activeSetupAction == nil,
-              let setupSessionID,
-              currentSetupID == setupSessionID,
-              connectionSetup != nil else {
-            throw CancellationError()
-        }
-    }
-
-    func cancelSetup() {
-        guard let setup = connectionSetup else { return }
-        guard let action = beginSetupAction() else { return }
-        defer { finishSetupAction(action) }
-
-        switch setup.mode {
-        case .newServer:
-            dependencies.closeIdleSSHConnections(forServerID: setup.draft.serverID)
-            do {
-                try dependencies.trustedHostStore.deleteIdentity(for: setup.draft.serverID)
-            } catch {
-                VoiceMuxLog.warning(.settings, "trustedHost.provisionalCleanupFailed", ["server_id": setup.draft.serverID.uuidString], error: error)
-            }
-        case .editServer(let serverID, _, _):
-            do {
-                try restoreEditServerTrustSnapshot(
-                    for: serverID,
-                    setupID: action.setupID
-                )
-            } catch {
-                finishSetupSession(action.setupID)
-                transitionToFailed(error)
-                return
-            }
-        default:
-            break
-        }
-        discardEditServerTrustSnapshot(setupID: action.setupID)
-        finishSetupSession(action.setupID)
-        if state == .library {
-            scheduleLibrarySSHPrewarm(snapshot: library)
-        }
-    }
-
-    @discardableResult
-    func saveAndConnect() async -> SavedServer.ID? {
-        guard let setup = connectionSetup else { return nil }
-        guard let action = beginSetupAction() else { return nil }
-        defer { finishSetupAction(action) }
-
-        switch setup.mode {
-        case .editServer(let serverID, let reconnectWorkspaceID, let unsavedReconnect):
-            await saveServer(
-                setup,
-                serverID: serverID,
-                reconnectWorkspaceID: reconnectWorkspaceID,
-                unsavedReconnect: unsavedReconnect,
-                action: action
-            )
-            return nil
-
-        case .editWorkspace(let serverID, let workspaceID):
-            await saveWorkspace(
-                setup,
-                serverID: serverID,
-                workspaceID: workspaceID,
-                action: action
-            )
-            return nil
-
-        case .newServer:
-            return await saveNewServer(setup, action: action)
-
-        case .newWorkspace(let serverID):
-            await saveNewWorkspaceAndConnect(setup, serverID: serverID, action: action)
-            return nil
-        }
-    }
-
-    private func saveNewServer(
-        _ setup: ConnectionSetupState,
-        action: SetupAction
-    ) async -> SavedServer.ID? {
-        switch TmuxConnectionDraftValidator.validateServer(
-            setup.draft,
-            existingServerID: nil
-        ) {
-        case .invalid(let validation):
-            connectionSetup = setupWithValidation(validation, from: setup)
-            return nil
-
-        case .valid(let submission):
-            let identityCredential: SSHIdentityCredentialPair
-            do {
-                identityCredential = try makeIdentityCredentialPair(from: submission)
-            } catch {
-                connectionSetup = setupWithValidation(
-                    privateKeyValidation(from: error),
-                    from: setup
-                )
-                return nil
-            }
-            let identity = identityCredential.identity
-            let server = submission.savedServer(identityID: identity.id)
-            do {
-                let sshAuth = try resolvedSSHAuth(
-                    from: submission,
-                    identityCredential: identityCredential
-                )
-                // Only SSH is checked: a server is valid before tmux is installed.
-                try await dependencies.verifySSHAccess(
-                    for: target(
-                        server: server,
-                        workspace: SavedWorkspace(serverID: server.id, sessionName: ""),
-                        sshAuth: sshAuth
-                    )
-                )
-                guard isCurrentSetupAction(action) else { return nil }
-                return await persistVerifiedNewServer(
-                    server,
-                    identityCredential: identityCredential,
-                    setup: setup,
-                    action: action
-                )
-            } catch is CancellationError {
-                return nil
-            } catch TrustedHostStoreError.hostKeyTrustRequired(let challenge) {
-                guard isCurrentSetupAction(action) else { return nil }
-                connectionSetup = setupWithSubmissionIssue(
-                    .hostKeyTrustRequired(challenge),
-                    from: setup
-                )
-                return nil
-            } catch {
-                guard isCurrentSetupAction(action) else { return nil }
-                VoiceMuxLog.warning(.settings, "server.verifyFailed", [:], error: error)
-                connectionSetup = setupWithSubmissionIssue(
-                    .verificationFailed(Self.newServerVerificationMessage(for: error)),
-                    from: setup
-                )
-                return nil
-            }
-        }
-    }
-
-    private func persistVerifiedNewServer(
-        _ server: SavedServer,
-        identityCredential: SSHIdentityCredentialPair,
-        setup: ConnectionSetupState,
-        action: SetupAction
-    ) async -> SavedServer.ID? {
-        let identity = identityCredential.identity
-        var savedCredential = false
-        var savedIdentity = false
-        var savedServer = false
-        do {
-            if let credential = identityCredential.credential {
-                try await dependencies.credentialStore.saveCredential(
-                    credential,
-                    identityID: identity.id
-                )
-                savedCredential = true
-            }
-            try await dependencies.profileRepository.saveIdentity(identity)
-            savedIdentity = true
-            try await dependencies.profileRepository.saveServer(server)
-            savedServer = true
-            logger.log(.info, .settings, "server.added", ["server_id": server.id.uuidString, "port": server.port])
-            updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-            guard isCurrentSetupAction(action) else { return nil }
-            finishSetupSession(action.setupID)
-            refreshSessions(for: server.id)
-            scheduleLibrarySSHPrewarm(snapshot: library)
-            return server.id
-        } catch {
-            if !savedServer && savedIdentity {
-                do {
-                    try await dependencies.profileRepository.deleteIdentity(id: identity.id)
-                } catch {
-                    VoiceMuxLog.warning(.settings, "server.identityCleanupFailed", error: error)
-                }
-            }
-            if !savedServer {
-                await cleanupCreatedCredential(identity, savedCredential: savedCredential)
-                guard isCurrentSetupAction(action) else { return nil }
-                VoiceMuxLog.error(.settings, "server.saveFailed", error: error)
-                connectionSetup = setupWithSubmissionIssue(.saveFailed, from: setup)
-                return nil
-            }
-            transitionToFailed(error)
-            return nil
-        }
-    }
-
-    private func saveServer(
-        _ setup: ConnectionSetupState,
-        serverID: SavedServer.ID,
-        reconnectWorkspaceID: SavedWorkspace.ID?,
-        unsavedReconnect: SavedWorkspace?,
-        action: SetupAction
-    ) async {
-        guard isCurrentSetupAction(action) else { return }
-        switch TmuxConnectionDraftValidator.validateServer(
-            setup.draft,
-            existingServerID: serverID
-        ) {
-        case .invalid(let validation):
-            connectionSetup = setupWithValidation(validation, from: setup)
-
-        case .valid(let submission):
-            let updatedIdentityCredential: SSHIdentityCredentialPair
-            let previousIdentity: SSHIdentity
-            do {
-                guard let existingServer = library.server(id: serverID) else {
-                    throw ConnectionProfileRepositoryError.missingServer(serverID)
-                }
-                guard let identity = library.identity(id: existingServer.identityID) else {
-                    throw SSHAuthResolverError.missingIdentity(existingServer.identityID)
-                }
-                previousIdentity = identity
-                updatedIdentityCredential = try makeUpdatedIdentityCredentialPair(
-                    from: submission,
-                    existingIdentity: identity
-                )
-            } catch let error as SSHPrivateKeyInspectionError {
-                connectionSetup = setupWithValidation(
-                    privateKeyValidation(from: error),
-                    from: setup
-                )
-                return
-            } catch {
-                failEditServerSave(error, serverID: serverID, action: action)
-                return
-            }
-
-            do {
-                guard library.server(id: serverID) != nil else {
-                    throw ConnectionProfileRepositoryError.missingServer(serverID)
-                }
-
-                invalidateSessionRefresh(for: serverID)
-                // However this save ends, check the server's sessions again
-                // against the profile it leaves saved. A check started during
-                // the save would carry the old profile and be dropped as stale.
-                // From saving the server until the library is reloaded, the
-                // library still has the old profile, and a check would sign in
-                // to the old address with the new credential. A save that ends
-                // there leaves the app failed, and the next launch checks again.
-                var libraryMatchesSavedServer = true
-                defer {
-                    invalidateSessionRefresh(for: serverID)
-                    if libraryMatchesSavedServer {
-                        refreshSessions(for: serverID)
-                    }
-                }
-                let server = submission.savedServer(identityID: updatedIdentityCredential.identity.id)
-                cancelLibrarySSHPrewarm()
-                let previousCredential = try await dependencies.credentialStore.loadCredential(
-                    identityID: updatedIdentityCredential.identity.id
-                )
-                guard isCurrentSetupAction(action) else { return }
-                try await replaceCredential(
-                    updatedIdentityCredential.credential,
-                    identityID: updatedIdentityCredential.identity.id
-                )
-                guard isCurrentSetupAction(action) else {
-                    await restoreCredential(
-                        previousCredential,
-                        identityID: updatedIdentityCredential.identity.id
-                    )
-                    return
-                }
-                do {
-                    try await dependencies.profileRepository.saveIdentity(
-                        updatedIdentityCredential.identity
-                    )
-                    guard isCurrentSetupAction(action) else {
-                        await restoreCredential(
-                            previousCredential,
-                            identityID: updatedIdentityCredential.identity.id
-                        )
-                        await restoreIdentity(previousIdentity)
-                        return
-                    }
-                    let previous = library.server(id: server.id)
-                    try await dependencies.profileRepository.saveServer(server)
-                    logger.log(.info, .settings, "server.edited", [
-                        "server_id": server.id.uuidString, "port": server.port,
-                        "host_changed": previous.map { $0.host != server.host || $0.port != server.port } ?? false,
-                        "live_sessions": activeSessions.filter { $0.target.server.id == server.id }.count,
-                    ])
-                    libraryMatchesSavedServer = false
-                    guard isCurrentSetupAction(action) else { return }
-                    discardEditServerTrustSnapshot(setupID: action.setupID)
-                } catch {
-                    await restoreCredential(
-                        previousCredential,
-                        identityID: updatedIdentityCredential.identity.id
-                    )
-                    await restoreIdentity(previousIdentity)
-                    throw error
-                }
-                let library = try await dependencies.profileRepository.loadSnapshot()
-                guard isCurrentSetupAction(action) else { return }
-                updateLibrary(library)
-                libraryMatchesSavedServer = true
-                await loadCachedTmuxConfig(for: server)
-                let updatedSSHAuth = try await resolveSSHAuth(for: server)
-                guard isCurrentSetupAction(action) else { return }
-                closePreparedTransports(forServerID: server.id)
-                dependencies.closeIdleSSHConnections(forServerID: server.id)
-                VoiceMuxActiveSessionCollection.refreshServer(
-                    server,
-                    sshAuth: updatedSSHAuth,
-                    in: &activeSessions
-                )
-                refreshDisconnectedTerminalRuntimes(serverID: server.id)
-
-                guard let reconnectWorkspaceID else {
-                    finishSetupSession(action.setupID)
-                    if var workspace = unsavedReconnect {
-                        // A discovered session: activate, then save it as connect does for any discovered
-                        // open, so it shows in Recent Sessions and the terminal's repair buttons find it.
-                        workspace.lastOpenedAt = Date()
-                        activate(server: server, workspace: workspace, sshAuth: updatedSSHAuth)
-                        do {
-                            try await dependencies.profileRepository.saveProfile(server: server, workspace: workspace)
-                            updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-                        } catch {
-                            // The session is already active; failing to persist it must not tear it down.
-                        }
-                    } else {
-                        scheduleLibrarySSHPrewarm(snapshot: library)
-                    }
-                    return
-                }
-
-                guard var workspace = library.workspace(id: reconnectWorkspaceID) else {
-                    finishSetupSession(action.setupID)
-                    scheduleLibrarySSHPrewarm(snapshot: library)
-                    return
-                }
-
-                workspace.lastOpenedAt = Date()
-                try await dependencies.profileRepository.saveWorkspace(workspace)
-                guard isCurrentSetupAction(action) else { return }
-                let reloadedLibrary = try await dependencies.profileRepository.loadSnapshot()
-                guard isCurrentSetupAction(action) else { return }
-                updateLibrary(reloadedLibrary)
-                finishSetupSession(action.setupID)
-                activate(
-                    server: server,
-                    workspace: workspace,
-                    sshAuth: updatedSSHAuth
-                )
-            } catch {
-                failEditServerSave(error, serverID: serverID, action: action)
-            }
-        }
-    }
-
-    private func failEditServerSave(
-        _ error: any Error,
-        serverID: SavedServer.ID,
-        action: SetupAction
-    ) {
-        guard isCurrentSetupAction(action) else { return }
-        do {
-            try restoreEditServerTrustSnapshot(
-                for: serverID,
-                setupID: action.setupID
-            )
-        } catch let restoreError {
-            VoiceMuxLog.error(.settings, "trustedHost.restoreFailed", error: restoreError)
-        }
-        finishSetupSession(action.setupID)
-        transitionToFailed(error)
-    }
-
-    private func restoreEditServerTrustSnapshot(
-        for serverID: SavedServer.ID,
-        setupID: UUID
-    ) throws {
-        guard let snapshot = editServerTrustSnapshot,
-              snapshot.setupID == setupID,
-              snapshot.serverID == serverID else {
-            return
-        }
-        try dependencies.trustedHostStore.restoreIdentity(
-            snapshot.identity,
-            for: serverID
-        )
-        editServerTrustSnapshot = nil
-    }
-
-    private func discardEditServerTrustSnapshot(setupID: UUID) {
-        guard editServerTrustSnapshot?.setupID == setupID else { return }
-        editServerTrustSnapshot = nil
-    }
-
-    private func beginSetupAction() -> SetupAction? {
-        guard activeSetupAction == nil, let currentSetupID else { return nil }
-        let action = SetupAction(id: UUID(), setupID: currentSetupID)
-        activeSetupAction = action
-        isSetupActionInProgress = true
-        return action
-    }
-
-    private func finishSetupAction(_ action: SetupAction) {
-        guard activeSetupAction == action else { return }
-        activeSetupAction = nil
-        isSetupActionInProgress = false
-        guard currentSetupID == action.setupID else { return }
-        guard connectionSetup != nil else {
-            finishSetupSession(action.setupID)
-            return
-        }
-    }
-
-    private func isCurrentSetupAction(_ action: SetupAction) -> Bool {
-        activeSetupAction == action && currentSetupID == action.setupID
-    }
-
-    private func finishSetupSession(_ setupID: UUID?) {
-        guard currentSetupID == setupID else { return }
-        connectionSetup = nil
-        currentSetupID = nil
-        isConnectionSetupInWizard = false
-        if editServerTrustSnapshot?.setupID == setupID {
-            editServerTrustSnapshot = nil
-        }
-    }
-
-    private func saveNewWorkspaceAndConnect(
-        _ setup: ConnectionSetupState,
-        serverID: SavedServer.ID,
-        action: SetupAction
-    ) async {
-        guard isCurrentSetupAction(action) else { return }
-        switch TmuxConnectionDraftValidator.validateWorkspace(
-            setup.draft,
-            serverID: serverID,
-            existingWorkspaceID: nil
-        ) {
-        case .invalid(let validation):
-            connectionSetup = setupWithValidation(validation, from: setup)
-
-        case .valid(let submission):
-            do {
-                guard let server = library.server(id: serverID) else {
-                    finishSetupSession(action.setupID)
-                    if state == .library {
-                        scheduleLibrarySSHPrewarm(snapshot: library)
-                    }
-                    return
-                }
-
-                cancelLibrarySSHPrewarm()
-                try await dependencies.profileRepository.saveWorkspace(submission.workspace)
-                updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-
-                await loadCachedTmuxConfig(for: server)
-                let sshAuth = try await resolveSSHAuth(for: server)
-
-                finishSetupSession(action.setupID)
-                activate(
-                    server: server,
-                    workspace: submission.workspace,
-                    sshAuth: sshAuth,
-                    opening: .create
-                )
-            } catch {
-                transitionToFailed(error)
-            }
-        }
-    }
-
-    /// The menu renamed a session in tmux: its saved workspace takes tmux's name for it, so the session reattaches
-    /// by that name, and so does the open session's target. A save that fails leaves the old name, logged.
-    func recordRenamedSession(_ id: SavedWorkspace.ID, to name: String) async {
-        guard var workspace = library.workspace(id: id), workspace.sessionName != name else { return }
-        workspace.sessionName = name
-        do {
-            try await dependencies.profileRepository.saveWorkspace(workspace)
-            updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-            VoiceMuxActiveSessionCollection.refreshWorkspace(workspace, in: &activeSessions)
-        } catch {
-            let nsError = error as NSError
-            VoiceMuxLog.error(.app, "menu.renameSession.saveFailed", ["domain": nsError.domain, "code": nsError.code])
-        }
-    }
-
-    private func saveWorkspace(
-        _ setup: ConnectionSetupState,
-        serverID: SavedServer.ID,
-        workspaceID: SavedWorkspace.ID,
-        action: SetupAction
-    ) async {
-        guard isCurrentSetupAction(action) else { return }
-        switch TmuxConnectionDraftValidator.validateWorkspace(
-            setup.draft,
-            serverID: serverID,
-            existingWorkspaceID: workspaceID
-        ) {
-        case .invalid(let validation):
-            connectionSetup = setupWithValidation(validation, from: setup)
-
-        case .valid(let submission):
-            do {
-                cancelLibrarySSHPrewarm()
-                var workspace = submission.workspace
-                if let existing = library.workspace(id: workspaceID) {
-                    workspace.lastOpenedAt = existing.lastOpenedAt
-                }
-
-                try await dependencies.profileRepository.saveWorkspace(workspace)
-                updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-                closePreparedTransport(for: workspace.id)
-                VoiceMuxActiveSessionCollection.refreshWorkspace(
-                    workspace,
-                    in: &activeSessions
-                )
-                finishSetupSession(action.setupID)
-                scheduleLibrarySSHPrewarm(snapshot: library)
-            } catch {
-                transitionToFailed(error)
-            }
-        }
-    }
-
-    private func setupWithValidation(
-        _ validation: TmuxConnectionDraftValidation,
-        from setup: ConnectionSetupState
-    ) -> ConnectionSetupState {
-        var updated = setup
-        updated.validation = validation
-        updated.submissionIssue = nil
-        return updated
-    }
-
-    private func setupWithSubmissionIssue(
-        _ issue: ConnectionSetupState.SubmissionIssue,
-        from setup: ConnectionSetupState
-    ) -> ConnectionSetupState {
-        var updated = setup
-        updated.submissionIssue = issue
-        return updated
     }
 
     func connect(to workspaceID: SavedWorkspace.ID) async {
@@ -2218,61 +1361,6 @@ final class VoiceMuxRootModel {
         scheduleLibrarySSHPrewarm(snapshot: library)
     }
 
-    func deleteServer(_ id: SavedServer.ID) async {
-        do {
-            let deletedServer = library.server(id: id)
-            invalidateSessionRefresh(for: id)
-            try await dependencies.profileRepository.deleteServer(id: id)
-            try dependencies.trustedHostStore.deleteIdentity(for: id)
-            var snapshot = try await dependencies.profileRepository.loadSnapshot()
-            if let identityID = deletedServer?.identityID,
-               !snapshot.servers.contains(where: { $0.identityID == identityID }) {
-                if let identity = library.identity(id: identityID) ?? snapshot.identity(id: identityID) {
-                    try await dependencies.credentialStore.deleteCredential(
-                        identityID: identity.id
-                    )
-                }
-                try await dependencies.profileRepository.deleteIdentity(id: identityID)
-                snapshot = try await dependencies.profileRepository.loadSnapshot()
-            }
-            VoiceMuxLog.info(.settings, "server.deleted", [
-                "server": deletedServer?.displayName ?? "unknown",
-                "live_sessions": activeSessions.filter { $0.target.server.id == id }.count,
-            ])
-            closePreparedTransports(forServerID: id)
-            dependencies.closeIdleSSHConnections(forServerID: id)
-            stopTerminalRuntimes(serverID: id)
-            VoiceMuxActiveSessionCollection.removeServer(id, from: &activeSessions)
-            updateLibrary(snapshot)
-            // After the library drops the server, so no read of its options can cache them again.
-            await writeTmuxConfigCache { await $0.delete(serverID: id) }.value
-            KittyImageDiskCache.shared.dropServer(id)
-            composerDrafts?.dropServer(id)
-            state = .library
-            scheduleLibrarySSHPrewarm(snapshot: library)
-        } catch {
-            VoiceMuxLog.error(.settings, "server.deleteFailed", error: error)
-            transitionToFailed(error)
-        }
-    }
-
-    func deleteWorkspace(_ id: SavedWorkspace.ID) async {
-        do {
-            VoiceMuxLog.info(.settings, "session.deleted", [
-                "session": library.workspace(id: id)?.sessionName ?? "unknown",
-            ])
-            try await dependencies.profileRepository.deleteWorkspace(id: id)
-            closePreparedTransport(for: id)
-            stopTerminalRuntimes(workspaceID: id)
-            VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &activeSessions)
-            updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-            state = .library
-            scheduleLibrarySSHPrewarm(snapshot: library)
-        } catch {
-            transitionToFailed(error)
-        }
-    }
-
     /// Edits this device's settings. A setting a server's tmux options can set that the edit changes becomes this
     /// device's override, or the server's value would go on winning over the user's choice.
     func updateTerminalSettings(_ mutation: (inout TerminalSettings) -> Void) async {
@@ -2480,7 +1568,7 @@ final class VoiceMuxRootModel {
 
     /// A runtime's target is fixed when it's made, so a disconnected one is replaced to take the
     /// server's new profile.
-    private func refreshDisconnectedTerminalRuntimes(serverID: SavedServer.ID) {
+    func refreshDisconnectedTerminalRuntimes(serverID: SavedServer.ID) {
         for session in activeSessions where session.target.server.id == serverID {
             let key = TerminalRuntimeAttemptKey(session: session)
             guard terminalRuntimes[key]?.isDisconnected == true else { continue }
@@ -2501,15 +1589,15 @@ final class VoiceMuxRootModel {
         terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] != nil
     }
 
-    private func closePreparedTransport(for workspaceID: SavedWorkspace.ID) {
+    func closePreparedTransport(for workspaceID: SavedWorkspace.ID) {
         preparedTransportCoordinator.remove(workspaceID: workspaceID)
     }
 
-    private func closePreparedTransports(forServerID serverID: SavedServer.ID) {
+    func closePreparedTransports(forServerID serverID: SavedServer.ID) {
         closePreparedTransports(forServerID: serverID, excludingWorkspaceID: nil)
     }
 
-    private func closePreparedTransports(
+    func closePreparedTransports(
         forServerID serverID: SavedServer.ID,
         excludingWorkspaceID: SavedWorkspace.ID?
     ) {
@@ -2519,7 +1607,7 @@ final class VoiceMuxRootModel {
         )
     }
 
-    private func activate(
+    func activate(
         server: SavedServer,
         workspace: SavedWorkspace,
         sshAuth: ResolvedSSHAuth,
@@ -2580,7 +1668,7 @@ final class VoiceMuxRootModel {
         return try await dependencies.runSSHCommand(for: target, command: command, stdin: stdin)
     }
 
-    private func resolveSSHAuth(for server: SavedServer) async throws -> ResolvedSSHAuth {
+    func resolveSSHAuth(for server: SavedServer) async throws -> ResolvedSSHAuth {
         do {
             let auth = try await SSHAuthResolver(
                 credentialStore: dependencies.credentialStore
@@ -2598,7 +1686,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func resolvedSSHAuth(
+    func resolvedSSHAuth(
         from draft: ValidatedTmuxServerDraft,
         identityCredential: SSHIdentityCredentialPair
     ) throws -> ResolvedSSHAuth {
@@ -2626,7 +1714,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private static func newServerVerificationMessage(for error: any Error) -> String {
+    static func newServerVerificationMessage(for error: any Error) -> String {
         if let tailscaleCheckError = error as? TailscaleSSHCheckError {
             return tailscaleCheckError.localizedDescription
         }
@@ -2650,12 +1738,12 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private struct SSHIdentityCredentialPair {
+    struct SSHIdentityCredentialPair {
         let identity: SSHIdentity
         let credential: SSHCredential?
     }
 
-    private func makeIdentityCredentialPair(
+    func makeIdentityCredentialPair(
         from draft: ValidatedTmuxServerDraft
     ) throws -> SSHIdentityCredentialPair {
         switch draft.credential {
@@ -2693,7 +1781,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func makeUpdatedIdentityCredentialPair(
+    func makeUpdatedIdentityCredentialPair(
         from draft: ValidatedTmuxServerDraft,
         existingIdentity: SSHIdentity
     ) throws -> SSHIdentityCredentialPair {
@@ -2735,7 +1823,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func privateKeyValidation(from error: Error) -> TmuxConnectionDraftValidation {
+    func privateKeyValidation(from error: Error) -> TmuxConnectionDraftValidation {
         var validation = TmuxConnectionDraftValidation.empty
         if let error = error as? SSHPrivateKeyInspectionError {
             validation.privateKey = error.localizedDescription
@@ -2745,7 +1833,7 @@ final class VoiceMuxRootModel {
         return validation
     }
 
-    private func loadDraftIdentityCredential(
+    func loadDraftIdentityCredential(
         for server: SavedServer
     ) async throws -> (SSHIdentity, SSHCredential?) {
         guard let identity = library.identity(id: server.identityID) else {
@@ -2771,7 +1859,7 @@ final class VoiceMuxRootModel {
         return (identity, credential)
     }
 
-    private func replaceCredential(
+    func replaceCredential(
         _ credential: SSHCredential?,
         identityID: SSHIdentity.ID
     ) async throws {
@@ -2785,7 +1873,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func cleanupCreatedCredential(
+    func cleanupCreatedCredential(
         _ identity: SSHIdentity,
         savedCredential: Bool
     ) async {
@@ -2798,7 +1886,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func restoreCredential(
+    func restoreCredential(
         _ credential: SSHCredential?,
         identityID: SSHIdentity.ID
     ) async {
@@ -2816,7 +1904,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func restoreIdentity(_ identity: SSHIdentity) async {
+    func restoreIdentity(_ identity: SSHIdentity) async {
         do {
             try await dependencies.profileRepository.saveIdentity(identity)
         } catch {
@@ -2980,7 +2068,7 @@ final class VoiceMuxRootModel {
         sessionRefreshes.removeValue(forKey: serverID)
     }
 
-    private func invalidateSessionRefresh(for serverID: SavedServer.ID) {
+    func invalidateSessionRefresh(for serverID: SavedServer.ID) {
         sessionRefreshes.removeValue(forKey: serverID)?.task.cancel()
         sessionDiscoveries.removeValue(forKey: serverID)
     }
@@ -3119,7 +2207,7 @@ final class VoiceMuxRootModel {
 
     /// Applies the server's cached options, so a session opens with them before its first read. A live read, or
     /// the server opting out, while the cache is read wins.
-    private func loadCachedTmuxConfig(for server: SavedServer) async {
+    func loadCachedTmuxConfig(for server: SavedServer) async {
         guard server.usesTmuxConfig else {
             writeTmuxConfigCache { await $0.delete(serverID: server.id) }
             return
@@ -3218,7 +2306,7 @@ final class VoiceMuxRootModel {
 
     /// Drops the tmux config of each server that opted out or is gone, so its sessions fall back to this
     /// device's settings and the built-in defaults.
-    private func forgetTmuxConfigsNoLongerUsed() {
+    func forgetTmuxConfigsNoLongerUsed() {
         for serverID in Array(tmuxConfigs.keys) where library.server(id: serverID)?.usesTmuxConfig != true {
             forgetTmuxConfig(serverID: serverID, reason: library.server(id: serverID) == nil ? .deleted : .optedOut)
         }
@@ -3226,7 +2314,7 @@ final class VoiceMuxRootModel {
 
     /// A server whose tmux config is switched off stops reading and watching it in its open sessions; one
     /// switched back on reads it at once.
-    private func applyTmuxConfigSwitches(since previous: ConnectionLibrarySnapshot) {
+    func applyTmuxConfigSwitches(since previous: ConnectionLibrarySnapshot) {
         for server in library.servers {
             guard let before = previous.server(id: server.id), before.usesTmuxConfig != server.usesTmuxConfig
             else { continue }
@@ -3264,7 +2352,7 @@ final class VoiceMuxRootModel {
     }
 
     @discardableResult
-    private func writeTmuxConfigCache(
+    func writeTmuxConfigCache(
         _ write: @escaping @Sendable (any TmuxConfigCacheStore) async -> Void
     ) -> Task<Void, Never> {
         let previous = tmuxConfigCacheWrites
@@ -3570,7 +2658,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func stopTerminalRuntimes(
+    func stopTerminalRuntimes(
         workspaceID: SavedWorkspace.ID,
         reason: TerminalRuntimeStopReason = .sessionEnded
     ) {
@@ -3579,7 +2667,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func stopTerminalRuntimes(serverID: SavedServer.ID) {
+    func stopTerminalRuntimes(serverID: SavedServer.ID) {
         stopTerminalRuntimes { key, _ in
             return activeSessions.contains {
                 $0.id == key.workspaceID && $0.target.server.id == serverID
@@ -3591,7 +2679,7 @@ final class VoiceMuxRootModel {
         stopTerminalRuntimes { _, _ in true }
     }
 
-    private func stopTerminalRuntimes(
+    func stopTerminalRuntimes(
         reason: TerminalRuntimeStopReason = .sessionEnded,
         where shouldStop: (TerminalRuntimeAttemptKey, TerminalRuntime) -> Bool
     ) {
@@ -3613,7 +2701,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func transitionToFailed(_ error: any Error) {
+    func transitionToFailed(_ error: any Error) {
         VoiceMuxLog.error(.app, "failed", ["sessions": activeSessions.count], error: error)
         finishSetupSession(currentSetupID)
         stopAllTerminalRuntimes()
@@ -3737,52 +2825,11 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func prepareTmuxTransport(
+    func prepareTmuxTransport(
         for target: SessionTarget,
         reason: VoiceMuxPreparedTransportPrepareReason
     ) {
         preparedTransportCoordinator.prepareTransport(for: target, reason: reason)
-    }
-
-    private func scheduleLibrarySSHPrewarm(snapshot: ConnectionLibrarySnapshot) {
-        let activeServerIDs = VoiceMuxActiveSessionCollection.activeServerIDs(
-            in: activeSessions
-        )
-        librarySSHPrewarmCoordinator.schedule(
-            snapshot: snapshot,
-            activeServerIDs: activeServerIDs,
-            terminalSettings: effectiveTerminalSettingsProvider(for: snapshot.servers),
-            currentContext: { [weak self] in
-                guard let self else { return nil }
-                return VoiceMuxLibrarySSHPrewarmCurrentContext(
-                    snapshot: library,
-                    isLibraryVisible: state == .library && connectionSetup == nil,
-                    activeServerIDs: VoiceMuxActiveSessionCollection.activeServerIDs(
-                        in: activeSessions
-                    ),
-                    terminalSettings: effectiveTerminalSettingsProvider(for: library.servers)
-                )
-            },
-            onEligibleTarget: { [weak self] target in
-                self?.prepareTmuxTransport(for: target, reason: .library)
-            }
-        )
-    }
-
-    /// Each server's effective settings as they are now, to read off the main actor.
-    private func effectiveTerminalSettingsProvider(
-        for servers: [SavedServer]
-    ) -> VoiceMuxLibrarySSHPrewarmCoordinator.TerminalSettingsProvider {
-        let byServer = Dictionary(
-            servers.map { ($0.id, effectiveTerminalSettings(serverID: $0.id)) },
-            uniquingKeysWith: { first, _ in first }
-        )
-        let fallback = effectiveTerminalSettings(serverID: nil)
-        return { byServer[$0] ?? fallback }
-    }
-
-    private func cancelLibrarySSHPrewarm() {
-        librarySSHPrewarmCoordinator.cancel()
     }
 
     private func sessionOpenFlowID(_ workspaceID: SavedWorkspace.ID) -> String {

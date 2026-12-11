@@ -1,0 +1,155 @@
+import Combine
+import Foundation
+import SwiftUI
+
+// The setup action and session a save runs in, and saving a session from the setup form.
+extension VoiceMuxRootModel {
+    func beginSetupAction() -> SetupAction? {
+        guard activeSetupAction == nil, let currentSetupID else { return nil }
+        let action = SetupAction(id: UUID(), setupID: currentSetupID)
+        activeSetupAction = action
+        isSetupActionInProgress = true
+        return action
+    }
+
+    func finishSetupAction(_ action: SetupAction) {
+        guard activeSetupAction == action else { return }
+        activeSetupAction = nil
+        isSetupActionInProgress = false
+        guard currentSetupID == action.setupID else { return }
+        guard connectionSetup != nil else {
+            finishSetupSession(action.setupID)
+            return
+        }
+    }
+
+    func isCurrentSetupAction(_ action: SetupAction) -> Bool {
+        activeSetupAction == action && currentSetupID == action.setupID
+    }
+
+    func finishSetupSession(_ setupID: UUID?) {
+        guard currentSetupID == setupID else { return }
+        connectionSetup = nil
+        currentSetupID = nil
+        isConnectionSetupInWizard = false
+        if editServerTrustSnapshot?.setupID == setupID {
+            editServerTrustSnapshot = nil
+        }
+    }
+
+    func saveNewWorkspaceAndConnect(
+        _ setup: ConnectionSetupState,
+        serverID: SavedServer.ID,
+        action: SetupAction
+    ) async {
+        guard isCurrentSetupAction(action) else { return }
+        switch TmuxConnectionDraftValidator.validateWorkspace(
+            setup.draft,
+            serverID: serverID,
+            existingWorkspaceID: nil
+        ) {
+        case .invalid(let validation):
+            connectionSetup = setupWithValidation(validation, from: setup)
+
+        case .valid(let submission):
+            do {
+                guard let server = library.server(id: serverID) else {
+                    finishSetupSession(action.setupID)
+                    if state == .library {
+                        scheduleLibrarySSHPrewarm(snapshot: library)
+                    }
+                    return
+                }
+
+                cancelLibrarySSHPrewarm()
+                try await dependencies.profileRepository.saveWorkspace(submission.workspace)
+                updateLibrary(try await dependencies.profileRepository.loadSnapshot())
+
+                await loadCachedTmuxConfig(for: server)
+                let sshAuth = try await resolveSSHAuth(for: server)
+
+                finishSetupSession(action.setupID)
+                activate(
+                    server: server,
+                    workspace: submission.workspace,
+                    sshAuth: sshAuth,
+                    opening: .create
+                )
+            } catch {
+                transitionToFailed(error)
+            }
+        }
+    }
+
+    /// The menu renamed a session in tmux: its saved workspace takes tmux's name for it, so the session reattaches
+    /// by that name, and so does the open session's target. A save that fails leaves the old name, logged.
+    func recordRenamedSession(_ id: SavedWorkspace.ID, to name: String) async {
+        guard var workspace = library.workspace(id: id), workspace.sessionName != name else { return }
+        workspace.sessionName = name
+        do {
+            try await dependencies.profileRepository.saveWorkspace(workspace)
+            updateLibrary(try await dependencies.profileRepository.loadSnapshot())
+            VoiceMuxActiveSessionCollection.refreshWorkspace(workspace, in: &activeSessions)
+        } catch {
+            let nsError = error as NSError
+            VoiceMuxLog.error(.app, "menu.renameSession.saveFailed", ["domain": nsError.domain, "code": nsError.code])
+        }
+    }
+
+    func saveWorkspace(
+        _ setup: ConnectionSetupState,
+        serverID: SavedServer.ID,
+        workspaceID: SavedWorkspace.ID,
+        action: SetupAction
+    ) async {
+        guard isCurrentSetupAction(action) else { return }
+        switch TmuxConnectionDraftValidator.validateWorkspace(
+            setup.draft,
+            serverID: serverID,
+            existingWorkspaceID: workspaceID
+        ) {
+        case .invalid(let validation):
+            connectionSetup = setupWithValidation(validation, from: setup)
+
+        case .valid(let submission):
+            do {
+                cancelLibrarySSHPrewarm()
+                var workspace = submission.workspace
+                if let existing = library.workspace(id: workspaceID) {
+                    workspace.lastOpenedAt = existing.lastOpenedAt
+                }
+
+                try await dependencies.profileRepository.saveWorkspace(workspace)
+                updateLibrary(try await dependencies.profileRepository.loadSnapshot())
+                closePreparedTransport(for: workspace.id)
+                VoiceMuxActiveSessionCollection.refreshWorkspace(
+                    workspace,
+                    in: &activeSessions
+                )
+                finishSetupSession(action.setupID)
+                scheduleLibrarySSHPrewarm(snapshot: library)
+            } catch {
+                transitionToFailed(error)
+            }
+        }
+    }
+
+    func setupWithValidation(
+        _ validation: TmuxConnectionDraftValidation,
+        from setup: ConnectionSetupState
+    ) -> ConnectionSetupState {
+        var updated = setup
+        updated.validation = validation
+        updated.submissionIssue = nil
+        return updated
+    }
+
+    func setupWithSubmissionIssue(
+        _ issue: ConnectionSetupState.SubmissionIssue,
+        from setup: ConnectionSetupState
+    ) -> ConnectionSetupState {
+        var updated = setup
+        updated.submissionIssue = issue
+        return updated
+    }
+}
