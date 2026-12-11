@@ -151,7 +151,7 @@ final class VoiceMuxRootModel {
 
     /// Each server's `@voicemux-*` tmux options, parsed, by server ID: the cached ones until the session's first
     /// read, then the live ones. A server that opts out (`usesTmuxConfig` off) has none.
-    private(set) var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
+    var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
         didSet { followOnScreenTerminalSettings() }
     }
 
@@ -170,7 +170,7 @@ final class VoiceMuxRootModel {
     let composerWords: TmuxComposerWords
 
     /// Whether each workspace's window was split when last seen, which a cold attach is sized by.
-    private let windowSplitMemory: TmuxWindowSplitMemory
+    let windowSplitMemory: TmuxWindowSplitMemory
 
     /// Each server's words file being read, by the path it was asked for.
     private var wordsFileLoads: [UUID: (path: String, task: Task<Void, Never>)] = [:]
@@ -347,7 +347,7 @@ final class VoiceMuxRootModel {
     }
 
     /// Counts the focused panes' app changes, which `focusedProfile(for:)` reads so its views follow them.
-    private var focusedPaneAppRevision = 0
+    var focusedPaneAppRevision = 0
 
     /// The app in the session's focused pane, which names its toolbar profile; nil until the pane's app is known.
     func focusedProfile(for session: ActiveTerminalSession) -> String? {
@@ -462,18 +462,18 @@ final class VoiceMuxRootModel {
 
     let dependencies: VoiceMuxAppDependencies
 
-    private let preparedTransportCoordinator: VoiceMuxPreparedTransportCoordinator
+    let preparedTransportCoordinator: VoiceMuxPreparedTransportCoordinator
 
     let librarySSHPrewarmCoordinator: VoiceMuxLibrarySSHPrewarmCoordinator
 
-    private let terminalScreenModelFactory: TerminalScreenModelFactory
+    let terminalScreenModelFactory: TerminalScreenModelFactory
 
     var terminalRuntimes: [TerminalRuntimeAttemptKey: TerminalRuntime] = [:]
 
     var currentAppLifecyclePhase: GhosttyAppLifecyclePhase?
 
     /// Set on going to the background, cleared by the connection check on return.
-    private var hasBeenInBackground = false
+    var hasBeenInBackground = false
 
     /// Sessions that went to the background and have not had their foreground retry since. A retry started in
     /// the background can still be connecting when the app returns, so the runtime has no failure to report
@@ -584,68 +584,6 @@ final class VoiceMuxRootModel {
         }
     }
 
-    func reconnectActiveSession(
-        _ id: SavedWorkspace.ID,
-        source: TerminalReconnectSource
-    ) {
-        guard let currentSession = VoiceMuxActiveSessionCollection.session(id, in: activeSessions) else {
-            // The session closed under the button (or another screen's), so there is nothing to reconnect.
-            logger.log(.error, .reconnect, "reconnect.failed", [
-                "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
-            ], error: ReconnectError.sessionNotOpen)
-            state = .library
-            return
-        }
-
-        GhosttyRuntimeTrace.flowBegin(
-            sessionReconnectFlowID(id),
-            event: "model.reconnect.begin",
-            fields: [
-                "source": source.traceLabel,
-                "workspaceID": id.uuidString,
-            ]
-        )
-        reconnectLog.record("reconnect.begin", [
-            ("session", VoiceMuxReconnectLog.sessionTag(id)),
-            ("source", source.traceLabel),
-        ])
-        VoiceMuxLog.info(.reconnect, "begin", [
-            "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
-        ])
-        cancelLibrarySSHPrewarm()
-        closePreparedTransport(for: id)
-        closePreparedTransports(
-            forServerID: currentSession.target.server.id,
-            excludingWorkspaceID: id
-        )
-        guard let session = VoiceMuxActiveSessionCollection.runtimeReplacementSession(
-            workspaceID: id,
-            source: source,
-            in: activeSessions
-        ) else {
-            logger.log(.error, .reconnect, "reconnect.failed", [
-                "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
-            ], error: ReconnectError.sessionNotOpen)
-            state = .library
-            return
-        }
-        prepareTmuxTransport(for: session.target, reason: .reconnect)
-        keepLastScreen(of: currentSession, reconnectingFrom: source)
-        replaceTerminalRuntime(for: session)
-        VoiceMuxActiveSessionCollection.replaceRuntime(with: session, in: &activeSessions)
-        state = .terminal(id)
-        applyCurrentAppLifecyclePhase(to: session)
-        GhosttyRuntimeTrace.flowEvent(
-            sessionReconnectFlowID(id),
-            event: "model.reconnect.recreated",
-            fields: [
-                "instanceID": session.instanceID.uuidString,
-                "source": source.traceLabel,
-                "workspaceID": id.uuidString,
-            ]
-        )
-    }
-
     /// The reconnected session's new screen has drawn its panes, so the last screen it kept gives way to it and
     /// what was typed meanwhile is offered. Until then the last screen stays, even once connected, so the user
     /// never sees an empty, opening screen, and keys keep going to the held input.
@@ -700,150 +638,6 @@ final class VoiceMuxRootModel {
                 }
             }
         }
-    }
-
-    func handleTerminalRuntimeStateUpdate(
-        _ update: TerminalRuntimeStateUpdate
-    ) -> ActiveSessionRuntimeTransitionOutcome {
-        let update = Self.markingOffline(update, isNetworkUsable: networkPathObserver.isUsable)
-        let outcome = VoiceMuxActiveSessionCollection.applyRuntimeStateUpdate(
-            update,
-            to: &activeSessions,
-            requestedReconnectSource: automaticReconnectSource(for: update)
-        )
-        traceTerminalRuntimeStateUpdate(update, outcome: outcome)
-        logTerminalRuntimeStateUpdate(update, outcome: outcome)
-        switch outcome {
-        case .applied(.connected),
-             .automaticReconnectStarted(_, .connected),
-             .automaticReconnectSkipped(_, .connected):
-            if let session = VoiceMuxActiveSessionCollection.session(
-                update.workspaceID,
-                in: activeSessions
-            ) {
-                // The last screen stays until the new screen draws (`handleReconnectedScreenDrawn`). What was
-                // typed while offline then goes to the composer, to be sent only if the user sends it.
-                offerHeldInputIfSelected(session.id)
-                // Only a tmux session has a viewport to claim.
-                if case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] {
-                    claimActiveTmuxViewportIfSelectedAndActive(model, for: session)
-                }
-                let serverID = session.target.server.id
-                let backend = session.target.workspace.backend
-                var discovery = sessionDiscovery(for: serverID)
-                let previousPhase = discovery[backend].phase
-                discovery[backend] = discovery[backend]
-                    .confirmingExistingSession(named: session.target.workspace.sessionName)
-                sessionDiscoveries[serverID] = discovery
-                if previousPhase == .failed || discovery.hasIdleBackend {
-                    refreshSessions(for: serverID)
-                }
-            }
-        case .applied(.disconnected(let reason)) where reason.kind == .sessionEnded:
-            // The server's list no longer has it.
-            if let session = VoiceMuxActiveSessionCollection.session(update.workspaceID, in: activeSessions) {
-                refreshSessions(for: session.target.server.id)
-            }
-        case .missingSession, .staleInstance, .applied,
-             .automaticReconnectStarted, .automaticReconnectSkipped:
-            break
-        }
-        // A session that settles failed, with no retry coming, drops its last screen under the error panel. What
-        // was typed stays, for a manual reconnect to offer. In the background a retry is still to come: returning
-        // to the foreground tries again, and that retry shows the last screen under its pill.
-        switch outcome {
-        case .applied(.disconnected(let reason)), .automaticReconnectSkipped(_, .disconnected(let reason)):
-            let foregroundRetryComing = currentAppLifecyclePhase != .active && reason.allowsForegroundReconnect
-            if !foregroundRetryComing {
-                thawLastScreen(update.workspaceID, reason: "settled_failure")
-            }
-        default:
-            break
-        }
-        switch outcome {
-        case .automaticReconnectStarted(.foreground, _):
-            foregroundReconnectOwed.remove(update.workspaceID)
-        case .applied(.connected), .automaticReconnectStarted(_, .connected), .automaticReconnectSkipped(_, .connected):
-            // Back and connected in the foreground: nothing is owed. Connected in the background, the return is
-            // still to come.
-            if currentAppLifecyclePhase == .active {
-                foregroundReconnectOwed.remove(update.workspaceID)
-            }
-        default:
-            break
-        }
-        if case .automaticReconnectStarted(let source, _) = outcome {
-            reconnectActiveSession(update.workspaceID, source: source)
-        }
-        return outcome
-    }
-
-    func handleAppLifecyclePhase(_ phase: GhosttyAppLifecyclePhase) {
-        if phase != currentAppLifecyclePhase {
-            reconnectLog.record("phase", [("phase", "\(phase)")])
-            VoiceMuxLog.info(.app, "lifecycle.phase", [
-                "phase": "\(phase)", "sessions": activeSessions.count,
-                "footprint_mb": VoiceMuxSystemConditionLog.footprintMegabytes(),
-            ])
-        }
-        currentAppLifecyclePhase = phase
-        if phase == .background {
-            // The app may not come back: what was logged, and the draft being written, reach the disk now.
-            VoiceMuxLog.flush()
-            composerDrafts?.flush()
-            hasBeenInBackground = true
-            foregroundReconnectOwed = Set(activeSessions.map(\.id))
-            for index in activeSessions.indices {
-                activeSessions[index].allowForegroundReconnect()
-            }
-            cancelAllSessionRefreshes()
-            endTextAgentConversation(reason: "App went to the background")
-            // The audio background mode keeps the app running for voice, so dictation would keep recording.
-            Task { [composer] in await composer.finishDictation() }
-        }
-        // A connection can die silently while the app is suspended (the network changed, a router dropped it), and
-        // a tmux session would otherwise find out only when TCP gives up, minutes later. Offline, the check waits
-        // for the network to come back (the path observer runs it then).
-        if phase == .active, hasBeenInBackground, networkPathObserver.isUsable {
-            hasBeenInBackground = false
-            let dependencies = dependencies
-            Task { await dependencies.checkSSHConnections(reason: "foreground") }
-        }
-        // Going to the background cancels discovery, leaving a server's first check undone; it resumes on return.
-        if phase == .active {
-            for server in library.servers where sessionDiscovery(for: server.id).hasIdleBackend {
-                refreshSessions(for: server.id)
-            }
-        }
-        let runtimes = Array(terminalRuntimes.values)
-        for runtime in runtimes {
-            runtime.handleAppLifecyclePhase(phase)
-        }
-        for carryover in reconnectCarryovers.values {
-            carryover.liveTerminal?.setAppActive(phase == .active)
-        }
-
-        guard phase == .active,
-              connectionSetup == nil,
-              case .terminal(let selectedID) = state,
-              let session = VoiceMuxActiveSessionCollection.session(
-                  selectedID,
-                  in: activeSessions
-              ),
-              case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]
-        else { return }
-        model.terminalScreenAdapter.reclaimActiveTmuxViewport()
-    }
-
-    private func claimActiveTmuxViewportIfSelectedAndActive(
-        _ model: TmuxScreenModel,
-        for session: ActiveTerminalSession
-    ) {
-        guard currentAppLifecyclePhase == .active,
-              connectionSetup == nil,
-              state == .terminal(session.id)
-        else { return }
-        model.terminalScreenAdapter.claimActiveTmuxViewportIfNeeded()
     }
 
     /// Edits this device's settings. A setting a server's tmux options can set that the edit changes becomes this
@@ -1030,108 +824,6 @@ final class VoiceMuxRootModel {
         terminalSettingsSaveFailed = false
     }
 
-    func makeTransport(for target: SessionTarget) -> any TmuxControlTransport {
-        preparedTransportCoordinator.claimOrCreateTransport(for: target)
-    }
-
-    /// Gives each session on `serverID` (every session when nil) its server's effective settings.
-    private func applyTerminalSettingsToActiveSessions(onServer serverID: SavedServer.ID? = nil) {
-        VoiceMuxActiveSessionCollection.refreshTerminalSettings(in: &activeSessions, onServer: serverID) { server in
-            effectiveTerminalSettings(serverID: server.id)
-        }
-
-        for session in activeSessions where serverID == nil || session.target.server.id == serverID {
-            let key = TerminalRuntimeAttemptKey(session: session)
-            guard let runtime = terminalRuntimes[key] else { continue }
-            do {
-                try runtime.applyTerminalSettings(session.target.terminalSettings)
-            } catch {
-                VoiceMuxLog.error(.settings, "terminalSettings.applyFailed", error: error)
-            }
-        }
-    }
-
-    /// A runtime's target is fixed when it's made, so a disconnected one is replaced to take the
-    /// server's new profile.
-    func refreshDisconnectedTerminalRuntimes(serverID: SavedServer.ID) {
-        for session in activeSessions where session.target.server.id == serverID {
-            let key = TerminalRuntimeAttemptKey(session: session)
-            guard terminalRuntimes[key]?.isDisconnected == true else { continue }
-            replaceTerminalRuntime(for: session)
-            applyCurrentAppLifecyclePhase(to: session)
-        }
-    }
-
-    func terminalRuntime(for session: ActiveTerminalSession) -> TerminalRuntime {
-        let key = TerminalRuntimeAttemptKey(session: session)
-        guard let runtime = terminalRuntimes[key] else {
-            preconditionFailure("Missing terminal runtime for active runtime attempt")
-        }
-        return runtime
-    }
-
-    func hasTerminalRuntime(for session: ActiveTerminalSession) -> Bool {
-        terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] != nil
-    }
-
-    func closePreparedTransport(for workspaceID: SavedWorkspace.ID) {
-        preparedTransportCoordinator.remove(workspaceID: workspaceID)
-    }
-
-    func closePreparedTransports(forServerID serverID: SavedServer.ID) {
-        closePreparedTransports(forServerID: serverID, excludingWorkspaceID: nil)
-    }
-
-    func closePreparedTransports(
-        forServerID serverID: SavedServer.ID,
-        excludingWorkspaceID: SavedWorkspace.ID?
-    ) {
-        preparedTransportCoordinator.remove(
-            serverID: serverID,
-            excludingWorkspaceID: excludingWorkspaceID
-        )
-    }
-
-    func activate(
-        server: SavedServer,
-        workspace: SavedWorkspace,
-        sshAuth: ResolvedSSHAuth,
-        opening: SessionOpening = .attach
-    ) {
-        let flow = sessionOpenFlowID(workspace.id)
-        GhosttyRuntimeTrace.flowEvent(
-            flow,
-            event: "model.activate.begin",
-            fields: [
-                "server": server.displayName,
-                "session": workspace.sessionName,
-                "workspaceID": workspace.id.uuidString,
-            ]
-        )
-        cancelLibrarySSHPrewarm()
-        closePreparedTransports(forServerID: server.id, excludingWorkspaceID: workspace.id)
-        var target = target(server: server, workspace: workspace, sshAuth: sshAuth)
-        target.opening = opening
-        let activeSession = ActiveTerminalSession(target: target)
-        prepareTmuxTransport(for: target, reason: .activation)
-        replaceTerminalRuntime(for: activeSession)
-        VoiceMuxActiveSessionCollection.upsertActivatedSession(
-            activeSession,
-            in: &activeSessions
-        )
-
-        state = .terminal(workspace.id)
-        applyCurrentAppLifecyclePhase(to: activeSession)
-        GhosttyRuntimeTrace.flowEvent(
-            flow,
-            event: "model.activate.end",
-            fields: [
-                "activeSessions": "\(activeSessions.count)",
-                "workspaceID": workspace.id.uuidString,
-            ]
-        )
-    }
-
     /// Turns a saved server's tmux config on or off, as Edit Server's switch does, without its other fields.
     func setUsesTmuxConfig(_ isOn: Bool, forServer id: SavedServer.ID) async throws {
         guard var server = library.server(id: id) else { throw SavedServerLookupError.notFound }
@@ -1160,86 +852,11 @@ final class VoiceMuxRootModel {
         )
     }
 
-    private func replaceTerminalRuntime(for session: ActiveTerminalSession) {
-        let previous = terminalRuntimes.first(where: {
-            $0.key.workspaceID == session.id
-        })?.value
-        stopTerminalRuntimes(workspaceID: session.id, reason: .replacedByNewAttempt)
-        let key = TerminalRuntimeAttemptKey(session: session)
-        let onRuntimeStateChange: (TerminalRuntimeStateUpdate) -> Void = { [weak self] update in
-            guard let self else { return }
-            _ = self.handleTerminalRuntimeStateUpdate(update)
-        }
-        let runtime: TerminalRuntime
-        switch session.target.workspace.backend {
-        case .tmux:
-            // Carry the previous attempt's viewport into the replacement so
-            // it attaches already sized (captures land at this width).
-            var carriedClientSize: TmuxSessionController.ClientSize?
-            // Whether that size was for a split window, so the replacement keeps it until tmux's topology comes.
-            var carriedWindowIsSplit: Bool?
-            // tmux keeps no kitty image data, so the new client takes the images the previous one was sent. The
-            // previous controller keeps its client for it past its own stop (`TmuxSessionController.takeKittyImages`).
-            var kittyImageSource: TmuxSessionController?
-            if case .tmux(let previousModel)? = previous {
-                carriedClientSize = previousModel.carriedClientSize
-                carriedWindowIsSplit = previousModel.clientSizePolicy?.isSplit
-                kittyImageSource = previousModel.session?.controller
-                if kittyImageSource == nil {
-                    // Stopped before it was replaced, so its client and the kitty uploads in it are gone.
-                    VoiceMuxLog.warning(.reconnect, "kittyImages.carrySkipped", ["reason": "no_source", "hops": 0])
-                }
-            }
-            // A cold attach goes by how the window was last seen, as a reconnect goes by its old session's.
-            carriedWindowIsSplit = carriedWindowIsSplit ?? windowSplitMemory.isSplit(workspaceID: session.id)
-            let transportFactory: TmuxScreenModel.TransportFactory = { [preparedTransportCoordinator] target in
-                preparedTransportCoordinator.claimOrCreateTransport(for: target)
-            }
-            let screen = terminalScreenModelFactory(
-                session.target,
-                session.instanceID,
-                transportFactory,
-                onRuntimeStateChange,
-                carriedClientSize,
-                kittyImageSource
-            )
-            screen.carriedWindowIsSplit = carriedWindowIsSplit
-            let workspaceID = session.id
-            screen.onShownWindowSplit = { [windowSplitMemory] isSplit in
-                windowSplitMemory.remember(isSplit, workspaceID: workspaceID)
-            }
-            let serverID = session.target.server.id
-            screen.onTmuxOptions = { [weak self] options in
-                self?.receiveTmuxOptions(options, serverID: serverID)
-            }
-            screen.onSessionsChanged = { [weak self] in self?.tmuxSessionsChanged(serverID: serverID) }
-            // From the start, not once the screen is drawn: a refusal that comes first would be lost.
-            screen.onShellHistoryHookSupport = { [weak self] supported in
-                self?.setShellHistoryHookSupport(supported, serverID: serverID)
-            }
-            // The toolbar draws from the focused pane's app, so the screen redraws when it changes.
-            screen.onFocusedPaneAppChange = { [weak self] in self?.focusedPaneAppRevision &+= 1 }
-            screen.applyPaneAppConfig(tmuxConfigs[serverID])
-            screen.setUsesTmuxConfig((library.server(id: serverID) ?? session.target.server).usesTmuxConfig)
-            runtime = .tmux(screen)
-        }
-        terminalRuntimes[key] = runtime
-        runtime.setSelected(state == .terminal(session.id))
-        refreshAgentContext()
-    }
-
-    private func applyCurrentAppLifecyclePhase(to session: ActiveTerminalSession) {
-        if let currentAppLifecyclePhase {
-            terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?
-                .handleAppLifecyclePhase(currentAppLifecyclePhase)
-        }
-    }
-
     // MARK: - tmux config
 
     /// A session's monitor read its server's `@voicemux-*` options: they are cached and applied to that server's
     /// sessions. A server that opts out drops them and its cache.
-    private func receiveTmuxOptions(_ options: [String: String], serverID: SavedServer.ID) {
+    func receiveTmuxOptions(_ options: [String: String], serverID: SavedServer.ID) {
         // A server deleted while its session read is gone; caching its options would bring its file back.
         guard let server = library.server(id: serverID) else { return }
         guard server.usesTmuxConfig else {
@@ -1534,14 +1151,14 @@ final class VoiceMuxRootModel {
 
     /// A voice conversation keeps going in the background; a text one ends and hides at once, so the dock
     /// does not flash its end line when the app comes back.
-    private func endTextAgentConversation(reason: String) {
+    func endTextAgentConversation(reason: String) {
         guard agent.mode == .text, agent.phase == .live || agent.phase == .connecting else { return }
         agent.presentation = .hidden
         Task { [agent] in await agent.end(reason: reason) }
     }
 
     /// Recomputes `agentContext` from what the root shows and tells a live conversation what changed.
-    private func refreshAgentContext() {
+    func refreshAgentContext() {
         let shown = shownTerminal()
         followAgentContext(of: shown?.runtime)
         // The highlights follow the session and window on screen, which the context follows too.
@@ -1697,148 +1314,6 @@ final class VoiceMuxRootModel {
             break
         }
         return snapshot
-    }
-
-    /// The root shows the selected session, outside Home; another session and Home hide it, and the
-    /// sheets over it don't.
-    private func reconcileRuntimeSelection() {
-        for session in activeSessions {
-            terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?
-                .setSelected(state == .terminal(session.id))
-        }
-    }
-
-    func stopTerminalRuntimes(
-        workspaceID: SavedWorkspace.ID,
-        reason: TerminalRuntimeStopReason = .sessionEnded
-    ) {
-        stopTerminalRuntimes(reason: reason) { key, _ in
-            key.workspaceID == workspaceID
-        }
-    }
-
-    func stopTerminalRuntimes(serverID: SavedServer.ID) {
-        stopTerminalRuntimes { key, _ in
-            return activeSessions.contains {
-                $0.id == key.workspaceID && $0.target.server.id == serverID
-            }
-        }
-    }
-
-    private func stopAllTerminalRuntimes() {
-        stopTerminalRuntimes { _, _ in true }
-    }
-
-    func stopTerminalRuntimes(
-        reason: TerminalRuntimeStopReason = .sessionEnded,
-        where shouldStop: (TerminalRuntimeAttemptKey, TerminalRuntime) -> Bool
-    ) {
-        let removed = terminalRuntimes.filter(shouldStop)
-        for key in removed.keys {
-            terminalRuntimes[key] = nil
-        }
-        // A session that ends takes its kept terminal with it. A new attempt leaves it to the reconnect.
-        if reason == .sessionEnded {
-            for key in removed.keys {
-                thawLastScreen(key.workspaceID, reason: "session_ended")
-            }
-        }
-        for runtime in removed.values {
-            // Teardown ordering (surface unregister/free before terminal
-            // release, link before controller) is owned by the model; the
-            // task retains it until shutdown completes.
-            Task { await runtime.stop(reason) }
-        }
-    }
-
-    func transitionToFailed(_ error: any Error) {
-        VoiceMuxLog.error(.app, "failed", ["sessions": activeSessions.count], error: error)
-        finishSetupSession(currentSetupID)
-        stopAllTerminalRuntimes()
-        activeSessions.removeAll()
-        state = .failed(String(describing: error))
-    }
-
-    private func logTerminalRuntimeStateUpdate(
-        _ update: TerminalRuntimeStateUpdate,
-        outcome: ActiveSessionRuntimeTransitionOutcome
-    ) {
-        let outcomeLabel: String = switch outcome {
-        case .missingSession: "missing_session"
-        case .staleInstance: "stale"
-        case .applied: "applied"
-        case .automaticReconnectStarted(let source, _): "reconnect_started_\(source.traceLabel)"
-        case .automaticReconnectSkipped(let source, _): "reconnect_skipped_\(source.traceLabel)"
-        }
-        // Readiness reports come with every redraw while connecting; only those that change the outcome matter.
-        if update.source == .readiness, case .applied = outcome, update.state != .connected { return }
-        reconnectLog.record("runtimeState", [
-            ("session", VoiceMuxReconnectLog.sessionTag(update.workspaceID)),
-            ("source", update.source.traceLabel),
-            ("state", update.state.traceLabel),
-            ("outcome", outcomeLabel),
-            ("frame", reconnectCarryovers[update.workspaceID]?.hasFrozenFrame == true ? "kept" : "none"),
-        ])
-    }
-
-    private func traceTerminalRuntimeStateUpdate(
-        _ update: TerminalRuntimeStateUpdate,
-        outcome: ActiveSessionRuntimeTransitionOutcome
-    ) {
-        switch outcome {
-        case .missingSession:
-            GhosttyRuntimeTrace.flowEventIfActive(
-                sessionOpenFlowID(update.workspaceID),
-                event: "model.runtimeState.missingSession",
-                fields: ["instanceID": update.instanceID.uuidString]
-            )
-        case .staleInstance(let currentInstanceID, let staleInstanceID):
-            GhosttyRuntimeTrace.flowEventIfActive(
-                sessionOpenFlowID(update.workspaceID),
-                event: "model.runtimeState.stale",
-                fields: [
-                    "currentInstanceID": currentInstanceID.uuidString,
-                    "staleInstanceID": staleInstanceID.uuidString,
-                ]
-            )
-        case .applied(let state),
-             .automaticReconnectStarted(_, let state),
-             .automaticReconnectSkipped(_, let state):
-            var fields = [
-                "instanceID": update.instanceID.uuidString,
-                "source": update.source.traceLabel,
-                "state": state.traceLabel,
-                "workspaceID": update.workspaceID.uuidString,
-            ]
-            // Most kinds have the same words on the session's screen each time; this is what went wrong.
-            if let reason = state.disconnectedReason {
-                fields["reason"] = reason.message
-            }
-            GhosttyRuntimeTrace.flowEventIfActive(
-                sessionOpenFlowID(update.workspaceID),
-                event: "model.runtimeState.applied",
-                fields: fields
-            )
-        }
-
-        if case .automaticReconnectSkipped(let source, _) = outcome {
-            GhosttyRuntimeTrace.flowEventIfActive(
-                sessionReconnectFlowID(update.workspaceID),
-                event: "model.reconnect.autoSkipped",
-                fields: [
-                    "reason": "already_attempted",
-                    "source": source.traceLabel,
-                    "workspaceID": update.workspaceID.uuidString,
-                ]
-            )
-        }
-    }
-
-    func prepareTmuxTransport(
-        for target: SessionTarget,
-        reason: VoiceMuxPreparedTransportPrepareReason
-    ) {
-        preparedTransportCoordinator.prepareTransport(for: target, reason: reason)
     }
 }
 
