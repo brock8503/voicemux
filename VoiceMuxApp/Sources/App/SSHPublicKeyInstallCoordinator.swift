@@ -216,54 +216,64 @@ final class SSHPublicKeyInstallCoordinator: ObservableObject {
         do {
             switch requestedPhase {
             case .preflight:
-                phase = .preflighting
-                let outcome = try await onPreflight(draft)
-                guard isCurrent(operationID) else { return }
-
-                switch outcome {
-                case .alreadyInstalled:
-                    password = ""
-                    phase = .alreadyInstalled
-                case .passwordRequired:
-                    passwordError = nil
-                    phase = .passwordRequired
-                }
-
+                try await runPreflight(operationID: operationID)
             case .append:
-                phase = .appending
                 submittedPassword = submittedPassword ?? password
-                password = ""
-                try await onAppend(draft, submittedPassword ?? "")
-                guard isCurrent(operationID) else { return }
-                submittedPassword = nil
-                passwordError = nil
-                await retry(
-                    .verify,
-                    operationID: operationID
-                )
-
+                try await runAppend(password: submittedPassword ?? "", operationID: operationID)
             case .verify:
-                phase = .verifying
-                try await onVerify(draft)
-                guard isCurrent(operationID) else { return }
-                password = ""
-                phase = .installed
+                try await runVerify(operationID: operationID)
             }
         } catch is CancellationError {
             return
         } catch TrustedHostStoreError.hostKeyTrustRequired(let challenge) {
             guard isCurrent(operationID) else { return }
-            if requestedPhase == .append, let submittedPassword {
-                password = submittedPassword
-            }
-            pendingTrust = PendingTrust(
-                challenge: challenge,
-                phase: requestedPhase
-            )
+            holdForTrust(challenge, phase: requestedPhase, submittedPassword: submittedPassword)
         } catch {
             guard isCurrent(operationID) else { return }
             handleFailure(error, during: requestedPhase)
         }
+    }
+
+    private func runPreflight(operationID: Int) async throws {
+        phase = .preflighting
+        let outcome = try await onPreflight(draft)
+        guard isCurrent(operationID) else { return }
+        switch outcome {
+        case .alreadyInstalled:
+            password = ""
+            phase = .alreadyInstalled
+        case .passwordRequired:
+            passwordError = nil
+            phase = .passwordRequired
+        }
+    }
+
+    /// Appends the key with `password`, cleared from the field first, then verifies it.
+    private func runAppend(password submittedPassword: String, operationID: Int) async throws {
+        phase = .appending
+        password = ""
+        try await onAppend(draft, submittedPassword)
+        guard isCurrent(operationID) else { return }
+        passwordError = nil
+        await retry(.verify, operationID: operationID)
+    }
+
+    private func runVerify(operationID: Int) async throws {
+        phase = .verifying
+        try await onVerify(draft)
+        guard isCurrent(operationID) else { return }
+        password = ""
+        phase = .installed
+    }
+
+    /// Waits for the user to trust the server's key, with an append's password back in the field for its retry.
+    private func holdForTrust(
+        _ challenge: SSHHostKeyTrustChallenge, phase requestedPhase: PendingTrust.Phase, submittedPassword: String?
+    ) {
+        if requestedPhase == .append, let submittedPassword {
+            password = submittedPassword
+        }
+        pendingTrust = PendingTrust(challenge: challenge, phase: requestedPhase)
     }
 
     private func isCurrent(_ operationID: Int) -> Bool {
