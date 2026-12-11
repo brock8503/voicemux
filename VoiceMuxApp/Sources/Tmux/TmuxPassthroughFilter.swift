@@ -143,130 +143,6 @@ struct TmuxPassthroughFilter {
         }
     }
 
-    private static func read(_ byte: UInt8, into pane: inout Pane, out: inout [UInt8], cuts: inout Cuts) {
-        switch pane.state {
-        case .ground:
-            out.append(byte)
-            if byte == esc { pane.state = .prefix(0) }
-        case .prefix(let matched):
-            out.append(byte)
-            if byte == prefix[matched] {
-                pane.state = matched + 1 == prefix.count ? .inner : .prefix(matched + 1)
-            } else {
-                pane.state = byte == esc ? .prefix(0) : .ground
-            }
-        case .inner:
-            if byte == esc {
-                pane.state = .innerEscape
-            } else {
-                out.append(byte)
-            }
-        case .innerEscape:
-            switch byte {
-            case esc:
-                out.append(contentsOf: [esc, esc])
-                pane.state = .inner
-            case backslash:
-                out.append(contentsOf: [esc, backslash])
-                out.append(contentsOf: pane.held)
-                pane.held.removeAll()
-                pane.state = .ground
-            default:
-                cuts.sequences += 1
-                pane.sequence = [esc, byte]
-                switch byte {
-                case UInt8(ascii: "["): pane.state = .foreign(.csi)
-                case UInt8(ascii: "]"): pane.state = .foreign(.osc)
-                case UInt8(ascii: "P"), UInt8(ascii: "_"), UInt8(ascii: "^"), UInt8(ascii: "X"):
-                    pane.state = .foreign(.string)
-                case 0x20...0x2F: pane.state = .foreign(.escape)
-                case 0x30...0x7E: endSequence(&pane, cuts: &cuts)
-                default:
-                    // An ESC before a control character: the ESC alone is the program's.
-                    pane.sequence = [esc]
-                    endSequence(&pane, cuts: &cuts)
-                    read(byte, into: &pane, out: &out, cuts: &cuts)
-                }
-            }
-        case .foreign(let kind):
-            pane.sequence.append(byte)
-            switch kind {
-            case .csi:
-                if (0x40...0x7E).contains(byte) { endSequence(&pane, cuts: &cuts) }
-            case .escape:
-                if !(0x20...0x2F).contains(byte) { endSequence(&pane, cuts: &cuts) }
-            case .osc, .string:
-                if byte == esc {
-                    pane.state = .foreignEscape(kind)
-                } else if kind == .osc, byte == bel {
-                    endSequence(&pane, cuts: &cuts)
-                }
-            }
-            if case .foreign = pane.state, pane.sequence.count >= sequenceLimit { endSequence(&pane, cuts: &cuts) }
-        case .foreignEscape(let kind):
-            pane.sequence.append(byte)
-            if byte == backslash {
-                endSequence(&pane, cuts: &cuts)
-            } else if byte != esc {
-                pane.state = .foreign(kind)
-            }
-        case .afterForeign:
-            if byte == esc {
-                pane.state = .gapEscape
-            } else {
-                pane.gap.append(byte)
-                if pane.gap.count >= gapLimit {
-                    resolveGap(&pane, out: &out, cuts: &cuts)
-                    pane.state = .inner
-                }
-            }
-        case .gapEscape:
-            if byte == esc || byte == backslash {
-                // The upload's own ESC: the text before it ends where a payload's bytes go on.
-                resolveGap(&pane, out: &out, cuts: &cuts)
-            } else if pane.gap.count < sameWriteGap {
-                // The program's next sequence, close by: all between is the program's.
-                pane.held.append(contentsOf: pane.gap)
-                cuts.bytes += pane.gap.count
-                pane.gap.removeAll()
-            } else {
-                resolveGap(&pane, out: &out, cuts: &cuts)
-            }
-            pane.state = .innerEscape
-            read(byte, into: &pane, out: &out, cuts: &cuts)
-        }
-    }
-
-    private static func endSequence(_ pane: inout Pane, cuts: inout Cuts) {
-        pane.held.append(contentsOf: pane.sequence)
-        cuts.bytes += pane.sequence.count
-        pane.sequence.removeAll()
-        pane.state = .afterForeign
-    }
-
-    /// The bytes after a foreign sequence: the program's text first, through the last byte a kitty payload never
-    /// has, then the payload again.
-    private static func resolveGap(_ pane: inout Pane, out: inout [UInt8], cuts: inout Cuts) {
-        if let last = pane.gap.lastIndex(where: { !isPayloadByte($0) }) {
-            pane.held.append(contentsOf: pane.gap[...last])
-            cuts.bytes += last + 1
-            out.append(contentsOf: pane.gap[(last + 1)...])
-        } else {
-            out.append(contentsOf: pane.gap)
-        }
-        pane.gap.removeAll()
-    }
-
-    private static func isPayloadByte(_ byte: UInt8) -> Bool {
-        switch byte {
-        case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
-             UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "+"), UInt8(ascii: "/"), UInt8(ascii: "="):
-            return true
-        default:
-            return false
-        }
-    }
-
     private static let escapedStart = Array(#"\033Ptmux;"#.utf8)
 
     /// Whether an escaped payload has no passthrough start, whole or begun at its end.
@@ -310,5 +186,164 @@ struct TmuxPassthroughFilter {
             value = value * 8 + Int(digit - UInt8(ascii: "0"))
         }
         return value <= 0xFF ? UInt8(value) : nil
+    }
+}
+
+/// Reading a pane's bytes, one state at a time.
+extension TmuxPassthroughFilter {
+    private static func read(_ byte: UInt8, into pane: inout Pane, out: inout [UInt8], cuts: inout Cuts) {
+        switch pane.state {
+        case .ground:
+            out.append(byte)
+            if byte == esc { pane.state = .prefix(0) }
+        case .prefix(let matched):
+            out.append(byte)
+            pane.state = afterPrefix(matched, byte)
+        case .inner:
+            if byte == esc {
+                pane.state = .innerEscape
+            } else {
+                out.append(byte)
+            }
+        case .innerEscape:
+            readAfterInnerESC(byte, into: &pane, out: &out, cuts: &cuts)
+        case .foreign(let kind):
+            readForeign(byte, kind: kind, into: &pane, cuts: &cuts)
+        case .foreignEscape(let kind):
+            readForeignESC(byte, kind: kind, into: &pane, cuts: &cuts)
+        case .afterForeign:
+            readAfterForeign(byte, into: &pane, out: &out, cuts: &cuts)
+        case .gapEscape:
+            readAfterGapESC(byte, into: &pane, out: &out, cuts: &cuts)
+        }
+    }
+
+    /// The state after `matched` bytes of `Ptmux;` and then `byte`.
+    private static func afterPrefix(_ matched: Int, _ byte: UInt8) -> State {
+        if byte == prefix[matched] {
+            return matched + 1 == prefix.count ? .inner : .prefix(matched + 1)
+        }
+        return byte == esc ? .prefix(0) : .ground
+    }
+
+    /// The byte after an ESC inside an OSC or a string: `ESC \` ends it.
+    private static func readForeignESC(_ byte: UInt8, kind: Kind, into pane: inout Pane, cuts: inout Cuts) {
+        pane.sequence.append(byte)
+        if byte == backslash {
+            endSequence(&pane, cuts: &cuts)
+        } else if byte != esc {
+            pane.state = .foreign(kind)
+        }
+    }
+
+    /// The byte after a passthrough's ESC: a doubled ESC, the passthrough's end, or another program's sequence.
+    private static func readAfterInnerESC(_ byte: UInt8, into pane: inout Pane, out: inout [UInt8], cuts: inout Cuts) {
+        switch byte {
+        case esc:
+            out.append(contentsOf: [esc, esc])
+            pane.state = .inner
+        case backslash:
+            out.append(contentsOf: [esc, backslash])
+            out.append(contentsOf: pane.held)
+            pane.held.removeAll()
+            pane.state = .ground
+        default:
+            startForeign(byte, into: &pane, out: &out, cuts: &cuts)
+        }
+    }
+
+    /// Another program's sequence, begun with ESC and `byte`: read to its end by its kind.
+    private static func startForeign(_ byte: UInt8, into pane: inout Pane, out: inout [UInt8], cuts: inout Cuts) {
+        cuts.sequences += 1
+        pane.sequence = [esc, byte]
+        switch byte {
+        case UInt8(ascii: "["): pane.state = .foreign(.csi)
+        case UInt8(ascii: "]"): pane.state = .foreign(.osc)
+        case UInt8(ascii: "P"), UInt8(ascii: "_"), UInt8(ascii: "^"), UInt8(ascii: "X"):
+            pane.state = .foreign(.string)
+        case 0x20...0x2F: pane.state = .foreign(.escape)
+        case 0x30...0x7E: endSequence(&pane, cuts: &cuts)
+        default:
+            // An ESC before a control character: the ESC alone is the program's.
+            pane.sequence = [esc]
+            endSequence(&pane, cuts: &cuts)
+            read(byte, into: &pane, out: &out, cuts: &cuts)
+        }
+    }
+
+    private static func readForeign(_ byte: UInt8, kind: Kind, into pane: inout Pane, cuts: inout Cuts) {
+        pane.sequence.append(byte)
+        switch kind {
+        case .csi:
+            if (0x40...0x7E).contains(byte) { endSequence(&pane, cuts: &cuts) }
+        case .escape:
+            if !(0x20...0x2F).contains(byte) { endSequence(&pane, cuts: &cuts) }
+        case .osc, .string:
+            if byte == esc {
+                pane.state = .foreignEscape(kind)
+            } else if kind == .osc, byte == bel {
+                endSequence(&pane, cuts: &cuts)
+            }
+        }
+        if case .foreign = pane.state, pane.sequence.count >= sequenceLimit { endSequence(&pane, cuts: &cuts) }
+    }
+
+    private static func readAfterForeign(_ byte: UInt8, into pane: inout Pane, out: inout [UInt8], cuts: inout Cuts) {
+        if byte == esc {
+            pane.state = .gapEscape
+        } else {
+            pane.gap.append(byte)
+            if pane.gap.count >= gapLimit {
+                resolveGap(&pane, out: &out, cuts: &cuts)
+                pane.state = .inner
+            }
+        }
+    }
+
+    /// The byte after an ESC that ended a gap: the upload's own ESC, or the program's next sequence.
+    private static func readAfterGapESC(_ byte: UInt8, into pane: inout Pane, out: inout [UInt8], cuts: inout Cuts) {
+        if byte == esc || byte == backslash {
+            // The upload's own ESC: the text before it ends where a payload's bytes go on.
+            resolveGap(&pane, out: &out, cuts: &cuts)
+        } else if pane.gap.count < sameWriteGap {
+            // The program's next sequence, close by: all between is the program's.
+            pane.held.append(contentsOf: pane.gap)
+            cuts.bytes += pane.gap.count
+            pane.gap.removeAll()
+        } else {
+            resolveGap(&pane, out: &out, cuts: &cuts)
+        }
+        pane.state = .innerEscape
+        read(byte, into: &pane, out: &out, cuts: &cuts)
+    }
+
+    private static func endSequence(_ pane: inout Pane, cuts: inout Cuts) {
+        pane.held.append(contentsOf: pane.sequence)
+        cuts.bytes += pane.sequence.count
+        pane.sequence.removeAll()
+        pane.state = .afterForeign
+    }
+
+    /// The bytes after a foreign sequence: the program's text first, through the last byte a kitty payload never
+    /// has, then the payload again.
+    private static func resolveGap(_ pane: inout Pane, out: inout [UInt8], cuts: inout Cuts) {
+        if let last = pane.gap.lastIndex(where: { !isPayloadByte($0) }) {
+            pane.held.append(contentsOf: pane.gap[...last])
+            cuts.bytes += last + 1
+            out.append(contentsOf: pane.gap[(last + 1)...])
+        } else {
+            out.append(contentsOf: pane.gap)
+        }
+        pane.gap.removeAll()
+    }
+
+    private static func isPayloadByte(_ byte: UInt8) -> Bool {
+        switch byte {
+        case UInt8(ascii: "A")...UInt8(ascii: "Z"), UInt8(ascii: "a")...UInt8(ascii: "z"),
+             UInt8(ascii: "0")...UInt8(ascii: "9"), UInt8(ascii: "+"), UInt8(ascii: "/"), UInt8(ascii: "="):
+            return true
+        default:
+            return false
+        }
     }
 }
