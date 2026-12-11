@@ -75,7 +75,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         // Marked before the swipes: the clear is logged as the controller scans tmux's output, before the pane shows
         // those lines, so on a slow runner it can come before a mark read after them.
         let mark = try eventMark()
-        try scrollUpIntoHistory(screens: 2, maxSwipes: 6)
+        try scrollUpIntoHistory(screens: 2, maxSwipes: 6, untilSettled: true)
         let before = try readRows()
         XCTAssertGreaterThanOrEqual(
             before.rowsAboveBottom, 2 * before.length, "the swipes didn't scroll the pane up two screens: \(before)"
@@ -1363,7 +1363,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// A scenario's numbers, by name.
     typealias Metrics = [(String, Any)]
 
-    private var terminal: XCUIElement { app.otherElements["terminal.screen"].firstMatch }
+    var terminal: XCUIElement { app.otherElements["terminal.screen"].firstMatch }
 
     /// Opens the seeded session on the simulated server with `redraw`'s modes (any list, even empty, makes the
     /// server follow the app's size), each pane printing `scrollback` lines, and waits `settle` seconds for them.
@@ -1565,34 +1565,15 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         }
     }
 
-    /// Slow swipes down the terminal, a second apart, until the pane's history is scrolled at least `rows` rows up
-    /// (and `screens` times the pane's length) or `maxSwipes` are spent (the caller's assertion then fails with its own message). With the tall screen on,
-    /// the first rows of an upward drag scroll the tall grid's region of the document, not the history, by design,
-    /// so one swipe that used to reach the history may not; with it off, the swipes the test always made are enough.
     @MainActor
-    private func scrollUpIntoHistory(atLeast rows: Int = 1, screens: Int = 0, maxSwipes: Int) throws {
-        for swipe in 1...maxSwipes {
-            terminal.swipeDown(velocity: .slow)
-            RunLoop.current.run(until: Date().addingTimeInterval(1))
-            let now = try readRows()
-            let want = max(rows, screens * now.length)
-            let document = try readDocument()
-            print("scrollUpIntoHistory: swipe \(swipe): rowsAboveBottom=\(now.rowsAboveBottom) (want \(want))"
-                + " travel=\(document["travel"] ?? -1) gridRest=\(document["gridRest"] ?? -1)"
-                + " offsetY=\(document["offsetY"] ?? -1) \(now)")
-            if now.rowsAboveBottom >= want { return }
-        }
-    }
-
-    @MainActor
-    private func readRows() throws -> Rows {
+    func readRows() throws -> Rows {
         let text = try XCTUnwrap(element("terminal.pane.rows").value as? String, "the pane rows probe has no value")
         return try XCTUnwrap(Rows(text), "the pane rows probe's value: \(text)")
     }
 
     /// `terminal.pane.document`: the focused pane's scroll view geometry, in points.
     @MainActor
-    private func readDocument() throws -> [String: Double] {
+    func readDocument() throws -> [String: Double] {
         let text = try XCTUnwrap(element("terminal.pane.document").value as? String, "no pane document value")
         var values: [String: Double] = [:]
         for pair in text.split(separator: ";") {

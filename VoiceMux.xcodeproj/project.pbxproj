@@ -383,6 +383,7 @@
 		6CFF51C880159878DBC0A971 /* TmuxClientAnnouncer.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5805FE1C2FB29266B2F9A122 /* TmuxClientAnnouncer.swift */; };
 		6D0A597D0B5458D31A041EAD /* AgentVoiceView.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC0DFC7580BEF198C6DDA1EC /* AgentVoiceView.swift */; };
 		6D68C270CAB8DC5B0B2E945C /* TerminalRuntime.swift in Sources */ = {isa = PBXBuildFile; fileRef = BC091E7D743B15F9C43DA7A2 /* TerminalRuntime.swift */; };
+		6DE5629056AEFCECA3722892 /* RedrawSmoothnessUITests+History.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64DD3B11DF4011B238F1B1D /* RedrawSmoothnessUITests+History.swift */; };
 		6DFE1C61D78C2017E75CD9D2 /* AcknowledgementsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9704554E54EC495150F5FF /* AcknowledgementsTests.swift */; };
 		6E0607B2E4C7B1C27F06C360 /* ThemeShadeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A08FCA141541BCBAE2761A /* ThemeShadeTests.swift */; };
 		6E5CEE57ED5D0F3B40451326 /* AgentKeyParser.swift in Sources */ = {isa = PBXBuildFile; fileRef = 07E2A8FD9FDFEADCC8D4FAD9 /* AgentKeyParser.swift */; };
@@ -1551,6 +1552,7 @@
 		D54E0AE6BBDADA022C380D4B /* VoiceSetupStepTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSetupStepTests.swift; sourceTree = "<group>"; };
 		D583E8E16D8410C4C7CAAAB0 /* TailscaleSSHCheckChallenge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TailscaleSSHCheckChallenge.swift; sourceTree = "<group>"; };
 		D63A7E1AE750D36521CBB53E /* TmuxVoiceMuxConfigParseOrderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxVoiceMuxConfigParseOrderTests.swift; sourceTree = "<group>"; };
+		D64DD3B11DF4011B238F1B1D /* RedrawSmoothnessUITests+History.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RedrawSmoothnessUITests+History.swift"; sourceTree = "<group>"; };
 		D661AD185BF2B40922EFBE8A /* ComposerUITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerUITestSupport.swift; sourceTree = "<group>"; };
 		D66849348FD737B734BB59D5 /* GhosttyFrameRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyFrameRowsTests.swift; sourceTree = "<group>"; };
 		D6E0D535B3C17D7B3E82B36F /* ElevenLabsToolSync.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsToolSync.swift; sourceTree = "<group>"; };
@@ -2013,6 +2015,7 @@
 				3CABE5EDAD5E3D41C81C99E8 /* PreviewFontUITests.swift */,
 				32FB22843EB76C3A9869385D /* RedrawSmoothnessSlowLinkShellUITests.swift */,
 				B163D0DB105BE4888CCA96D2 /* RedrawSmoothnessUITests.swift */,
+				D64DD3B11DF4011B238F1B1D /* RedrawSmoothnessUITests+History.swift */,
 				04BC41794FFFCE5AA377DCBF /* RepairPanelKeyboardUITests.swift */,
 				6F09AD0BB5CFD134FFA87841 /* ScrollSoakUITests.swift */,
 				08BA3A5AB4E43D7EE1958118 /* SetupLookUITests.swift */,
@@ -3814,6 +3817,7 @@
 				0B6B47B511BDEEB4AEEACCE3 /* NavigationMenuUITests.swift in Sources */,
 				C1F2DF2D31AE6700892EC256 /* PreviewFontUITests.swift in Sources */,
 				DF7818A2BFF0446B40C4BC44 /* RedrawSmoothnessSlowLinkShellUITests.swift in Sources */,
+				6DE5629056AEFCECA3722892 /* RedrawSmoothnessUITests+History.swift in Sources */,
 				D9D60B5293C015D4639C0CF4 /* RedrawSmoothnessUITests.swift in Sources */,
 				D07C8EB10E56C63884C8A056 /* RepairPanelKeyboardUITests.swift in Sources */,
 				6BFD3EB48A523D8C30951127 /* ScreenshotPixels.swift in Sources */,
