@@ -34,10 +34,11 @@ final class TmuxPaneSurface: TerminalPaneInputSink {
                 writeInput: { [binding] bytes in binding.write(bytes) },
                 diagnosticName: "pane=\(paneID)"
             ),
-            onRendererFailure: { onRendererFailure(paneID) }
-        ) { result in
-            completion(result.map { TmuxPaneSurface(paneID: paneID, renderer: $0, binding: binding) })
-        }
+            onRendererFailure: { onRendererFailure(paneID) },
+            completion: { result in
+                completion(result.map { TmuxPaneSurface(paneID: paneID, renderer: $0, binding: binding) })
+            }
+        )
     }
 
     private init(paneID: TmuxPaneID, renderer: TerminalPaneRenderer, binding: RendererBinding) {
@@ -49,7 +50,9 @@ final class TmuxPaneSurface: TerminalPaneInputSink {
     func screenSurface(id: UUID) -> GhosttyManagedSurface {
         let surface = renderer.screenSurface(id: id, inputSink: self)
         surface.logPaneID = paneID.rawValue
-        surface.restoreMissingImages = { [binding] ids, completion in binding.restoreKittyImages(ids, completion: completion) }
+        surface.restoreMissingImages = { [binding] ids, completion in
+            binding.restoreKittyImages(ids, completion: completion)
+        }
         return surface
     }
 
@@ -66,9 +69,10 @@ final class TmuxPaneSurface: TerminalPaneInputSink {
     ) async -> Bool {
         guard let control = renderer.inputControlSurface else { return false }
         return await withCheckedContinuation { continuation in
-            binding.performTrackedWrite(completion: { continuation.resume(returning: $0) }) {
-                control.sendKeyEvent(event)
-            }
+            binding.performTrackedWrite(
+                completion: { continuation.resume(returning: $0) },
+                { control.sendKeyEvent(event) }
+            )
         }
     }
 }
