@@ -401,7 +401,7 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
                  windowTop: CGFloat = windowTop, windowRows: CGFloat = 68) -> CGFloat {
             GhosttyPaneScrollGeometry.surfaceTop(
                 layoutTop: layout, shownFrame: frame, live: live, cellHeight: cell, surfaceHeight: surface,
-                windowTop: windowTop, windowBottom: windowTop + windowRows * cell
+                windowTop: windowTop, windowBottom: windowTop + windowRows * cell, maxContentOffsetY: 2000 * cell
             )
         }
         // The grid's top row is 884; the frame on screen was drawn 12 rows up, at 872, and covers the window there.
@@ -426,6 +426,29 @@ final class GhosttySurfaceScrollGestureTests: XCTestCase {
         XCTAssertEqual(top(layout: 884 * cell, frame: resized), 884 * cell)
         let beforeAClear = GhosttySurfaceScrollState(total: 1200, offset: 872, len: 83, cellOffset: 0)
         XCTAssertEqual(top(layout: 884 * cell, frame: beforeAClear), 884 * cell)
+    }
+
+    /// A drag up past the bottom (the scroll view's bounce) asks Ghostty for no new row: the bottom row's frame is the
+    /// one on screen, and the surface rides with the window there, however far past the end. Taking the frame's place
+    /// once the bounce reached a row moved the picture a row in one frame, and back a row when that place no longer
+    /// covered the window, at the drag's start, middle and release (build 31's recording, 2026-12-10).
+    func testADragPastTheBottomKeepsTheSurfaceWithTheWindow() {
+        let cell: CGFloat = 20
+        let surface = 100 * cell
+        let bottom = GhosttySurfaceScrollState(total: 967, offset: 884, len: 83, cellOffset: 0)
+        let travel = 15 * cell
+        let maxOffset = 884 * cell + travel
+        for past in stride(from: CGFloat(0), through: 3 * cell, by: cell / 4) {
+            let windowTop = maxOffset + past
+            let layoutTop = GhosttyPaneScrollGeometry.surfaceOrigin(
+                forContentOffsetY: windowTop, maxContentOffsetY: maxOffset, gridTravel: travel
+            )
+            let top = GhosttyPaneScrollGeometry.surfaceTop(
+                layoutTop: layoutTop, shownFrame: bottom, live: bottom, cellHeight: cell, surfaceHeight: surface,
+                windowTop: windowTop, windowBottom: windowTop + 68 * cell, maxContentOffsetY: maxOffset
+            )
+            XCTAssertEqual(top, layoutTop, "\(past / cell) rows past the bottom the surface left the window")
+        }
     }
 
     func testPaneScrollGeometryMapsScrollbarStateToUIKitOffset() {

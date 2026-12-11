@@ -39,7 +39,9 @@ enum GhosttyPaneScrollGeometry {
     /// and, put where its rows belong, still covers the window (`windowTop` to `windowBottom`); then there. The renderer
     /// draws a row the drag asks for a frame or more later, and as the drag crosses from the tall grid into the history
     /// the frame before it, put where the new row's would go, moved the picture rows for a frame. Not for a frame of
-    /// another size, or with more rows than the terminal has now: rows renumbered since it was drawn.
+    /// another size, or with more rows than the terminal has now: rows renumbered since it was drawn. Nor past the
+    /// scroll view's end (`maxContentOffsetY`), the bounce, where the drag asks for no new row: the surface rides with
+    /// the window there, and the frame's place, a row or more behind it, moved the picture a row and back.
     static func surfaceTop(
         layoutTop: CGFloat,
         shownFrame: GhosttySurfaceScrollState?,
@@ -47,14 +49,16 @@ enum GhosttyPaneScrollGeometry {
         cellHeight: CGFloat,
         surfaceHeight: CGFloat,
         windowTop: CGFloat,
-        windowBottom: CGFloat
+        windowBottom: CGFloat,
+        maxContentOffsetY: CGFloat
     ) -> CGFloat {
         guard let frame = shownFrame, frame.len == live.len, frame.total <= live.total,
               cellHeight.isFinite, cellHeight > 0, layoutTop.isFinite
         else { return layoutTop }
+        let tolerance = cellHeight / 100
+        guard windowTop <= max(maxContentOffsetY, 0) + tolerance else { return layoutTop }
         let drawn = position(for: frame)
         let frameTop = (CGFloat(drawn.row) + CGFloat(drawn.cellOffset)) * cellHeight
-        let tolerance = cellHeight / 100
         guard abs(frameTop - layoutTop) >= cellHeight - tolerance,
               frameTop <= windowTop + tolerance, frameTop + surfaceHeight >= windowBottom - tolerance
         else { return layoutTop }
@@ -1687,7 +1691,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             surfaceTop = GhosttyPaneScrollGeometry.surfaceTop(
                 layoutTop: surfaceTop, shownFrame: surface.shownFrameScrollState, live: surface.scrollState,
                 cellHeight: cellHeight(for: surface), surfaceHeight: viewportSize.height,
-                windowTop: offsetY, windowBottom: offsetY + min(max(bounds.height - coverHeight, 0), scrollWindowHeight)
+                windowTop: offsetY, windowBottom: offsetY + min(max(bounds.height - coverHeight, 0), scrollWindowHeight),
+                maxContentOffsetY: maxOffsetY
             )
         }
         // The held redraw frame and the recovery picture stand in for the surface, so they sit where it does.
