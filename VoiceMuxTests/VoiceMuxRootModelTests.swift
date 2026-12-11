@@ -448,6 +448,35 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(harness.model.sessionDiscovery(for: pair.server.id).tmux, .idle)
     }
 
+    /// Home's first lists are what the user waits for at launch: the refresh runs at user-initiated priority, so a
+    /// background warm-up (dictation's model loading as the app becomes active) can't hold it back, as it did by
+    /// 700 ms on a phone in Low Power Mode at utility priority.
+    func testALaunchSessionRefreshRunsAtUserInitiatedPriority() async throws {
+        let pair = makePasswordBackedServer()
+        let priorities = PriorityRecorder()
+        let harness = makeRootModelHarness(
+            servers: [pair.server],
+            identities: [pair.identity],
+            tmuxSessionDiscoverer: { _, _, _ in
+                await priorities.record(Task.currentPriority)
+                return ["main"]
+            }
+        )
+        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+        await harness.model.load()
+        let listed = await waitUntil {
+            harness.model.sessionDiscovery(for: pair.server.id).tmux.sessionNames == ["main"]
+        }
+        XCTAssertTrue(listed)
+        let recorded = await priorities.values
+        XCTAssertEqual(recorded, [.userInitiated], "Home's launch refresh ran below user-initiated priority")
+    }
+
+    private actor PriorityRecorder {
+        private(set) var values: [TaskPriority] = []
+        func record(_ priority: TaskPriority) { values.append(priority) }
+    }
+
     func testRefreshTmuxSessionsKeepsFailureLocalAndCoalescesDuplicateRequests() async throws {
         enum DiscoveryFailure: LocalizedError {
             case unavailable

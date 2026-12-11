@@ -65,7 +65,8 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
         let authResolver = authResolver
         let sshConnectionPrewarmer = sshConnectionPrewarmer
         let logger = logger
-        task = Task.detached(priority: .utility) { [weak self] in
+        // As Home's session lists: the connection it warms is the one they and a tap use.
+        task = Task.detached(priority: .userInitiated) { [weak self] in
             GhosttyRuntimeTrace.latency("library.prewarm scheduled count=\(candidates.count)")
             for candidate in candidates {
                 guard !Task.isCancelled else { return }

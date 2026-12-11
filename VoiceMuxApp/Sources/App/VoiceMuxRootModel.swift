@@ -2057,8 +2057,15 @@ final class VoiceMuxRootModel: ObservableObject {
         let refreshID = UUID()
         sessionDiscoveries[serverID] = sessionDiscovery(for: serverID)
             .mapping { $0.startingRefresh() }
-        let task = Task(priority: .utility) { [weak self] in
+        let requestedAt = GhosttyRuntimeTrace.nowNanos()
+        // Home's lists are what the user waits for: at utility priority, dictation's model warming up as the app
+        // became active held a launch's refreshes back by 700 ms on a phone in Low Power Mode.
+        let task = Task(priority: .userInitiated) { [weak self] in
             guard let self else { return }
+            VoiceMuxLog.info(.ssh, "sessions.refreshStarted", [
+                "server_id": serverID.uuidString,
+                "wait_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt),
+            ])
             await self.performSessionRefresh(
                 for: server,
                 refreshID: refreshID
