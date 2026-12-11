@@ -15,31 +15,24 @@ enum AgentControlCallFormat {
     }
 
     static func describe(_ key: AgentKey) -> String {
-        var prefix = ""
-        if key.control { prefix += "C-" }
-        if key.meta { prefix += "M-" }
-        if key.shift { prefix += "S-" }
         let base: String
         switch key.base {
-        case .character(let c): base = String(c)
-        case .enter: base = "Enter"
-        case .escape: base = "Escape"
-        case .tab: base = "Tab"
-        case .backTab: base = "BackTab"
-        case .backspace: base = "Backspace"
-        case .up: base = "Up"
-        case .down: base = "Down"
-        case .left: base = "Left"
-        case .right: base = "Right"
-        case .home: base = "Home"
-        case .end: base = "End"
-        case .pageUp: base = "PageUp"
-        case .pageDown: base = "PageDown"
-        case .delete: base = "Delete"
-        case .insert: base = "Insert"
+        case .character(let character): base = String(character)
         case .function(let number): base = "F\(number)"
+        default: base = namedKeys.first { $0.base == key.base }?.name ?? "\(key.base)"
         }
-        return prefix + base
+        return modifierPrefix(key) + base
     }
+
+    /// `C-`, `M-` and `S-`, in that order, for the modifiers `key` holds.
+    private static func modifierPrefix(_ key: AgentKey) -> String {
+        (key.control ? "C-" : "") + (key.meta ? "M-" : "") + (key.shift ? "S-" : "")
+    }
+
+    private static let namedKeys: [(base: AgentKey.Base, name: String)] = [
+        (.enter, "Enter"), (.escape, "Escape"), (.tab, "Tab"), (.backTab, "BackTab"), (.backspace, "Backspace"),
+        (.up, "Up"), (.down, "Down"), (.left, "Left"), (.right, "Right"), (.home, "Home"), (.end, "End"),
+        (.pageUp, "PageUp"), (.pageDown, "PageDown"), (.delete, "Delete"), (.insert, "Insert")
+    ]
 }
 #endif
