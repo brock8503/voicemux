@@ -76,28 +76,17 @@ import Foundation
 
     /// The confirm button's verb: "Run", or for a destructive tool the verb of its action ("Close", "Kill").
     static func confirmVerb(for request: AgentApprovalRequest) -> String {
-        if request.isMCP {
-            switch request.call.name {
-            case "host_run": return "Run"
-            case "host_send_keys": return "Send"
-            case "host_new_window": return "Open"
-            default: return fallbackVerb
-            }
-        }
-        return switch request.toolName {
-        case "type_text": "Type"
-        case "send_keys": "Send"
-        case "run_command", "run_shortcut", "tmux": "Run"
-        case "new_window": "Create"
-        case "split_pane": "Split"
-        case "rename_window": "Rename"
-        case "update_settings": "Change"
-        case "close_pane", "close_window": "Close"
-        case "kill_session": "Kill"
-        case "disconnect": "Disconnect"
-        default: fallbackVerb
-        }
+        let verb = request.isMCP ? hostVerbs[request.call.name] : verbs[request.toolName]
+        return verb ?? fallbackVerb
     }
+
+    private static let verbs = [
+        "type_text": "Type", "send_keys": "Send", "run_command": "Run", "run_shortcut": "Run", "tmux": "Run",
+        "new_window": "Create", "split_pane": "Split", "rename_window": "Rename", "update_settings": "Change",
+        "close_pane": "Close", "close_window": "Close", "kill_session": "Kill", "disconnect": "Disconnect"
+    ]
+
+    private static let hostVerbs = ["host_run": "Run", "host_send_keys": "Send", "host_new_window": "Open"]
 
     /// Where the call will act, as "in 2:server · ~/svc/api" for a pane, "in work on mac-mini" for a window or a
     /// session tool (the session it was pinned to; "on mac-mini" when it wasn't pinned), and "in work:1 on mac-mini
