@@ -253,7 +253,7 @@ extension ConnectionSetupView {
             validationMessage: validation.privateKeyPassphrase,
             submitLabel: nextField(after: .privateKeyPassphrase) == nil ? .go : .next,
             isSecure: true,
-            accessibilityIdentifier: "connection.private-key.passphrase",
+            accessibilityIdentifier: Field.privateKeyPassphrase.accessibilityIdentifier,
             onSubmit: { advance(from: .privateKeyPassphrase) }
         )
     }

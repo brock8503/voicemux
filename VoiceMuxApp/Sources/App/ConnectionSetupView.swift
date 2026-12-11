@@ -52,6 +52,20 @@ struct ConnectionSetupView: View {
         case password
         case privateKeyPassphrase
         case sessionName
+
+        /// What UI tests find the field by.
+        var accessibilityIdentifier: String {
+            switch self {
+            case .displayName: "connection.name"
+            case .host: "connection.host"
+            case .port: "connection.port"
+            case .username: "connection.username"
+            case .tmuxExecutablePath: "connection.tmux-executable"
+            case .password: "connection.password"
+            case .privateKeyPassphrase: "connection.private-key.passphrase"
+            case .sessionName: "connection.session"
+            }
+        }
     }
 
     @State var privateKeyImportError: String?
@@ -75,8 +89,7 @@ struct ConnectionSetupView: View {
                             field: .displayName,
                             validationMessage: validation.displayName,
                             textInputAutocapitalization: .never,
-                            autocorrectionDisabled: false,
-                            accessibilityIdentifier: "connection.name"
+                            autocorrectionDisabled: false
                         )
 
                         textInputRow(
@@ -85,8 +98,7 @@ struct ConnectionSetupView: View {
                             keyPath: \.host,
                             field: .host,
                             validationMessage: validation.host,
-                            keyboardType: .URL,
-                            accessibilityIdentifier: "connection.host"
+                            keyboardType: .URL
                         )
 
                         textInputRow(
@@ -95,8 +107,7 @@ struct ConnectionSetupView: View {
                             keyPath: \.port,
                             field: .port,
                             validationMessage: validation.port,
-                            keyboardType: .numbersAndPunctuation,
-                            accessibilityIdentifier: "connection.port"
+                            keyboardType: .numbersAndPunctuation
                         )
 
                         textInputRow(
@@ -105,8 +116,7 @@ struct ConnectionSetupView: View {
                             keyPath: \.username,
                             field: .username,
                             validationMessage: validation.username,
-                            submitLabel: nextField(after: .username) == nil ? .go : .next,
-                            accessibilityIdentifier: "connection.username"
+                            submitLabel: nextField(after: .username) == nil ? .go : .next
                         )
 
                     } header: {

@@ -15,8 +15,7 @@ extension ConnectionSetupView {
         autocorrectionDisabled: Bool = true,
         keyboardType: UIKeyboardType = .default,
         submitLabel: SubmitLabel = .next,
-        note: FieldNote? = nil,
-        accessibilityIdentifier: String
+        note: FieldNote? = nil
     ) -> some View {
         ConnectionTextInputRow(
             title: title,
@@ -30,7 +29,7 @@ extension ConnectionSetupView {
             keyboardType: keyboardType,
             submitLabel: submitLabel,
             note: note.map { ConnectionTextInputRow<Field>.Note(text: $0.text, detail: $0.detail) },
-            accessibilityIdentifier: accessibilityIdentifier,
+            accessibilityIdentifier: field.accessibilityIdentifier,
             onSubmit: { advance(from: field) }
         )
     }
@@ -71,8 +70,7 @@ extension ConnectionSetupView {
             validationMessage: tmuxExecutablePathMessage,
             keyboardType: .URL,
             submitLabel: .go,
-            note: executablePathNote(for: .tmux, path: draft.tmuxExecutablePath),
-            accessibilityIdentifier: "connection.tmux-executable"
+            note: executablePathNote(for: .tmux, path: draft.tmuxExecutablePath)
         )
     }
 
@@ -84,8 +82,7 @@ extension ConnectionSetupView {
             field: .sessionName,
             validationMessage: sessionNameMessage,
             submitLabel: .go,
-            note: sessionNameNote,
-            accessibilityIdentifier: "connection.session"
+            note: sessionNameNote
         )
     }
 
@@ -106,7 +103,7 @@ extension ConnectionSetupView {
             validationMessage: validationMessage,
             submitLabel: nextField(after: .password) == nil ? .go : .next,
             isSecure: true,
-            accessibilityIdentifier: "connection.password",
+            accessibilityIdentifier: Field.password.accessibilityIdentifier,
             onSubmit: { advance(from: .password) }
         )
     }
