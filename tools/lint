@@ -127,7 +127,9 @@ def key(rule, path, reason, line_text):
     # that moved, in any file, so a move to a new file keeps the violations the baseline already lists.
     if rule == "file_length":
         return (rule, path), None
-    line_key = (rule, line_text.strip()) if rule in measured else (rule, reason, line_text.strip())
+    # Access modifiers are left out of the match, so widening private to internal for a move keeps the match.
+    line = re.sub(r"\b(?:fileprivate|private|internal)(?:\(set\))?\s+", "", line_text.strip())
+    line_key = (rule, line) if rule in measured else (rule, reason, line)
     return (path,) + line_key, line_key
 
 
