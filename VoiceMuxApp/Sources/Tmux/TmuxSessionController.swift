@@ -2,7 +2,7 @@ import Foundation
 import GhosttyKit
 import OSLog
 
-private func decodeTmuxString(_ bytes: ghostty_tmux_bytes_s) -> String {
+func decodeTmuxString(_ bytes: ghostty_tmux_bytes_s) -> String {
     guard let pointer = bytes.ptr, bytes.len > 0 else { return "" }
     return String(
         decoding: UnsafeBufferPointer(start: pointer, count: bytes.len),
@@ -19,22 +19,6 @@ private func decodeTmuxString(_ bytes: ghostty_tmux_bytes_s) -> String {
 final class TmuxSessionController: @unchecked Sendable {
     /// For Instruments: each client size sent to tmux, next to the redraw holds and Ghostty's frame signposts.
     private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
-
-    /// One retained reference to ControlClient's canonical pane terminal.
-    /// Ownership transfers from the writer queue to MainActor exactly once.
-    final class RetainedPaneTerminal: @unchecked Sendable {
-        let paneID: TmuxPaneID
-        let handle: ghostty_terminal_t
-
-        fileprivate init(paneID: TmuxPaneID, handle: ghostty_terminal_t) {
-            self.paneID = paneID
-            self.handle = handle
-        }
-
-        deinit {
-            ghostty_terminal_release(handle)
-        }
-    }
 
     enum NavigationIntent {
         case pane(TmuxPaneID)
@@ -59,7 +43,7 @@ final class TmuxSessionController: @unchecked Sendable {
     }
 
     /// A window's newest zoom command line that tmux hasn't answered yet.
-    private struct ZoomInFlight {
+    struct ZoomInFlight {
         let lastToken: UInt64
         /// A line still unanswered for the window may have claimed its zoom.
         let mayClaim: Bool
@@ -73,18 +57,18 @@ final class TmuxSessionController: @unchecked Sendable {
     let callbacks: Callbacks
     /// Whose zooms this client marks on their windows; nil records none.
     private let zoomOwner: TmuxZoomOwner?
-    private let zoomCommands: TmuxZoomCommands
+    let zoomCommands: TmuxZoomCommands
     /// The multi-pane zoom default; nil until it is first set, and again once
     /// VoiceMux's zooms are released, applying none.
     private var zoomDefault: TmuxMultipaneZoomDefaultPolicy?
     /// The windows whose zoom is VoiceMux's, as tmux last read their zoom and
     /// mark back. Nothing sent changes it until its reply says so.
-    private var ownedZoomWindowIDs: Set<TmuxWindowID> = []
+    var ownedZoomWindowIDs: Set<TmuxWindowID> = []
     /// The zoom each window ends with by the default's lines sent before the
     /// attach's choices reply, which may undo a user's earlier pinch.
     private var defaultZoomsBeforeChoices: [TmuxWindowID: Bool]? = [:]
-    private var zoomsInFlight: [TmuxWindowID: ZoomInFlight] = [:]
-    private var didQueryZoomMarks = false
+    var zoomsInFlight: [TmuxWindowID: ZoomInFlight] = [:]
+    var didQueryZoomMarks = false
     var client: ghostty_tmux_client_t?
     /// The client, after `shutdown`, while a reconnect's controller may still take its kitty uploads
     /// (`takeKittyImages`). Nothing else reads it: it is fed nothing and sends nothing.
@@ -116,9 +100,9 @@ final class TmuxSessionController: @unchecked Sendable {
     /// drafts need. GhosttyKit's topology has no session id, so `windowIDs`, the renamed session's windows (tmux
     /// numbers windows across the server), stand in for it: a session that shares none of them is another one,
     /// even one named `from`. Cleared once GhosttyKit reports another session or another name.
-    private var sessionRename: SessionRename?
+    var sessionRename: SessionRename?
 
-    private struct SessionRename {
+    struct SessionRename {
         let from: String
         let to: String
         var windowIDs: Set<TmuxWindowID>
@@ -127,7 +111,7 @@ final class TmuxSessionController: @unchecked Sendable {
     var retainedPaneIDs: Set<TmuxPaneID> = []
     var surfacesByPaneID: [TmuxPaneID: TerminalSurfaceHandle] = [:]
     /// Each pane's broken passthroughs as last logged, so each new break logs once.
-    private var loggedPassthroughBreaks: [TmuxPaneID: UInt32] = [:]
+    var loggedPassthroughBreaks: [TmuxPaneID: UInt32] = [:]
     /// Finds the full clears in the bytes `pump` feeds, across its chunks.
     var clearScanner = TmuxClearScanner()
     var switchOutputScanner = TmuxSwitchOutputScanner()
@@ -166,21 +150,21 @@ final class TmuxSessionController: @unchecked Sendable {
     var deferredNavigationIntent: NavigationIntent?
     var successfulMutationRequiredAfterRevision: UInt64?
     var viewportClaimAwaitingTopology = false
-    private var topologyRevision: UInt64 = 0
+    var topologyRevision: UInt64 = 0
     /// Whether the client is taking a chunk from tmux (`pump`): the topologies it reports then wait for the next
     /// other action or the chunk's end (`pendingTopology`).
     var isFeeding = false
     /// The last topology of a run of them in one chunk, not yet on main. tmux 3.8's `select-pane -Z` unzooms the
     /// window, selects the pane and zooms it again in one write, and main drew the split between for a frame.
-    private var pendingTopology: PendingTopology?
+    var pendingTopology: PendingTopology?
     var outboundSink: (@Sendable (Data) -> Void)?
     var shuttingDown = false
     /// Panes whose program holds their drawing (synchronized output), each with the hold it was last seen to begin
     /// and when that hold times out.
-    private var renderHolds: [TmuxPaneID: RenderHold] = [:]
+    var renderHolds: [TmuxPaneID: RenderHold] = [:]
     /// Each pane's count of the holds its output began, as last reported, to tell when one began and ended between
     /// two reports.
-    private var renderHoldGenerations: [TmuxPaneID: UInt64] = [:]
+    var renderHoldGenerations: [TmuxPaneID: UInt64] = [:]
     private var renderHoldTimer: DispatchSourceTimer?
     /// The active pane's changes reach main at most once a display frame.
     lazy var paneChangeCoalescer = TmuxPaneChangeCoalescer(queue: queue) { [callbacks] paneID in
@@ -199,7 +183,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private var predictionExpiry = TmuxPredictionExpiry()
     private var predictionExpiryTimer: DispatchSourceTimer?
 
-    private struct RenderHold {
+    struct RenderHold {
         let generation: UInt64
         /// When the controller first saw the hold: the block's begin, which the pane's total freeze counts from.
         let began: ContinuousClock.Instant
@@ -246,299 +230,10 @@ final class TmuxSessionController: @unchecked Sendable {
         assert(clientKeptForSuccessor == nil, "TmuxSessionController deinit while kept for a successor")
     }
 
-    // MARK: Native actions
-
-    /// Handles one action from GhosttyKit's tmux client; internal for tests.
-    func handleAction(_ action: ghostty_tmux_action_s) {
-        preconditionOnWriterQueue()
-        // Anything else main hears of comes after the topology tmux sent before it, as it did.
-        if action.tag != GHOSTTY_TMUX_ACTION_TOPOLOGY { publishPendingTopology() }
-        switch action.tag {
-        case GHOSTTY_TMUX_ACTION_EXIT:
-            failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
-            failOutstandingCommandReplies()
-            failOutstandingTrackedInput()
-            deferredNavigationIntent = nil
-            successfulMutationRequiredAfterRevision = nil
-            viewportClaimAwaitingTopology = false
-            endRenderHoldTracking()
-            let exit = action.value.exit
-            let detail = decodeTmuxString(exit.detail)
-            VoiceMuxLog.info(.tmux, "exit", ["reason": exit.reason.rawValue, "detail": detail])
-            switch exit.reason {
-            case GHOSTTY_TMUX_EXIT_UNSUPPORTED_VERSION:
-                publishState(.closed(.unsupportedVersion(detail)))
-            case GHOSTTY_TMUX_EXIT_SERVER:
-                publishState(.detached(.serverExited(detail.isEmpty ? nil : detail)))
-            default:
-                publishState(.detached(.channelAborted))
-            }
-
-        case GHOSTTY_TMUX_ACTION_TOPOLOGY:
-            handleTopology(action.value.topology)
-
-        case GHOSTTY_TMUX_ACTION_PANE_CHANGED:
-            handlePaneChanged(action.value.pane_change)
-
-        case GHOSTTY_TMUX_ACTION_COMMAND_COMPLETE:
-            handleCommandCompletion(action.value.command)
-
-        case GHOSTTY_TMUX_ACTION_INPUT_FAILED:
-            _ = decodeTmuxString(action.value.input_failure)
-            DispatchQueue.main.async { self.callbacks.onRequestFailed(.sendInput) }
-
-        case GHOSTTY_TMUX_ACTION_HISTORY_TRUNCATED:
-            // The pane's history capture was too large to keep; it's captured again with fewer rows, and the
-            // rows above them are lost, so a reconnect's anchor up there can't be found.
-            let truncation = action.value.history_truncation
-            VoiceMuxLog.warning(.terminal, "history.dropped", [
-                "reason": "reply_too_large", "pane": truncation.pane_id,
-                "requested_rows": truncation.requested_rows, "kept_rows": truncation.kept_rows,
-                "bytes": truncation.dropped_bytes,
-            ])
-
-        case GHOSTTY_TMUX_ACTION_SUBSCRIPTION_CHANGED:
-            // The bytes are borrowed for this callback only.
-            let change = action.value.subscription_change
-            let name = decodeTmuxString(change.name)
-            let value = decodeTmuxString(change.value)
-            DispatchQueue.main.async { self.callbacks.onSubscriptionChanged(name, value) }
-
-        default:
-            // A GhosttyKit newer than this app reports something it doesn't know yet. The session goes on, so
-            // the app and the framework needn't move in lockstep.
-            VoiceMuxLog.warning(.tmux, "action.unknown", ["tag": action.tag.rawValue])
-        }
-    }
-
-    private func handleTopology(_ action: ghostty_tmux_topology_action_s) {
-        preconditionOnWriterQueue()
-        var accumulator = TopologyAccumulator()
-        let visitResult = withUnsafeMutablePointer(to: &accumulator) { accumulator in
-            ghostty_tmux_topology_visit(
-                action.view,
-                UnsafeMutableRawPointer(accumulator),
-                { userdata, record in
-                    guard let userdata, let record else { return }
-                    userdata.assumingMemoryBound(to: TopologyAccumulator.self)
-                        .pointee.append(record.pointee)
-                }
-            )
-        }
-        guard visitResult == GHOSTTY_TMUX_RESULT_OK else {
-            handleClientFailure(visitResult)
-            return
-        }
-
-        let reportedSessionName = decodeTmuxString(action.session_name)
-        let reportedWindowIDs = Set(accumulator.windows.map(\.id))
-        if let rename = sessionRename {
-            if rename.from == reportedSessionName, !rename.windowIDs.isDisjoint(with: reportedWindowIDs) {
-                sessionRename?.windowIDs = reportedWindowIDs
-            } else {
-                sessionRename = nil
-            }
-        }
-        let snapshot = TopologySnapshot(
-            sessionName: sessionRename?.to ?? reportedSessionName,
-            windows: accumulator.windows,
-            panes: accumulator.panes,
-            activeWindowID: accumulator.windows.first(where: \.active)?.id
-        )
-        let previousPaneIDs = Set(topology?.panes.map(\.id) ?? [])
-        let previousActivePaneID = activePaneID(in: topology)
-        let nextPaneIDs = Set(snapshot.panes.map(\.id))
-        let removed = previousPaneIDs.subtracting(nextPaneIDs).sorted()
-        topology = snapshot
-        topologyRevision &+= 1
-        clearScanner.setPaneRows(Dictionary(snapshot.panes.map { ($0.id, Int($0.height)) }, uniquingKeysWith: { $1 }))
-        clearSatisfiedMutationBarrier()
-        clearSatisfiedViewportClaim()
-
-        if previousActivePaneID != nil, let active = activePaneID(in: snapshot), active != previousActivePaneID {
-            logPassthroughs(of: active, at: "switch")
-        }
-        for paneID in removed {
-            loggedPassthroughBreaks.removeValue(forKey: paneID)
-            retainedPaneIDs.remove(paneID)
-            surfacesByPaneID.removeValue(forKey: paneID)
-            renderHolds.removeValue(forKey: paneID)
-            renderHoldGenerations.removeValue(forKey: paneID)
-            kittyUploadScanner.forget(paneID)
-            passthroughFilter.forget(paneID)
-            passthroughCutsToLog.removeValue(forKey: paneID)
-            clearScanner.forget(paneID)
-            if let kittyImageKeeping, let kittyCacheScope { kittyImageKeeping.cache.dropPane(paneID, scope: kittyCacheScope) }
-        }
-        let didBecomeReady = state != .ready
-        VoiceMuxLog.info(.tmux, "topology", [
-            "windows": snapshot.windows.count, "panes": snapshot.panes.count, "removed": removed.count,
-            "revision": topologyRevision, "first": didBecomeReady,
-        ])
-        if didBecomeReady { VoiceMuxLog.info(.tmux, "state", ["state": "ready"]) }
-        state = .ready
-        let published = PendingTopology(
-            snapshot: snapshot,
-            removed: (pendingTopology?.removed ?? []) + removed,
-            becameReady: pendingTopology?.becameReady == true || didBecomeReady
-        )
-        pendingTopology = published
-        if !isFeeding { publishPendingTopology() }
-        admitDeferredMutationsIfPossible()
-        applyZoomDecisions(to: snapshot)
-    }
-
-    private struct PendingTopology {
+    struct PendingTopology {
         let snapshot: TopologySnapshot
         let removed: [TmuxPaneID]
         let becameReady: Bool
-    }
-
-    /// Main hears of the last topology tmux reported, with every pane the topologies since the last one it heard
-    /// of removed.
-    func publishPendingTopology() {
-        preconditionOnWriterQueue()
-        guard let pending = pendingTopology else { return }
-        pendingTopology = nil
-        DispatchQueue.main.async {
-            if pending.becameReady { self.callbacks.onState(.ready) }
-            for paneID in pending.removed { self.callbacks.onPaneRemoved(paneID) }
-            self.callbacks.onTopology(pending.snapshot)
-        }
-    }
-
-    /// Runs inside the client's topology callback, which it makes before
-    /// queueing its own commands that load the topology's new panes: every
-    /// zoom submitted here reaches tmux first, so each pane is loaded once, at
-    /// the size it is shown at. The enclosing pump drains them.
-    private func applyZoomDecisions(to topology: TopologySnapshot) {
-        preconditionOnWriterQueue()
-        ownedZoomWindowIDs.formIntersection(topology.windows.map(\.id))
-        applyZoomDefault(afterSettingChange: false)
-        if !didQueryZoomMarks {
-            didQueryZoomMarks = true
-            admitZoomMarksQuery()
-        }
-        // A zoom of VoiceMux's that the topology shows gone is forgotten only if
-        // tmux, when the forget runs, also finds it gone.
-        for window in topology.windows
-        where !window.zoomed
-            && ownedZoomWindowIDs.contains(window.id)
-            && zoomsInFlight[window.id] == nil {
-            guard let group = zoomCommands.forgetAndReadback(windowID: window.id) else { continue }
-            _ = admitZoomGroup(group, request: nil) { _ in nil }
-        }
-    }
-
-    private func handlePaneChanged(_ change: ghostty_tmux_pane_change_s) {
-        preconditionOnWriterQueue()
-        guard let client else { return }
-        let paneID = TmuxPaneID(change.pane_id)
-        let holdEnded = trackRenderHold(of: paneID, held: change.render_hold, generation: change.render_hold_generation)
-        let endedAt = ContinuousClock.now
-        logPassthroughBreak(of: paneID, client: client)
-
-        if retainedPaneIDs.insert(paneID).inserted {
-            var terminal: ghostty_terminal_t?
-            let result = ghostty_tmux_client_retain_pane_terminal(
-                client,
-                paneID.rawValue,
-                &terminal
-            )
-            guard result == GHOSTTY_TMUX_RESULT_OK, let terminal else {
-                retainedPaneIDs.remove(paneID)
-                DispatchQueue.main.async { self.callbacks.onPaneSurfaceFailed(paneID, nil) }
-                return
-            }
-            logPassthroughs(of: paneID, at: "hydrated")
-            let handoff = RetainedPaneTerminal(paneID: paneID, handle: terminal)
-            DispatchQueue.main.async { self.callbacks.onPaneTerminal(handoff) }
-            return
-        }
-
-        paneTerminalChanged(paneID)
-        // After the change, so main counts the output before it hears the update ended.
-        if holdEnded { DispatchQueue.main.async { self.callbacks.onPaneRenderHoldEnded(paneID, endedAt) } }
-    }
-
-    private func passthroughStats(
-        of paneID: TmuxPaneID,
-        client: ghostty_tmux_client_t
-    ) -> ghostty_tmux_pane_passthrough_stats_s? {
-        var stats = ghostty_tmux_pane_passthrough_stats_s()
-        guard ghostty_tmux_client_pane_passthrough_stats(client, paneID.rawValue, &stats) == GHOSTTY_TMUX_RESULT_OK
-        else { return nil }
-        return stats
-    }
-
-    /// The pane's passthrough counts (a kitty image upload is one), at debug, when it hydrates or is switched to.
-    private func logPassthroughs(of paneID: TmuxPaneID, at moment: String) {
-        preconditionOnWriterQueue()
-        guard let client, let stats = passthroughStats(of: paneID, client: client) else { return }
-        VoiceMuxLog.debug(.tmux, "passthrough", [
-            "pane": paneID.rawValue, "at": moment, "begins": stats.begins, "ends": stats.ends,
-            "breaks": stats.foreign_escapes, "recaptures_inside": stats.recaptures_inside,
-        ])
-    }
-
-    /// A passthrough broken by another escape sequence can show its data, such as an image's base64, as text.
-    /// Each new break logs a warning with the bytes around the first one, their text masked (see
-    /// `passthroughBreakShape`).
-    private func logPassthroughBreak(of paneID: TmuxPaneID, client: ghostty_tmux_client_t) {
-        guard let stats = passthroughStats(of: paneID, client: client),
-              stats.foreign_escapes > loggedPassthroughBreaks[paneID, default: 0]
-        else { return }
-        loggedPassthroughBreaks[paneID] = stats.foreign_escapes
-        let first = withUnsafeBytes(of: stats.first_break) { Array($0.prefix(Int(stats.first_break_len))) }
-        VoiceMuxLog.warning(.tmux, "passthrough.broken", [
-            "pane": paneID.rawValue, "breaks": stats.foreign_escapes, "begins": stats.begins, "ends": stats.ends,
-            "first": Self.passthroughBreakShape(first),
-        ])
-    }
-
-    /// The bytes around a passthrough's break with their content masked: escapes and control bytes are written out
-    /// and the two bytes after each escape (which name the sequence) kept, but other text becomes `*`, so terminal
-    /// content can't reach the log.
-    static func passthroughBreakShape(_ bytes: [UInt8]) -> String {
-        var shape = ""
-        var keep = 0
-        for byte in bytes {
-            if byte == 0x1b {
-                shape += "\\e"
-                keep = 2
-            } else if byte < 0x20 || byte == 0x7f {
-                shape += "\\x" + String(byte, radix: 16, uppercase: true).leftPadded(to: 2)
-                keep = 0
-            } else if keep > 0, byte < 0x80 {
-                shape.unicodeScalars.append(UnicodeScalar(byte))
-                keep -= 1
-            } else {
-                shape += "*"
-                keep = 0
-            }
-        }
-        return shape
-    }
-
-    private func paneTerminalChanged(_ paneID: TmuxPaneID) {
-        guard redrawPane(paneID) else { return }
-
-        if activePaneID(in: topology) == paneID {
-            paneChangeCoalescer.paneChanged(paneID)
-        }
-    }
-
-    /// Wakes the pane's renderer. False when its surface failed and was dropped.
-    @discardableResult
-    private func redrawPane(_ paneID: TmuxPaneID) -> Bool {
-        guard let surface = surfacesByPaneID[paneID] else { return true }
-        let result = ghostty_terminal_surface_terminal_changed(surface.value)
-        guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK else {
-            surfacesByPaneID.removeValue(forKey: paneID)
-            DispatchQueue.main.async { self.callbacks.onPaneSurfaceFailed(paneID, surface) }
-            return false
-        }
-        return true
     }
 
     // MARK: Typing prediction
@@ -628,7 +323,7 @@ final class TmuxSessionController: @unchecked Sendable {
     /// hold since the last report: one being timed that is no longer held or was followed by another, or one that
     /// began and ended between the two reports. A hold the timeout ended isn't timed any more, so the reset its
     /// program sends later ends nothing.
-    private func trackRenderHold(of paneID: TmuxPaneID, held: Bool, generation: UInt64) -> Bool {
+    func trackRenderHold(of paneID: TmuxPaneID, held: Bool, generation: UInt64) -> Bool {
         let last = renderHoldGenerations.updateValue(generation, forKey: paneID) ?? 0
         let began = generation &- last
         let ended = renderHolds[paneID] != nil ? (!held || began > 0) : (began > 0 && (!held || began > 1))
@@ -685,7 +380,7 @@ final class TmuxSessionController: @unchecked Sendable {
         renderHoldTimer = nil
     }
 
-    private func handleCommandCompletion(_ completion: ghostty_tmux_command_completion_s) {
+    func handleCommandCompletion(_ completion: ghostty_tmux_command_completion_s) {
         preconditionOnWriterQueue()
         if let windowID = zoomsInFlight.first(where: { $0.value.lastToken == completion.token })?.key {
             zoomsInFlight.removeValue(forKey: windowID)
@@ -817,7 +512,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func admitZoomMarksQuery() {
+    func admitZoomMarksQuery() {
         preconditionOnWriterQueue()
         guard zoomOwner != nil, let client, outboundSink != nil, !shuttingDown else { return }
         let (result, token) = enqueueCommandTokenOnWriter(TmuxZoomOwner.marksQuery, client: client)
@@ -1513,7 +1208,7 @@ final class TmuxSessionController: @unchecked Sendable {
     /// Submits the zoom changes the multi-pane zoom default asks of the
     /// current topology's windows, one command line per window. They change
     /// no window's panes or selection, so navigation doesn't wait for them.
-    private func applyZoomDefault(afterSettingChange: Bool) {
+    func applyZoomDefault(afterSettingChange: Bool) {
         preconditionOnWriterQueue()
         guard let topology,
               let windowIDs = zoomDefault?.windowIDsNeedingChange(
@@ -1535,7 +1230,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func clearSatisfiedMutationBarrier() {
+    func clearSatisfiedMutationBarrier() {
         preconditionOnWriterQueue()
         guard let requiredRevision = successfulMutationRequiredAfterRevision,
               topologyRevision > requiredRevision
@@ -1543,14 +1238,14 @@ final class TmuxSessionController: @unchecked Sendable {
         successfulMutationRequiredAfterRevision = nil
     }
 
-    private func clearSatisfiedViewportClaim() {
+    func clearSatisfiedViewportClaim() {
         preconditionOnWriterQueue()
         if activeViewportMatchesClientSize {
             viewportClaimAwaitingTopology = false
         }
     }
 
-    private func admitDeferredMutationsIfPossible() {
+    func admitDeferredMutationsIfPossible() {
         preconditionOnWriterQueue()
         guard !awaitingTopologyMutationSettlement else { return }
         guard let deferredNavigationIntent else { return }
@@ -2056,7 +1751,7 @@ final class TmuxSessionController: @unchecked Sendable {
     /// member before the readback what its reply completes, nil for none; the
     /// readback updates which zooms are VoiceMux's. The window has a zoom in
     /// flight until tmux answers the line's last member.
-    private func admitZoomGroup(
+    func admitZoomGroup(
         _ group: TmuxZoomCommands.Group,
         request: Request?,
         completion: (_ memberIndex: Int) -> OutstandingRequest?
@@ -2335,55 +2030,9 @@ final class TmuxSessionController: @unchecked Sendable {
         dispatchPrecondition(condition: .onQueue(queue))
     }
 
-    private func activePaneID(in topology: TopologySnapshot?) -> TmuxPaneID? {
+    func activePaneID(in topology: TopologySnapshot?) -> TmuxPaneID? {
         guard let topology, let windowID = topology.activeWindowID else { return nil }
         return topology.windows.first(where: { $0.id == windowID })?.activePaneID
     }
 
-}
-
-private struct TopologyAccumulator {
-    var windows: [TmuxSessionController.WindowInfo] = []
-    var panes: [TmuxSessionController.PaneInfo] = []
-
-    mutating func append(_ record: ghostty_tmux_topology_record_s) {
-        switch record.tag {
-        case GHOSTTY_TMUX_TOPOLOGY_WINDOW:
-            let window = record.value.window
-            windows.append(TmuxSessionController.WindowInfo(
-                id: TmuxWindowID(window.id),
-                name: decodeTmuxString(window.name),
-                active: window.active,
-                zoomed: window.zoomed,
-                width: Self.uint32(window.width),
-                height: Self.uint32(window.height),
-                activePaneID: TmuxPaneID(window.active_pane_id)
-            ))
-        case GHOSTTY_TMUX_TOPOLOGY_PANE:
-            let pane = record.value.pane
-            panes.append(TmuxSessionController.PaneInfo(
-                id: TmuxPaneID(pane.id),
-                windowID: TmuxWindowID(pane.window_id),
-                x: Self.uint32(pane.x),
-                y: Self.uint32(pane.y),
-                width: Self.uint32(pane.width),
-                height: Self.uint32(pane.height),
-                currentCommand: decodeTmuxString(pane.current_command),
-                currentPath: decodeTmuxString(pane.current_path),
-                phase: pane.phase == GHOSTTY_TMUX_PANE_LIVE ? .live : .hydrating
-            ))
-        default:
-            break
-        }
-    }
-
-    private static func uint32(_ value: Int) -> UInt32 {
-        UInt32(clamping: value)
-    }
-}
-
-private extension String {
-    func leftPadded(to width: Int) -> String {
-        String(repeating: "0", count: max(0, width - count)) + self
-    }
 }
