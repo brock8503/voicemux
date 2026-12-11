@@ -96,24 +96,25 @@ struct TmuxKey: Hashable, Sendable, CustomStringConvertible {
             return
         }
         guard text.count == 1, let first = scalars.first else { return nil }
-        if scalars.count == 1 {
-            switch first.value {
-            case 0x00: self.init(modifiers: .control, base: "Space"); return
-            case 0x09: self.init(modifiers: [], base: "Tab"); return
-            case 0x0D: self.init(modifiers: [], base: "Enter"); return
-            case 0x1B: self.init(modifiers: [], base: "Escape"); return
-            case 0x7F: self.init(modifiers: [], base: "BSpace"); return
-            case 0x01...0x1A:
-                self.init(modifiers: .control, base: String(UnicodeScalar(first.value + 0x60)!))
-                return
-            case 0x1C...0x1F:
-                self.init(modifiers: .control, base: String(UnicodeScalar(first.value + 0x40)!))
-                return
-            default:
-                break
-            }
+        if scalars.count == 1, let key = Self.controlKey(first) {
+            self = key
+            return
         }
         self.init(modifiers: [], base: text)
+    }
+
+    /// The key a control character is as typed; nil for any other character.
+    private static func controlKey(_ scalar: Unicode.Scalar) -> TmuxKey? {
+        switch scalar.value {
+        case 0x00: TmuxKey(modifiers: .control, base: "Space")
+        case 0x09: TmuxKey(modifiers: [], base: "Tab")
+        case 0x0D: TmuxKey(modifiers: [], base: "Enter")
+        case 0x1B: TmuxKey(modifiers: [], base: "Escape")
+        case 0x7F: TmuxKey(modifiers: [], base: "BSpace")
+        case 0x01...0x1A: TmuxKey(modifiers: .control, base: String(UnicodeScalar(scalar.value + 0x60)!))
+        case 0x1C...0x1F: TmuxKey(modifiers: .control, base: String(UnicodeScalar(scalar.value + 0x40)!))
+        default: nil
+        }
     }
 
     /// The key a key press is, for the keys that come as key events; nil for a release, or a key with no tmux name.
@@ -239,21 +240,41 @@ struct TmuxPrefixKeyTable: Equatable, Sendable {
     private static func parseLine(_ line: String) -> Line {
         let tokens = TmuxLineTokens.tokens(line)
         guard tokens.first?.value == "bind-key" || tokens.first?.value == "bind" else { return .ignored }
-        var index = 1
+        guard let flags = readFlags(tokens) else { return .ignored }
+        let index = flags.next
+        guard flags.table == "prefix", index < tokens.count else { return .ignored }
+        guard let key = TmuxKey(tmuxName: tokens[index].value) else { return .untypeable }
+        let commands = commands(in: line, from: tokens[(index + 1)...])
+        guard !commands.isEmpty else { return .ignored }
+        return .binding(TmuxKeyBinding(key: key, repeats: flags.repeats, commands: commands))
+    }
+
+    /// A binding's flags, read from after `bind-key`.
+    private struct Flags {
+        /// The index of the first token after them: the key.
+        var next = 1
         var repeats = false
         var table: String?
-        while index < tokens.count, tokens[index].value.hasPrefix("-"), tokens[index].value.count > 1 {
-            let flags = tokens[index].value.dropFirst()
-            index += 1
-            if flags.contains("r") { repeats = true }
+    }
+
+    /// The flags at the start of a binding's tokens; nil when a flag's argument is missing.
+    private static func readFlags(_ tokens: [TmuxLineTokens.Token]) -> Flags? {
+        var read = Flags()
+        while read.next < tokens.count, tokens[read.next].value.hasPrefix("-"), tokens[read.next].value.count > 1 {
+            let flags = tokens[read.next].value.dropFirst()
+            read.next += 1
+            if flags.contains("r") { read.repeats = true }
             if flags.last == "T" || flags.last == "N" {
-                guard index < tokens.count else { return .ignored }
-                if flags.last == "T" { table = tokens[index].value }
-                index += 1
+                guard read.next < tokens.count else { return nil }
+                if flags.last == "T" { read.table = tokens[read.next].value }
+                read.next += 1
             }
         }
-        guard table == "prefix", index < tokens.count else { return .ignored }
-        guard let key = TmuxKey(tmuxName: tokens[index].value) else { return .untypeable }
+        return read
+    }
+
+    /// The commands of a binding, as written: its tokens after the key, split at each `\;`.
+    private static func commands(in line: String, from tokens: ArraySlice<TmuxLineTokens.Token>) -> [String] {
         var commands: [String] = []
         var first: TmuxLineTokens.Token?
         var last: TmuxLineTokens.Token?
@@ -264,7 +285,7 @@ struct TmuxPrefixKeyTable: Equatable, Sendable {
             first = nil
             last = nil
         }
-        for token in tokens[(index + 1)...] {
+        for token in tokens {
             if token.raw == "\\;" || token.raw == ";" {
                 close()
                 continue
@@ -273,8 +294,7 @@ struct TmuxPrefixKeyTable: Equatable, Sendable {
             last = token
         }
         close()
-        guard !commands.isEmpty else { return .ignored }
-        return .binding(TmuxKeyBinding(key: key, repeats: repeats, commands: commands))
+        return commands
     }
 }
 
@@ -295,30 +315,37 @@ enum TmuxLineTokens {
                 index = line.index(after: index)
             }
             guard index < line.endIndex else { break }
-            let start = index
-            var value = ""
-            var quote: Character?
-            while index < line.endIndex {
-                let character = line[index]
-                if quote == nil, character == " " || character == "\t" { break }
-                index = line.index(after: index)
-                switch (quote, character) {
-                case (.some("'"), "'"), (.some("\""), "\""):
-                    quote = nil
-                case (.some("'"), _):
-                    value.append(character)
-                case (_, "\\"):
-                    guard index < line.endIndex else { break }
-                    value.append(line[index])
-                    index = line.index(after: index)
-                case (.none, "'"), (.none, "\""):
-                    quote = character
-                default:
-                    value.append(character)
-                }
-            }
-            tokens.append(Token(range: start..<index, raw: line[start..<index], value: value))
+            let token = word(in: line, from: index)
+            tokens.append(token)
+            index = token.range.upperBound
         }
         return tokens
+    }
+
+    /// The word starting at `start`: up to a space or tab outside quotes, or the line's end.
+    private static func word(in line: String, from start: String.Index) -> Token {
+        var index = start
+        var value = ""
+        var quote: Character?
+        while index < line.endIndex {
+            let character = line[index]
+            if quote == nil, character == " " || character == "\t" { break }
+            index = line.index(after: index)
+            switch (quote, character) {
+            case (.some("'"), "'"), (.some("\""), "\""):
+                quote = nil
+            case (.some("'"), _):
+                value.append(character)
+            case (_, "\\"):
+                guard index < line.endIndex else { break }
+                value.append(line[index])
+                index = line.index(after: index)
+            case (.none, "'"), (.none, "\""):
+                quote = character
+            default:
+                value.append(character)
+            }
+        }
+        return Token(range: start..<index, raw: line[start..<index], value: value)
     }
 }
