@@ -36,13 +36,13 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private enum NavigationIntent {
+    enum NavigationIntent {
         case pane(TmuxPaneID)
         case window(TmuxWindowID, preferredPaneID: TmuxPaneID?)
         case zoom(TmuxPaneID, desired: Bool, byUser: Bool)
     }
 
-    private enum OutstandingRequest {
+    enum OutstandingRequest {
         case action(Request, topologyRevisionAtSubmission: UInt64)
         /// A command VoiceMux sends on its own whose failure is still the
         /// request's; the topology need not show it before navigation goes on.
@@ -85,32 +85,32 @@ final class TmuxSessionController: @unchecked Sendable {
     private var defaultZoomsBeforeChoices: [TmuxWindowID: Bool]? = [:]
     private var zoomsInFlight: [TmuxWindowID: ZoomInFlight] = [:]
     private var didQueryZoomMarks = false
-    private var client: ghostty_tmux_client_t?
+    var client: ghostty_tmux_client_t?
     /// The client, after `shutdown`, while a reconnect's controller may still take its kitty uploads
     /// (`takeKittyImages`). Nothing else reads it: it is fed nothing and sends nothing.
-    private var clientKeptForSuccessor: ghostty_tmux_client_t?
+    var clientKeptForSuccessor: ghostty_tmux_client_t?
     /// Whether this controller ever made its client, so a successor tells one that never connected (whose own
     /// predecessor still has the uploads) from one whose client is gone.
-    private var madeClient = false
+    var madeClient = false
     /// The tmux server and session the transport attached to, which a successor's must match to take the uploads.
-    private var attachedServer: TmuxServerIdentity?
+    var attachedServer: TmuxServerIdentity?
     /// Frees a kept client the successor never came for (`kittyDonorHoldLimit`).
-    private var kittyDonorHoldTimer: DispatchSourceTimer?
-    private let kittyDonorHoldLimit: DispatchTimeInterval
+    var kittyDonorHoldTimer: DispatchSourceTimer?
+    let kittyDonorHoldLimit: DispatchTimeInterval
     /// Guards `kittyPredecessor`, `kittyDonorClaims` and `isHeldForSuccessor`, which a successor's init and its
     /// writer queue reach as well as this controller's.
-    private let kittyDonorLock = NSLock()
+    let kittyDonorLock = NSLock()
     /// The controller a reconnect replaces. tmux keeps no passthrough data, so the kitty images its panes were sent
     /// are taken from its client as this one starts, for this client's panes to send again as they hydrate. Held
     /// (with a claim on it) until then, so its client outlives its own shutdown; when it never made a client (a
     /// reconnect replaced before it connected), the uploads are still its own predecessor's, which it holds in turn.
     private var kittyPredecessor: TmuxSessionController?
     /// Successors that may still take this controller's uploads.
-    private var kittyDonorClaims = 0
+    var kittyDonorClaims = 0
     /// `shutdown` ran while claimed, so the client and the predecessor are kept until the last claim goes.
-    private var isHeldForSuccessor = false
-    private var state: SessionState = .detached(nil)
-    private var topology: TopologySnapshot?
+    var isHeldForSuccessor = false
+    var state: SessionState = .detached(nil)
+    var topology: TopologySnapshot?
     /// This client's rename of its session: tmux's `%session-renamed` never reaches the topology GhosttyKit
     /// reports, so while GhosttyKit still says `from` the topology carries `to`, as the title and the composer's
     /// drafts need. GhosttyKit's topology has no session id, so `windowIDs`, the renamed session's windows (tmux
@@ -123,13 +123,13 @@ final class TmuxSessionController: @unchecked Sendable {
         let to: String
         var windowIDs: Set<TmuxWindowID>
     }
-    private var clientSize: ClientSize?
-    private var retainedPaneIDs: Set<TmuxPaneID> = []
-    private var surfacesByPaneID: [TmuxPaneID: TerminalSurfaceHandle] = [:]
+    var clientSize: ClientSize?
+    var retainedPaneIDs: Set<TmuxPaneID> = []
+    var surfacesByPaneID: [TmuxPaneID: TerminalSurfaceHandle] = [:]
     /// Each pane's broken passthroughs as last logged, so each new break logs once.
     private var loggedPassthroughBreaks: [TmuxPaneID: UInt32] = [:]
     /// Finds the full clears in the bytes `pump` feeds, across its chunks.
-    private var clearScanner = TmuxClearScanner()
+    var clearScanner = TmuxClearScanner()
     private var switchOutputScanner = TmuxSwitchOutputScanner()
     private var pauseScanner = TmuxPauseScanner()
     private var kittyUploadScanner = TmuxKittyUploadScanner()
@@ -144,9 +144,9 @@ final class TmuxSessionController: @unchecked Sendable {
     private var passthroughFilter = TmuxPassthroughFilter()
     /// What the filter took out of each pane since it was last logged, and when that was.
     private var passthroughCutsToLog: [TmuxPaneID: (cuts: TmuxPassthroughFilter.Cuts, since: ContinuousClock.Instant?)] = [:]
-    private let kittyImageKeeping: KittyImageKeeping?
+    let kittyImageKeeping: KittyImageKeeping?
     /// The kept uploads' scope for this attach, once its tmux server and session are known.
-    private var kittyCacheScope: KittyImageCacheScope?
+    var kittyCacheScope: KittyImageCacheScope?
     /// Where the fed stream stands, so a kept upload goes in only between tmux's own lines.
     private var lineFraming = TmuxControlLineFraming()
     /// Kept uploads read back for panes that show them missing, waiting for a line's start outside a reply.
@@ -162,10 +162,10 @@ final class TmuxSessionController: @unchecked Sendable {
 
         func fail() { finish(unrestored.union(uploads.map(\.imageID))) }
     }
-    private var requestsByToken: [UInt64: OutstandingRequest] = [:]
-    private var deferredNavigationIntent: NavigationIntent?
-    private var successfulMutationRequiredAfterRevision: UInt64?
-    private var viewportClaimAwaitingTopology = false
+    var requestsByToken: [UInt64: OutstandingRequest] = [:]
+    var deferredNavigationIntent: NavigationIntent?
+    var successfulMutationRequiredAfterRevision: UInt64?
+    var viewportClaimAwaitingTopology = false
     private var topologyRevision: UInt64 = 0
     /// Whether the client is taking a chunk from tmux (`pump`): the topologies it reports then wait for the next
     /// other action or the chunk's end (`pendingTopology`).
@@ -173,8 +173,8 @@ final class TmuxSessionController: @unchecked Sendable {
     /// The last topology of a run of them in one chunk, not yet on main. tmux 3.8's `select-pane -Z` unzooms the
     /// window, selects the pane and zooms it again in one write, and main drew the split between for a frame.
     private var pendingTopology: PendingTopology?
-    private var outboundSink: (@Sendable (Data) -> Void)?
-    private var shuttingDown = false
+    var outboundSink: (@Sendable (Data) -> Void)?
+    var shuttingDown = false
     /// Panes whose program holds their drawing (synchronized output), each with the hold it was last seen to begin
     /// and when that hold times out.
     private var renderHolds: [TmuxPaneID: RenderHold] = [:]
@@ -183,7 +183,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private var renderHoldGenerations: [TmuxPaneID: UInt64] = [:]
     private var renderHoldTimer: DispatchSourceTimer?
     /// The active pane's changes reach main at most once a display frame.
-    private lazy var paneChangeCoalescer = TmuxPaneChangeCoalescer(queue: queue) { [callbacks] paneID in
+    lazy var paneChangeCoalescer = TmuxPaneChangeCoalescer(queue: queue) { [callbacks] paneID in
         callbacks.onActivePaneChanged(paneID)
     }
     private let renderHoldTimeout: DispatchTimeInterval
@@ -194,7 +194,7 @@ final class TmuxSessionController: @unchecked Sendable {
     /// The round trip last given to the client, which predicts only at 30 ms or more.
     private var pushedRttMilliseconds: UInt32?
     /// When each send-keys timed for the round trip was sent, by its token.
-    private var roundTripStarts: [UInt64: ContinuousClock.Instant] = [:]
+    var roundTripStarts: [UInt64: ContinuousClock.Instant] = [:]
     private let roundTripClock = ContinuousClock()
     private var predictionExpiry = TmuxPredictionExpiry()
     private var predictionExpiryTimer: DispatchSourceTimer?
@@ -246,101 +246,11 @@ final class TmuxSessionController: @unchecked Sendable {
         assert(clientKeptForSuccessor == nil, "TmuxSessionController deinit while kept for a successor")
     }
 
-    func setOutboundSink(_ sink: @escaping @Sendable (Data) -> Void) {
-        queue.async { [self] in
-            outboundSink = sink
-        }
-    }
-
-    /// Drain every operation already admitted to the writer queue, ask tmux to
-    /// end this control client, then close the outbound boundary so link
-    /// teardown cannot discard those bytes. Returns whether the request reached
-    /// the sink; tmux then flushes the client's pending output and closes the
-    /// channel.
-    func finishOutboundEndingClient() async -> Bool {
-        await withCheckedContinuation { continuation in
-            queue.async { [self] in
-                _ = drainOutbound()
-                var requestedClientExit = false
-                if let client, outboundSink != nil, !shuttingDown {
-                    // The reply is never read: the link stops feeding this
-                    // controller once teardown starts.
-                    let (result, _) = enqueueCommandTokenOnWriter(
-                        TmuxControlClientExit.command,
-                        client: client
-                    )
-                    requestedClientExit = result == GHOSTTY_TMUX_RESULT_OK && drainOutbound() > 0
-                }
-                outboundSink = nil
-                continuation.resume(returning: requestedClientExit)
-            }
-        }
-    }
-
-    /// Construct the native client only after transport.start has opened the
-    /// control channel. A viewport reported while the transport was opening
-    /// becomes the native initial grid and its sole startup refresh-client.
-    func start(
-        initialSize: ClientSize,
-        serverIdentity: TmuxServerIdentity? = nil,
-        completion: @escaping @Sendable (Result<Void, StartError>) -> Void
-    ) {
-        queue.async { [self] in
-            guard client == nil, !madeClient, !shuttingDown else {
-                completion(.failure(.alreadyStarted))
-                return
-            }
-            let startupSize = clientSize ?? initialSize
-            guard let columns = UInt16(exactly: startupSize.cols),
-                  let rows = UInt16(exactly: startupSize.rows),
-                  columns > 0,
-                  rows > 0
-            else {
-                completion(.failure(.invalidInitialGrid))
-                return
-            }
-            clientSize = startupSize
-
-            var config = ghostty_tmux_client_config_new()
-            config.userdata = Unmanaged.passUnretained(self).toOpaque()
-            config.action_cb = { userdata, action in
-                guard let userdata, let action else { return }
-                let controller = Unmanaged<TmuxSessionController>
-                    .fromOpaque(userdata).takeUnretainedValue()
-                controller.handleAction(action.pointee)
-            }
-            config.history_line_limit_is_set = true
-            config.history_line_limit = Self.historyLineLimit
-            config.max_scrollback = Self.maxScrollbackBytes
-            config.initial_columns = columns
-            config.initial_rows = rows
-
-            var created: ghostty_tmux_client_t?
-            let result = ghostty_tmux_client_new(&config, &created)
-            guard result == GHOSTTY_TMUX_RESULT_OK, let created else {
-                completion(.failure(.creationFailed(result)))
-                return
-            }
-            client = created
-            madeClient = true
-            attachedServer = serverIdentity
-            if let kittyImageKeeping, let serverIdentity {
-                kittyCacheScope = KittyImageCacheScope(
-                    serverID: kittyImageKeeping.serverID, host: kittyImageKeeping.host, server: serverIdentity
-                )
-            }
-            takeKittyImages(into: created)
-            applyPrediction(to: created)
-            publishState(.attaching)
-            completion(.success(()))
-        }
-    }
-
     /// Takes the replaced controller's kitty uploads before any pane of `created` hydrates, from the first
     /// controller back along the reconnects that made a client: one replaced before it connected passes its
     /// predecessor's on. Only from a client of the same tmux server and session: another server's panes of the same
     /// ids could show a different picture under the same number. Every way it takes none is logged.
-    private func takeKittyImages(into created: ghostty_tmux_client_t) {
+    func takeKittyImages(into created: ghostty_tmux_client_t) {
         preconditionOnWriterQueue()
         guard var source = kittyDonorLock.withLock({ kittyPredecessor }) else { return }
         defer { releaseKittyPredecessor() }
@@ -369,7 +279,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private enum KittyDonorHold {
+    enum KittyDonorHold {
         case none
         case held
         case alreadyHeld
@@ -413,148 +323,12 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func releaseKittyPredecessor() {
+    func releaseKittyPredecessor() {
         let predecessor = kittyDonorLock.withLock { () -> TmuxSessionController? in
             defer { kittyPredecessor = nil }
             return kittyPredecessor
         }
         predecessor?.releaseKittyDonorClaim()
-    }
-
-    /// Frees the client `shutdown` kept, and lets go of this controller's own predecessor. When `expired`, no
-    /// successor came for the uploads within `kittyDonorHoldLimit`.
-    private func releaseClientKeptForSuccessor(expired: Bool) {
-        preconditionOnWriterQueue()
-        let wasHeld = kittyDonorLock.withLock { () -> Bool in
-            defer { isHeldForSuccessor = false }
-            return isHeldForSuccessor
-        }
-        guard wasHeld else { return }
-        kittyDonorHoldTimer?.cancel()
-        kittyDonorHoldTimer = nil
-        if expired {
-            VoiceMuxLog.warning(.reconnect, "kittyImages.donorExpired", ["kept": clientKeptForSuccessor != nil])
-        }
-        if let kept = clientKeptForSuccessor {
-            let result = ghostty_tmux_client_free(kept)
-            assert(result == GHOSTTY_TMUX_RESULT_OK, "ghostty_tmux_client_free failed: \(result)")
-        }
-        clientKeptForSuccessor = nil
-        releaseKittyPredecessor()
-    }
-
-    func transportClosed(_ reason: DetachReason = .transportClosed) {
-        queue.async { [self] in
-            guard !shuttingDown else { return }
-            VoiceMuxLog.warning(.ssh, "transport.closed", ["reason": "\(reason)", "state": "\(state)"])
-            let isLost = Self.losesConnection(reason)
-            failOutstandingPaneDirectoryQueries(with: isLost ? .connectionLost : .sessionUnavailable)
-            failOutstandingCommandReplies(with: isLost ? .connectionLost : .sessionUnavailable)
-            failOutstandingTrackedInput()
-            deferredNavigationIntent = nil
-            successfulMutationRequiredAfterRevision = nil
-            viewportClaimAwaitingTopology = false
-            if case .closed = state { return }
-            // The client already ended for a reason of its own, such as tmux's
-            // %exit; the channel closing after it is part of that ending, not a
-            // lost connection to reconnect.
-            if case .detached(.some) = state { return }
-            publishState(.detached(reason))
-        }
-    }
-
-    /// Publish an intentional attachment stop without classifying it as a
-    /// transport failure. Link teardown itself stays silent because it is
-    /// also used by startup-failure cleanup and session shutdown.
-    func attachmentStopped() {
-        queue.async { [self] in
-            guard !shuttingDown else { return }
-            failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
-            failOutstandingCommandReplies()
-            failOutstandingTrackedInput()
-            deferredNavigationIntent = nil
-            successfulMutationRequiredAfterRevision = nil
-            viewportClaimAwaitingTopology = false
-            guard case .closed = state else {
-                publishState(.detached(nil))
-                return
-            }
-        }
-    }
-
-    func shutdown(completion: @escaping @Sendable () -> Void = {}) {
-        queue.async { [self] in
-            shuttingDown = true
-            outboundSink = nil
-            let directoryQueries = outstandingPaneDirectoryQueries()
-            let commandReplies = outstandingCommandReplies()
-            let trackedInputCompletions = outstandingTrackedInputCompletions()
-            requestsByToken.removeAll()
-            directoryQueries.forEach { $0(.failure(.sessionUnavailable)) }
-            commandReplies.forEach { $0(.failure(.sessionUnavailable)) }
-            trackedInputCompletions.forEach { $0(false) }
-            failPendingKittyRestores()
-            deferredNavigationIntent = nil
-            successfulMutationRequiredAfterRevision = nil
-            viewportClaimAwaitingTopology = false
-            topology = nil
-            clientSize = nil
-            endRenderHoldTracking()
-            paneChangeCoalescer.stop()
-            _ = stopPredictionExpiry()
-            roundTripStarts.removeAll()
-            retainedPaneIDs.removeAll()
-            assert(surfacesByPaneID.isEmpty, "terminal surfaces must unregister before client free")
-            surfacesByPaneID.removeAll()
-            // A reconnect's controller may still take this one's kitty uploads: the client waits for it, fed nothing.
-            let hold = kittyDonorLock.withLock { () -> KittyDonorHold in
-                if isHeldForSuccessor { return .alreadyHeld }
-                guard kittyDonorClaims > 0 else { return .none }
-                isHeldForSuccessor = true
-                return .held
-            }
-            switch hold {
-            case .alreadyHeld:
-                break
-            case .held:
-                clientKeptForSuccessor = client
-                let timer = DispatchSource.makeTimerSource(queue: queue)
-                timer.schedule(deadline: .now() + kittyDonorHoldLimit)
-                timer.setEventHandler { [weak self] in self?.releaseClientKeptForSuccessor(expired: true) }
-                timer.resume()
-                kittyDonorHoldTimer = timer
-            case .none:
-                if let client {
-                    let result = ghostty_tmux_client_free(client)
-                    assert(result == GHOSTTY_TMUX_RESULT_OK, "ghostty_tmux_client_free failed: \(result)")
-                }
-                releaseKittyPredecessor()
-            }
-            client = nil
-            DispatchQueue.main.async(execute: completion)
-        }
-    }
-
-    #if DEBUG
-    /// For the unit tests: whether `shutdown` kept this controller's client for a successor's kitty carry.
-    var isKeepingClientForSuccessorForTesting: Bool {
-        queue.sync { clientKeptForSuccessor != nil }
-    }
-
-    /// Rehydrates a live pane the way the control client does after a resize it can't follow.
-    func refreshPaneForTesting(_ paneID: TmuxPaneID) {
-        queue.async { [self] in
-            guard let client, !shuttingDown else { return }
-            _ = ghostty_tmux_client_refresh_pane(client, paneID.rawValue)
-        }
-    }
-    #endif
-
-    /// tmux's word on panes' screens, for the clear scanner: a clear on the alternate screen is a full-screen
-    /// program's repaint, not Ink's. It follows the output's own switches; this covers a program already running
-    /// when the client attached.
-    func seedClearScannerAlternateScreens(_ flags: [TmuxPaneID: Bool]) {
-        queue.async { [self] in clearScanner.seedAlternateScreens(flags) }
     }
 
     func pump(_ received: Data) {
@@ -726,7 +500,7 @@ final class TmuxSessionController: @unchecked Sendable {
     }
 
     /// Reports every restore still waiting as not brought back.
-    private func failPendingKittyRestores() {
+    func failPendingKittyRestores() {
         preconditionOnWriterQueue()
         let restores = pendingKittyRestores
         pendingKittyRestores.removeAll()
@@ -793,7 +567,7 @@ final class TmuxSessionController: @unchecked Sendable {
     }
 
     @discardableResult
-    private func drainOutbound() -> Int {
+    func drainOutbound() -> Int {
         preconditionOnWriterQueue()
         guard let client, let outboundSink else { return 0 }
         var bytes = ghostty_tmux_bytes_s()
@@ -1128,7 +902,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func applyPrediction(to client: ghostty_tmux_client_t) {
+    func applyPrediction(to client: ghostty_tmux_client_t) {
         roundTripStarts.removeAll()
         _ = ghostty_tmux_client_set_prediction(client, predictsTyping)
         pushedRttMilliseconds = nil
@@ -1188,7 +962,7 @@ final class TmuxSessionController: @unchecked Sendable {
     }
 
     /// Stops the expiry timer and returns the panes that may still draw guesses.
-    private func stopPredictionExpiry() -> Set<TmuxPaneID> {
+    func stopPredictionExpiry() -> Set<TmuxPaneID> {
         predictionExpiryTimer?.cancel()
         predictionExpiryTimer = nil
         return predictionExpiry.stop()
@@ -1250,7 +1024,7 @@ final class TmuxSessionController: @unchecked Sendable {
         scheduleRenderHoldTimer()
     }
 
-    private func endRenderHoldTracking() {
+    func endRenderHoldTracking() {
         renderHolds.removeAll()
         renderHoldGenerations.removeAll()
         renderHoldTimer?.cancel()
@@ -1398,50 +1172,6 @@ final class TmuxSessionController: @unchecked Sendable {
             return
         }
         requestsByToken[token] = .zoomMarks
-    }
-
-    // MARK: Renderer registration and lifetime fence
-
-    func registerTerminalSurface(
-        paneID: TmuxPaneID,
-        surface: ghostty_terminal_surface_t,
-        completion: @escaping @MainActor @Sendable (Result<Void, SurfaceRegistrationError>) -> Void
-    ) {
-        let handle = TerminalSurfaceHandle(value: surface)
-        queue.async { [self, handle] in
-            let result: Result<Void, SurfaceRegistrationError>
-            if client == nil || shuttingDown {
-                result = .failure(.clientUnavailable)
-            } else if !retainedPaneIDs.contains(paneID) {
-                result = .failure(.paneUnknown)
-            } else if surfacesByPaneID[paneID] != nil {
-                result = .failure(.alreadyRegistered)
-            } else {
-                surfacesByPaneID[paneID] = handle
-                result = .success(())
-            }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { completion(result) }
-            }
-        }
-    }
-
-    /// Completion is the happens-before fence: every earlier terminal-change
-    /// notification has returned and no later one can dereference the handle.
-    func unregisterTerminalSurface(
-        paneID: TmuxPaneID,
-        surface: ghostty_terminal_surface_t,
-        completion: @escaping @MainActor @Sendable () -> Void
-    ) {
-        let handle = TerminalSurfaceHandle(value: surface)
-        queue.async { [self, handle] in
-            if surfacesByPaneID[paneID] == handle {
-                surfacesByPaneID.removeValue(forKey: paneID)
-            }
-            DispatchQueue.main.async {
-                MainActor.assumeIsolated { completion() }
-            }
-        }
     }
 
     // MARK: Input and commands
@@ -2625,7 +2355,7 @@ final class TmuxSessionController: @unchecked Sendable {
         _ = drainOutbound()
     }
 
-    private func enqueueCommandTokenOnWriter(
+    func enqueueCommandTokenOnWriter(
         _ command: String,
         client: ghostty_tmux_client_t
     ) -> (ghostty_tmux_result_e, UInt64) {
@@ -2757,7 +2487,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     // MARK: Helpers
 
-    private func publishState(_ next: SessionState) {
+    func publishState(_ next: SessionState) {
         preconditionOnWriterQueue()
         guard state != next else { return }
         publishPendingTopology()
@@ -2834,7 +2564,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func outstandingPaneDirectoryQueries() -> [
+    func outstandingPaneDirectoryQueries() -> [
         @Sendable (Result<String, PaneCurrentDirectoryError>) -> Void
     ] {
         requestsByToken.values.compactMap {
@@ -2843,7 +2573,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func failOutstandingPaneDirectoryQueries(
+    func failOutstandingPaneDirectoryQueries(
         with error: PaneCurrentDirectoryError
     ) {
         preconditionOnWriterQueue()
@@ -2898,7 +2628,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func outstandingCommandReplies() -> [
+    func outstandingCommandReplies() -> [
         @Sendable (Result<String, TmuxCommandError>) -> Void
     ] {
         requestsByToken.values.compactMap {
@@ -2907,7 +2637,7 @@ final class TmuxSessionController: @unchecked Sendable {
         }
     }
 
-    private func failOutstandingCommandReplies(with error: TmuxCommandError = .sessionUnavailable) {
+    func failOutstandingCommandReplies(with error: TmuxCommandError = .sessionUnavailable) {
         preconditionOnWriterQueue()
         let completions = outstandingCommandReplies()
         requestsByToken = requestsByToken.filter {
@@ -2919,7 +2649,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     /// Whether `reason` lost the connection to tmux, rather than tmux ending the client: the session goes on in
     /// tmux, so a command running in it keeps running.
-    private static func losesConnection(_ reason: DetachReason) -> Bool {
+    static func losesConnection(_ reason: DetachReason) -> Bool {
         reason == .transportClosed || reason == .keepaliveTimeout || reason == .pathChanged
     }
 
@@ -2929,14 +2659,14 @@ final class TmuxSessionController: @unchecked Sendable {
         return Self.losesConnection(reason)
     }
 
-    private func outstandingTrackedInputCompletions() -> [@Sendable (Bool) -> Void] {
+    func outstandingTrackedInputCompletions() -> [@Sendable (Bool) -> Void] {
         requestsByToken.values.compactMap {
             guard case .trackedInput(let completion) = $0 else { return nil }
             return completion
         }
     }
 
-    private func failOutstandingTrackedInput() {
+    func failOutstandingTrackedInput() {
         preconditionOnWriterQueue()
         roundTripStarts.removeAll()
         let completions = outstandingTrackedInputCompletions()
@@ -2947,7 +2677,7 @@ final class TmuxSessionController: @unchecked Sendable {
         completions.forEach { $0(false) }
     }
 
-    private func preconditionOnWriterQueue() {
+    func preconditionOnWriterQueue() {
         dispatchPrecondition(condition: .onQueue(queue))
     }
 
