@@ -419,6 +419,12 @@ final class TmuxSessionController: @unchecked Sendable {
     private var successfulMutationRequiredAfterRevision: UInt64?
     private var viewportClaimAwaitingTopology = false
     private var topologyRevision: UInt64 = 0
+    /// Whether the client is taking a chunk from tmux (`pump`): the topologies it reports then wait for the next
+    /// other action or the chunk's end (`pendingTopology`).
+    private var isFeeding = false
+    /// The last topology of a run of them in one chunk, not yet on main. tmux 3.8's `select-pane -Z` unzooms the
+    /// window, selects the pane and zooms it again in one write, and main drew the split between for a frame.
+    private var pendingTopology: PendingTopology?
     private var outboundSink: (@Sendable (Data) -> Void)?
     private var shuttingDown = false
     /// Panes whose program holds their drawing (synchronized output), each with the hold it was last seen to begin
@@ -866,6 +872,7 @@ final class TmuxSessionController: @unchecked Sendable {
                 DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
             }
             lineFraming.scan(data)
+            isFeeding = true
             var result = data.withUnsafeBytes { bytes in
                 ghostty_tmux_client_feed(
                     client,
@@ -873,6 +880,8 @@ final class TmuxSessionController: @unchecked Sendable {
                     bytes.count
                 )
             }
+            isFeeding = false
+            publishPendingTopology()
             if !continued.isEmpty {
                 // After the feed: the recapture's replies, applied with the continue's, are in the terminals.
                 DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
@@ -1073,6 +1082,8 @@ final class TmuxSessionController: @unchecked Sendable {
     /// Handles one action from GhosttyKit's tmux client; internal for tests.
     func handleAction(_ action: ghostty_tmux_action_s) {
         preconditionOnWriterQueue()
+        // Anything else main hears of comes after the topology tmux sent before it, as it did.
+        if action.tag != GHOSTTY_TMUX_ACTION_TOPOLOGY { publishPendingTopology() }
         switch action.tag {
         case GHOSTTY_TMUX_ACTION_EXIT:
             failOutstandingPaneDirectoryQueries(with: .sessionUnavailable)
@@ -1197,13 +1208,34 @@ final class TmuxSessionController: @unchecked Sendable {
         ])
         if didBecomeReady { VoiceMuxLog.info(.tmux, "state", ["state": "ready"]) }
         state = .ready
-        DispatchQueue.main.async {
-            if didBecomeReady { self.callbacks.onState(.ready) }
-            for paneID in removed { self.callbacks.onPaneRemoved(paneID) }
-            self.callbacks.onTopology(snapshot)
-        }
+        let published = PendingTopology(
+            snapshot: snapshot,
+            removed: (pendingTopology?.removed ?? []) + removed,
+            becameReady: pendingTopology?.becameReady == true || didBecomeReady
+        )
+        pendingTopology = published
+        if !isFeeding { publishPendingTopology() }
         admitDeferredMutationsIfPossible()
         applyZoomDecisions(to: snapshot)
+    }
+
+    private struct PendingTopology {
+        let snapshot: TopologySnapshot
+        let removed: [TmuxPaneID]
+        let becameReady: Bool
+    }
+
+    /// Main hears of the last topology tmux reported, with every pane the topologies since the last one it heard
+    /// of removed.
+    private func publishPendingTopology() {
+        preconditionOnWriterQueue()
+        guard let pending = pendingTopology else { return }
+        pendingTopology = nil
+        DispatchQueue.main.async {
+            if pending.becameReady { self.callbacks.onState(.ready) }
+            for paneID in pending.removed { self.callbacks.onPaneRemoved(paneID) }
+            self.callbacks.onTopology(pending.snapshot)
+        }
     }
 
     /// Runs inside the client's topology callback, which it makes before
@@ -3000,6 +3032,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private func publishState(_ next: SessionState) {
         preconditionOnWriterQueue()
         guard state != next else { return }
+        publishPendingTopology()
         VoiceMuxLog.info(.tmux, "state", ["state": "\(next)", "from": "\(state)"])
         state = next
         DispatchQueue.main.async { self.callbacks.onState(next) }

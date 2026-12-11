@@ -251,6 +251,34 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         XCTAssertEqual(harness.recorder.takeStrings(), [Self.zoomedSwitch(2)])
     }
 
+    /// tmux 3.8 moves a zoom with `select-pane -Z` by unzooming the window, selecting the pane and zooming it again,
+    /// and says so in one write. Main hears only where the write ends: a window shown split for a frame between two
+    /// zoomed panes is the switch's blip.
+    func testAZoomedSwitchReachesMainWithoutTheSplitTmuxPassesThrough() async throws {
+        let topologyRecorder = ControllerTopologyRecorder()
+        let harness = try await readyController(
+            listWindowsBody: Self.threePaneZoomedWindow,
+            expectedPaneCount: 3,
+            callbacks: .init(onTopology: { topologyRecorder.append($0) })
+        )
+        topologyRecorder.clear()
+        let split = "85ff,83x44,0,0{27x44,0,0,0,27x44,28,0,1,27x44,56,0,2}"
+        let onSecond = "b7de,83x44,0,0,1"
+
+        harness.controller.pump(Data((
+            "%layout-change @0 \(split) \(split) *\n"
+                + "%window-pane-changed @0 %1\n"
+                + "%layout-change @0 \(split) \(onSecond) *Z\n"
+        ).utf8))
+        await drain(harness.controller)
+        try await waitUntil("the switch never reached main") {
+            topologyRecorder.latest?.windows.first?.activePaneID == 1 && topologyRecorder.latest?.windows.first?.zoomed == true
+        }
+
+        let shown = topologyRecorder.all.compactMap(\.windows.first).map { "\($0.activePaneID.map(String.init(describing:)) ?? "nil") zoomed=\($0.zoomed)" }
+        XCTAssertEqual(shown, ["1 zoomed=true"], "main drew a topology tmux passed through")
+    }
+
     func testPaneNavigationWaitsWhenSubmittedAfterCompletionBeforeTopology() async throws {
         let harness = try await readyController(
             listWindowsBody: Self.threePaneZoomedWindow,
