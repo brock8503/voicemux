@@ -73,33 +73,35 @@ struct TerminalPreviewTextProbe: Sendable {
     mutating func consume(_ data: Data) {
         guard valid else { return }
         for byte in data {
-            if continuationByteCount > 0 {
-                guard nextContinuationRange.contains(byte) else {
-                    valid = false
-                    return
-                }
-                continuationByteCount -= 1
-                nextContinuationRange = 0x80...0xBF
-                continue
-            }
-            switch byte {
-            case 0x09, 0x0A, 0x0C, 0x0D, 0x1B: continue
-            case 0x00...0x1F, 0x7F:
-                valid = false
-                return
-            case 0x20...0x7E: continue
-            case 0xC2...0xDF: begin(1)
-            case 0xE0: begin(2, first: 0xA0...0xBF)
-            case 0xE1...0xEC, 0xEE...0xEF: begin(2)
-            case 0xED: begin(2, first: 0x80...0x9F)
-            case 0xF0: begin(3, first: 0x90...0xBF)
-            case 0xF1...0xF3: begin(3)
-            case 0xF4: begin(3, first: 0x80...0x8F)
-            default:
-                valid = false
-                return
-            }
+            valid = continuationByteCount > 0 ? continueSequence(with: byte) : start(byte)
+            guard valid else { return }
         }
+    }
+
+    /// A byte inside a multi-byte character: valid only in the range its place allows.
+    private mutating func continueSequence(with byte: UInt8) -> Bool {
+        guard nextContinuationRange.contains(byte) else { return false }
+        continuationByteCount -= 1
+        nextContinuationRange = 0x80...0xBF
+        return true
+    }
+
+    /// A byte that starts a character: printable ASCII, an allowed control, or the lead byte of a longer character,
+    /// whose first continuation is narrowed where UTF-8 forbids overlong forms, surrogates and code points past
+    /// U+10FFFF.
+    private mutating func start(_ byte: UInt8) -> Bool {
+        switch byte {
+        case 0x09, 0x0A, 0x0C, 0x0D, 0x1B, 0x20...0x7E: return true
+        case 0xC2...0xDF: begin(1)
+        case 0xE0: begin(2, first: 0xA0...0xBF)
+        case 0xE1...0xEC, 0xEE...0xEF: begin(2)
+        case 0xED: begin(2, first: 0x80...0x9F)
+        case 0xF0: begin(3, first: 0x90...0xBF)
+        case 0xF1...0xF3: begin(3)
+        case 0xF4: begin(3, first: 0x80...0x8F)
+        default: return false
+        }
+        return true
     }
 
     private mutating func begin(_ count: Int, first: ClosedRange<UInt8> = 0x80...0xBF) {
