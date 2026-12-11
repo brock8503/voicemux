@@ -435,40 +435,34 @@ final class TerminalPaneRenderer {
     }
 
     static func create(
-        app: ghostty_app_t,
-        terminal: any RetainedGhosttyTerminal,
-        fence: any TerminalPaneRendererFence,
-        writeInput: InputWriter?,
-        baseConfig: ghostty_terminal_surface_config_s,
-        metrics: GhosttySurfaceDisplayMetrics,
-        theme: TerminalTheme,
-        diagnosticName: String,
+        setup: Setup,
+        source: Source,
         onRendererFailure: @escaping @MainActor () -> Void,
         completion: @escaping @MainActor (Result<TerminalPaneRenderer, CreateError>) -> Void
     ) {
         let relay = FailureRelay()
-        let callbackBox = CallbackBox(failureRelay: relay, writeInput: writeInput)
+        let callbackBox = CallbackBox(failureRelay: relay, writeInput: source.writeInput)
         let view = GhosttyKitSurfaceView(frame: CGRect(
             x: 0,
             y: 0,
-            width: Double(metrics.pixelWidth) / metrics.contentScale,
-            height: Double(metrics.pixelHeight) / metrics.contentScale
+            width: Double(setup.metrics.pixelWidth) / setup.metrics.contentScale,
+            height: Double(setup.metrics.pixelHeight) / setup.metrics.contentScale
         ))
-        view.contentScaleFactor = metrics.contentScale
-        view.applyTerminalTheme(theme)
+        view.contentScaleFactor = setup.metrics.contentScale
+        view.applyTerminalTheme(setup.theme)
 
         var config = configured(
-            baseConfig,
+            setup.baseConfig,
             view: view,
-            metrics: metrics,
+            metrics: setup.metrics,
             callbackBox: callbackBox,
             visible: false,
             focused: false
         )
         var nativeSurface: ghostty_terminal_surface_t?
         let result = ghostty_terminal_surface_new(
-            app,
-            terminal.handle,
+            setup.app,
+            source.terminal.handle,
             &config,
             &nativeSurface
         )
@@ -479,21 +473,21 @@ final class TerminalPaneRenderer {
         view.alignGhosttyRendererSublayers()
 
         let renderer = TerminalPaneRenderer(
-            app: app,
-            terminal: terminal,
-            fence: fence,
-            writeInput: writeInput,
-            diagnosticName: diagnosticName,
+            app: setup.app,
+            terminal: source.terminal,
+            fence: source.fence,
+            writeInput: source.writeInput,
+            diagnosticName: source.diagnosticName,
             view: view,
             surface: nativeSurface,
-            metrics: metrics,
-            theme: theme,
+            metrics: setup.metrics,
+            theme: setup.theme,
             callbackBox: callbackBox,
             failureRelay: relay,
             onRendererFailure: onRendererFailure
         )
         relay.renderer = renderer
-        fence.registerRenderer(nativeSurface) { result in
+        source.fence.registerRenderer(nativeSurface) { result in
             switch result {
             case .success:
                 completion(.success(renderer))

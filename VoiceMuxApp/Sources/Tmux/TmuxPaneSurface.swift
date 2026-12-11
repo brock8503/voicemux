@@ -53,14 +53,13 @@ final class TmuxPaneSurface: TerminalPaneInputSink {
         let paneID = terminal.paneID
         let binding = RendererBinding(controller: controller, paneID: paneID)
         TerminalPaneRenderer.create(
-            app: app,
-            terminal: terminal,
-            fence: wrapFence(binding),
-            writeInput: { [binding] bytes in binding.write(bytes) },
-            baseConfig: baseConfig,
-            metrics: metrics,
-            theme: theme,
-            diagnosticName: "pane=\(paneID)",
+            setup: TerminalPaneRenderer.Setup(app: app, baseConfig: baseConfig, metrics: metrics, theme: theme),
+            source: TerminalPaneRenderer.Source(
+                terminal: terminal,
+                fence: wrapFence(binding),
+                writeInput: { [binding] bytes in binding.write(bytes) },
+                diagnosticName: "pane=\(paneID)"
+            ),
             onRendererFailure: { onRendererFailure(paneID) }
         ) { result in
             completion(result.map { TmuxPaneSurface(paneID: paneID, renderer: $0, binding: binding) })
