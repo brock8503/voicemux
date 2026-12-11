@@ -14,7 +14,21 @@ import Foundation
     /// `screen` by the id the request was pinned to, so the card names the window that will close.
     static func title(for request: AgentApprovalRequest, screen: AgentScreenState) -> String {
         if request.isMCP { return hostTitle(request.call.name) }
-        let args = try? AgentToolArguments(request.call.arguments)
+        if let fixed = fixedTitles[request.toolName] { return fixed }
+        return namedTitle(request, arguments: try? AgentToolArguments(request.call.arguments), screen: screen)
+            ?? request.title
+    }
+
+    /// The titles that name nothing from the call.
+    private static let fixedTitles = [
+        "send_keys": "Send keys to the terminal", "run_command": "Run a command", "split_pane": "Split the pane",
+        "update_settings": "Change terminal settings", "tmux": "Run a tmux command"
+    ]
+
+    /// The title of a tool that names what it types, creates, runs or closes, or nil for a tool without copy.
+    private static func namedTitle(
+        _ request: AgentApprovalRequest, arguments args: AgentToolArguments?, screen: AgentScreenState
+    ) -> String? {
         func string(_ key: String) -> String? {
             (try? args?.stringIfPresent(key)).flatMap { $0 }.map(VoiceMuxToolRouter.escapingNonPrintables)
         }
@@ -22,20 +36,12 @@ import Foundation
         case "type_text":
             let submits = (try? args?.bool("submit", default: false)) ?? false
             return submits ? "Type into the terminal and press Return" : "Type into the terminal"
-        case "send_keys":
-            return "Send keys to the terminal"
-        case "run_command":
-            return "Run a command"
         case "new_window":
             return string("name").map { "Create window \($0)" } ?? "Create a window"
-        case "split_pane":
-            return "Split the pane"
         case "rename_window":
             return "Rename window \(windowLabel(request, screen: screen) ?? "")".trimmed
         case "run_shortcut":
             return string("name").map { "Run shortcut \($0)" } ?? "Run a shortcut"
-        case "update_settings":
-            return "Change terminal settings"
         case "close_pane":
             return string("pane").map { "Close pane \($0)" } ?? "Close the pane"
         case "close_window":
@@ -44,10 +50,8 @@ import Foundation
             return string("session").map { "Kill session \($0)" } ?? "Kill a session"
         case "disconnect":
             return string("session").map { "Disconnect from \($0)" } ?? "Disconnect from this session"
-        case "tmux":
-            return "Run a tmux command"
         default:
-            return request.title
+            return nil
         }
     }
 
