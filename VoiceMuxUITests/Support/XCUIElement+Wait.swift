@@ -14,4 +14,11 @@ extension XCUIElement {
         let expectation = XCTNSPredicateExpectation(predicate: predicate, object: self)
         return XCTWaiter().wait(for: [expectation], timeout: timeout) == .completed
     }
+
+    /// Types `text`, then waits until the value is `value`. A field that drops a character shows it for a frame
+    /// first, so typing on before it has gone races the drop.
+    func typeText(_ text: String, thenValue value: String, timeout: TimeInterval = 3) -> Bool {
+        typeText(text)
+        return waitForValue(value, timeout: timeout)
+    }
 }

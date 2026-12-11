@@ -526,8 +526,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let host = app.textFields["connection.host"]
         tapFormField(host)
-        host.typeText("bad host")
-        XCTAssertTrue(host.waitForValue("badhost", timeout: 3), "the host took a space: \(String(describing: host.value))")
+        XCTAssertTrue(host.typeText("bad ", thenValue: "bad"), "the host took a space: \(host.value ?? "")")
+        XCTAssertTrue(host.typeText("host", thenValue: "badhost"), "the host read \(String(describing: host.value))")
         let port = app.textFields["connection.port"]
         tapFormField(port)
         port.typeText("22x")
