@@ -157,11 +157,11 @@ final class VoiceMuxRootModel {
 
     /// This device's shortcuts, which the toolbar's device additions name; `setDeviceShortcuts` follows the
     /// shortcut store.
-    private(set) var deviceShortcuts: [Shortcut] = []
+    var deviceShortcuts: [Shortcut] = []
 
     /// The tmux aliases hidden from the palette on this device, as the shortcut store keys them; the agent skips
     /// them. `setTmuxHiddenAliasKeys` follows the store.
-    private(set) var tmuxHiddenAliasKeys: [String] = []
+    var tmuxHiddenAliasKeys: [String] = []
 
     /// The tmux config cache's writes, run one after another so a delete never lands before an earlier save.
     var tmuxConfigCacheWrites: Task<Void, Never>?
@@ -200,35 +200,35 @@ final class VoiceMuxRootModel {
     let composerDrafts: ComposerDraftPersistence?
 
     /// The runtime whose pane `composerDrafts` follows, and the subscription that follows it.
-    private var composerDraftRuntimeID: ObjectIdentifier?
+    var composerDraftRuntimeID: ObjectIdentifier?
 
-    private var composerDraftObservation: AnyCancellable?
+    var composerDraftObservation: AnyCancellable?
 
     /// Hands the microphone between `composer`'s dictation and the agent's voice conversation.
     let agentAudio: AgentAudioCoordinator
 
     /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
-    private(set) var agentConfiguration: AgentConfiguration?
+    var agentConfiguration: AgentConfiguration?
 
     /// Where the user is, as the agent is told: at a conversation's start and, while one is live, on each change.
-    private(set) var agentContext: AgentContextSnapshot = .home
+    var agentContext: AgentContextSnapshot = .home
 
     /// The runtime whose topology `agentContext` follows, and the subscription that follows it.
-    private var agentContextRuntimeID: ObjectIdentifier?
+    var agentContextRuntimeID: ObjectIdentifier?
 
-    private var agentContextObservation: AnyCancellable?
+    var agentContextObservation: AnyCancellable?
 
     /// What the current conversation knows of `agentContext`: set at its start, advanced by each update.
-    private var agentContextTold: AgentContextSnapshot?
+    var agentContextTold: AgentContextSnapshot?
 
     /// The newest context update, which the next one waits for.
-    private var agentContextPush: Task<Void, Never>?
+    var agentContextPush: Task<Void, Never>?
 
     private var agentPhaseObservation: AnyCancellable?
 
     /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the agent's router, policy and highlights read, from the
     /// dependencies; none in Release.
-    private var agentTestEnvironment: [String: String] {
+    var agentTestEnvironment: [String: String] {
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
         dependencies.agentTestEnvironment
 #else
@@ -266,12 +266,6 @@ final class VoiceMuxRootModel {
     /// Tells VoiceOver what the agent did as each tool call it runs ends.
     @ObservationIgnored private(set) lazy var agentAnnouncer = AgentActionAnnouncer(tracker: router.activity)
 
-    /// Shows where an action the agent runs out of sight acts, for the chip that names it
-    /// (`AgentOffscreenActivity.show`).
-    func showAgentActivity(_ activity: AgentOffscreenActivity) async {
-        await AgentOffscreenActivity.show(activity, control: router.control)
-    }
-
     /// What the approval cards say, and their answers, for the drawer.
     @ObservationIgnored private(set) lazy var approvalCards = AgentApprovalCardStore(
         center: approvals,
@@ -286,173 +280,16 @@ final class VoiceMuxRootModel {
         (currentAppLifecyclePhase ?? .active) == .active && agent.presentation != .voice
     }
 
-    /// The default policy, typing freely as Settings says. UI tests can let the agent type freely with
-    /// `VOICEMUX_UI_TEST_AGENT_TYPE_FREELY=1` too, so act tools run without an approval UI.
-    private func agentApprovalPolicy() -> AgentApprovalPolicy {
-        var policy = AgentApprovalPolicy()
-        policy.typeFreely = terminalSettings.agentTypesFreely
-#if DEBUG || VOICEMUX_LIVE_UI_TESTING
-        if agentTestEnvironment["VOICEMUX_UI_TEST_AGENT_TYPE_FREELY"] == "1" {
-            policy.typeFreely = true
-        }
-#endif
-        return policy
-    }
-
-    private func makeAgentControl() -> any VoiceMuxAppControlling {
-        let live = VoiceMuxAppControl(model: self)
-#if DEBUG || VOICEMUX_LIVE_UI_TESTING
-        if agentTestEnvironment["VOICEMUX_UI_TEST_AGENT_CONTROL"] == "recording" {
-            return RecordingVoiceMuxAppControl(wrapping: live, environment: agentTestEnvironment)
-        }
-#endif
-        return live
-    }
-
-    /// Follows the shortcut store, whose shortcuts the toolbar's device additions name.
-    func setDeviceShortcuts(_ shortcuts: [Shortcut]) {
-        guard deviceShortcuts != shortcuts else { return }
-        deviceShortcuts = shortcuts
-    }
-
-    /// Follows the shortcut store's tmux aliases hidden from the palette.
-    func setTmuxHiddenAliasKeys(_ keys: [String]) {
-        tmuxHiddenAliasKeys = keys
-    }
-
-    /// The toolbar of a session on `serverID`: the server's tmux list, else this device's keys, then this
-    /// device's additions, for the app in the session's focused pane (`profile`; the server's `default` list when
-    /// it names no profile).
-    func toolbarItems(serverID: UUID, profile: String? = nil) -> [InputSurfaceItem] {
-        inputSurfaceItems(.toolbar, serverID: serverID, profile: profile)
-    }
-
-    /// The composer row of a session on `serverID`, resolved as its toolbar is; it may be empty.
-    func composerItems(serverID: UUID, profile: String? = nil) -> [InputSurfaceItem] {
-        inputSurfaceItems(.composer, serverID: serverID, profile: profile)
-    }
-
-    private func inputSurfaceItems(
-        _ kind: TmuxInputSurfaceKind,
-        serverID: UUID,
-        profile: String?
-    ) -> [InputSurfaceItem] {
-        InputSurfaceResolver.items(
-            kind: kind,
-            profile: profile,
-            config: tmuxConfigs[serverID],
-            settings: effectiveTerminalSettings(serverID: serverID),
-            shortcuts: deviceShortcuts
-        )
-    }
-
     /// Counts the focused panes' app changes, which `focusedProfile(for:)` reads so its views follow them.
     var focusedPaneAppRevision = 0
 
-    /// The app in the session's focused pane, which names its toolbar profile; nil until the pane's app is known.
-    func focusedProfile(for session: ActiveTerminalSession) -> String? {
-        // The pane's app lives on the screen model, outside this model's observation; reading the revision makes a
-        // view that asks here redraw when the app changes.
-        _ = focusedPaneAppRevision
-        guard case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] else { return nil }
-        return model.focusedPaneApp
-    }
-
-    var activeTerminalScreenEntries: [ActiveTerminalScreenEntry] {
-        activeSessions.map { session in
-            let runtime = terminalRuntime(for: session)
-            let serverTarget = runtime.target
-            let serverID = session.target.server.id
-            let profile = focusedProfile(for: session)
-            return ActiveTerminalScreenEntry(
-                session: session,
-                toolbarItems: toolbarItems(serverID: serverID, profile: profile),
-                composerItems: composerItems(serverID: serverID, profile: profile),
-                tmuxConfig: tmuxConfigs[serverID].map { TmuxSessionConfig(serverID: serverID, config: $0) },
-                runtime: runtime,
-                reconnectCarryover: reconnectCarryover(for: session.id),
-                attachmentTransferServiceFactory: { [dependencies, serverTarget] in
-                    dependencies.makeAttachmentTransferService(for: serverTarget)
-                },
-                terminalPreviewClientFactory: { [dependencies, serverTarget] in
-                    dependencies.makeTerminalPreviewClient(for: serverTarget)
-                },
-                shellHistory: shellHistorySource(for: session, runtime: runtime)
-            )
-        }
-    }
-
     /// Each session's shell history, read ahead for the toolbar's history menu; kept across reconnects, whose
     /// tmux server and panes are the same. Each follows Settings' Shell History limit.
-    private var shellHistoryCaches: [SavedWorkspace.ID: ShellHistoryCache] = [:]
-
-    private func shellHistorySource(for session: ActiveTerminalSession, runtime: TerminalRuntime) -> ShellHistorySource {
-        let id = session.id
-        let target = runtime.target
-        let cache = shellHistoryCaches[id] ?? {
-            let cache = ShellHistoryCache(
-                limit: terminalSettings.shellHistoryLimit,
-                paneCurrentCommand: { [weak self] pane in
-                    guard let self,
-                          let session = self.activeSessions.first(where: { $0.id == id }),
-                          case .tmux(let model)? = self.terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]
-                    else { throw TmuxSessionController.PaneCurrentDirectoryError.paneUnavailable }
-                    return try await model.paneCurrentCommand(pane)
-                },
-                // The controller those lookups reach: a reconnect brings another runtime, and with it another.
-                connection: { [weak self] in
-                    guard let self,
-                          let session = self.activeSessions.first(where: { $0.id == id }),
-                          case .tmux(let model)? = self.terminalRuntimes[TerminalRuntimeAttemptKey(session: session)],
-                          let controller = model.session
-                    else { return nil }
-                    return ObjectIdentifier(controller)
-                },
-                read: { [dependencies] shell, limit in
-                    try await dependencies.readShellHistory(for: target, shell: shell, limit: limit)
-                }
-            )
-            shellHistoryCaches[id] = cache
-            return cache
-        }()
-        // The pane's prompt hook, or Enter sent to it, reads its history again.
-        switch runtime {
-        case .tmux(let model):
-            model.onShellHistoryBump = { [weak cache] pane, value in cache?.historyBumped(pane, value: value) }
-            model.onEnterSent = { [weak cache] pane in cache?.enterSent(pane) }
-            model.onShellHistoryPaneAppChange = { [weak cache] pane in cache?.paneAppChanged(pane) }
-            model.onShellHistoryPanes = { [weak cache] panes in cache?.keepPanes(panes) }
-            model.onShellHistoryServer = { [weak cache] server in cache?.attached(to: server) }
-        }
-        return ShellHistorySource(
-            cache: cache,
-            serverName: target.server.displayName,
-            focusedPane: {
-                switch runtime {
-                case .tmux(let model): model.focusedPaneID
-                }
-            }
-        )
-    }
+    var shellHistoryCaches: [SavedWorkspace.ID: ShellHistoryCache] = [:]
 
     /// The servers whose tmux can't run the shell history's prompt hook (before 3.2, which refuses the
     /// subscription it bumps): Settings doesn't offer to set it up for them.
-    private(set) var shellHistoryHookUnsupportedServerIDs: Set<SavedServer.ID> = []
-
-    func setShellHistoryHookSupport(_ supported: Bool, serverID: SavedServer.ID) {
-        if supported {
-            shellHistoryHookUnsupportedServerIDs.remove(serverID)
-        } else {
-            shellHistoryHookUnsupportedServerIDs.insert(serverID)
-        }
-    }
-
-    /// Whether Settings offers Set Up Instant History for `serverID`'s sessions: not where its tmux refused the hook's
-    /// subscription. With no server, or one not attached to yet, it's offered.
-    func offersShellHistoryHookSetUp(serverID: SavedServer.ID?) -> Bool {
-        guard let serverID else { return true }
-        return !shellHistoryHookUnsupportedServerIDs.contains(serverID)
-    }
+    var shellHistoryHookUnsupportedServerIDs: Set<SavedServer.ID> = []
 
     /// Each session's last screen and held input across reconnects, which replace its screen.
     var reconnectCarryovers: [SavedWorkspace.ID: GhosttyReconnectCarryover] = [:]
@@ -658,289 +495,13 @@ final class VoiceMuxRootModel {
         )
     }
 
-    // MARK: - Agent
-
-    /// Reads the agent's configuration again, after Settings saved it.
-    func reloadAgentConfiguration() async {
-        do {
-            agentConfiguration = try await dependencies.agentCredentialStore.loadConfiguration()
-        } catch {
-            VoiceMuxLog.error(.agent, "configuration.loadFailed", error: error)
-            agentConfiguration = nil
-        }
-    }
-
-    /// Saves the agent's settings from Settings, then reads them back so the next conversation uses them.
-    /// `.keep` re-saves the stored secret as it is; a failed read of it fails the save rather than dropping it.
-    func saveAgentConfiguration(_ configuration: AgentConfiguration, secret: AgentSecretEdit) async throws {
-        let appSecret: String?
-        switch secret {
-        case .keep: appSecret = try await dependencies.agentCredentialStore.appSecret()
-        case .set(let text): appSecret = text
-        case .clear: appSecret = nil
-        }
-        try await dependencies.agentCredentialStore.save(configuration, appSecret: appSecret)
-        await reloadAgentConfiguration()
-    }
-
-    /// Removes the stored app secret and nothing else: the stored configuration is saved back as it is,
-    /// whatever Settings has half-edited.
-    func removeAgentSecret() async throws {
-        let stored = try await dependencies.agentCredentialStore.loadConfiguration()
-            ?? AgentConfiguration(agentID: "", tokenEndpoint: nil, voiceEnabled: true)
-        try await saveAgentConfiguration(stored, secret: .clear)
-    }
-
 #if DEBUG
-
-    /// Whether the ElevenLabs SDK widget stands in for VoiceMux's own agent UI. Developer reference only.
-    static let useSDKWidgetDefaultsKey = "agent.debug.useSDKWidget"
-
     /// Starts from the stored setting, which a `-agent.debug.useSDKWidget YES` launch argument also sets.
-    private(set) var usesSDKWidget = UserDefaults.standard.bool(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey)
-
-    /// Turning the widget on ends a live VoiceMux conversation, so two microphones are never open. The flag is
-    /// set first: a VoiceMux launch that comes in while the conversation ends is then refused.
-    func setUsesSDKWidget(_ enabled: Bool) async {
-        guard enabled != usesSDKWidget else { return }
-        UserDefaults.standard.set(enabled, forKey: Self.useSDKWidgetDefaultsKey)
-        usesSDKWidget = enabled
-        if enabled {
-            widgetSessionCount += 1
-            await agent.end(reason: "Switched to the SDK widget.")
-        }
-    }
+    var usesSDKWidget = UserDefaults.standard.bool(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey)
 
     /// How many times the widget has been turned on; each time starts a new widget session.
-    private var widgetSessionCount = 0
-
-    /// The widget's session while it is on, `VoiceMuxToolRouter.noConversation` while it is off. A widget tool call
-    /// is stamped with it on arrival and refused if the widget is turned off, or off and on again, before it runs.
-    var agentWidgetSession: Int {
-        usesSDKWidget ? widgetSessionCount : VoiceMuxToolRouter.noConversation
-    }
-
-    /// Routes the widget's tool calls through `router` under the widget's session.
-    var agentWidgetToolBridge: AgentWidgetToolBridge {
-        AgentWidgetToolBridge(router: router, conversation: { [weak self] in
-            self?.agentWidgetSession ?? VoiceMuxToolRouter.noConversation
-        })
-    }
-
-    struct AgentWidgetActiveError: LocalizedError {
-        var errorDescription: String? { "The SDK widget is on. Turn it off in Settings to use the VoiceMux agent." }
-    }
-
-    /// The stored app secret, for the widget's token requests.
-    func agentAppSecretForWidget() async -> String? {
-        let secret = try? await dependencies.agentCredentialStore.appSecret()
-        return (secret ?? "").isEmpty ? nil : secret
-    }
+    var widgetSessionCount = 0
 #endif
-
-    /// Whether an app secret is stored. Settings shows only that, never the secret.
-    func hasStoredAgentSecret() async -> Bool {
-        let secret = try? await dependencies.agentCredentialStore.appSecret()
-        return !(secret ?? "").isEmpty
-    }
-
-    fileprivate func makeAgentTransport() throws -> any AgentTransport {
-        guard let agentConfiguration, !agentConfiguration.agentID.isEmpty else {
-            throw AgentConfigurationError.missingAgent
-        }
-        #if DEBUG
-        // No path may start a VoiceMux conversation while the SDK widget stands in for it.
-        guard !usesSDKWidget else { throw AgentWidgetActiveError() }
-        #endif
-        return dependencies.agentTransportFactory(agentConfiguration)
-    }
-
-    /// The open sessions for Export Logs, one line each: the server's name and host, the session, its state.
-    /// The open sessions for Export Logs: each by its server's id, never the server's name, user or host.
-    func logExportSessionLines() -> [String] {
-        activeSessions.map { session in
-            "server \(session.target.server.id.uuidString): \(session.target.workspace.sessionName), "
-                + session.runtimeState.traceLabel
-        }
-    }
-
-    /// The conversation's start hands it the context as dynamic variables; later updates are told from there.
-    fileprivate func agentDynamicVariablesForStart() -> [String: String] {
-        agentContextTold = agentContext
-        return AgentContextBuilder.dynamicVariables(from: agentContext)
-    }
-
-    /// The saved shortcuts, for the agent's run_shortcut.
-    func loadShortcuts() async throws -> [Shortcut] {
-        try await dependencies.shortcutRepository.loadSnapshot().shortcuts
-    }
-
-    /// A voice conversation keeps going in the background; a text one ends and hides at once, so the dock
-    /// does not flash its end line when the app comes back.
-    func endTextAgentConversation(reason: String) {
-        guard agent.mode == .text, agent.phase == .live || agent.phase == .connecting else { return }
-        agent.presentation = .hidden
-        Task { [agent] in await agent.end(reason: reason) }
-    }
-
-    /// Recomputes `agentContext` from what the root shows and tells a live conversation what changed.
-    func refreshAgentContext() {
-        let shown = shownTerminal()
-        followAgentContext(of: shown?.runtime)
-        // The highlights follow the session and window on screen, which the context follows too.
-        agentHighlights.screenChanged()
-        let snapshot = shown.map { Self.agentContext(session: $0.session, runtime: $0.runtime) } ?? .home
-        guard snapshot != agentContext else { return }
-        agentContext = snapshot
-        if agent.phase == .live { tellAgentContext() }
-    }
-
-    /// Tells the conversation how `agentContext` differs from what it was last told. Updates go one at a
-    /// time, in order.
-    private func tellAgentContext() {
-        guard let told = agentContextTold,
-              let update = AgentContextBuilder.contextUpdate(from: told, to: agentContext)
-        else { return }
-        agentContextTold = agentContext
-        let previous = agentContextPush
-        let conversation = agent.conversation
-        agentContextPush = Task { [agent] in
-            await previous?.value
-            // An update queued for a conversation that has since ended is not for the next one.
-            guard agent.conversation == conversation else { return }
-            await agent.pushContext(update)
-        }
-    }
-
-    /// Tells `composerDrafts` which pane is on screen, and follows the shown runtime's tmux server and focused pane.
-    private func refreshComposerDraftPane() {
-        guard let composerDrafts else { return }
-        let shown = shownTerminal()
-        followComposerDraftPane(of: shown?.runtime)
-        let key = shown.flatMap { Self.composerDraftKey(session: $0.session, runtime: $0.runtime) }
-        composerDrafts.setKey(key, leftPaneIsGone: Self.composerDraftPaneIsGone(
-            composerDrafts.currentKey, arriving: key, runtime: shown?.runtime
-        ))
-    }
-
-    /// Whether the pane whose draft is in the composer has closed in the tmux server and session now shown.
-    static func composerDraftPaneIsGone(
-        _ previous: ComposerDraftKey?, arriving key: ComposerDraftKey?, runtime: TerminalRuntime?
-    ) -> Bool {
-        guard let previous, let key, previous != key,
-              previous.serverID == key.serverID, previous.sessionName == key.sessionName,
-              previous.tmuxServer == key.tmuxServer,
-              case .tmux(let model)? = runtime, let topology = model.session?.topology
-        else { return false }
-        return !topology.panes.contains { $0.id == previous.pane }
-    }
-
-    private func followComposerDraftPane(of runtime: TerminalRuntime?) {
-        let runtimeID: ObjectIdentifier? = switch runtime {
-        case .tmux(let model)?: ObjectIdentifier(model)
-        case nil: nil
-        }
-        guard runtimeID != composerDraftRuntimeID else { return }
-        composerDraftRuntimeID = runtimeID
-        let changes: AnyPublisher<Void, Never>? = switch runtime {
-        case .tmux(let model)?:
-            model.$session
-                .map { session -> AnyPublisher<Void, Never> in
-                    guard let session else { return Just(()).eraseToAnyPublisher() }
-                    return session.$topology.map { _ in () }
-                        .merge(with: session.$serverIdentity.map { _ in () })
-                        .eraseToAnyPublisher()
-                }
-                .switchToLatest()
-                .eraseToAnyPublisher()
-        case nil:
-            nil
-        }
-        // The publishers announce a change before it lands, so the pane is read on the next turn.
-        composerDraftObservation = changes?
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.refreshComposerDraftPane() }
-    }
-
-    /// The focused pane of the shown session, once its tmux server and session are known; nil before, and for a
-    /// session whose launch script couldn't say which tmux server it is (one it made itself, or an old tmux).
-    static func composerDraftKey(session: ActiveTerminalSession, runtime: TerminalRuntime?) -> ComposerDraftKey? {
-        guard case .tmux(let model)? = runtime,
-              let tmux = model.session,
-              let server = tmux.serverIdentity,
-              let topology = tmux.topology,
-              let pane = model.focusedPaneID
-        else { return nil }
-        return ComposerDraftKey(
-            serverID: session.target.server.id, sessionName: topology.sessionName, tmuxServer: server, pane: pane
-        )
-    }
-
-    /// The columns of the shown session's screen, before the terminal width widens them; nil with no session on
-    /// screen, or before its screen is measured.
-    var focusedScreenColumns: Int? {
-        guard case .tmux(let model)? = shownTerminal()?.runtime else { return nil }
-        return model.screenColumns
-    }
-
-    private func shownTerminal() -> (session: ActiveTerminalSession, runtime: TerminalRuntime?)? {
-        guard case .terminal(let id) = state,
-              let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions)
-        else { return nil }
-        return (session, terminalRuntimes[TerminalRuntimeAttemptKey(session: session)])
-    }
-
-    /// Follows the shown runtime's focused window and pane, so a move inside a session updates the context.
-    private func followAgentContext(of runtime: TerminalRuntime?) {
-        let runtimeID: ObjectIdentifier? = switch runtime {
-        case .tmux(let model)?: ObjectIdentifier(model)
-        case nil: nil
-        }
-        guard runtimeID != agentContextRuntimeID else { return }
-        agentContextRuntimeID = runtimeID
-        let changes: AnyPublisher<Void, Never>? = switch runtime {
-        case .tmux(let model)?:
-            model.$session
-                .map { session -> AnyPublisher<Void, Never> in
-                    guard let session else { return Just(()).eraseToAnyPublisher() }
-                    return session.$topology.map { _ in () }.eraseToAnyPublisher()
-                }
-                .switchToLatest()
-                .eraseToAnyPublisher()
-        case nil:
-            nil
-        }
-        // The publishers announce a change before it lands, so the context is read on the next turn.
-        agentContextObservation = changes?
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] in self?.refreshAgentContext() }
-    }
-
-    private static func agentContext(session: ActiveTerminalSession, runtime: TerminalRuntime?) -> AgentContextSnapshot {
-        var snapshot = AgentContextSnapshot(
-            screen: "terminal",
-            server: session.target.server.displayName,
-            session: session.target.workspace.sessionName
-        )
-        switch runtime {
-        case .tmux(let model)?:
-            guard let topology = model.session?.topology else { break }
-            snapshot.session = topology.sessionName
-            guard let activeWindowID = topology.activeWindowID,
-                  let window = topology.windows.first(where: { $0.id == activeWindowID })
-            else { break }
-            snapshot.window = window.name
-            guard let paneID = window.activePaneID,
-                  let pane = topology.panes.first(where: { $0.id == paneID })
-            else { break }
-            snapshot.pane = "%\(paneID)"
-            snapshot.paneCommand = pane.currentCommand.isEmpty ? nil : pane.currentCommand
-            snapshot.panePath = pane.currentPath.isEmpty ? nil : pane.currentPath
-        case nil:
-            break
-        }
-        return snapshot
-    }
 }
 
 /// Lets the root model's `AgentSession` reach the model, which it is made before.
