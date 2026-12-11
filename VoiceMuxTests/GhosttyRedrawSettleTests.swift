@@ -705,6 +705,84 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertFalse(idle.noteSwitchSize(at: at(0)))
     }
 
+    /// Build 33 on a phone: a switch to a pane that tmux widened from 3 columns paused it to recapture it, and the
+    /// recapture took 750 ms. The switch's hold ended on quiet at 122 ms, and for those 750 ms the pane showed the
+    /// rows its program had drawn 3 columns wide, one character per line. Until tmux continues the pane, its screen
+    /// is the one from before the pause, so the hold doesn't end on quiet or its size, and ends just after the continue.
+    func testASwitchHoldOverAPausedPaneEndsOnlyOnceTheRecaptureIsIn() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0))
+        XCTAssertTrue(settle.noteOutputPaused())
+        XCTAssertTrue(settle.noteSwitchSize(at: at(40)))
+        XCTAssertNil(settle.expire(at: at(122)), "quiet from its start")
+        XCTAssertNil(settle.expire(at: at(500)), "its short cap")
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.cap)
+        XCTAssertTrue(settle.noteOutputResumed(at: at(750)))
+        XCTAssertEqual(settle.deadline, at(750) + GhosttyRedrawSettle.placeDelay)
+        XCTAssertNil(settle.expire(at: at(799)))
+        let summary = settle.expire(at: at(800))
+        XCTAssertEqual(summary?.ending, .recaptured)
+        XCTAssertEqual(summary?.recaptured, true)
+    }
+
+    /// A switch's hold waiting for the reprint of a pane tmux paused: the reprint can come inside the recapture rather
+    /// than as output, so once the recapture is in, the hold doesn't wait out the rest of `switchOutputWait`.
+    /// Ending without output, it says nothing of whether the program reprints.
+    func testASwitchHoldAwaitingAReprintEndsAfterARecaptureThatOutlastsTheWait() throws {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true, awaitsSize: true)
+        XCTAssertTrue(settle.noteOutputPaused())
+        XCTAssertTrue(settle.rearm(at: at(30)))
+        XCTAssertNil(settle.expire(at: at(1030)), "the reprint's wait, with the pane still paused")
+        settle.noteOutputResumed(at: at(1150))
+        let summary = try XCTUnwrap(settle.expire(at: at(1200)))
+        XCTAssertEqual(summary.ending, .recaptured)
+
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("claude")
+        policy.noteHoldEnded(summary, changedWidth: true)
+        XCTAssertNil(policy.reprints, "a recaptured pane may have reprinted inside the recapture")
+    }
+
+    /// A recapture that comes in before the reprint's wait runs out leaves the hold waiting for the reprint, as before;
+    /// a wait that then runs out with no output still tells nothing, as the reprint may have been in the recapture.
+    func testAnEarlyRecaptureLeavesTheReprintsWaitAndTeachesNothing() throws {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0), awaitsReprint: true)
+        settle.noteOutputPaused()
+        settle.noteOutputResumed(at: at(300))
+        XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.switchOutputWait)
+        let summary = try XCTUnwrap(settle.expire(at: at(1000)))
+        XCTAssertEqual(summary.ending, .noOutput)
+        XCTAssertTrue(summary.recaptured)
+
+        var policy = GhosttySwitchReprintPolicy()
+        policy.noteProgram("claude")
+        policy.noteHoldEnded(summary, changedWidth: true)
+        XCTAssertNil(policy.reprints)
+    }
+
+    /// A pause whose continue never comes ends the hold at `cap`; input ends it at once. Only a switch's hold waits for
+    /// a recapture, and a continue with none paused changes nothing.
+    func testARecaptureThatNeverComesEndsTheSwitchHoldAtTheCap() {
+        var settle = GhosttyRedrawSettle()
+        settle.begin(.paneSwitch, at: at(0))
+        settle.noteOutputPaused()
+        XCTAssertNil(settle.expire(at: at(1999)))
+        XCTAssertEqual(settle.expire(at: at(2000))?.ending, .cap)
+
+        settle.begin(.paneSwitch, at: at(3000))
+        settle.noteOutputPaused()
+        XCTAssertEqual(settle.noteInput(at: at(3100))?.ending, .input)
+
+        var resize = GhosttyRedrawSettle()
+        resize.begin(.resize, at: at(0))
+        XCTAssertFalse(resize.noteOutputPaused())
+        var idle = GhosttyRedrawSettle()
+        XCTAssertFalse(idle.noteOutputPaused())
+        XCTAssertFalse(idle.noteOutputResumed(at: at(0)))
+    }
+
     /// A switch's frame is the pane left, not the one arriving: it gives way in two frames at 60 Hz, not in a
     /// crossfade of the two panes. Any other hold's frame is the same pane's, and fades out as before.
     func testASwitchsFrameGivesWayInTwoFrames() throws {

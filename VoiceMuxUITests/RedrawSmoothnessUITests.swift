@@ -828,6 +828,46 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// Build 33 on a phone: tmux pauses a pane it widens for a switch, and the client recaptures it, which took 750 ms
+    /// there. Until tmux continues the pane, Ink's reprint at the new width can't come as output, only in the
+    /// recapture. The switch's hold didn't wait for it: the first switches ended `no_output`, which taught the pane
+    /// that Claude Code never reprints, and later ones ended on quiet at 120 ms, showing Ink's rows at the split width
+    /// until the recapture came. Over four switches, every screen shown unheld has its rows as wide as the window.
+    @MainActor
+    func testSwitchesToAnInkPaneWhoseRecaptureIsSlowShowItsRowsOnlyAtTheNewWidth() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = "latency=300-300"
+        launch(redraw: "ink_box=30,recapture_delay=750", panes: [0, 1])
+        func rowWidth(_ row: String?) -> Int { row.map { $0.trimmingCharacters(in: .whitespaces).count } ?? 0 }
+        let width = rowWidth(try readRows().rows.first)
+        XCTAssertGreaterThan(width, 20, "the zoomed pane didn't draw its rows")
+
+        var narrow: [String] = []
+        for (step, index) in [1, 0, 1, 0].enumerated() {
+            let mark = try eventMark()
+            goToPane(at: index)
+            let switched = Date()
+            let samples = sampleScreens(for: 2.5)
+            let settled = try readEvents(since: mark).filter { $0.name == "redraw.settled" }.map {
+                "\($0["cause"] ?? "?")/\($0["ended"] ?? "?")/\($0["duration_ms"] ?? "?")"
+            }
+            let log = samples.map {
+                "\(Int($0.at.timeIntervalSince(switched) * 1000)) ms \($0.isHeld ? "held" : "shown") \(rowWidth($0.top))"
+            }
+            let attachment = XCTAttachment(string: (settled + log).joined(separator: "\n"))
+            attachment.name = "rows-after-switch-\(step)-to-\(index)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            let shown = samples.filter { !$0.isHeld }.map { rowWidth($0.top) }
+            XCTAssertFalse(shown.isEmpty, "switch \(step) never showed pane \(index) unheld")
+            let wrong = shown.filter { $0 != width }
+            if !wrong.isEmpty { narrow.append("switch \(step) to \(index) \(settled): \(wrong.count) narrow, first \(wrong[0])") }
+            XCTAssertEqual(currentPaneIndex(), index, "the switch didn't make pane \(index) current")
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        XCTAssertEqual(narrow, [], "screens shown unheld with rows not \(width) wide")
+    }
+
     /// The Ink switch soak: `VOICEMUX_SOAK_SWITCHES` menu switches (16 unless set) between the two panes of a zoomed
     /// window running Claude Code, over a link 300 ms each way. Off unless `VOICEMUX_SOAK=1` reaches the test runner,
     /// as the other soaks are. Each switch prints an `INKSOAK` line: the pane's tap's time, how many screens shown unheld in

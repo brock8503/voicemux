@@ -251,6 +251,9 @@ final class TmuxSessionController: @unchecked Sendable {
         /// tmux paused a pane (`%pause`), found before that output is fed: the client recaptures it, which can rewrite
         /// its history in place.
         var onPanePaused: @Sendable (TmuxPaneID) -> Void = { _ in }
+        /// tmux continued a paused pane (`%continue`), which the client's recapture of it ends with, once the output
+        /// that continues it has been fed: the recapture is in the pane's terminal.
+        var onPaneContinued: @Sendable (TmuxPaneID) -> Void = { _ in }
         /// The first output of a pane since tmux made it its window's active one (`TmuxSwitchOutputScanner`), found
         /// before it is fed: its program's redraw for the size the switch gave it begins.
         var onPaneSwitchOutput: @Sendable (TmuxPaneID) -> Void = { _ in }
@@ -852,6 +855,7 @@ final class TmuxSessionController: @unchecked Sendable {
                 }
                 DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
             }
+            let continued = pauseScanner.continued
             let kittyEvents = kittyUploadScanner.scan(data)
             if !kittyEvents.isEmpty {
                 keepKittyUploads(kittyEvents)
@@ -868,6 +872,10 @@ final class TmuxSessionController: @unchecked Sendable {
                     bytes.bindMemory(to: UInt8.self).baseAddress,
                     bytes.count
                 )
+            }
+            if !continued.isEmpty {
+                // After the feed: the recapture's replies, applied with the continue's, are in the terminals.
+                DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
             }
             if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingKittyRestores(to: client) }
             if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingWindowRelists(to: client) }

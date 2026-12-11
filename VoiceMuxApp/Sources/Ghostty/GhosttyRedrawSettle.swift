@@ -59,6 +59,9 @@ struct GhosttyRedrawSettle {
         /// on the alternate screen, then its output until the repaint was whole and paused (`noteFullScreenClear`,
         /// `noteFullScreenRepaintDrawn`).
         case repainted
+        /// A switch's hold over a pane tmux paused ended once tmux continued it (`noteOutputResumed`): the client's
+        /// recapture of the pane, at the size tmux gave it, is in.
+        case recaptured
     }
 
     /// Whose frame a hold shows: the pane's own as it was (`current`), the leaving pane's over a switch to this one
@@ -84,6 +87,9 @@ struct GhosttyRedrawSettle {
         var awaitedResizeReprint = false
         /// Whose frame the hold showed.
         var heldFrame = HeldFrame.current
+        /// Whether tmux paused the pane during the hold, so the client recaptured it: a reprint may have come in the
+        /// recapture rather than as output (`GhosttySwitchReprintPolicy.noteHoldEnded`).
+        var recaptured = false
 
         /// The summary of a hold that showed `heldFrame`.
         func showing(_ heldFrame: HeldFrame) -> Summary {
@@ -203,6 +209,13 @@ struct GhosttyRedrawSettle {
     private var awaitsProgramOutput = false
     /// A switch's hold waits for tmux's size for the arriving pane, which a `rearm` brings, before the reprint.
     private var awaitsSwitchSize = false
+    /// tmux paused the arriving pane during a switch's hold, and hasn't continued it (`noteOutputPaused`): the pane
+    /// shows its screen from before the pause, at the width it had in the split, until the recapture is in.
+    private var awaitsRecapture = false
+    /// When tmux continued the pane a switch's hold saw paused: the hold ends `placeDelay` after it at the earliest.
+    private var recapturedAt: ContinuousClock.Instant?
+    /// Whether tmux paused the pane during the hold.
+    private var sawPause = false
 
     var isHolding: Bool { start != nil }
 
@@ -240,7 +253,19 @@ struct GhosttyRedrawSettle {
         return min(uncapped, freezeLimit)
     }
 
+    /// A switch's hold over a paused pane lasts until tmux continues it, to `cap` at most, and then `placeDelay` more
+    /// at least, so the renderer has drawn the recapture.
     private var uncappedDeadline: ContinuousClock.Instant? {
+        guard let capsFrom else { return nil }
+        if awaitsRecapture { return capsFrom + Self.cap }
+        guard let deadline = deadlineIgnoringRecapture else { return nil }
+        return recaptureEnd.map { max(deadline, $0) } ?? deadline
+    }
+
+    /// When the hold ends once the pane's recapture is in: `placeDelay` after tmux continued it.
+    private var recaptureEnd: ContinuousClock.Instant? { recapturedAt.map { $0 + Self.placeDelay } }
+
+    private var deadlineIgnoringRecapture: ContinuousClock.Instant? {
         guard let start, let lastActivity, let capsFrom else { return nil }
         guard waitsForReprint else {
             if let placeBy { return placedAt.map { $0 + Self.placeDelay } ?? placeBy }
@@ -328,10 +353,38 @@ struct GhosttyRedrawSettle {
         placedAt = nil
         placeBy = nil
         sizedAt = nil
+        awaitsRecapture = false
+        recapturedAt = nil
+        sawPause = false
         if cause == .paneSwitch, awaitsReprint {
             awaitSwitchReprint()
             awaitsSwitchSize = awaitsSize
         }
+        return true
+    }
+
+    /// tmux paused the pane's output during a switch's hold over it, so the client recaptures it: tmux widened the
+    /// pane for the switch, or it fell behind. Until tmux continues it the pane shows its screen from before the pause,
+    /// which for a pane widened from a split is its rows at the split's width, so neither quiet nor the pane's new
+    /// size ends the hold; `cap` does, and input. True when the hold now waits for the recapture. False, and nothing
+    /// changes, for any other hold, or none.
+    @discardableResult
+    mutating func noteOutputPaused() -> Bool {
+        guard start != nil, cause == .paneSwitch else { return false }
+        awaitsRecapture = true
+        sawPause = true
+        recapturedAt = nil
+        return true
+    }
+
+    /// tmux continued the paused pane (`%continue`): the client's recapture, which ends with the continue, is in. The
+    /// hold ends `placeDelay` from now at the earliest, once the renderer has drawn it, or later as it would have
+    /// without the pause (a reprint still to come, say). False when no hold awaits a recapture.
+    @discardableResult
+    mutating func noteOutputResumed(at now: ContinuousClock.Instant) -> Bool {
+        guard start != nil, awaitsRecapture else { return false }
+        awaitsRecapture = false
+        recapturedAt = now
         return true
     }
 
@@ -517,6 +570,10 @@ struct GhosttyRedrawSettle {
     /// Ends the hold once its deadline has passed.
     mutating func expire(at now: ContinuousClock.Instant) -> Summary? {
         guard let start, let capsFrom, let deadline, now >= deadline else { return nil }
+        if awaitsRecapture { return end(.cap, at: now) }
+        if let recaptureEnd, deadlineIgnoringRecapture.map({ $0 <= recaptureEnd }) == true {
+            return end(.recaptured, at: now)
+        }
         if placedAt != nil { return end(.placed, at: now) }
         guard waitsForReprint else {
             if let sizedAt, now >= sizedAt + Self.placeDelay { return end(.sized, at: now) }
@@ -536,7 +593,8 @@ struct GhosttyRedrawSettle {
         guard let start else { return nil }
         let summary = Summary(
             cause: cause, ending: ending, duration: now - start, outputs: outputs, firstOutput: firstOutput,
-            start: start, awaitedResizeReprint: cause == .resize || (awaitsSwitchReprint && !awaitsSwitchSize)
+            start: start, awaitedResizeReprint: cause == .resize || (awaitsSwitchReprint && !awaitsSwitchSize),
+            recaptured: sawPause
         )
         self.start = nil
         capsFrom = nil
@@ -555,6 +613,9 @@ struct GhosttyRedrawSettle {
         awaitsSwitchReprint = false
         awaitsProgramOutput = false
         awaitsSwitchSize = false
+        awaitsRecapture = false
+        recapturedAt = nil
+        sawPause = false
         return summary
     }
 }
@@ -675,12 +736,14 @@ struct GhosttySwitchReprintPolicy: Equatable {
     /// A hold over the pane ended: one that waited for a reprint at tmux's new size tells whether the program
     /// reprints. Output tells that it does; the wait running out with none, that it doesn't, but only over a size that
     /// `changedWidth`: Claude Code (Ink) draws nothing for a new height alone, and a switch, which widens the pane, would
-    /// then never wait for its reprint. A hold the user's input or the app leaving the foreground ended tells nothing.
+    /// then never wait for its reprint. Nor during a hold over a pane tmux paused: the client's recapture can hold the
+    /// reprint, which then never comes as output (Claude Code's, on a phone, behind a recapture of 1 s). A hold the
+    /// user's input or the app leaving the foreground ended tells nothing.
     mutating func noteHoldEnded(_ summary: GhosttyRedrawSettle.Summary, changedWidth: Bool) {
         guard summary.awaitedResizeReprint else { return }
         if summary.firstOutput != nil {
             reprints = true
-        } else if summary.ending == .noOutput, changedWidth {
+        } else if summary.ending == .noOutput, changedWidth, !summary.recaptured {
             reprints = false
         }
     }

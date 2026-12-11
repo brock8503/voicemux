@@ -198,6 +198,8 @@ final class GhosttyManagedSurface {
     /// within `burstCap`, is that one (a zoomed window's hidden pane widened), which a slow link brings after the
     /// switch's hold has ended (`beginRedrawSettleForTmuxSize`).
     private var switchedAt: ContinuousClock.Instant?
+    /// When tmux paused the pane's output, until it continues it (`noteOutputPaused`); nil when it isn't paused.
+    private var outputPausedAt: ContinuousClock.Instant?
     /// tmux's size for the pane, in cells, as its terminal has it (`TerminalPaneRenderer.noteTmuxSize`); nil until
     /// tmux gave one.
     var tmuxCells: (columns: UInt32, rows: UInt32)? {
@@ -641,6 +643,11 @@ final class GhosttyManagedSurface {
             cause, at: now, isSceneActive: isSceneActive, awaitsLayout: awaitsLayout, awaitsReprint: awaitsReprint,
             awaitsSize: awaitsSize
         )
+        // tmux paused the pane before the switch's hold began, and is yet to continue it. A pause older than `cap`
+        // whose continue never reached us doesn't hold the switch.
+        if cause == .paneSwitch, let outputPausedAt, now - outputPausedAt < GhosttyRedrawSettle.cap {
+            redrawSettle.noteOutputPaused()
+        }
         // The pane's terminal takes the size tmux gave it off screen next, unless it already has: the switch's hold
         // over a pane that won't reprint ends soon after.
         if cause == .paneSwitch, resizedForSwitch, !awaitsReprint, redrawSettle.holdCause == .paneSwitch {
@@ -657,6 +664,23 @@ final class GhosttyManagedSurface {
     func noteTmuxSizeOffScreen(at now: ContinuousClock.Instant = .now) {
         offScreenResizeChangedWidth = (offScreenResizeAt != nil && offScreenResizeChangedWidth) || tmuxSizeChangedWidth
         offScreenResizeAt = now
+    }
+
+    /// tmux paused the pane's output: the client recaptures the pane, and until tmux continues it, its screen is the one
+    /// from before the pause. A switch's hold over it, now or within `cap`, lasts until the continue
+    /// (`GhosttyRedrawSettle.noteOutputPaused`).
+    func noteOutputPaused(at now: ContinuousClock.Instant = .now) {
+        outputPausedAt = now
+        guard redrawSettle.noteOutputPaused() else { return }
+        scheduleRedrawSettle()
+    }
+
+    /// tmux continued the pane, and its recapture is in: a switch's hold waiting for it ends soon after
+    /// (`GhosttyRedrawSettle.noteOutputResumed`).
+    func noteOutputResumed() {
+        outputPausedAt = nil
+        guard redrawSettle.noteOutputResumed(at: .now) else { return }
+        scheduleRedrawSettle()
     }
 
     /// The pane's program sent output after a switch to the pane (`TmuxSwitchOutputScanner`): a switch's hold waiting

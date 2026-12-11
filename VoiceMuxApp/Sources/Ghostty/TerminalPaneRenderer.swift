@@ -994,6 +994,13 @@ final class TerminalPaneRenderer {
     /// place (`GhosttyManagedSurface.noteHistoryRewritten`).
     func notePanePaused() {
         managedSurface?.noteHistoryRewritten()
+        managedSurface?.noteOutputPaused()
+    }
+
+    /// tmux continued the paused pane, and the client's recapture, which ends with the continue, is in its terminal: a
+    /// switch's hold over it ends soon after (`GhosttyRedrawSettle.noteOutputResumed`).
+    func notePaneContinued() {
+        managedSurface?.noteOutputResumed()
     }
 
     /// The pane's output cleared its screen and history (`TmuxClearScanner`) at `scannedAt`, as Ink does before
