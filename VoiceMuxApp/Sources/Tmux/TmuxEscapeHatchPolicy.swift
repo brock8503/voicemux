@@ -179,56 +179,17 @@ enum TmuxEscapeHatchPolicy {
         if layoutNames.contains(name) {
             return .denied(reason: "\(name) would change the pane layout and sizes VoiceMux manages, so the tmux tool can't run it.")
         }
+        if let why = refusedByName[name] { return .denied(reason: why + ", so the tmux tool can't run it.") }
         switch name {
-        case "refresh-client":
-            return .denied(reason: "refresh-client changes how VoiceMux's own tmux client is sized and fed, so the tmux tool can't run it.")
         case "resize-pane", "resize-window":
             return Self.sizeDecision(name, arguments: arguments)
-        case "detach-client":
-            return .denied(reason: "detach-client would disconnect VoiceMux from tmux, so the tmux tool can't run it.")
-        case "kill-server":
-            return .denied(reason: "kill-server would end every tmux session and VoiceMux's connection, so the tmux tool can't run it.")
-        case "switch-client":
-            return .denied(reason: "switch-client would move VoiceMux's own client to another session, so the tmux tool can't run it.")
-        case "attach-session":
-            return .denied(reason: "attach-session would move VoiceMux's own client to another session, so the tmux tool can't run it.")
-        case "wait-for":
-            return .denied(reason: "wait-for would block VoiceMux's tmux command queue, so the tmux tool can't run it.")
-        case "source-file":
-            return .denied(reason: "source-file runs a file of arbitrary tmux commands, so the tmux tool can't run it.")
-        case "server-access":
-            return .denied(reason: "server-access changes which users can reach the tmux server, so the tmux tool can't run it.")
-        case "save-buffer", "load-buffer":
-            return .denied(reason: "\(name) writes or reads files on the server, so the tmux tool can't run it.")
         case "new-session":
             guard Self.flags(arguments, valued: "cefFnstxy").contains("d") else {
                 return .denied(reason: "new-session would attach VoiceMux's own client to the new session. Add -d to create it detached.")
             }
             return .allowed
         case "set-option", "set-window-option":
-            if Self.flagWords(arguments, valued: "t").contains(where: { $0.unicodeScalars.contains("F") }) {
-                return .denied(reason: "\(name) -F expands formats in the value, which could run a hidden #() job, so the tmux tool can't run it.")
-            }
-            guard let option = Self.positionals(arguments, valued: "t").first else { return .allowed }
-            if Self.starts(option, with: "@voicemux") || Self.abbreviates(option, anyOf: layoutOptions) {
-                return .denied(reason: "\(name) can't change `\(option)`: VoiceMux relies on window-size, aggressive-resize and its own @voicemux options.")
-            }
-            if Self.abbreviates(option, anyOf: commandOptions) {
-                return .denied(reason: "\(name) can't change `\(option)`: its value runs as a command (a hook, alias or shell) that the tmux tool can't check first.")
-            }
-            if Self.flags(arguments, valued: "t").contains("a"), Self.expandsAsFormat(option) {
-                return .denied(
-                    reason: "\(name) -a can't append to `\(option)`: tmux expands it as a format, and appended text could "
-                        + "complete a #() job. Set the whole value at once."
-                )
-            }
-            if let value = Self.positionals(arguments, valued: "t").dropFirst().first, value.unicodeScalars.last == "#" {
-                return .denied(
-                    reason: "\(name) can't set a value ending in `#`: text added after it could make a #() job. "
-                        + "End the value with another character."
-                )
-            }
-            return .allowed
+            return setOptionDecision(name, arguments: arguments)
         default:
             return .allowed
         }
@@ -504,5 +465,37 @@ enum TmuxEscapeHatchPolicy {
         var name = String.UnicodeScalarView()
         name.append(contentsOf: word.unicodeScalars.prefix { $0 != "[" })
         return String(name)
+    }
+}
+
+extension TmuxEscapeHatchPolicy {
+    /// `set-option` or `set-window-option`: refused when it could run a command or a `#()` job, or change ours.
+    private static func setOptionDecision(_ name: String, arguments: [String]) -> TmuxEscapeHatchDecision {
+        if Self.flagWords(arguments, valued: "t").contains(where: { $0.unicodeScalars.contains("F") }) {
+            return .denied(reason: "\(name) -F expands formats in the value, which could run a hidden #() job, "
+                + "so the tmux tool can't run it.")
+        }
+        guard let option = Self.positionals(arguments, valued: "t").first else { return .allowed }
+        if Self.starts(option, with: "@voicemux") || Self.abbreviates(option, anyOf: layoutOptions) {
+            return .denied(reason: "\(name) can't change `\(option)`: VoiceMux relies on window-size, "
+                + "aggressive-resize and its own @voicemux options.")
+        }
+        if Self.abbreviates(option, anyOf: commandOptions) {
+            return .denied(reason: "\(name) can't change `\(option)`: its value runs as a command (a hook, alias or "
+                + "shell) that the tmux tool can't check first.")
+        }
+        if Self.flags(arguments, valued: "t").contains("a"), Self.expandsAsFormat(option) {
+            return .denied(
+                reason: "\(name) -a can't append to `\(option)`: tmux expands it as a format, and appended text could "
+                    + "complete a #() job. Set the whole value at once."
+            )
+        }
+        if let value = Self.positionals(arguments, valued: "t").dropFirst().first, value.unicodeScalars.last == "#" {
+            return .denied(
+                reason: "\(name) can't set a value ending in `#`: text added after it could make a #() job. "
+                    + "End the value with another character."
+            )
+        }
+        return .allowed
     }
 }
