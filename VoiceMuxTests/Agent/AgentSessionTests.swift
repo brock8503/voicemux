@@ -527,7 +527,7 @@ import XCTest
 
     func testPushContextReachesTransport() async {
         let (session, transport) = makeSession(script: .liveOnStart)
-        await session.launch(mode: .text)
+        await launchLive(session)
         await session.pushContext("on pane %3")
         XCTAssertEqual(transport.contextUpdates, ["on pane %3"])
     }
