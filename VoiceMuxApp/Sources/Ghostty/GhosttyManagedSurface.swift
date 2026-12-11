@@ -73,7 +73,9 @@ final class GhosttyManagedSurface {
     /// The tall grid's part of the pane's scroll (`GhosttyPaneGridScroll`): how far the surface travels up at the
     /// followed bottom, and where the user rests in the grid region, which the pane's scroll container sets. A
     /// pane at today's size never travels.
-    private(set) var gridScroll = GhosttyPaneGridScroll()
+    private(set) var gridScroll = GhosttyPaneGridScroll() {
+        didSet { syncFollowLimit() }
+    }
     /// Whether the pane's program is on its alternate screen (a full-screen program), as tmux confirms it
     /// (`TmuxAlternateScreenMonitor`): its screen is shown from its top, with no slide and no tall grid travel.
     var isOnAlternateScreen = false {
@@ -1072,6 +1074,10 @@ final class GhosttyManagedSurface {
         if gridScroll.pinAwaitsFrame, state.offset < state.maxRow {
             return GhosttySurfaceScrollState(total: state.total, offset: state.maxRow, len: state.len, cellOffset: 0)
         }
+        // Ghostty stopped its viewport at the follow limit, and no frame drawn there is on screen yet: as for a pin.
+        if followLimitRow != nil, gridScroll.wantsPin, state.offset < state.maxRow {
+            return GhosttySurfaceScrollState(total: state.total, offset: state.maxRow, len: state.len, cellOffset: 0)
+        }
         if let row = gridScroll.pinReturnRow {
             return GhosttySurfaceScrollState(total: state.total, offset: row, len: state.len, cellOffset: 0)
         }
@@ -1574,6 +1580,8 @@ final class GhosttyManagedSurface {
         onViewportSetForTesting?()
         viewportSetsForTesting += 1
         #endif
+        // Ghostty drops a follow limit when its viewport is moved.
+        followLimitRow = nil
         return controlSurface.scrollToPosition(row: row, cellOffset: cellOffset)
     }
 
@@ -1686,12 +1694,36 @@ final class GhosttyManagedSurface {
             showGridRestMoved("frame")
             return true
         }
+        // The follow limit counts from the frame on screen.
+        defer { syncFollowLimit() }
         let shown = shownFrameScroll
         shownFrameScroll = scroll
         if let shown, scroll.maxRow > shown.maxRow { lastHistoryGrowthAt = CACurrentMediaTime() }
+        // The first frame Ghostty drew at the follow limit, as output took the place past the grid's top: its top
+        // row is the place's, which Ghostty's viewport keeps as output comes, as a pin's with no lift.
+        if followLimitRow != nil, gridScroll.wantsPin, let shown, shown.offset >= shown.maxRow,
+           scroll.offset < scroll.maxRow {
+            followLimitRow = nil
+            gridScroll.pin(liftRows: 0)
+            gridScroll.pinnedFrameShown()
+            if scrollState.offset != scroll.offset { refreshInteractionState() }
+            VoiceMuxLog.debug(.terminal, "grid.limitShown", [
+                "surface": ghosttyDiagnosticShortID(id), "rows": Int(scroll.maxRow - scroll.offset),
+            ])
+            schedulePinReturn()
+            onScrollStateChange?()
+            onScrollPositionChange?()
+            return true
+        }
         // The first frame drawn away from the pinned row while the viewport goes back from a pin: the place is its
         // own again.
         if let row = gridScroll.pinReturnRow, scroll.offset != row, gridScroll.pinReturnShown(maxRow: scroll.maxRow) {
+            // Drawn at the follow limit, as a burst came before the bottom's frame: the place is in the history at
+            // the row Ghostty's viewport keeps.
+            if scroll.offset < scroll.maxRow {
+                followLimitRow = nil
+                if scrollState.offset != scroll.offset { refreshInteractionState() }
+            }
             VoiceMuxLog.debug(.terminal, "grid.pinReturned", [
                 "surface": ghosttyDiagnosticShortID(id), "rest": gridScroll.restRows.map(Int.init) ?? -1,
             ])
@@ -1768,6 +1800,32 @@ final class GhosttyManagedSurface {
 
     private var pinReturnGeneration = 0
 
+    /// The row Ghostty's viewport stops at rather than follow its bottom past it (`GhosttyKitControlSurface
+    /// .setFollowLimit`), as last asked; nil for none.
+    private var followLimitRow: UInt64?
+
+    /// A rest in the grid with no pin (`GhosttyPaneGridScroll.wantsPin`) has Ghostty stop following its bottom at the
+    /// place's row, the window's top counted from the frame on screen: a burst that takes the place past the grid's
+    /// top, even one after a stall with no output to pin for, is then drawn at the place rather than at the bottom,
+    /// whose frame no longer has the place's rows, and which a pin from here came a frame too late for. Asked again
+    /// only when the row changes: output moves the rest up with the bottom, and the place's row stays.
+    /// So does a pin going back to the bottom (`GhosttyPaneGridScroll.pinReturnRow`) until a frame drawn there shows:
+    /// a burst in between took the place past the grid's top, and the window followed the bottom.
+    private func syncFollowLimit() {
+        var row: UInt64?
+        if scrollRoute == .viewport, !isOnAlternateScreen, gridScroll.wantsPin, let rest = gridScroll.restRows,
+           let frame = shownFrameScroll, frame.offset >= frame.maxRow {
+            row = frame.maxRow + rest
+        } else if scrollRoute == .viewport, !isOnAlternateScreen, let pinned = gridScroll.pinReturnRow,
+                  let lift = gridScroll.pinLiftRows, scrollState.offset >= scrollState.maxRow {
+            row = pinned + lift
+        }
+        guard row != followLimitRow else { return }
+        followLimitRow = row
+        let set = controlSurface.setFollowLimit(row: row)
+        if row != nil, !set { followLimitRow = nil }
+    }
+
     /// A shown pin goes back once no rows went into the history for `pinIdleReturn` (`returnPinIfIdle`).
     private func schedulePinReturn() {
         pinReturnGeneration &+= 1
@@ -1814,6 +1872,7 @@ final class GhosttyManagedSurface {
             gridScroll.cancelPinReturn()
             return
         }
+        syncFollowLimit()
         VoiceMuxLog.debug(.terminal, "grid.pinReturning", ["surface": ghosttyDiagnosticShortID(id)])
     }
 

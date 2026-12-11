@@ -751,6 +751,86 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
+    /// A rest in the grid made while the link stalls, with no output to pin for, and then the stalled output in one
+    /// burst past the place: Ghostty stops its viewport at the place's row under its lock (the follow limit), rather
+    /// than draw the burst at its bottom, whose frame no longer has the place's rows and which a pin from main came a
+    /// frame too late for. The first frame drawn there pins the place with no lift, and more output leaves it.
+    func testABurstPastARestInTheGridStopsGhosttysViewportAtThePlace() async throws {
+        let (fixture, surface) = try await makeGridFixture()
+        defer { fixture.window.isHidden = true }
+        let frame = surface.scrollState
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: frame))
+        surface.updateGridScroll { $0.userRest(atRows: 4, targetRows: 20) }
+        surface.pinAtGridRest()
+        XCTAssertNil(surface.gridScroll.pinLiftRows, "an idle pane pinned at rest")
+        XCTAssertEqual(surface.scrollState.offset, frame.maxRow, "the rest moved the viewport")
+
+        try await pumpLines(fixture, surface, 10)
+        XCTAssertEqual(surface.scrollState.maxRow, frame.maxRow + 10)
+        XCTAssertEqual(surface.scrollState.offset, frame.maxRow + 4, "Ghostty's viewport followed the burst past the place")
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, 16, "the place moved before a frame drawn at it")
+
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: surface.scrollState))
+        XCTAssertNil(surface.gridScroll.restRows)
+        XCTAssertEqual(surface.gridScroll.pinLiftRows, 0)
+        XCTAssertFalse(surface.gridScroll.pinAwaitsFrame)
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, 26, "the place moved as the viewport stopped at it")
+
+        try await pumpLines(fixture, surface, 2)
+        XCTAssertEqual(surface.scrollState.offset, frame.maxRow + 4, "Ghostty's viewport left the place")
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, 28)
+        await fixture.session.shutdown()
+    }
+
+    /// A rest given up in the grid itself, a drag back down to the followed bottom with no move of Ghostty's viewport,
+    /// takes its follow limit with it: output then never stops the viewport where the rest was.
+    func testAFollowLimitGoesWithTheRestItWasFor() async throws {
+        let (fixture, surface) = try await makeGridFixture()
+        defer { fixture.window.isHidden = true }
+        let frame = surface.scrollState
+        XCTAssertFalse(surface.rendererShowedFrame(scroll: frame))
+        surface.updateGridScroll { $0.userRest(atRows: 6, targetRows: 20) }
+        surface.updateGridScroll { $0.userRest(atRows: nil, targetRows: 20) }
+        XCTAssertEqual(surface.scrollState.offset, frame.maxRow)
+        try await pumpLines(fixture, surface, 12)
+        XCTAssertEqual(surface.scrollState.maxRow, frame.maxRow + 12)
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "a limit outlived its rest")
+        await fixture.session.shutdown()
+    }
+
+    /// A pin going back to the bottom once output stopped, and a burst before the bottom's frame: Ghostty stops its
+    /// viewport at the place's row (the follow limit), so the place goes into the history where it was, rather than
+    /// past the grid's top with the window following the bottom.
+    func testABurstAsAPinGoesBackKeepsThePlace() async throws {
+        let (fixture, surface) = try await makeGridFixture()
+        defer { fixture.window.isHidden = true }
+        let saved = GhosttyManagedSurface.pinIdleReturn
+        defer { GhosttyManagedSurface.pinIdleReturn = saved }
+        try await pinWithOutput(fixture, surface)
+        let place = try XCTUnwrap(surface.gridScroll.pinPlaceRow(pinnedRow: surface.scrollState.offset))
+        GhosttyManagedSurface.pinIdleReturn = 0
+        surface.returnPinIfIdle()
+        XCTAssertEqual(surface.scrollState.offset, surface.scrollState.maxRow, "the viewport didn't go back")
+
+        try await pumpLines(fixture, surface, 20)
+        XCTAssertEqual(surface.scrollState.offset, place, "Ghostty's viewport followed the burst past the place")
+        XCTAssertTrue(surface.rendererShowedFrame(scroll: surface.scrollState))
+        XCTAssertNil(surface.gridScroll.pinLiftRows)
+        XCTAssertNil(surface.gridScroll.restRows)
+        XCTAssertEqual(surface.scrollState.offset, place)
+        XCTAssertEqual(surface.rowsAboveFollowedBottom, surface.scrollState.maxRow - place + 20,
+                       "the place isn't the history row the viewport stopped at")
+        await fixture.session.shutdown()
+    }
+
+    /// Pumps `count` lines into pane 0 and reads Ghostty's state.
+    private func pumpLines(_ fixture: NativeFixture, _ surface: GhosttyManagedSurface, _ count: Int) async throws {
+        let output = (1...count).map { "%output %0 burst \($0)\\015\\012\n" }.joined()
+        fixture.session.controller.pump(Data(output.utf8))
+        for _ in 0..<3 { await drain(fixture.session.controller) }
+        surface.terminalDidChange()
+    }
+
     private func makeGridFixture() async throws -> (NativeFixture, GhosttyManagedSurface) {
         let fixture = try await makeNativeFixture()
         fixture.session.handleStateForTesting(.ready)

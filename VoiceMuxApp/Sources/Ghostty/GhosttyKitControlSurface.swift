@@ -358,6 +358,18 @@ final class GhosttyKitControlSurface {
         return GhosttySurfaceScrollState(cValue: state.scrollbar)
     }
 
+    /// Sets the row the viewport stops at rather than follow its bottom past it, counted as the scroll state's offset
+    /// counts, or clears it for nil (`ghostty_terminal_surface_set_follow_limit`): Ghostty applies it under the
+    /// terminal's lock as its renderer takes a frame, once. True when a limit is set.
+    @discardableResult
+    func setFollowLimit(row: UInt64?) -> Bool {
+        guard !invalidated else { return false }
+        var set = false
+        let result = ghostty_terminal_surface_set_follow_limit(handle, row != nil, row ?? 0, &set)
+        guard report(result) else { return false }
+        return set
+    }
+
     func isMouseCaptured() -> Bool {
         interactionState().mouseCaptured
     }

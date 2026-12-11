@@ -2414,6 +2414,59 @@ extension RedrawSmoothnessUITests {
         XCTAssertTrue(summary.contains(" altEntry=0 "), "the shell's frame moved before the program's first frame:\n\(report)")
     }
 
+    /// The user rests a little way up the tall grid while the link stalls, and the stalled output then arrives in one
+    /// burst of more rows than the rest is below the grid's top. A rest made with no output coming wasn't pinned, and a
+    /// pin from main after the burst came a frame late: the frame drawn at Ghostty's bottom no longer had the place's
+    /// rows, and the window showed the grid's top, 50 to 65 rows too new, for a frame. A pin going back to the bottom
+    /// as the burst came lost the place the same way, to the bottom. Ghostty now stops its viewport at the place's row
+    /// under its lock (the follow limit), so the burst's first frame is drawn there. The scroll probe watches every
+    /// frame (`GhosttyScrollFrameOracle`) through four rests, each met by bursts that way: no flicker,
+    /// bounce, jump or move in the history at rest. The place going into the history is no move (`jumpUp` from a line
+    /// to the same line), and `dragJitter` under the finger is scroll's known race (`ScrollSoakUITests.knownRace`).
+    @MainActor
+    func testARestInTheGridKeepsItsPlaceThroughTheBurstAfterAStall() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_PROBE"] = "1"
+        // Every send stalls 2.5 s and the ones after it ride with it: the output comes in bursts of about 150 rows,
+        // more than any rest is below the grid's top, and every rest is made in a stall.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = "seed=7,coalesce=1,stall=1:2500-2500"
+        launch(redraw: "appends=60", scrollback: 600)
+        let oracle = element("terminal.scroll.oracle")
+        XCTAssertTrue(oracle.waitForExistence(timeout: 5), "no scroll oracle probe")
+        func drag(_ from: Double, _ to: Double, velocity: XCUIGestureVelocity) {
+            let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: from))
+            let end = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: to))
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0.15)
+        }
+        for _ in 0..<4 {
+            // Back to the bottom, then a short drag up: the scroll rests a few rows into the grid.
+            drag(0.7, 0.2, velocity: .fast)
+            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+            drag(0.3, 0.35, velocity: .slow)
+            // Bursts past the rest, and the pin's return once one is over.
+            RunLoop.current.run(until: Date().addingTimeInterval(5))
+        }
+        attachScreenshot("rested")
+        let report = (oracle.value as? String) ?? ""
+        let attachment = XCTAttachment(string: report)
+        attachment.name = "oracle"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+        let summary = report.split(separator: "\n").first.map(String.init) ?? ""
+        XCTAssertTrue(summary.contains(" failures="), "the oracle's report couldn't be read: \(summary)")
+        let moves = report.split(separator: "\n").filter { line in
+            guard line.hasPrefix("! "),
+                  !["dragJitter", "settle", "gridDrift"].contains(where: { line.hasPrefix("! \($0) ") })
+            else { return false }
+            guard line.hasPrefix("! jumpUp ") else { return true }
+            // "from bottom line 1090 to line 1090": the place went into the history where it was.
+            let lines = line.components(separatedBy: " line ").dropFirst().map { $0.prefix { $0.isNumber } }
+            return Set(lines).count != 1
+        }
+        XCTAssertTrue(moves.isEmpty, "the picture moved under a rest in the grid:\n" + moves.joined(separator: "\n")
+            + "\n\n\(report)")
+    }
+
     /// With the keyboard up, a full-screen program on its alternate screen is shown from its top: no slide and no tall
     /// grid travel lift its first rows behind the top bars (cut 17's video, any such program). It gets the rows above
     /// the keyboard's toolbar, the tall screen on or off: the one time the keyboard resizes tmux. With the tall screen
