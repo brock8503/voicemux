@@ -29,6 +29,12 @@ extension VoiceMuxWorkspaceShell {
                     isClosing: model.connectionSetup == nil,
                     onSave: saveConnectionSetupSheet
                 )
+                .background {
+                    // Drawn with the secure fields emptied: only now may a sheet holding a password go.
+                    if model.connectionSetup == nil {
+                        Color.clear.onAppear(perform: dismissClosedSetupSheet)
+                    }
+                }
                 .toolbar {
                     ToolbarItem(placement: .cancellationAction) {
                         Button {
@@ -115,6 +121,14 @@ extension VoiceMuxWorkspaceShell {
     /// Whether closing the setup asks first: something has been entered in a form that asks.
     private func asksBeforeDiscarding(_ setup: VoiceMuxRootModel.ConnectionSetupState) -> Bool {
         setup.hasChanges && discardMessage(for: setup.mode) != nil
+    }
+
+    /// Dismisses the setup sheet once the model has let go of its setup. On the next turn: SwiftUI drops content
+    /// changes made in the update that dismisses a sheet.
+    func dismissClosedSetupSheet() {
+        DispatchQueue.main.async {
+            isConnectionSetupSheetPresented = showsConnectionSetupSheet
+        }
     }
 
     func holdsSecretText(_ draft: TmuxConnectionDraft) -> Bool {

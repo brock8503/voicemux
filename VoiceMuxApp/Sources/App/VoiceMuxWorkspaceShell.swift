@@ -57,7 +57,7 @@ struct VoiceMuxWorkspaceShell: View {
     @State var locationBridge = TerminalLocationBridge()
     @State var presentedServerID: SavedServer.ID?
     @State var connectionSetupSheetShowsServerSummary = true
-    @State private var isConnectionSetupSheetPresented = false
+    @State var isConnectionSetupSheetPresented = false
     @State var isConfirmingSetupDiscard = false
     @State var setupDiscardQuestion = SetupDiscardQuestion()
     @State var lastConnectionSetup = LastConnectionSetup()
@@ -260,15 +260,15 @@ struct VoiceMuxWorkspaceShell: View {
                 }
                 return
             }
-            // A closing sheet holding a password first redraws its secure fields
-            // empty. SwiftUI drops content changes made in the update that
-            // dismisses a sheet, so that one is dismissed on the next turn; a
-            // sheet without one has nothing to redraw and goes at once.
+            // A closing sheet holding a password first redraws its secure fields empty, or iOS offers to save the
+            // password, and goes once that is drawn (dismissClosedSetupSheet). A turn isn't enough: after Save the
+            // main thread can be busy for longer. A sheet without one has nothing to redraw and goes at once.
             guard lastConnectionSetup.setup.map({ holdsSecretText($0.draft) }) ?? false else {
                 isConnectionSetupSheetPresented = false
                 return
             }
-            DispatchQueue.main.async {
+            // Should the redraw never come, the sheet still goes. Not sooner: a busy redraw has taken 0.8 s.
+            DispatchQueue.main.asyncAfter(deadline: .now() + 3) {
                 isConnectionSetupSheetPresented = showsConnectionSetupSheet
             }
         }
