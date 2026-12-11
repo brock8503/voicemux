@@ -104,7 +104,7 @@ final class TmuxSessionController: @unchecked Sendable {
     /// are taken from its client as this one starts, for this client's panes to send again as they hydrate. Held
     /// (with a claim on it) until then, so its client outlives its own shutdown; when it never made a client (a
     /// reconnect replaced before it connected), the uploads are still its own predecessor's, which it holds in turn.
-    private var kittyPredecessor: TmuxSessionController?
+    var kittyPredecessor: TmuxSessionController?
     /// Successors that may still take this controller's uploads.
     var kittyDonorClaims = 0
     /// `shutdown` ran while claimed, so the client and the predecessor are kept until the last claim goes.
@@ -132,7 +132,7 @@ final class TmuxSessionController: @unchecked Sendable {
     var clearScanner = TmuxClearScanner()
     private var switchOutputScanner = TmuxSwitchOutputScanner()
     private var pauseScanner = TmuxPauseScanner()
-    private var kittyUploadScanner = TmuxKittyUploadScanner()
+    var kittyUploadScanner = TmuxKittyUploadScanner()
     /// Finds the windows tmux closes, which GhosttyKit's client keeps until it lists them again.
     private var windowCloseScanner = TmuxWindowCloseScanner()
     /// Finds tmux saying the server's sessions changed, which GhosttyKit's client leaves alone.
@@ -148,12 +148,12 @@ final class TmuxSessionController: @unchecked Sendable {
     /// The kept uploads' scope for this attach, once its tmux server and session are known.
     var kittyCacheScope: KittyImageCacheScope?
     /// Where the fed stream stands, so a kept upload goes in only between tmux's own lines.
-    private var lineFraming = TmuxControlLineFraming()
+    var lineFraming = TmuxControlLineFraming()
     /// Kept uploads read back for panes that show them missing, waiting for a line's start outside a reply.
-    private var pendingKittyRestores: [PendingKittyRestore] = []
+    var pendingKittyRestores: [PendingKittyRestore] = []
 
     /// Kept uploads waiting to be fed for a pane, and who hears which pictures didn't come back once they are.
-    private struct PendingKittyRestore {
+    struct PendingKittyRestore {
         let pane: TmuxPaneID
         let uploads: [KittySavedUpload]
         /// The pictures with no kept copy, reported as missing with any of `uploads` that can't be fed.
@@ -244,91 +244,6 @@ final class TmuxSessionController: @unchecked Sendable {
     deinit {
         assert(client == nil, "TmuxSessionController deinit without shutdown()")
         assert(clientKeptForSuccessor == nil, "TmuxSessionController deinit while kept for a successor")
-    }
-
-    /// Takes the replaced controller's kitty uploads before any pane of `created` hydrates, from the first
-    /// controller back along the reconnects that made a client: one replaced before it connected passes its
-    /// predecessor's on. Only from a client of the same tmux server and session: another server's panes of the same
-    /// ids could show a different picture under the same number. Every way it takes none is logged.
-    func takeKittyImages(into created: ghostty_tmux_client_t) {
-        preconditionOnWriterQueue()
-        guard var source = kittyDonorLock.withLock({ kittyPredecessor }) else { return }
-        defer { releaseKittyPredecessor() }
-        var hops = 0
-        while true {
-            let step = source.kittyDonorStep(carryingInto: created, attachedTo: attachedServer, from: queue)
-            switch step {
-            case .carried(let result, let images, let bytes):
-                if result == GHOSTTY_TMUX_RESULT_OK {
-                    VoiceMuxLog.info(.reconnect, "kittyImages.carried", ["images": images, "bytes": bytes, "hops": hops])
-                } else {
-                    VoiceMuxLog.warning(.reconnect, "kittyImages.carryFailed", ["result": result.rawValue, "hops": hops])
-                }
-                return
-            case .skipped(let reason):
-                VoiceMuxLog.warning(.reconnect, "kittyImages.carrySkipped", ["reason": reason, "hops": hops])
-                return
-            case .neverConnected(let predecessor):
-                guard let predecessor else {
-                    VoiceMuxLog.warning(.reconnect, "kittyImages.carrySkipped", ["reason": "no_client", "hops": hops])
-                    return
-                }
-                source = predecessor
-                hops += 1
-            }
-        }
-    }
-
-    enum KittyDonorHold {
-        case none
-        case held
-        case alreadyHeld
-    }
-
-    /// On this controller's writer queue (the caller's, `callerQueue`, waits): gives `target` this controller's
-    /// kitty uploads when its client, live or kept, is of the same server and session as `server`.
-    private func kittyDonorStep(
-        carryingInto target: ghostty_tmux_client_t,
-        attachedTo server: TmuxServerIdentity?,
-        from callerQueue: DispatchQueue
-    ) -> KittyDonorStep {
-        let step = { [self] () -> KittyDonorStep in
-            guard madeClient else {
-                return .neverConnected(kittyDonorLock.withLock { kittyPredecessor })
-            }
-            guard let from = client ?? clientKeptForSuccessor else { return .skipped("source_freed") }
-            guard let server, let attachedServer else { return .skipped("server_unknown") }
-            guard server == attachedServer else { return .skipped("server_changed") }
-            var images: UInt64 = 0
-            var bytes: UInt64 = 0
-            let result = ghostty_tmux_client_carry_kitty_images(target, from, &images, &bytes)
-            return .carried(result, images: images, bytes: bytes)
-        }
-        return queue === callerQueue ? step() : queue.sync(execute: step)
-    }
-
-    /// A successor may take this controller's uploads: its client stays past `shutdown` until the successor lets go.
-    private func claimKittyDonor() {
-        kittyDonorLock.withLock { kittyDonorClaims += 1 }
-    }
-
-    /// A successor took the uploads, or ended without: the last one's going frees a client kept for them.
-    private func releaseKittyDonorClaim() {
-        let release = kittyDonorLock.withLock { () -> Bool in
-            kittyDonorClaims = max(0, kittyDonorClaims - 1)
-            return kittyDonorClaims == 0 && isHeldForSuccessor
-        }
-        if release {
-            queue.async { [self] in releaseClientKeptForSuccessor(expired: false) }
-        }
-    }
-
-    func releaseKittyPredecessor() {
-        let predecessor = kittyDonorLock.withLock { () -> TmuxSessionController? in
-            defer { kittyPredecessor = nil }
-            return kittyPredecessor
-        }
-        predecessor?.releaseKittyDonorClaim()
     }
 
     func pump(_ received: Data) {
@@ -434,119 +349,6 @@ final class TmuxSessionController: @unchecked Sendable {
             ])
             passthroughCutsToLog[pane] = (TmuxPassthroughFilter.Cuts(), now)
         }
-    }
-
-    // MARK: Kept kitty uploads
-
-    /// Keeps the uploads the panes' output finished on the phone, and forgets the ones their programs deleted.
-    private func keepKittyUploads(_ events: [TmuxKittyUploadScanner.Event]) {
-        preconditionOnWriterQueue()
-        guard let kittyImageKeeping, let kittyCacheScope else { return }
-        let cache = kittyImageKeeping.cache
-        for event in events {
-            switch event {
-            case .upload(let pane, let imageID, let passthroughs):
-                cache.store(passthroughs, imageID: imageID, pane: pane, scope: kittyCacheScope)
-            case .deleted(let pane, let imageID):
-                cache.drop(imageID: imageID, pane: pane, scope: kittyCacheScope)
-            case .deletedAll(let pane):
-                cache.dropPane(pane, scope: kittyCacheScope)
-            }
-        }
-    }
-
-    /// Puts back, from the phone's own copy, the kitty pictures `pane` shows placeholders for but has no upload of
-    /// (a relaunch, or a reconnect with nothing to carry): each is fed as tmux's own `%output` lines for the pane, at
-    /// a line's start outside a reply. Calls back on main with the ids it has no copy of.
-    func restoreKittyImages(
-        _ imageIDs: Set<UInt32>,
-        pane: TmuxPaneID,
-        completion: @escaping @MainActor @Sendable (Set<UInt32>) -> Void
-    ) {
-        queue.async { [self] in
-            func finish(_ unrestored: Set<UInt32>) {
-                DispatchQueue.main.async { MainActor.assumeIsolated { completion(unrestored) } }
-            }
-            guard client != nil, !shuttingDown else { return finish(imageIDs) }
-            guard let kittyImageKeeping, let kittyCacheScope else {
-                VoiceMuxLog.info(.terminal, "kittyImages.restoreSkipped", [
-                    "reason": kittyImageKeeping == nil ? "not_kept" : "server_unknown",
-                    "images": imageIDs.count, "pane": pane.rawValue,
-                ])
-                return finish(imageIDs)
-            }
-            var uploads: [KittySavedUpload] = []
-            var unrestored: Set<UInt32> = []
-            for imageID in imageIDs.sorted() {
-                if let upload = kittyImageKeeping.cache.savedUpload(imageID: imageID, pane: pane, scope: kittyCacheScope) {
-                    uploads.append(upload)
-                } else {
-                    unrestored.insert(imageID)
-                }
-            }
-            guard !uploads.isEmpty else {
-                VoiceMuxLog.info(.terminal, "kittyImages.restoreSkipped", [
-                    "reason": "not_saved", "images": imageIDs.count, "pane": pane.rawValue,
-                ])
-                return finish(unrestored)
-            }
-            guard let client else { return finish(imageIDs) }
-            // Heard once fed: a restore still waiting when the client fails or shuts down brings nothing back.
-            pendingKittyRestores.append(PendingKittyRestore(pane: pane, uploads: uploads, unrestored: unrestored, finish: finish))
-            let result = feedPendingKittyRestores(to: client)
-            guard result == GHOSTTY_TMUX_RESULT_OK else { return handleClientFailure(result) }
-            drainOutbound()
-        }
-    }
-
-    /// Reports every restore still waiting as not brought back.
-    func failPendingKittyRestores() {
-        preconditionOnWriterQueue()
-        let restores = pendingKittyRestores
-        pendingKittyRestores.removeAll()
-        restores.forEach { $0.fail() }
-    }
-
-    /// Feeds the kept uploads waiting for a line's start outside a reply, if the stream is at one. A pane whose own
-    /// upload is still arriving keeps its restores until that upload is through: fed in between its chunks, either
-    /// picture would be lost.
-    private func feedPendingKittyRestores(to client: ghostty_tmux_client_t) -> ghostty_tmux_result_e {
-        preconditionOnWriterQueue()
-        guard !pendingKittyRestores.isEmpty, lineFraming.acceptsLine else { return GHOSTTY_TMUX_RESULT_OK }
-        var restores = pendingKittyRestores[...]
-        pendingKittyRestores.removeAll()
-        while let restore = restores.popFirst() {
-            let pane = restore.pane, uploads = restore.uploads
-            guard !kittyUploadScanner.isMidUpload(pane) else {
-                pendingKittyRestores.append(restore)
-                continue
-            }
-            var lines = Data()
-            let header = Data("%output %\(pane.rawValue) ".utf8)
-            for upload in uploads {
-                for payload in upload.payloads {
-                    lines.append(header)
-                    lines.append(payload)
-                    lines.append(UInt8(ascii: "\n"))
-                }
-            }
-            let result = lines.withUnsafeBytes { bytes in
-                ghostty_tmux_client_feed(client, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
-            }
-            guard result == GHOSTTY_TMUX_RESULT_OK else {
-                VoiceMuxLog.warning(.terminal, "kittyImages.restoreFailed", [
-                    "result": result.rawValue, "images": uploads.count, "pane": pane.rawValue,
-                ])
-                restore.fail()
-                pendingKittyRestores.append(contentsOf: restores)
-                return result
-            }
-            VoiceMuxLog.info(.terminal, "kittyImages.restoredFromDisk", [
-                "images": uploads.count, "bytes": uploads.reduce(0) { $0 + $1.bytes }, "pane": pane.rawValue,
-            ])
-            restore.finish(restore.unrestored)
-        }
-        return GHOSTTY_TMUX_RESULT_OK
     }
 
     /// Has the client list the windows again after tmux closed one: GhosttyKit's client leaves `%window-close`
@@ -2496,7 +2298,7 @@ final class TmuxSessionController: @unchecked Sendable {
         DispatchQueue.main.async { self.callbacks.onState(next) }
     }
 
-    private func handleClientFailure(_ result: ghostty_tmux_result_e) {
+    func handleClientFailure(_ result: ghostty_tmux_result_e) {
         preconditionOnWriterQueue()
         guard !shuttingDown else { return }
         VoiceMuxLog.error(.tmux, "client.failed", ["result": result.rawValue, "state": "\(state)"])
