@@ -151,20 +151,24 @@ private struct SetupButtons: View {
     }
 }
 
-/// A page's top: an icon tile, its title and a line under it, as every page in the mocks starts.
+/// A page's top: an icon tile, its title and a line under it, as every page in the mocks starts. In landscape on a
+/// phone the tile goes, leaving the page's height to what it shows.
 struct SetupPageHeading: View {
     let systemImage: String
     let title: String
     var subtitle: String?
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            Image(systemName: systemImage)
-                .font(.system(size: 24, weight: .semibold))
-                .foregroundStyle(VoiceMuxAccent.fill)
-                .frame(width: 56, height: 56)
-                .background(VoiceMuxAppPalette.rowIconSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-                .accessibilityHidden(true)
+            if verticalSizeClass != .compact {
+                Image(systemName: systemImage)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(VoiceMuxAccent.fill)
+                    .frame(width: 56, height: 56)
+                    .background(VoiceMuxAppPalette.rowIconSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+                    .accessibilityHidden(true)
+            }
             Text(title)
                 .font(VoiceMuxFont.font(.title2, weight: .bold))
                 .accessibilityAddTraits(.isHeader)

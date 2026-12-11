@@ -78,7 +78,7 @@ private struct TourSetupPage: View {
     let context: SetupContext
     @ObservedObject private var model: VoiceMuxRootModel
     @State private var selection = TourCard.composer
-    /// Compact in landscape on a phone: the cards turn sideways and shorter, so a card's words show above Next.
+    /// Compact in landscape on a phone: the cards turn sideways and shorter, so a whole card shows above Next.
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var isShort: Bool { verticalSizeClass == .compact }
@@ -92,8 +92,10 @@ private struct TourSetupPage: View {
         let settings = model.setupShownSettings
         let index = TourCard.allCases.firstIndex(of: selection) ?? 0
         VStack(alignment: .leading, spacing: 16) {
+            // In landscape the line under the title goes too, so the whole card and its dots fit above Next.
             SetupPageHeading(
-                systemImage: "sparkles", title: "What VoiceMux does", subtitle: "Swipe through. Each card is live: try it."
+                systemImage: "sparkles", title: "What VoiceMux does",
+                subtitle: isShort ? nil : "Swipe through. Each card is live: try it."
             )
             TabView(selection: $selection) {
                 ForEach(TourCard.allCases) { card in
