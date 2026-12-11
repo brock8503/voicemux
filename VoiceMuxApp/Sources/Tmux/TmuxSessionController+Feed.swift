@@ -13,62 +13,11 @@ extension TmuxSessionController {
             guard !data.isEmpty else { return }
             // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
             // draw the cleared screen.
-            let cleared = clearScanner.scan(data)
-            let alternateClears = clearScanner.clearsOnAlternateScreen
-            for paneID in alternateClears {
-                VoiceMuxLog.debug(.terminal, "pane.clearOnAlternateScreen", ["pane": paneID.rawValue])
-            }
-            let wholeRepaints = clearScanner.repaintsReachingBottom
-            for paneID in wholeRepaints {
-                VoiceMuxLog.debug(.terminal, "pane.repaintReachedBottom", ["pane": paneID.rawValue])
-            }
-            if !alternateClears.isEmpty || !wholeRepaints.isEmpty {
-                DispatchQueue.main.async {
-                    for paneID in alternateClears { self.callbacks.onPaneClearedOnAlternateScreen(paneID) }
-                    for paneID in wholeRepaints { self.callbacks.onPaneRepaintReachedBottom(paneID) }
-                }
-            }
-            if !cleared.isEmpty {
-                let scannedAt = ContinuousClock.now
-                DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
-            }
-            if let paneID = switchOutputScanner.scan(data) {
-                DispatchQueue.main.async { self.callbacks.onPaneSwitchOutput(paneID) }
-            }
-            let paused = pauseScanner.scan(data)
-            if !paused.isEmpty {
-                // tmux dropped these panes' output from here until the recapture, kitty uploads included: the log
-                // tells a picture lost to a pause from one lost some other way.
-                for paneID in paused {
-                    VoiceMuxLog.info(.tmux, "pane.paused", ["pane": paneID.rawValue])
-                    passthroughFilter.forget(paneID)
-                    // tmux sends nothing more of the pane until the client resumes it, so nothing after the pause
-                    // in this chunk is the pane's.
-                    clearScanner.followTmux(paneID)
-                }
-                DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
-            }
-            let continued = pauseScanner.continued
-            let kittyEvents = kittyUploadScanner.scan(data)
-            if !kittyEvents.isEmpty {
-                keepKittyUploads(kittyEvents)
-                callbacks.onKittyUploads(kittyEvents)
-            }
-            pendingWindowRelists += windowCloseScanner.scan(data)
-            if sessionsChangedScanner.scan(data) > 0 {
-                DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
-            }
-            lineFraming.scan(data)
-            isFeeding = true
-            var result = data.withUnsafeBytes { bytes in
-                ghostty_tmux_client_feed(
-                    client,
-                    bytes.bindMemory(to: UInt8.self).baseAddress,
-                    bytes.count
-                )
-            }
-            isFeeding = false
-            publishPendingTopology()
+            announceClears(in: data)
+            announceSwitchOutput(in: data)
+            let continued = notePauses(in: data)
+            scanSideChannels(in: data)
+            var result = feedClient(client, data)
             if !continued.isEmpty {
                 // After the feed: the recapture's replies, applied with the continue's, are in the terminals.
                 DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
@@ -87,6 +36,84 @@ extension TmuxSessionController {
                 return
             }
         }
+    }
+
+    /// Tells main of the chunk's full clears, and of its clears and whole repaints on an alternate screen.
+    private func announceClears(in data: Data) {
+        let cleared = clearScanner.scan(data)
+        let alternateClears = clearScanner.clearsOnAlternateScreen
+        for paneID in alternateClears {
+            VoiceMuxLog.debug(.terminal, "pane.clearOnAlternateScreen", ["pane": paneID.rawValue])
+        }
+        let wholeRepaints = clearScanner.repaintsReachingBottom
+        for paneID in wholeRepaints {
+            VoiceMuxLog.debug(.terminal, "pane.repaintReachedBottom", ["pane": paneID.rawValue])
+        }
+        if !alternateClears.isEmpty || !wholeRepaints.isEmpty {
+            DispatchQueue.main.async {
+                for paneID in alternateClears { self.callbacks.onPaneClearedOnAlternateScreen(paneID) }
+                for paneID in wholeRepaints { self.callbacks.onPaneRepaintReachedBottom(paneID) }
+            }
+        }
+        if !cleared.isEmpty {
+            let scannedAt = ContinuousClock.now
+            DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
+        }
+    }
+
+    /// Tells main of the first output of a pane a switch made active.
+    private func announceSwitchOutput(in data: Data) {
+        if let paneID = switchOutputScanner.scan(data) {
+            DispatchQueue.main.async { self.callbacks.onPaneSwitchOutput(paneID) }
+        }
+    }
+
+    /// Follows tmux's pauses in the chunk and tells main of them; returns the panes it continued, which main hears
+    /// of after the feed.
+    private func notePauses(in data: Data) -> [TmuxPaneID] {
+        let paused = pauseScanner.scan(data)
+        if !paused.isEmpty {
+            // tmux dropped these panes' output from here until the recapture, kitty uploads included: the log
+            // tells a picture lost to a pause from one lost some other way.
+            for paneID in paused {
+                VoiceMuxLog.info(.tmux, "pane.paused", ["pane": paneID.rawValue])
+                passthroughFilter.forget(paneID)
+                // tmux sends nothing more of the pane until the client resumes it, so nothing after the pause
+                // in this chunk is the pane's.
+                clearScanner.followTmux(paneID)
+            }
+            DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
+        }
+        return pauseScanner.continued
+    }
+
+    /// The chunk's kitty uploads, closed windows, sessions changes and line framing.
+    private func scanSideChannels(in data: Data) {
+        let kittyEvents = kittyUploadScanner.scan(data)
+        if !kittyEvents.isEmpty {
+            keepKittyUploads(kittyEvents)
+            callbacks.onKittyUploads(kittyEvents)
+        }
+        pendingWindowRelists += windowCloseScanner.scan(data)
+        if sessionsChangedScanner.scan(data) > 0 {
+            DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
+        }
+        lineFraming.scan(data)
+    }
+
+    /// Feeds the chunk to the client, then tells main where the run of topologies it brought ends.
+    private func feedClient(_ client: ghostty_tmux_client_t, _ data: Data) -> ghostty_tmux_result_e {
+        isFeeding = true
+        let result = data.withUnsafeBytes { bytes in
+            ghostty_tmux_client_feed(
+                client,
+                bytes.bindMemory(to: UInt8.self).baseAddress,
+                bytes.count
+            )
+        }
+        isFeeding = false
+        publishPendingTopology()
+        return result
     }
 
     /// Logs what the passthrough filter took out of each pane, at most every few seconds a pane: another program's
