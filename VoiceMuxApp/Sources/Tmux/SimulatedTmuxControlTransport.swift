@@ -644,11 +644,31 @@ struct SimulatedTmuxServer: Sendable {
         var index: Int
         var name: String
         var panes: [UInt64]
-        /// Zoomed on its active pane, which then fills the window. Windows start unzoomed; the client zooms them.
+        /// Zoomed on its active pane, which then fills the window. Windows start unzoomed, the client zooming them,
+        /// unless the launch's windows say `"zoomed":true`, as tmux keeps a zoom an earlier client made.
         var zoomed = false
 
+        init(id: UInt64, index: Int, name: String, panes: [UInt64], zoomed: Bool = false) {
+            self.id = id
+            self.index = index
+            self.name = name
+            self.panes = panes
+            self.zoomed = zoomed
+        }
+
+        init(from decoder: any Decoder) throws {
+            let container = try decoder.container(keyedBy: CodingKeys.self)
+            self.init(
+                id: try container.decode(UInt64.self, forKey: .id),
+                index: try container.decode(Int.self, forKey: .index),
+                name: try container.decode(String.self, forKey: .name),
+                panes: try container.decode([UInt64].self, forKey: .panes),
+                zoomed: try container.decodeIfPresent(Bool.self, forKey: .zoomed) ?? false
+            )
+        }
+
         private enum CodingKeys: String, CodingKey {
-            case id, index, name, panes
+            case id, index, name, panes, zoomed
         }
     }
 
