@@ -56,7 +56,7 @@ final class VoiceMuxToolRouterTests: XCTestCase {
     }
 
     private func json(_ object: [String: Any]) -> String {
-        String(data: try! JSONSerialization.data(withJSONObject: object, options: [.sortedKeys]), encoding: .utf8)!
+        jsonText(object)
     }
 
     // MARK: Tiers
@@ -187,10 +187,10 @@ final class VoiceMuxToolRouterTests: XCTestCase {
         XCTAssertTrue(approvals.pending.isEmpty)
     }
 
-    func testExecuteSkipsPolicyAndRunsStoredCall() async {
+    func testExecuteSkipsPolicyAndRunsStoredCall() async throws {
         let (router, control, approvals) = makeRouter()
         _ = await router.handle(call("close_pane", #"{"pane":"%3"}"#, id: "x"))
-        let request = try! XCTUnwrap(approvals.resolve(id: "x", approved: true))
+        let request = try XCTUnwrap(approvals.resolve(id: "x", approved: true))
         XCTAssertTrue(approvals.pending.isEmpty)
         let reply = await router.execute(request)
         XCTAssertEqual(reply, .result(#"{"ok":true}"#))
@@ -713,11 +713,11 @@ final class VoiceMuxToolRouterTests: XCTestCase {
         XCTAssertEqual(control.calls, ["runCommand(ls, pane: %3)"])
     }
 
-    func testApprovalRecordsWhenTheCallArrived() async {
+    func testApprovalRecordsWhenTheCallArrived() async throws {
         let (router, _, approvals) = makeRouter()
         let before = ContinuousClock.now
         _ = await router.handle(call("close_pane", #"{"pane":"%3"}"#, id: "p"))
-        let enqueuedAt = try! XCTUnwrap(approvals.pending.first?.enqueuedAt)
+        let enqueuedAt = try XCTUnwrap(approvals.pending.first?.enqueuedAt)
         XCTAssertGreaterThanOrEqual(enqueuedAt, before)
         XCTAssertLessThanOrEqual(enqueuedAt, .now)
     }

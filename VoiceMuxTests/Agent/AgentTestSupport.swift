@@ -12,8 +12,15 @@ extension AgentTranscriptItem {
 }
 
 extension AgentScript {
+    /// The script in the test bundle's fixture `name`. One that won't load fails the test that asked for it,
+    /// which then runs an empty script, rather than stopping the whole suite.
     static func fixture(_ name: String) -> AgentScript {
-        try! AgentScript.load(named: name, bundle: Bundle(for: AgentSession.self))
+        do {
+            return try AgentScript.load(named: name, bundle: Bundle(for: AgentSession.self))
+        } catch {
+            XCTFail("the fixture \(name) doesn't load: \(error)")
+            return AgentScript(steps: [])
+        }
     }
 
     static var liveOnStart: AgentScript { fixture("live-on-start") }
@@ -79,4 +86,16 @@ func agentWaitUntil(_ condition: @MainActor () -> Bool) async -> Bool {
         try? await Task.sleep(for: .milliseconds(2))
     }
     return condition()
+}
+
+/// `object` as JSON with sorted keys. One that won't serialize fails the test, which goes on with an empty object.
+func jsonText(_ object: [String: Any]) -> String {
+    do {
+        let data = try JSONSerialization.data(withJSONObject: object, options: [.sortedKeys])
+        if let text = String(bytes: data, encoding: .utf8) { return text }
+        XCTFail("JSON that isn't UTF-8")
+    } catch {
+        XCTFail("not JSON: \(error)")
+    }
+    return "{}"
 }

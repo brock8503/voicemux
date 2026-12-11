@@ -16,8 +16,8 @@ final class AgentActivityTrackerTests: XCTestCase {
         ]
     )
 
-    private func arguments(_ json: String = "{}") -> AgentToolArguments {
-        try! AgentToolArguments(Data(json.utf8))
+    private func arguments(_ json: String = "{}") throws -> AgentToolArguments {
+        try AgentToolArguments(Data(json.utf8))
     }
 
     private func target(
@@ -91,19 +91,25 @@ final class AgentActivityTrackerTests: XCTestCase {
     // MARK: Details
 
     func testDetailNamesWhatTheCallRunsButNeverTypedText() {
-        XCTAssertEqual(AgentActionVerb.detail(for: "run_command", arguments: arguments(#"{"command":" git status "}"#)), "git status")
-        XCTAssertEqual(AgentActionVerb.detail(for: "run_shortcut", arguments: arguments(#"{"name":"deploy"}"#)), "deploy")
-        XCTAssertEqual(AgentActionVerb.detail(for: "new_window", arguments: arguments(#"{"name":"tests"}"#)), "tests")
-        XCTAssertEqual(AgentActionVerb.detail(for: "rename_window", arguments: arguments(#"{"window":"1","name":"api"}"#)), "api")
-        XCTAssertEqual(AgentActionVerb.detail(for: "tmux", arguments: arguments(#"{"args":["list-windows","-a"]}"#)), "list-windows -a")
-        XCTAssertNil(AgentActionVerb.detail(for: "type_text", arguments: arguments(#"{"text":"hunter2"}"#)))
-        XCTAssertNil(AgentActionVerb.detail(for: "new_window", arguments: arguments()))
-        XCTAssertNil(AgentActionVerb.detail(for: "new_window", arguments: arguments(#"{"name":"  "}"#)))
+        XCTAssertEqual(AgentActionVerb.detail(for: "run_command",
+            arguments: try arguments(#"{"command":" git status "}"#)), "git status")
+        XCTAssertEqual(AgentActionVerb.detail(for: "run_shortcut",
+            arguments: try arguments(#"{"name":"deploy"}"#)), "deploy")
+        XCTAssertEqual(AgentActionVerb.detail(for: "new_window",
+            arguments: try arguments(#"{"name":"tests"}"#)), "tests")
+        XCTAssertEqual(AgentActionVerb.detail(for: "rename_window",
+            arguments: try arguments(#"{"window":"1","name":"api"}"#)), "api")
+        XCTAssertEqual(AgentActionVerb.detail(for: "tmux",
+            arguments: try arguments(#"{"args":["list-windows","-a"]}"#)), "list-windows -a")
+        XCTAssertNil(AgentActionVerb.detail(for: "type_text", arguments: try arguments(#"{"text":"hunter2"}"#)))
+        XCTAssertNil(AgentActionVerb.detail(for: "new_window", arguments: try arguments()))
+        XCTAssertNil(AgentActionVerb.detail(for: "new_window", arguments: try arguments(#"{"name":"  "}"#)))
     }
 
     func testALongDetailIsCutShortOnlyWhenShortened() throws {
         let command = String(repeating: "x", count: 100)
-        let detail = try XCTUnwrap(AgentActionVerb.detail(for: "run_command", arguments: arguments(#"{"command":"\#(command)"}"#)))
+        let detail = try XCTUnwrap(AgentActionVerb.detail(for: "run_command",
+            arguments: try arguments(#"{"command":"\#(command)"}"#)))
         XCTAssertEqual(detail, command, "the detail was cut before it could be redacted")
         let short = AgentActionVerb.shortened(detail)
         XCTAssertEqual(short.count, AgentActionVerb.detailLimit)
@@ -127,38 +133,44 @@ final class AgentActivityTrackerTests: XCTestCase {
     func testPaneToolsResolveTheFocusedPaneAndItsWindow() {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "read_pane", arguments: arguments(), on: screen),
+            AgentActionTarget.resolve(tool: "read_pane", arguments: try arguments(), on: screen),
             AgentActionTarget(
                 server: "mac-mini", session: "work", window: "@1", pane: "%3", paneCommand: "zsh", panePath: "/tmp",
                 windowIndex: 0, windowName: "shell"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "run_command", arguments: arguments(#"{"command":"ls","pane":"%7"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "run_command",
+                arguments: try arguments(#"{"command":"ls","pane":"%7"}"#), on: screen),
             AgentActionTarget(
                 server: "mac-mini", session: "work", window: "@2", pane: "%7", paneCommand: "tail", panePath: "/var/log",
                 windowIndex: 1, windowName: "logs"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "zoom_pane", arguments: arguments(#"{"zoomed":true}"#), on: screen)?.pane, "%3")
+            AgentActionTarget.resolve(tool: "zoom_pane",
+                arguments: try arguments(#"{"zoomed":true}"#), on: screen)?.pane, "%3")
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "close_pane", arguments: arguments(#"{"pane":"%7"}"#), on: screen)?.window, "@2")
+            AgentActionTarget.resolve(tool: "close_pane",
+                arguments: try arguments(#"{"pane":"%7"}"#), on: screen)?.window, "@2")
     }
 
     func testAPaneNotOnScreenKeepsItsIDWithoutDetails() {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "read_pane", arguments: arguments(#"{"pane":"%99"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "read_pane", arguments: try arguments(#"{"pane":"%99"}"#), on: screen),
             AgentActionTarget(server: "mac-mini", session: "work", window: nil, pane: "%99", paneCommand: nil, panePath: nil))
     }
 
     func testOpenSessionTargetsTheServerItNamesNotTheOneShown() {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "open_session", arguments: arguments(#"{"server":"build-box","session":"main"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "open_session",
+                arguments: try arguments(#"{"server":"build-box","session":"main"}"#), on: screen),
             target("main", server: "build-box"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "open_session", arguments: arguments(#"{"server":"build-box","session":"main"}"#), on: .home),
+            AgentActionTarget.resolve(tool: "open_session",
+                arguments: try arguments(#"{"server":"build-box","session":"main"}"#), on: .home),
             target("main", server: "build-box"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "switch_session", arguments: arguments(#"{"session":"main"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "switch_session",
+                arguments: try arguments(#"{"session":"main"}"#), on: screen),
             target("main"), "switch_session stays on the shown server")
     }
 
@@ -166,7 +178,8 @@ final class AgentActivityTrackerTests: XCTestCase {
         let fake = FakeVoiceMuxAppControl()
         fake.screenValue = .terminal(Self.state)
         let named = try XCTUnwrap(AgentActionTarget.resolve(
-            tool: "open_session", arguments: arguments(#"{"server":"build-box","session":"main"}"#), on: fake.screenValue))
+            tool: "open_session",
+                arguments: try arguments(#"{"server":"build-box","session":"main"}"#), on: fake.screenValue))
         let action = AgentAction(id: "a1", tool: "open_session", verb: "focused", target: named, startedAt: ContinuousClock.now)
         guard case .terminal(let shown) = fake.screenValue else { return XCTFail("not on a terminal") }
         await AgentOffscreenActivity.show(AgentOffscreenActivity(action: action, shown: shown), control: fake)
@@ -176,38 +189,45 @@ final class AgentActivityTrackerTests: XCTestCase {
     func testWindowToolsResolveTheWindowID() {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "focus_window", arguments: arguments(#"{"window":"logs"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "focus_window",
+                arguments: try arguments(#"{"window":"logs"}"#), on: screen),
             target(window: "@2", index: 1, name: "logs"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "close_window", arguments: arguments(#"{"window":"1"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "close_window", arguments: try arguments(#"{"window":"1"}"#), on: screen),
             target(window: "@2", index: 1, name: "logs"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "rename_window", arguments: arguments(#"{"window":"@1","name":"x"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "rename_window",
+                arguments: try arguments(#"{"window":"@1","name":"x"}"#), on: screen),
             target(window: "@1", index: 0, name: "shell"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "focus_window", arguments: arguments(#"{"window":"nope"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "focus_window",
+                arguments: try arguments(#"{"window":"nope"}"#), on: screen),
             target(), "a window that can't be found leaves the session")
     }
 
     func testSessionToolsResolveTheirSession() {
         let screen = AgentScreenState.terminal(Self.state)
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "kill_session", arguments: arguments(#"{"session":"logs"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "kill_session",
+                arguments: try arguments(#"{"session":"logs"}"#), on: screen),
             target("logs"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "kill_session", arguments: arguments(#"{"session":"logs"}"#), on: .home),
+            AgentActionTarget.resolve(tool: "kill_session",
+                arguments: try arguments(#"{"session":"logs"}"#), on: .home),
             target("logs", server: nil), "on Home no server is on screen")
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "switch_session", arguments: arguments(#"{"session":"build"}"#), on: screen),
+            AgentActionTarget.resolve(tool: "switch_session",
+                arguments: try arguments(#"{"session":"build"}"#), on: screen),
             target("build"))
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "new_window", arguments: arguments(), on: screen), target())
+            AgentActionTarget.resolve(tool: "new_window", arguments: try arguments(), on: screen), target())
         XCTAssertEqual(
-            AgentActionTarget.resolve(tool: "tmux", arguments: arguments(#"{"args":["ls"]}"#), on: screen), target())
+            AgentActionTarget.resolve(tool: "tmux",
+                arguments: try arguments(#"{"args":["ls"]}"#), on: screen), target())
     }
 
     func testNothingResolvesOnHomeForTerminalTools() {
-        XCTAssertNil(AgentActionTarget.resolve(tool: "read_pane", arguments: arguments(), on: .home))
-        XCTAssertNil(AgentActionTarget.resolve(tool: "new_window", arguments: arguments(), on: .home))
+        XCTAssertNil(AgentActionTarget.resolve(tool: "read_pane", arguments: try arguments(), on: .home))
+        XCTAssertNil(AgentActionTarget.resolve(tool: "new_window", arguments: try arguments(), on: .home))
     }
 }

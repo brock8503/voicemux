@@ -65,10 +65,10 @@ final class ShortcutPaletteSourceTests: XCTestCase {
         XCTAssertFalse(source.tabs.contains(.store(.collection(.shell))))
     }
 
-    func testTmuxFavoritesArePerServer() {
+    func testTmuxFavoritesArePerServer() throws {
         var snapshot = starters()
         let tmux = config(aliases)
-        let compact = try! XCTUnwrap(tmux.config.aliases["compact"])
+        let compact = try XCTUnwrap(tmux.config.aliases["compact"])
         snapshot.setTmuxFavorite(true, key: ShortcutPaletteSource.favoriteKey(serverID: serverID, alias: "compact"))
         snapshot.setTmuxFavorite(true, key: ShortcutPaletteSource.favoriteKey(serverID: UUID(), alias: "review"))
 

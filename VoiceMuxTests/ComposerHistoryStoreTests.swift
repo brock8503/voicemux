@@ -79,11 +79,11 @@ final class ComposerHistoryStoreTests: XCTestCase {
         XCTAssertEqual(store.entries.map(\.text), [huge], "the newest is kept however long")
     }
 
-    func testDeleteAndClearAll() {
+    func testDeleteAndClearAll() throws {
         let store = makeStore()
         let first = store.recordBeforeSend("one", target: .agent)
         _ = store.recordBeforeSend("two", target: .agent)
-        store.delete(try! XCTUnwrap(first))
+        store.delete(try XCTUnwrap(first))
         XCTAssertEqual(makeStore().entries.map(\.text), ["two"])
         store.clearAll()
         XCTAssertEqual(makeStore().entries, [])

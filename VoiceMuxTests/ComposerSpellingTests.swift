@@ -229,10 +229,10 @@ final class ComposerSpellingTests: XCTestCase {
         await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
     }
 
-    func testGuessesOfferTheRightWord() {
+    func testGuessesOfferTheRightWord() throws {
         let checker = ComposerSpellChecker(vocabulary: ComposerVocabulary(), language: "en_US")
         let text = "please refacter it"
-        let miss = try! XCTUnwrap(checker.misspellings(in: text).first)
+        let miss = try XCTUnwrap(checker.misspellings(in: text).first)
         XCTAssertEqual(miss.range, NSRange(location: 7, length: 8))
         let guesses = checker.guesses(for: miss, in: text)
         XCTAssertTrue(guesses.contains("refactor"), "\(guesses)")
