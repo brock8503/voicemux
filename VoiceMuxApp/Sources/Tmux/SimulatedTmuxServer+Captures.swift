@@ -1,0 +1,56 @@
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+import Foundation
+
+// The simulated server's pane captures, as `capture-pane` answers them.
+extension SimulatedTmuxServer {
+    /// A pane that printed `scrollbackLines` lines, each with CR LF, has the last `rows - 1` on screen above the
+    /// empty line the cursor waits on; the rest are its history. `-S -<n> -E -1` reads the last n history lines (`-S -`
+    /// all of them), `-a` the alternate screen's saved one (none), `-P` pending output (none), and a plain
+    /// capture the screen.
+    func capture(_ words: [String]) -> String {
+        guard let pane = target(words, "%") else { return "" }
+        let screenRows = rows
+        let lines = printedRows(of: pane)
+        // The cursor waits on an empty row below the lines, or at the end of a live region's last row.
+        let cursorRow = liveRegions[pane] == nil ? 1 : 0
+        let onScreen = Array(lines.suffix(screenRows - cursorRow)) + (cursorRow == 1 ? [""] : [])
+        let history = Array(lines.dropLast(screenRows - cursorRow))
+        if words.contains("-a") || words.contains("-P") { return "" }
+        guard words.contains("-E") else { return onScreen.map { $0 + "\n" }.joined() }
+        var shown = isHistoryShort ? Array(history.suffix(Self.lateHistoryTail)) : history
+        if let start = words.firstIndex(of: "-S"), start + 1 < words.count,
+           let limit = Int(words[start + 1].dropFirst()), words[start + 1] != "-" {
+            shown = Array(shown.suffix(limit))
+        }
+        return shown.map { $0 + "\n" }.joined()
+    }
+
+    /// The ruler program's screen as it last drew it, at the width it drew at, above the row its cursor waits on; it
+    /// has no history, nor an alternate screen saved or output pending. Ink's box (`Redraw.inkBoxDelay`) likewise.
+    func rulerCapture(_ words: [String]) -> String {
+        guard !words.contains("-E"), !words.contains("-a"), !words.contains("-P"),
+              let pane = target(words, "%"), let width = rulerWidths?[pane]
+        else { return "" }
+        if redraw.inkBoxDelay != nil { return inkScreen(width: width).map { $0 + "\n" }.joined() }
+        return String(repeating: String(repeating: "=", count: width) + "\n", count: rows - 1) + "\n"
+    }
+
+    /// The pane's printed lines as rows of the windows' width, as tmux wraps them. The first pane of a server with
+    /// a lost picture holds that picture's placeholder rows among them, in its colour, as `capture-pane -e` gives
+    /// them: tmux keeps the placeholder text but never the upload.
+    func printedRows(of pane: UInt64) -> [String] {
+        let wrapped = { (text: String) -> [String] in
+            let characters = Array(text)
+            return stride(from: 0, to: characters.count, by: self.columns).map {
+                String(characters[$0..<min($0 + self.columns, characters.count)])
+            }
+        }
+        let numbered = (1..<lineCount(of: pane) + 1).flatMap { wrapped(line($0, of: pane)) }
+            + (liveRegions[pane] ?? [])
+        guard let lostPictureID, pane == windows.first?.panes.first else { return numbered }
+        let picture = "\u{1b}[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\u{1b}[39m"
+        return numbered + ["$ kitty-img photo.png"] + Array(repeating: picture, count: 3)
+            + (1...12).flatMap { wrapped("after \($0)") }
+    }
+}
+#endif
