@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// A server form's text field: its title over the field, a clear button while it is focused, then a problem in red
-/// or else a note. Add Server and setup's Connect a server draw their fields with it.
+/// A form's text field: its title over the field, a clear button while it is focused, then a problem in red or else
+/// a note. `isSecure` hides what is typed, for a password or a key. Add Server, setup's Connect a server and setup's
+/// Voice step draw their fields with it.
 struct ConnectionTextInputRow<Field: Hashable>: View {
     struct Note {
         let text: String
@@ -18,6 +19,7 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
     var autocorrectionDisabled = true
     var keyboardType: UIKeyboardType = .default
     var submitLabel: SubmitLabel = .next
+    var isSecure = false
     var note: Note?
     let accessibilityIdentifier: String
     let onSubmit: () -> Void
@@ -29,7 +31,7 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
 
             HStack(spacing: 8) {
-                TextField(placeholder, text: $text, prompt: VoiceMuxAppPalette.placeholderText(placeholder))
+                inputField(placeholder: placeholder)
                     .textInputAutocapitalization(textInputAutocapitalization)
                     .autocorrectionDisabled(autocorrectionDisabled)
                     .keyboardType(keyboardType)
@@ -77,6 +79,18 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
         .contentShape(Rectangle())
         .onTapGesture {
             focus.wrappedValue = field
+        }
+    }
+
+    @ViewBuilder
+    private func inputField(placeholder: String) -> some View {
+        let prompt = VoiceMuxAppPalette.placeholderText(placeholder)
+        if isSecure {
+            // Kept a line high with no placeholder, as when a form clears it while closing.
+            SecureField(placeholder, text: $text, prompt: prompt)
+                .frame(minHeight: 28)
+        } else {
+            TextField(placeholder, text: $text, prompt: prompt)
         }
     }
 }

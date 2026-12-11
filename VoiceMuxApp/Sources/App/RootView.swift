@@ -4449,32 +4449,18 @@ struct ConnectionSetupView: View {
     }
 
     private func passwordInputRow(validationMessage: String?) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Password")
-                .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-
-            SecureField(
-                isClosing ? "" : "Required", text: secureBinding(for: \.password),
-                prompt: VoiceMuxAppPalette.placeholderText(isClosing ? "" : "Required")
-            )
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .multilineTextAlignment(.leading)
-                .focused($focusedField, equals: .password)
-                .submitLabel(nextField(after: .password) == nil ? .go : .next)
-                .onSubmit { advance(from: .password) }
-                .frame(minHeight: 28)
-                .accessibilityLabel("Password")
-                .accessibilityIdentifier("connection.password")
-
-            fieldValidationMessage(validationMessage)
-        }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = .password
-        }
+        ConnectionTextInputRow(
+            title: "Password",
+            placeholder: isClosing ? "" : "Required",
+            text: secureBinding(for: \.password),
+            focus: $focusedField,
+            field: .password,
+            validationMessage: validationMessage,
+            submitLabel: nextField(after: .password) == nil ? .go : .next,
+            isSecure: true,
+            accessibilityIdentifier: "connection.password",
+            onSubmit: { advance(from: .password) }
+        )
     }
 
     private func tailscaleAuthenticationRow() -> some View {
@@ -4870,33 +4856,18 @@ struct ConnectionSetupView: View {
     }
 
     private func privateKeyPassphraseRow() -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text("Key Passphrase")
-                .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-
-            SecureField(
-                isClosing ? "" : "Required for encrypted keys",
-                text: secureBinding(for: \.privateKeyPassphrase),
-                prompt: VoiceMuxAppPalette.placeholderText(isClosing ? "" : "Required for encrypted keys")
-            )
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .multilineTextAlignment(.leading)
-            .focused($focusedField, equals: .privateKeyPassphrase)
-            .submitLabel(nextField(after: .privateKeyPassphrase) == nil ? .go : .next)
-            .onSubmit { advance(from: .privateKeyPassphrase) }
-            .frame(minHeight: 28)
-            .accessibilityLabel("Key Passphrase")
-            .accessibilityIdentifier("connection.private-key.passphrase")
-
-            fieldValidationMessage(validation.privateKeyPassphrase)
-        }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = .privateKeyPassphrase
-        }
+        ConnectionTextInputRow(
+            title: "Key Passphrase",
+            placeholder: isClosing ? "" : "Required for encrypted keys",
+            text: secureBinding(for: \.privateKeyPassphrase),
+            focus: $focusedField,
+            field: .privateKeyPassphrase,
+            validationMessage: validation.privateKeyPassphrase,
+            submitLabel: nextField(after: .privateKeyPassphrase) == nil ? .go : .next,
+            isSecure: true,
+            accessibilityIdentifier: "connection.private-key.passphrase",
+            onSubmit: { advance(from: .privateKeyPassphrase) }
+        )
     }
 
     /// `showsDeviceKeyInfo` adds the info button about keys made on this device, apart from the row's own tap.
