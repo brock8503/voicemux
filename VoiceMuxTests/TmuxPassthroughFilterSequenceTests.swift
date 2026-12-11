@@ -80,9 +80,8 @@ final class TmuxPassthroughFilterSequenceTests: XCTestCase {
         fed.append(filter.filter(Self.line("\(Self.payloadB)\(Self.esc)\(Self.esc)\\\(Self.esc)\\")))
         let kept = String(frame.utf8.prefix(TmuxPassthroughFilter.heldLimit)) ?? ""
         XCTAssertEqual(stream(fed), open + Self.payloadB + "\(Self.esc)\(Self.esc)\\\(Self.esc)\\" + kept)
-        // The dropped bytes count twice: once taken out, once dropped.
-        let dropped = frame.utf8.count - TmuxPassthroughFilter.heldLimit
-        XCTAssertEqual(filter.takeCuts()[Self.pane], .init(sequences: 270, bytes: frame.utf8.count + dropped))
+        // The dropped bytes were counted when they were taken out, and count once.
+        XCTAssertEqual(filter.takeCuts()[Self.pane], .init(sequences: 270, bytes: frame.utf8.count))
     }
 
     /// `ESC P` that isn't `Ptmux;` is no passthrough; an ESC partway through restarts the match.

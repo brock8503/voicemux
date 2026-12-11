@@ -25,7 +25,8 @@ struct TmuxPassthroughFilter {
         var bytes = 0
     }
 
-    /// Bytes held for one pane past this are dropped, counted, not kept: a passthrough that never ends.
+    /// Bytes held for one pane past this are dropped, not kept: a passthrough that never ends. They were counted
+    /// in the cuts when they were taken out.
     static let heldLimit = 1 << 20
     /// A foreign sequence longer than this is taken as ended.
     static let sequenceLimit = 4096
@@ -129,7 +130,6 @@ struct TmuxPassthroughFilter {
         var paneCuts = cuts[pane] ?? Cuts()
         for byte in payload { Self.read(byte, into: &state, out: &out, cuts: &paneCuts) }
         if state.held.count > Self.heldLimit {
-            paneCuts.bytes += state.held.count - Self.heldLimit
             state.held.removeLast(state.held.count - Self.heldLimit)
         }
         if paneCuts != Cuts() || cuts[pane] != nil { cuts[pane] = paneCuts }
