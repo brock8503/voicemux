@@ -68,75 +68,71 @@ final class GhosttyTerminalDebugLatencyProbeController {
 
         let statusMessage: String?
         switch submission.action {
-        case .input:
+        case .input, .keyEcho:
             guard let marker = submission.marker, let text = submission.text else {
                 self.probe = probe
                 return nil
             }
-            let submittedAt = GhosttyRuntimeTrace.nowNanos()
-            GhosttyRuntimeTrace.registerLatencyProbe(
-                marker: marker,
-                label: "debug-input",
-                submittedAt: submittedAt
+            statusMessage = Self.submitText(
+                submission.action, marker: marker, text: text, probe: &probe, sendInput: sendInput
             )
-            GhosttyRuntimeTrace.latencyMilestone(
-                "debugLatencyProbe.input submit marker=\(marker) bytes=\(text.lengthOfBytes(using: .utf8))"
-            )
-            let result = sendInput(text)
-            if result.isAccepted {
-                statusMessage = "debug latency input probe sent"
-            } else {
-                probe.markRejected()
-                statusMessage = nil
-            }
-
-        case .keyEcho:
-            guard let marker = submission.marker, let text = submission.text else {
-                self.probe = probe
-                return nil
-            }
-            let submittedAt = GhosttyRuntimeTrace.nowNanos()
-            GhosttyRuntimeTrace.registerLatencyProbe(
-                marker: marker,
-                label: "debug-key-echo",
-                submittedAt: submittedAt
-            )
-            GhosttyRuntimeTrace.latencyMilestone(
-                "debugLatencyProbe.keyEcho submit marker=\(marker) characters=\(text.count) bytes=\(text.lengthOfBytes(using: .utf8))"
-            )
-            let result = sendInput(text)
-            if result.isAccepted {
-                _ = sendInput("\u{15}")
-                statusMessage = "debug latency key echo probe sent"
-            } else {
-                probe.markRejected()
-                statusMessage = nil
-            }
-
-        case .splitRight:
-            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.splitRight submit")
-            if !split(GHOSTTY_SPLIT_DIRECTION_RIGHT).isQueued {
-                probe.markRejected()
-            }
-            statusMessage = nil
-
-        case .splitDown:
-            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.splitDown submit")
-            if !split(GHOSTTY_SPLIT_DIRECTION_DOWN).isQueued {
-                probe.markRejected()
-            }
-            statusMessage = nil
-
-        case .newWindow:
-            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.newWindow submit")
-            if !newWindow().isQueued {
-                probe.markRejected()
-            }
+        case .splitRight, .splitDown, .newWindow:
+            Self.submitLayout(submission.action, probe: &probe, split: split, newWindow: newWindow)
             statusMessage = nil
         }
 
         self.probe = probe
         return SubmissionResult(statusMessage: statusMessage, didSubmit: true)
+    }
+
+    /// Types an input or key echo probe's marker, and for a key echo clears it with Control-U once accepted. The
+    /// status to show, or nil when the terminal refused the marker and the probe is re-armed.
+    private static func submitText(
+        _ action: DebugLatencyProbeCommand.Action, marker: String, text: String,
+        probe: inout DebugLatencyProbeCommand, sendInput: @MainActor (String) -> FocusedTerminalInputSubmissionResult
+    ) -> String? {
+        let isKeyEcho = action == .keyEcho
+        GhosttyRuntimeTrace.registerLatencyProbe(
+            marker: marker,
+            label: isKeyEcho ? "debug-key-echo" : "debug-input",
+            submittedAt: GhosttyRuntimeTrace.nowNanos()
+        )
+        let bytes = text.lengthOfBytes(using: .utf8)
+        GhosttyRuntimeTrace.latencyMilestone(
+            isKeyEcho
+                ? "debugLatencyProbe.keyEcho submit marker=\(marker) characters=\(text.count) bytes=\(bytes)"
+                : "debugLatencyProbe.input submit marker=\(marker) bytes=\(bytes)"
+        )
+        guard sendInput(text).isAccepted else {
+            probe.markRejected()
+            return nil
+        }
+        guard isKeyEcho else { return "debug latency input probe sent" }
+        _ = sendInput("\u{15}")
+        return "debug latency key echo probe sent"
+    }
+
+    /// Splits the pane or opens a window, re-arming the probe when the action isn't queued.
+    private static func submitLayout(
+        _ action: DebugLatencyProbeCommand.Action, probe: inout DebugLatencyProbeCommand,
+        split: @MainActor (ghostty_action_split_direction_e) -> GhosttyTerminalActionOutcome,
+        newWindow: @MainActor () -> GhosttyTerminalActionOutcome
+    ) {
+        let outcome: GhosttyTerminalActionOutcome
+        switch action {
+        case .splitRight:
+            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.splitRight submit")
+            outcome = split(GHOSTTY_SPLIT_DIRECTION_RIGHT)
+        case .splitDown:
+            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.splitDown submit")
+            outcome = split(GHOSTTY_SPLIT_DIRECTION_DOWN)
+        case .newWindow:
+            GhosttyRuntimeTrace.latencyMilestone("debugLatencyProbe.newWindow submit")
+            outcome = newWindow()
+        case .input, .keyEcho:
+            return
+        }
+        if !outcome.isQueued { probe.markRejected() }
     }
 
     func cancel() {
