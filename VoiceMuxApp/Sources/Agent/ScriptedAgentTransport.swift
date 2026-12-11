@@ -3,13 +3,12 @@ import Foundation
 
 /// Replays an `AgentScript`. Used by unit tests and UI tests.
 ///
-/// Every `start`, `send` and `updateContext` runs the matching script steps in order
-/// and then yields to the main actor a few times so a consumer of `events` has
-/// applied the emitted events before the call returns.
+/// Every `start`, `send` and `updateContext` runs the matching script steps in order, then waits until the
+/// consumer of `events` has applied every event emitted, so a session's state shows them when the call returns
+/// however the tasks are ordered; then it yields to the main actor a few times, for work that applying started.
 @MainActor final class ScriptedAgentTransport: AgentTransport {
     private let script: AgentScript
-    private var stream: AsyncStream<AgentTransportEvent>?
-    private var continuation: AsyncStream<AgentTransportEvent>.Continuation?
+    private var channel: ScriptedEventChannel?
     private var agentItemID: String?
     private var counter = 0
 
@@ -42,12 +41,18 @@ import Foundation
         self.notificationCenter = notificationCenter
     }
 
+    /// Taking the stream makes the taker its consumer, whose applying `settle()` waits for.
     var events: AsyncStream<AgentTransportEvent> {
-        if let stream { return stream }
-        let (stream, continuation) = AsyncStream.makeStream(of: AgentTransportEvent.self)
-        self.stream = stream
-        self.continuation = continuation
-        return stream
+        let channel = currentChannel()
+        channel.hasConsumer = true
+        return channel.stream
+    }
+
+    private func currentChannel() -> ScriptedEventChannel {
+        if let channel { return channel }
+        let channel = ScriptedEventChannel()
+        self.channel = channel
+        return channel
     }
 
     func start(mode: AgentMode, dynamicVariables: [String: String]) async throws {
@@ -60,7 +65,7 @@ import Foundation
         }
         log.append("start(\(label))")
         startedDynamicVariables = dynamicVariables
-        _ = events
+        _ = currentChannel()
         await run(.start, text: nil)
         if let text = autoSendText {
             autoSendText = nil
@@ -72,9 +77,8 @@ import Foundation
         await beforeEnd?()
         endCount += 1
         log.append("end")
-        continuation?.finish()
-        continuation = nil
-        stream = nil
+        channel?.finish()
+        channel = nil
     }
 
     func send(text: String) async throws {
@@ -139,7 +143,7 @@ import Foundation
     }
 
     private func emit(_ emission: AgentScript.Emission, text: String) async {
-        let yield = { (event: AgentTransportEvent) in _ = self.continuation?.yield(event) }
+        let yield = { (event: AgentTransportEvent) in self.channel?.yield(event) }
         switch emission {
         case .phase(let phase): yield(.phase(phase))
         case .activity(let activity): yield(.activity(activity))
@@ -174,6 +178,78 @@ import Foundation
     }
 
     private func settle() async {
+        await channel?.applied()
         for _ in 0..<5 { await Task.yield() }
+    }
+}
+
+/// The scripted events, buffered for one consumer. The consumer asks for the next event only after it has
+/// applied the last (a `for await` loop's body runs first), so every event it took before asking is applied.
+@MainActor private final class ScriptedEventChannel {
+    /// Set when someone takes the stream; with no consumer there is nothing to wait for.
+    var hasConsumer = false
+    private var buffer: [AgentTransportEvent] = []
+    private var waitingConsumer: CheckedContinuation<AgentTransportEvent?, Never>?
+    private var settleWaiters: [CheckedContinuation<Void, Never>] = []
+    private var emitted = 0
+    private var taken = 0
+    private var appliedCount = 0
+    private var finished = false
+
+    private(set) lazy var stream = AsyncStream<AgentTransportEvent>(unfolding: { [weak self] in
+        await self?.next()
+    })
+
+    private var isSettled: Bool { finished || !hasConsumer || appliedCount >= emitted }
+
+    func yield(_ event: AgentTransportEvent) {
+        guard !finished else { return }
+        emitted += 1
+        if let consumer = waitingConsumer {
+            waitingConsumer = nil
+            taken += 1
+            consumer.resume(returning: event)
+        } else {
+            buffer.append(event)
+        }
+    }
+
+    func finish() {
+        finished = true
+        waitingConsumer?.resume(returning: nil)
+        waitingConsumer = nil
+        resumeSettleWaiters()
+    }
+
+    /// Returns once the consumer has applied every event emitted so far, the stream has finished, or five
+    /// seconds have gone by: a consumer that stops reading without `end` holds the script up, it doesn't hang it.
+    func applied() async {
+        let deadline = ContinuousClock.now.advanced(by: .seconds(5))
+        guard !isSettled else { return }
+        let timeout = Task { [weak self] in
+            try? await Task.sleep(until: deadline, clock: .continuous)
+            self?.resumeSettleWaiters()
+        }
+        while !isSettled, ContinuousClock.now < deadline {
+            await withCheckedContinuation { settleWaiters.append($0) }
+        }
+        timeout.cancel()
+    }
+
+    private func next() async -> AgentTransportEvent? {
+        appliedCount = taken
+        if isSettled { resumeSettleWaiters() }
+        if !buffer.isEmpty {
+            taken += 1
+            return buffer.removeFirst()
+        }
+        if finished { return nil }
+        return await withCheckedContinuation { waitingConsumer = $0 }
+    }
+
+    private func resumeSettleWaiters() {
+        let waiters = settleWaiters
+        settleWaiters = []
+        waiters.forEach { $0.resume() }
     }
 }
