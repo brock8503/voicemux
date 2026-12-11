@@ -20,6 +20,25 @@ enum VoiceMuxLibrarySSHPrewarmEligibility: Equatable, Sendable {
     case skipped(VoiceMuxLibrarySSHPrewarmSkipReason)
 }
 
+/// What a prewarm held when it prepared a connection: the scheduling generation, the candidate and its target.
+struct VoiceMuxLibrarySSHPrewarmCapture: Equatable, Sendable {
+    let generation: UInt64
+    let candidate: VoiceMuxLibrarySSHPrewarmCandidate
+    let target: SessionTarget
+}
+
+/// The library as it is once the connection is prepared: the generation, whether the library still shows, the
+/// candidate's server and workspace as saved now (nil when gone), the target they resolve to now (nil when its
+/// authentication didn't resolve) and whether a session already runs on that server.
+struct VoiceMuxLibrarySSHPrewarmCurrent: Equatable, Sendable {
+    let generation: UInt64
+    let isLibraryVisible: Bool
+    let server: SavedServer?
+    let workspace: SavedWorkspace?
+    let target: SessionTarget?
+    let hasActiveSessionOnServer: Bool
+}
+
 enum VoiceMuxLibrarySSHPrewarmPlanner {
     static func candidates(
         in snapshot: ConnectionLibrarySnapshot,
@@ -52,43 +71,36 @@ enum VoiceMuxLibrarySSHPrewarmPlanner {
     }
 
     static func eligibility(
-        capturedGeneration: UInt64,
-        currentGeneration: UInt64,
-        isLibraryVisible: Bool,
-        candidate: VoiceMuxLibrarySSHPrewarmCandidate,
-        capturedTarget: SessionTarget,
-        currentServer: SavedServer?,
-        currentWorkspace: SavedWorkspace?,
-        currentTarget: SessionTarget?,
-        currentTerminalSettings: TerminalSettings,
-        hasActiveSessionOnServer: Bool
+        captured: VoiceMuxLibrarySSHPrewarmCapture,
+        current: VoiceMuxLibrarySSHPrewarmCurrent
     ) -> VoiceMuxLibrarySSHPrewarmEligibility {
-        guard capturedGeneration == currentGeneration else {
+        let candidate = captured.candidate
+        guard captured.generation == current.generation else {
             return .skipped(.staleGeneration)
         }
-        guard isLibraryVisible else {
+        guard current.isLibraryVisible else {
             return .skipped(.staleContext)
         }
         guard
-            let currentServer,
-            let currentWorkspace,
+            let currentServer = current.server,
+            let currentWorkspace = current.workspace,
             currentServer.id == candidate.server.id,
             currentWorkspace.id == candidate.workspace.id,
             currentWorkspace.serverID == currentServer.id
         else {
             return .skipped(.staleCandidate)
         }
-        guard !hasActiveSessionOnServer else {
+        guard !current.hasActiveSessionOnServer else {
             return .skipped(.activeServer)
         }
-        guard let currentTarget else {
+        guard let currentTarget = current.target else {
             return .skipped(.missingAuth)
         }
 
-        guard capturedTarget.canReusePreparedTransport(for: currentTarget) else {
+        guard captured.target.canReusePreparedTransport(for: currentTarget) else {
             return .skipped(.staleTarget)
         }
 
-        return .eligible(capturedTarget)
+        return .eligible(captured.target)
     }
 }

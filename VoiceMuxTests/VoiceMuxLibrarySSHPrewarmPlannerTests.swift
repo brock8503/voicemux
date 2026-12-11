@@ -234,16 +234,17 @@ private struct PrewarmEligibilityContext {
         )
 
         return VoiceMuxLibrarySSHPrewarmPlanner.eligibility(
-            capturedGeneration: capturedGeneration,
-            currentGeneration: currentGeneration,
-            isLibraryVisible: isLibraryVisible,
-            candidate: candidate,
-            capturedTarget: target,
-            currentServer: resolvedServer,
-            currentWorkspace: resolvedWorkspace,
-            currentTarget: hasCurrentTarget ? resolvedTarget : nil,
-            currentTerminalSettings: currentTerminalSettings,
-            hasActiveSessionOnServer: hasActiveSessionOnServer
+            captured: VoiceMuxLibrarySSHPrewarmCapture(
+                generation: capturedGeneration, candidate: candidate, target: target
+            ),
+            current: VoiceMuxLibrarySSHPrewarmCurrent(
+                generation: currentGeneration,
+                isLibraryVisible: isLibraryVisible,
+                server: resolvedServer,
+                workspace: resolvedWorkspace,
+                target: hasCurrentTarget ? resolvedTarget : nil,
+                hasActiveSessionOnServer: hasActiveSessionOnServer
+            )
         )
     }
 
@@ -269,16 +270,17 @@ private struct PrewarmEligibilityContext {
         }()
 
         return VoiceMuxLibrarySSHPrewarmPlanner.eligibility(
-            capturedGeneration: capturedGeneration,
-            currentGeneration: currentGeneration,
-            isLibraryVisible: isLibraryVisible,
-            candidate: candidate,
-            capturedTarget: target,
-            currentServer: currentServer,
-            currentWorkspace: currentWorkspace,
-            currentTarget: hasCurrentTarget ? resolvedTarget : nil,
-            currentTerminalSettings: currentTerminalSettings,
-            hasActiveSessionOnServer: hasActiveSessionOnServer
+            captured: VoiceMuxLibrarySSHPrewarmCapture(
+                generation: capturedGeneration, candidate: candidate, target: target
+            ),
+            current: VoiceMuxLibrarySSHPrewarmCurrent(
+                generation: currentGeneration,
+                isLibraryVisible: isLibraryVisible,
+                server: currentServer,
+                workspace: currentWorkspace,
+                target: hasCurrentTarget ? resolvedTarget : nil,
+                hasActiveSessionOnServer: hasActiveSessionOnServer
+            )
         )
     }
 }

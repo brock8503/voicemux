@@ -90,9 +90,9 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
                     guard !Task.isCancelled else { return }
                     await self?.prepareIfStillEligible(
                         authResolver: authResolver,
-                        candidate: candidate,
-                        target: target,
-                        capturedGeneration: capturedGeneration,
+                        captured: VoiceMuxLibrarySSHPrewarmCapture(
+                            generation: capturedGeneration, candidate: candidate, target: target
+                        ),
                         currentContext: currentContext,
                         onEligibleTarget: onEligibleTarget
                     )
@@ -121,12 +121,11 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
 
     private func prepareIfStillEligible(
         authResolver: AuthResolver,
-        candidate: VoiceMuxLibrarySSHPrewarmCandidate,
-        target: SessionTarget,
-        capturedGeneration: UInt64,
+        captured: VoiceMuxLibrarySSHPrewarmCapture,
         currentContext: CurrentContextProvider,
         onEligibleTarget: EligibleTargetHandler
     ) async {
+        let candidate = captured.candidate
         guard let context = currentContext() else { return }
         let currentServer = context.snapshot.server(id: candidate.server.id)
         let currentWorkspace = context.snapshot.workspace(id: candidate.workspace.id)
@@ -149,18 +148,15 @@ final class VoiceMuxLibrarySSHPrewarmCoordinator {
             currentTarget = nil
         }
 
-        switch VoiceMuxLibrarySSHPrewarmPlanner.eligibility(
-            capturedGeneration: capturedGeneration,
-            currentGeneration: generation,
+        let current = VoiceMuxLibrarySSHPrewarmCurrent(
+            generation: generation,
             isLibraryVisible: context.isLibraryVisible,
-            candidate: candidate,
-            capturedTarget: target,
-            currentServer: currentServer,
-            currentWorkspace: currentWorkspace,
-            currentTarget: currentTarget,
-            currentTerminalSettings: context.terminalSettings(candidate.server.id),
+            server: currentServer,
+            workspace: currentWorkspace,
+            target: currentTarget,
             hasActiveSessionOnServer: hasActiveSessionOnServer
-        ) {
+        )
+        switch VoiceMuxLibrarySSHPrewarmPlanner.eligibility(captured: captured, current: current) {
         case .eligible(let eligibleTarget):
             onEligibleTarget(eligibleTarget)
         case .skipped(let reason):
