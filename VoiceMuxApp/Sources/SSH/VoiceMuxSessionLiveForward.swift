@@ -377,8 +377,13 @@ struct VoiceMuxPooledLiveForwardProvider: Sendable {
 
     // The SSH wire format requires an IP-literal originator; the real
     // originator is always this device's loopback browser connection.
-    private static let originatorAddress = try! SocketAddress(
-        ipAddress: "127.0.0.1",
-        port: 0
-    )
+    // Built from the address itself, so nothing can fail.
+    static let originatorAddress: SocketAddress = {
+        var address = sockaddr_in()
+        address.sin_len = UInt8(MemoryLayout<sockaddr_in>.size)
+        address.sin_family = sa_family_t(AF_INET)
+        address.sin_port = 0
+        address.sin_addr.s_addr = in_addr_t(INADDR_LOOPBACK).bigEndian
+        return SocketAddress(address, host: "127.0.0.1")
+    }()
 }

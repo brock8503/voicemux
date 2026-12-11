@@ -5,6 +5,15 @@ import XCTest
 @testable import VoiceMux
 
 final class VoiceMuxSessionLiveForwardTests: XCTestCase {
+    /// The originator the SSH channel names: this device's loopback, port 0, as an IPv4 literal.
+    func testTheOriginatorIsLoopbackPortZero() {
+        let address = VoiceMuxPooledLiveForwardProvider.originatorAddress
+        XCTAssertEqual(address, try SocketAddress(ipAddress: "127.0.0.1", port: 0))
+        XCTAssertEqual(address.ipAddress, "127.0.0.1")
+        XCTAssertEqual(address.port, 0)
+        XCTAssertEqual(address.protocol, .inet)
+    }
+
     private var group: EventLoopGroup { MultiThreadedEventLoopGroup.singleton }
 
     func testForwardBridgesRequestAndResponse() async throws {

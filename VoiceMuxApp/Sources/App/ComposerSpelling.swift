@@ -89,7 +89,7 @@ struct ComposerMisspelling: Equatable {
         return words
     }
 
-    private static let tokenPattern = try! NSRegularExpression(pattern: "\\S+")
+    private static let tokenPattern = NSRegularExpression.constant(pattern: "\\S+")
 
     /// The user's first language that the checker has, else English.
     private static func preferredLanguage() -> String {

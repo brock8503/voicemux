@@ -21,10 +21,8 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         let regex: NSRegularExpression
         let template: String
 
-        init(_ pattern: String, _ template: String, options: NSRegularExpression.Options = []) {
-            // Patterns are literals in this file; a bad one is a programmer error.
-            // swiftlint:disable:next force_try
-            self.regex = try! NSRegularExpression(pattern: pattern, options: options)
+        init(_ pattern: StaticString, _ template: String, options: NSRegularExpression.Options = []) {
+            self.regex = .constant(pattern: pattern, options: options)
             self.template = template
         }
     }
@@ -64,18 +62,18 @@ struct AgentSecretRedactor: AgentOutputRedacting {
     /// characters, left as it is: tried again from each later `eyJ` in the run (`eyJ-eyJ-…`), the search would
     /// scan the run once per `eyJ`, quadratic in its length. A later start in the run reaches the same `.` with a
     /// shorter first part, so it can't match where the first start didn't.
-    private static let jwt = try! NSRegularExpression(
+    private static let jwt = NSRegularExpression.constant(
         pattern: "\\beyJ(?:([A-Za-z0-9_-]{5,}+\\.[A-Za-z0-9_-]{5,}+\\.[A-Za-z0-9_-]*+)|[A-Za-z0-9_-]*+)"
     )
 
     /// `"name": "value"` (value may contain escaped quotes) or `"name": 123` / `true`. A bare value never
     /// starts or contains `{` or `[`, so nested objects and arrays are left for their own keys.
-    private static let jsonAssignment = try! NSRegularExpression(
+    private static let jsonAssignment = NSRegularExpression.constant(
         pattern: "(\"([^\"\\\\\\n]{1,64})\"\\s*:\\s*)(?:\"((?:[^\"\\\\\\n]|\\\\.)*)\"|([^\\s,{}\\[\\]\"]+))"
     )
 
     /// `name=value` or `name: value`. The name must start a word, so matching never restarts mid-word.
-    private static let assignment = try! NSRegularExpression(
+    private static let assignment = NSRegularExpression.constant(
         pattern: "(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,64})([ \\t]*)([:=])([ \\t]*)(\"[^\"\\n]*\"|'[^'\\n]*'|[^\\s\"',;=][^\\s\"',;]*)"
     )
 
