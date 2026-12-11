@@ -324,6 +324,7 @@
 		59E99423ACCFADB16DD750F2 /* TmuxTerminalScreenAdapter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 102A11D92F9BED5FC80B5861 /* TmuxTerminalScreenAdapter.swift */; };
 		5A3E12C64C5B2E3E2846E087 /* GhosttyAttachmentInteractiveImagePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = D16890D5B4B6E1CDB092E8B3 /* GhosttyAttachmentInteractiveImagePreview.swift */; };
 		5A8F38BCE374302B3F860230 /* GhosttyTerminalImagePreview.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6F539368FD094623E45B36D1 /* GhosttyTerminalImagePreview.swift */; };
+		5AEF146DCF2D748ADED2B929 /* SSHPrivateKeyMismatchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 910AB78FDE53F0989D1DCF12 /* SSHPrivateKeyMismatchTests.swift */; };
 		5B09C5A54002FE3DB2F0E6AC /* TerminalPreviewDocument.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9F1065233B68BD9E82A0D7CF /* TerminalPreviewDocument.swift */; };
 		5B0B82DE3B32E948D301F03A /* ShortcutStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92645EE65CAF68E3538A78AA /* ShortcutStoreTests.swift */; };
 		5B17B9E6F5463E292DB6F84B /* VoiceMux.icon in Resources */ = {isa = PBXBuildFile; fileRef = 1BE75D5E061330E467FEE93B /* VoiceMux.icon */; };
@@ -1397,6 +1398,7 @@
 		90766F19390E5FE8A061AAE7 /* GhosttySurfaceScreen+Navigation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GhosttySurfaceScreen+Navigation.swift"; sourceTree = "<group>"; };
 		90AADE3342F51CE7CBDEC735 /* TmuxSwitchOutputScannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxSwitchOutputScannerTests.swift; sourceTree = "<group>"; };
 		90CFA4424B3809DD3A61F1B2 /* VoiceMuxRootModelTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxRootModelTests.swift; sourceTree = "<group>"; };
+		910AB78FDE53F0989D1DCF12 /* SSHPrivateKeyMismatchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHPrivateKeyMismatchTests.swift; sourceTree = "<group>"; };
 		9168B2CDEF4FAD3DBC180B74 /* GhosttyVideoPoster.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyVideoPoster.swift; sourceTree = "<group>"; };
 		91B67E59B72EE9808E48F5CE /* GhosttyComposerSubmissionController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyComposerSubmissionController.swift; sourceTree = "<group>"; };
 		91C97C58DCF0A563A0859E26 /* VoiceMuxAppDependencies.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxAppDependencies.swift; sourceTree = "<group>"; };
@@ -2652,6 +2654,7 @@
 				2E97B98FC3F00B3E4D5B5356 /* SSHAuthResolverTests.swift */,
 				6607904BA08E484270FBCDA4 /* SSHPoolLiveTests.swift */,
 				E1EF30AD23DB08BD424365D4 /* SSHPrivateKeyInspectorTests.swift */,
+				910AB78FDE53F0989D1DCF12 /* SSHPrivateKeyMismatchTests.swift */,
 				31A6A8F0DF25AB38B3F9914F /* SSHPublicKeyInstallCoordinatorTests.swift */,
 				142C7123CA7C719A0475D0ED /* SSHPublicKeyInstallerTests.swift */,
 				ED0EB7834969CE859794C92A /* SSHPublicKeyRemoteInstallerTests.swift */,
@@ -3788,6 +3791,7 @@
 				30FFB78639C13A7082E0F805 /* SSHAuthenticationMethodFactoryTests.swift in Sources */,
 				CF20082638C0ECC983CD51C2 /* SSHPoolLiveTests.swift in Sources */,
 				FE82F19E92C047BADD983A1D /* SSHPrivateKeyInspectorTests.swift in Sources */,
+				5AEF146DCF2D748ADED2B929 /* SSHPrivateKeyMismatchTests.swift in Sources */,
 				1A04EB0B3D9457F855663E46 /* SSHPublicKeyInstallCoordinatorTests.swift in Sources */,
 				5BF908EF6BDDC6B43B6400DC /* SSHPublicKeyInstallerTests.swift in Sources */,
 				273EBDFDBF90A9C8092627D7 /* SSHPublicKeyRemoteInstallerTests.swift in Sources */,

@@ -238,69 +238,9 @@ enum SSHPrivateKeyInspector {
             throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
         }
 
-        switch keyType {
-        case .ed25519:
-            let publicKey = try publicKeyReader.readSSHStringData()
-            let privateBlockPublicKey = try reader.readSSHStringData()
-            let privateMaterial = try reader.readSSHStringData()
-            guard
-                privateBlockPublicKey == publicKey,
-                publicKey.count == 32,
-                privateMaterial.count == 64,
-                Data(privateMaterial.suffix(32)) == publicKey
-            else {
-                throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
-            }
-        case .rsa:
-            let publicExponent = try publicKeyReader.readSSHStringData()
-            let publicModulus = try publicKeyReader.readSSHStringData()
-            let privateBlockModulus = try reader.readSSHStringData()
-            let privateBlockExponent = try reader.readSSHStringData()
-            guard
-                privateBlockModulus == publicModulus,
-                privateBlockExponent == publicExponent
-            else {
-                throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
-            }
-            for _ in 0..<4 {
-                let component = try reader.readSSHStringData()
-                guard !component.isEmpty else {
-                    throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
-                }
-            }
-        case .ecdsaP256, .ecdsaP384, .ecdsaP521:
-            guard
-                let expectedCurveName = keyType.ecdsaCurveName,
-                let expectedPointByteCount = keyType.ecdsaPointByteCount,
-                try publicKeyReader.readSSHString() == expectedCurveName,
-                try reader.readSSHString() == expectedCurveName
-            else {
-                throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
-            }
-            let publicPoint = try publicKeyReader.readSSHStringData()
-            let point = try reader.readSSHStringData()
-            let privateScalar = try reader.readSSHStringData()
-            guard
-                point == publicPoint,
-                point.count == expectedPointByteCount,
-                point.first == 0x04,
-                !privateScalar.isEmpty
-            else {
-                throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
-            }
-        }
-
+        try validatePrivateKeyFields(keyType: keyType, reader: &reader, publicKeyReader: &publicKeyReader)
         _ = try reader.readSSHString()
-        let padding = try reader.readRemainingBytes()
-        guard padding.count <= 8 else {
-            throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
-        }
-        for (index, byte) in padding.enumerated() {
-            guard byte == UInt8(index + 1) else {
-                throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
-            }
-        }
-
+        try validatePadding(try reader.readRemainingBytes())
         guard publicKeyReader.isAtEnd else {
             throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
         }
@@ -373,5 +313,84 @@ enum SSHPrivateKeyInspector {
         }
 
         return payload
+    }
+}
+
+/// The steps of `validateUnencryptedPrivateKeyBlock`: the key's own fields, checked against its public key, and the
+/// padding that ends the block.
+extension SSHPrivateKeyInspector {
+    fileprivate typealias Reader = SSHPrivateKeyPayloadReader
+    fileprivate typealias Invalid = SSHPrivateKeyInspectionError
+
+    fileprivate static func validatePrivateKeyFields(
+        keyType: SSHPrivateKeyType, reader: inout Reader, publicKeyReader: inout Reader
+    ) throws {
+        switch keyType {
+        case .ed25519:
+            try validateEd25519Fields(reader: &reader, publicKeyReader: &publicKeyReader)
+        case .rsa:
+            try validateRSAFields(reader: &reader, publicKeyReader: &publicKeyReader)
+        case .ecdsaP256, .ecdsaP384, .ecdsaP521:
+            try validateECDSAFields(keyType: keyType, reader: &reader, publicKeyReader: &publicKeyReader)
+        }
+    }
+
+    private static func validateEd25519Fields(reader: inout Reader, publicKeyReader: inout Reader) throws {
+        let publicKey = try publicKeyReader.readSSHStringData()
+        let privateBlockPublicKey = try reader.readSSHStringData()
+        let privateMaterial = try reader.readSSHStringData()
+        guard
+            privateBlockPublicKey == publicKey,
+            publicKey.count == 32,
+            privateMaterial.count == 64,
+            Data(privateMaterial.suffix(32)) == publicKey
+        else {
+            throw Invalid.invalidOpenSSHPrivateKey
+        }
+    }
+
+    private static func validateRSAFields(reader: inout Reader, publicKeyReader: inout Reader) throws {
+        let publicExponent = try publicKeyReader.readSSHStringData()
+        let publicModulus = try publicKeyReader.readSSHStringData()
+        let privateBlockModulus = try reader.readSSHStringData()
+        let privateBlockExponent = try reader.readSSHStringData()
+        guard privateBlockModulus == publicModulus, privateBlockExponent == publicExponent else {
+            throw Invalid.invalidOpenSSHPrivateKey
+        }
+        for _ in 0..<4 {
+            guard !(try reader.readSSHStringData()).isEmpty else { throw Invalid.invalidOpenSSHPrivateKey }
+        }
+    }
+
+    private static func validateECDSAFields(
+        keyType: SSHPrivateKeyType, reader: inout Reader, publicKeyReader: inout Reader
+    ) throws {
+        guard
+            let expectedCurveName = keyType.ecdsaCurveName,
+            let expectedPointByteCount = keyType.ecdsaPointByteCount,
+            try publicKeyReader.readSSHString() == expectedCurveName,
+            try reader.readSSHString() == expectedCurveName
+        else {
+            throw Invalid.invalidOpenSSHPrivateKey
+        }
+        let publicPoint = try publicKeyReader.readSSHStringData()
+        let point = try reader.readSSHStringData()
+        let privateScalar = try reader.readSSHStringData()
+        guard
+            point == publicPoint,
+            point.count == expectedPointByteCount,
+            point.first == 0x04,
+            !privateScalar.isEmpty
+        else {
+            throw Invalid.invalidOpenSSHPrivateKey
+        }
+    }
+
+    /// At most 8 bytes, counting up from 1.
+    fileprivate static func validatePadding(_ padding: Data) throws {
+        guard padding.count <= 8 else { throw Invalid.invalidOpenSSHPrivateKey }
+        for (index, byte) in padding.enumerated() where byte != UInt8(index + 1) {
+            throw Invalid.invalidOpenSSHPrivateKey
+        }
     }
 }

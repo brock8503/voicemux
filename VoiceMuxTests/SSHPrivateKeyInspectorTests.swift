@@ -391,7 +391,7 @@ final class SSHPrivateKeyInspectorTests: XCTestCase {
     -----END OPENSSH PRIVATE KEY-----
     """
 
-    private static let ecdsaP256Key = """
+    static let ecdsaP256Key = """
     -----BEGIN OPENSSH PRIVATE KEY-----
     b3BlbnNzaC1rZXktdjEAAAAABG5vbmUAAAAEbm9uZQAAAAAAAAABAAAAaAAAABNlY2RzYS
     1zaGEyLW5pc3RwMjU2AAAACG5pc3RwMjU2AAAAQQR/G9rJovBSvdkd9XoGNURImI5vQP/2
