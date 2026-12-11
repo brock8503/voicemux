@@ -163,6 +163,11 @@ final class GhosttyManagedSurface {
     private(set) var redrawSettleFrame: CGImage?
     /// Whose frame `redrawSettleFrame` is, for the hold's log.
     private var redrawSettleHeldFrame = GhosttyRedrawSettle.HeldFrame.current
+    /// How far above the scroll window's top another pane showed the top of `redrawSettleFrame`, its whole surface,
+    /// in points without its slide (`GhosttyPaneScrollContainerView.surfaceRise`): a switch's `leaving` frame sits
+    /// there, where that pane's rows were, rather than at this pane's own travel, frozen under the hold. Nil places the
+    /// frame where this pane's surface sits.
+    private(set) var redrawSettleFrameRise: CGFloat?
     /// The held frame was taken or let go.
     var onRedrawSettleChange: (() -> Void)?
     /// Whether the held frame last let go is cut away rather than crossfaded (`GhosttyRedrawSettle.Summary.cutsAway`):
@@ -471,6 +476,7 @@ final class GhosttyManagedSurface {
         redrawSettleTimer = nil
         redrawSettle = GhosttyRedrawSettle()
         redrawSettleFrame = nil
+        redrawSettleFrameRise = nil
         onRedrawSettleChange = nil
         onRedrawSettled = nil
         endRedrawHoldSignpost("ended=removed")
@@ -611,6 +617,7 @@ final class GhosttyManagedSurface {
         at now: ContinuousClock.Instant = .now,
         awaitsLayout: Bool = false,
         heldFrame: GhosttyRedrawSettle.HeldFrame = .current,
+        heldFrameRise: CGFloat? = nil,
         widens: Bool = false,
         frame: () -> CGImage?
     ) {
@@ -632,6 +639,7 @@ final class GhosttyManagedSurface {
             resizeChangeEndsSwitch = false
             redrawSettleFrame = frame
             redrawSettleHeldFrame = heldFrame
+            redrawSettleFrameRise = heldFrameRise
             // The tall grid's travel and rest place the held frame: they stay until it goes (`thawGridScroll`).
             gridScroll.freeze()
             onRedrawSettleChange?()
@@ -835,6 +843,7 @@ final class GhosttyManagedSurface {
         redrawSettleEndsWithCut = summary.cutsAway
         redrawSettleReleaseFade = summary.releaseFade
         redrawSettleFrame = nil
+        redrawSettleFrameRise = nil
         onRedrawSettleChange?()
         thawGridScroll()
         switchReprint.noteHoldEnded(summary, changedWidth: redrawHoldChangedWidth)

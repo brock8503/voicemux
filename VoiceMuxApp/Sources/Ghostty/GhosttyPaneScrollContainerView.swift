@@ -1145,7 +1145,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     /// For UI tests (`terminal.pane.document`): the scroll view's content height and offset, the surface view's
-    /// frame in it, the container's size, and the cursor's left edge on the screen (`cursorX`), in points.
+    /// frame in it, the container's size, the held redraw frame's top in the pane (`heldY`, -1 with none held), and
+    /// the cursor's left edge on the screen (`cursorX`), in points.
     var testingDocumentDescription: String {
         let frame = surface?.view.frame ?? .zero
         func points(_ value: CGFloat) -> String { String(format: "%.1f", value) }
@@ -1165,7 +1166,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "fit=\(String(format: "%.3f", transform.a));"
             + "screenWidth=\(points(convert(bounds, to: nil).width));"
             + "cursorScreenBottom=\(points(cursorScreenBottom(rows?.cursorBottom)));"
-            + "cursorX=\(points(cursorScreenX()))"
+            + "cursorX=\(points(cursorScreenX()));"
+            + "heldY=\(points(surface?.redrawSettleFrame == nil ? -1 : redrawSettleImageView.frame.minY))"
     }
 
     /// For UI tests: the cursor cell's left edge on the screen, through any pan or scale; -1 with no cursor shown.
@@ -1650,6 +1652,11 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         surface.scrollToPosition(row: position.row, cellOffset: position.cellOffset)
     }
 
+    /// How far above the scroll window's top the surface's top sits, in points, without the slide's lift: its travel
+    /// and the window's way down the tall grid. A switch away from the pane holds its frame there over the pane
+    /// arriving (`GhosttyManagedSurface.redrawSettleFrameRise`).
+    private(set) var surfaceRise: CGFloat = 0
+
     private func pinSurfaceToVisibleBounds() {
         guard let surface else { return }
         guard let viewportSize = GhosttyPaneScrollGeometry.displayViewportSize(for: bounds) else { return }
@@ -1691,11 +1698,14 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
                 maxContentOffsetY: maxOffsetY
             )
         }
-        // The held redraw frame and the recovery picture stand in for the surface, so they sit where it does.
-        let shown = GhosttyPaneScrollGeometry.surfaceFrameInPane(
-            viewportSize: viewportSize, lift: lift + (offsetY - surfaceTop)
-        )
-        if redrawSettleImageView.frame != shown { redrawSettleImageView.frame = shown }
+        // The held redraw frame and the recovery picture stand in for the surface, so they sit where it does. A
+        // switch's frame of the pane left sits where that pane showed it (`redrawSettleFrameRise`).
+        surfaceRise = offsetY - surfaceTop
+        let shown = GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: viewportSize, lift: lift + surfaceRise)
+        let held = surface.redrawSettleFrameRise.map {
+            GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: viewportSize, lift: lift + $0)
+        } ?? shown
+        if redrawSettleImageView.frame != held { redrawSettleImageView.frame = held }
         if rendererRecoveryImageView.frame != shown { rendererRecoveryImageView.frame = shown }
         let origin = CGPoint(x: scrollView.contentOffset.x, y: surfaceTop - lift)
         let frame = CGRect(origin: origin, size: viewportSize)

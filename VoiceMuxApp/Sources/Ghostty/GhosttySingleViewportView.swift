@@ -661,14 +661,19 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         let arrivingSurfaces = desiredIDs.filter { containersBySurfaceID[$0] == nil }
             .compactMap { surfaceLookup.managedSurface(for: $0) }
         if retiredSurfaceIDs.count == 1, arrivingSurfaces.count == 1, let arriving = arrivingSurfaces.first,
-           let leaving = containersBySurfaceID[retiredSurfaceIDs[0]]?.attachedSurface,
+           let leavingContainer = containersBySurfaceID[retiredSurfaceIDs[0]],
+           let leaving = leavingContainer.attachedSurface,
            let frame = projection.panes.first(where: { $0.id == arriving.id })?.visibleFrame,
            arriving.switchHolds(toShowAt: frame) {
             let widens = arriving.switchWidens(toShowAt: frame)
             if let kept = arriving.keptFrame(toShowAt: frame) {
                 arriving.beginRedrawSettle(.paneSwitch, heldFrame: .kept, widens: widens) { kept }
             } else {
-                arriving.beginRedrawSettle(.paneSwitch, heldFrame: .leaving, widens: widens) { leaving.currentFrame() }
+                // The pane left's frame is its whole surface: it sits where that pane showed it, its travel and
+                // all, not at the arriving pane's travel, which stays as it was under the hold.
+                arriving.beginRedrawSettle(
+                    .paneSwitch, heldFrame: .leaving, heldFrameRise: leavingContainer.surfaceRise, widens: widens
+                ) { leaving.currentFrame() }
             }
         }
         for surfaceID in retiredSurfaceIDs {

@@ -665,6 +665,44 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertTrue(switchHolds.isEmpty, "the switch held a frame: \(switchHolds)")
     }
 
+    /// A switch between the panes of a zoomed window on the tall screen, from a pane whose rows travel: the switch's
+    /// hold shows the pane left's frame where that pane showed it, its bottom rows in the window. The held frame (the
+    /// whole tall surface) was placed at the arriving pane's travel, none under the hold, so it showed the pane left's
+    /// rows from the tall grid's top, about 37 rows too high, then the arriving pane's bottom (build 33).
+    @MainActor
+    func testASwitchHoldsThePaneLeftsFrameWhereItShowedIt() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        // Claude Code in each pane, which draws its box again 1.5 s after tmux widens the pane for the switch: the
+        // hold over the arriving pane waits for that.
+        launch(redraw: "ink_box=1500", scrollback: 200, panes: [0, 1])
+        _ = try waitForEvent("pane.resized", where: { $0["tall"] == "true" }, timeout: 15)
+        for (from, to) in [(0, 1), (1, 0)] {
+            let before = try waitForStillDocument()
+            let travel = try XCTUnwrap(before["travel"], "pane \(from): no travel in \(before)")
+            XCTAssertGreaterThan(travel, 0, "pane \(from)'s rows don't travel: \(before)")
+            let shownTop = (before["surfaceY"] ?? 0) - (before["offsetY"] ?? 0)
+            let mark = try eventMark()
+            goToPane(at: to)
+            var heldTops: [Double] = []
+            let deadline = Date().addingTimeInterval(3)
+            while Date() < deadline {
+                guard let document = try? readDocument(), let held = document["heldY"] else { continue }
+                if held != -1 { heldTops.append(held) }
+                if heldTops.count > 0, held == -1 { break }
+            }
+            _ = try waitForEvent(
+                "redraw.settled", since: mark, where: { $0["cause"] == "pane_switch" && $0["frame"] == "leaving" },
+                timeout: 10
+            )
+            XCTAssertFalse(heldTops.isEmpty, "\(from) to \(to): no held frame was sampled")
+            let misplaced = heldTops.filter { abs($0 - shownTop) > 0.5 }
+            XCTAssertEqual(misplaced, [], "\(from) to \(to): the held frame isn't where pane \(from) showed it "
+                + "(\(shownTop) pt in the pane, travel \(travel)): \(heldTops)")
+            RunLoop.current.run(until: Date().addingTimeInterval(2))
+        }
+    }
+
     /// A first switch to the hidden pane of a zoomed window whose shell is at its prompt: tmux widens the pane for the
     /// switch, and a shell doesn't reprint for that, so no hold over the pane waits for a reprint: the switch's ends
     /// once the pane has the size (`sized`), about a round trip after the tap, and none lasts 300 ms. The switch's
