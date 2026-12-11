@@ -3842,12 +3842,7 @@ private struct SSHPublicKeyInstallRequest: Identifiable {
 }
 
 /// What a private key action row shows once its action has run.
-private struct PrivateKeyActionOutcome {
-    let message: String
-    let systemImage: String
-    let style: AnyShapeStyle
-    let accessibilityIdentifier: String
-}
+private typealias PrivateKeyActionOutcome = ConnectionActionOutcome
 
 struct ConnectionSetupView: View {
     let draft: TmuxConnectionDraft
@@ -4375,61 +4370,23 @@ struct ConnectionSetupView: View {
         note: FieldNote? = nil,
         accessibilityIdentifier: String
     ) -> some View {
-        VStack(alignment: .leading, spacing: 6) {
-            Text(title)
-                .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-
-            HStack(spacing: 8) {
-                TextField(placeholder, text: binding(for: keyPath), prompt: VoiceMuxAppPalette.placeholderText(placeholder))
-                    .textInputAutocapitalization(textInputAutocapitalization)
-                    .autocorrectionDisabled(autocorrectionDisabled)
-                    .keyboardType(keyboardType)
-                    .font(VoiceMuxFont.body)
-                    .multilineTextAlignment(.leading)
-                    .focused($focusedField, equals: field)
-                    .submitLabel(submitLabel)
-                    .onSubmit { advance(from: field) }
-                    .accessibilityLabel(title)
-                    .accessibilityIdentifier(accessibilityIdentifier)
-
-                // The system text field's clear button, which SwiftUI's TextField doesn't offer.
-                if focusedField == field && !draft[keyPath: keyPath].isEmpty {
-                    Button {
-                        binding(for: keyPath).wrappedValue = ""
-                    } label: {
-                        Image(systemName: "xmark.circle.fill")
-                            .foregroundStyle(.tertiary)
-                    }
-                    .buttonStyle(.plain)
-                    .accessibilityLabel("Clear")
-                    .accessibilityIdentifier("\(accessibilityIdentifier).clear")
-                }
-            }
-
-            fieldValidationMessage(validationMessage)
-            if validationMessage == nil, let note {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(note.text)
-                        .accessibilityIdentifier("\(accessibilityIdentifier).note")
-                    if let detail = note.detail {
-                        Text(detail)
-                            .textSelection(.enabled)
-                            .accessibilityIdentifier("\(accessibilityIdentifier).note.detail")
-                    }
-                }
-                .font(VoiceMuxFont.footnote)
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            }
-        }
-        .padding(.vertical, 6)
-        .contentShape(Rectangle())
-        .onTapGesture {
-            focusedField = field
-        }
+        ConnectionTextInputRow(
+            title: title,
+            placeholder: placeholder,
+            text: binding(for: keyPath),
+            focus: $focusedField,
+            field: field,
+            validationMessage: validationMessage,
+            textInputAutocapitalization: textInputAutocapitalization,
+            autocorrectionDisabled: autocorrectionDisabled,
+            keyboardType: keyboardType,
+            submitLabel: submitLabel,
+            note: note.map { ConnectionTextInputRow<Field>.Note(text: $0.text, detail: $0.detail) },
+            accessibilityIdentifier: accessibilityIdentifier,
+            onSubmit: { advance(from: field) }
+        )
     }
 
-    /// A line under a field, and the server's own words under it.
     private struct FieldNote {
         let text: String
         var detail: String?
@@ -4821,40 +4778,13 @@ struct ConnectionSetupView: View {
         .accessibilityIdentifier("connection.private-key.install")
     }
 
-    /// Once the row's action has run, its outcome takes the place of the
-    /// icon and the explanatory subtitle.
     private func privateKeyOutcomeLabel(
         title: String,
         subtitle: String,
         systemImage: String,
         outcome: PrivateKeyActionOutcome?
     ) -> some View {
-        let style = outcome?.style ?? AnyShapeStyle(.secondary)
-        return HStack(alignment: .top, spacing: 12) {
-            Image(systemName: outcome?.systemImage ?? systemImage)
-                .font(VoiceMuxFont.font(.body, weight: .semibold))
-                .foregroundStyle(style)
-                .frame(width: 22)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(title)
-                    .foregroundStyle(.primary)
-
-                Group {
-                    if let outcome {
-                        Text(outcome.message)
-                            .accessibilityIdentifier(outcome.accessibilityIdentifier)
-                    } else {
-                        Text(subtitle)
-                    }
-                }
-                .font(VoiceMuxFont.footnote)
-                .foregroundStyle(style)
-            }
-
-            Spacer(minLength: 12)
-        }
-        .contentShape(Rectangle())
+        ConnectionActionRowLabel(title: title, subtitle: subtitle, systemImage: systemImage, outcome: outcome)
     }
 
     private func acceptPublicKeyInstallCompletion(

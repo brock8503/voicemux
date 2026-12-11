@@ -1,0 +1,128 @@
+import SwiftUI
+
+/// A server form's text field: its title over the field, a clear button while it is focused, then a problem in red
+/// or else a note. Add Server and setup's Connect a server draw their fields with it.
+struct ConnectionTextInputRow<Field: Hashable>: View {
+    struct Note {
+        let text: String
+        var detail: String?
+    }
+
+    let title: String
+    let placeholder: String
+    @Binding var text: String
+    let focus: FocusState<Field?>.Binding
+    let field: Field
+    let validationMessage: String?
+    var textInputAutocapitalization: TextInputAutocapitalization = .never
+    var autocorrectionDisabled = true
+    var keyboardType: UIKeyboardType = .default
+    var submitLabel: SubmitLabel = .next
+    var note: Note?
+    let accessibilityIdentifier: String
+    let onSubmit: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            Text(title)
+                .font(VoiceMuxFont.font(.footnote, weight: .semibold))
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+
+            HStack(spacing: 8) {
+                TextField(placeholder, text: $text, prompt: VoiceMuxAppPalette.placeholderText(placeholder))
+                    .textInputAutocapitalization(textInputAutocapitalization)
+                    .autocorrectionDisabled(autocorrectionDisabled)
+                    .keyboardType(keyboardType)
+                    .font(VoiceMuxFont.body)
+                    .multilineTextAlignment(.leading)
+                    .focused(focus, equals: field)
+                    .submitLabel(submitLabel)
+                    .onSubmit(onSubmit)
+                    .accessibilityLabel(title)
+                    .accessibilityIdentifier(accessibilityIdentifier)
+
+                // The system text field's clear button, which SwiftUI's TextField doesn't offer.
+                if focus.wrappedValue == field && !text.isEmpty {
+                    Button {
+                        text = ""
+                    } label: {
+                        Image(systemName: "xmark.circle.fill")
+                            .foregroundStyle(.tertiary)
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Clear")
+                    .accessibilityIdentifier("\(accessibilityIdentifier).clear")
+                }
+            }
+
+            if let validationMessage {
+                Text(validationMessage)
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(.red)
+            } else if let note {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(note.text)
+                        .accessibilityIdentifier("\(accessibilityIdentifier).note")
+                    if let detail = note.detail {
+                        Text(detail)
+                            .textSelection(.enabled)
+                            .accessibilityIdentifier("\(accessibilityIdentifier).note.detail")
+                    }
+                }
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            }
+        }
+        .padding(.vertical, 6)
+        .contentShape(Rectangle())
+        .onTapGesture {
+            focus.wrappedValue = field
+        }
+    }
+}
+
+/// What a server form's action row did, in place of its icon and subtitle.
+struct ConnectionActionOutcome {
+    let message: String
+    let systemImage: String
+    let style: AnyShapeStyle
+    let accessibilityIdentifier: String
+}
+
+/// An action row's label in a server form, such as Install on Server: an icon, the title, and a line under it. Once
+/// the action has run, its outcome takes the place of the icon and the line.
+struct ConnectionActionRowLabel: View {
+    let title: String
+    let subtitle: String
+    let systemImage: String
+    let outcome: ConnectionActionOutcome?
+
+    var body: some View {
+        let style = outcome?.style ?? AnyShapeStyle(.secondary)
+        HStack(alignment: .top, spacing: 12) {
+            Image(systemName: outcome?.systemImage ?? systemImage)
+                .font(VoiceMuxFont.font(.body, weight: .semibold))
+                .foregroundStyle(style)
+                .frame(width: 22)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(title)
+                    .foregroundStyle(.primary)
+
+                Group {
+                    if let outcome {
+                        Text(outcome.message)
+                            .accessibilityIdentifier(outcome.accessibilityIdentifier)
+                    } else {
+                        Text(subtitle)
+                    }
+                }
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(style)
+            }
+
+            Spacer(minLength: 12)
+        }
+        .contentShape(Rectangle())
+    }
+}
