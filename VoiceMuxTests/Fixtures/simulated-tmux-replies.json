@@ -1,0 +1,514 @@
+{
+  "captures": [
+    {
+      "line": "capture-pane -p -t %0",
+      "reply": "%begin 1 2 1\n%end 1 2 1\n"
+    }
+  ],
+  "captures after printing": [
+    {
+      "line": "capture-pane -p -t %0",
+      "reply": "%begin 1 2 1\npane 0 line 6\npane 0 line 7\npane 0 line 8\n\n%end 1 2 1\n"
+    },
+    {
+      "line": "capture-pane -p -e -J -S -2 -E -1 -t %0",
+      "reply": "%begin 1 3 1\npane 0 line 4\npane 0 line 5\n%end 1 3 1\n"
+    },
+    {
+      "line": "capture-pane -p -a -t %0",
+      "reply": "%begin 1 4 1\n%end 1 4 1\n"
+    }
+  ],
+  "client size and pauses": [
+    {
+      "line": "refresh-client -C 100x50",
+      "reply": "%layout-change @0 847f,100x50,0,0{49x50,0,0,0,50x50,50,0,1} 847f,100x50,0,0{49x50,0,0,0,50x50,50,0,1} *\n%layout-change @1 ac81,100x50,0,0,4 ac81,100x50,0,0,4 *\n%begin 1 2 1\n%end 1 2 1\n"
+    },
+    {
+      "line": "refresh-client -C 100,50",
+      "reply": "%begin 1 3 1\n%end 1 3 1\n"
+    },
+    {
+      "line": "refresh-client -A '%0:pause'",
+      "reply": "%begin 1 4 1\n%pause %0\n%end 1 4 1\n"
+    },
+    {
+      "line": "refresh-client -A '%0:continue'",
+      "reply": "%begin 1 5 1\n%continue %0\n%end 1 5 1\n"
+    },
+    {
+      "line": "refresh-client -A '%9:on'",
+      "reply": "%begin 1 6 1\n%end 1 6 1\n"
+    },
+    {
+      "line": "refresh-client -f pause-after=2",
+      "reply": "%begin 1 7 1\n%end 1 7 1\n"
+    },
+    {
+      "line": "list-windows -F '#{window_id} #{window_layout}'",
+      "reply": "%begin 1 8 1\n$42 @0 1 %0 100 50 847f,100x50,0,0{49x50,0,0,0,50x50,50,0,1} 847f,100x50,0,0{49x50,0,0,0,50x50,50,0,1} window-0\n$42 @1 0 %4 100 50 ac81,100x50,0,0,4 ac81,100x50,0,0,4 logs\n%end 1 8 1\n"
+    }
+  ],
+  "environment and options": [
+    {
+      "line": "set-environment -g VOICEMUX_X 'one two'",
+      "reply": "%begin 1 2 1\n%end 1 2 1\n"
+    },
+    {
+      "line": "set-environment -g VOICEMUX_Y",
+      "reply": "%begin 1 3 1\n%end 1 3 1\n"
+    },
+    {
+      "line": "show-environment -g VOICEMUX_X",
+      "reply": "%begin 1 4 1\nVOICEMUX_X=one two\n%end 1 4 1\n"
+    },
+    {
+      "line": "show-environment -g VOICEMUX_NONE",
+      "reply": "%begin 1 5 1\n%end 1 5 1\n"
+    },
+    {
+      "line": "show-environment VOICEMUX_X",
+      "reply": "%begin 1 6 1\n%end 1 6 1\n"
+    },
+    {
+      "line": "set-option -s @voicemux-a 'on'",
+      "reply": "%begin 1 7 1\n%end 1 7 1\n"
+    },
+    {
+      "line": "set-option -s @voicemux-b",
+      "reply": "%begin 1 8 1\n%end 1 8 1\n"
+    },
+    {
+      "line": "show-options -s",
+      "reply": "%begin 1 9 1\n@voicemux-a \"on\"\n%end 1 9 1\n"
+    },
+    {
+      "line": "set-option -su @voicemux-a",
+      "reply": "%begin 1 10 1\n%end 1 10 1\n"
+    },
+    {
+      "line": "set-option -g @voicemux-c 'x'",
+      "reply": "%begin 1 11 1\n%end 1 11 1\n"
+    },
+    {
+      "line": "show-options -s",
+      "reply": "%begin 1 12 1\n%end 1 12 1\n"
+    },
+    {
+      "line": "show-options -gv prefix",
+      "reply": "%begin 1 13 1\nC-b\n%end 1 13 1\n"
+    },
+    {
+      "line": "show-options -gv @voicemux-none",
+      "reply": "%begin 1 14 1\n%end 1 14 1\n"
+    },
+    {
+      "line": "show-options -g",
+      "reply": "%begin 1 15 1\n@voicemux-theme \"latte\"\n%end 1 15 1\n"
+    },
+    {
+      "line": "list-keys -T prefix",
+      "reply": "%begin 1 16 1\nbind-key    -T prefix       C-b                    send-prefix\nbind-key    -T prefix       \\\"                     split-window\nbind-key    -T prefix       %                      split-window -h\nbind-key    -T prefix       [                      copy-mode\nbind-key    -T prefix       c                      new-window\nbind-key    -T prefix       n                      next-window\nbind-key    -T prefix       p                      previous-window\nbind-key    -T prefix       z                      resize-pane -Z\nbind-key    -T prefix       d                      detach-client\nbind-key    -T prefix       :                      command-prompt\nbind-key    -T prefix       x                      confirm-before -p \"kill-pane #P? (y/n)\" kill-pane\nbind-key -r -T prefix       Up                     select-pane -U\nbind-key -r -T prefix       Down                   select-pane -D\nbind-key -r -T prefix       Left                   select-pane -L\nbind-key -r -T prefix       Right                  select-pane -R\nbind-key    -T prefix       MouseDown1Pane         select-pane\n%end 1 16 1\n"
+    },
+    {
+      "line": "list-keys -T root",
+      "reply": "%begin 1 17 1\n%end 1 17 1\n"
+    },
+    {
+      "line": "list-keys",
+      "reply": "%begin 1 18 1\n%end 1 18 1\n"
+    }
+  ],
+  "identity unanswered": [
+    {
+      "line": "display-message -p 'voicemux-tmux-server #{pid} #{session_id} #{session_created}'",
+      "reply": "%begin 1 2 1\nvoicemux-tmux-server   \n%end 1 2 1\n"
+    }
+  ],
+  "pane resizes": [
+    {
+      "line": "resize-pane -t %0 -R 5",
+      "reply": "%layout-change @0 4eab,83x44,0,0{46x44,0,0,0,36x44,47,0,1} 4eab,83x44,0,0{46x44,0,0,0,36x44,47,0,1} *\n%begin 1 2 1\n%end 1 2 1\n"
+    },
+    {
+      "line": "resize-pane -t %1 -L 3",
+      "reply": "%window-pane-changed @0 %1\n%layout-change @0 310b,83x44,0,0{43x44,0,0,0,39x44,44,0,1} 310b,83x44,0,0{43x44,0,0,0,39x44,44,0,1} *\n%begin 1 3 1\n%end 1 3 1\n"
+    },
+    {
+      "line": "resize-pane -t %0 -L 30",
+      "reply": "%window-pane-changed @0 %0\n%layout-change @0 223b,83x44,0,0{13x44,0,0,0,69x44,14,0,1} 223b,83x44,0,0{13x44,0,0,0,69x44,14,0,1} *\n%begin 1 4 1\n%end 1 4 1\n"
+    },
+    {
+      "line": "resize-pane -t %0 -U 2",
+      "reply": "%begin 1 5 1\n%end 1 5 1\n"
+    },
+    {
+      "line": "resize-pane -t %4 -R 4",
+      "reply": "%begin 1 6 1\n%end 1 6 1\n"
+    },
+    {
+      "line": "resize-pane -t @0 -L 2",
+      "reply": "%layout-change @0 0d4b,83x44,0,0{11x44,0,0,0,71x44,12,0,1} 0d4b,83x44,0,0{11x44,0,0,0,71x44,12,0,1} *\n%begin 1 7 1\n%end 1 7 1\n"
+    },
+    {
+      "line": "resize-pane -t %9 -L 2",
+      "reply": "%begin 1 8 1\n%end 1 8 1\n"
+    },
+    {
+      "line": "list-windows -F '#{window_id} #{window_layout}'",
+      "reply": "%begin 1 9 1\n$42 @0 1 %0 83 44 0d4b,83x44,0,0{11x44,0,0,0,71x44,12,0,1} 0d4b,83x44,0,0{11x44,0,0,0,71x44,12,0,1} window-0\n$42 @1 0 %4 83 44 b7e1,83x44,0,0,4 b7e1,83x44,0,0,4 logs\n%end 1 9 1\n"
+    }
+  ],
+  "panes": [
+    {
+      "line": "select-pane -t %1 -T 'editor'",
+      "reply": "%begin 1 2 1\n%end 1 2 1\n"
+    },
+    {
+      "line": "select-pane -t %9 -T 'nothing'",
+      "reply": "%begin 1 3 1\n%end 1 3 1\n"
+    },
+    {
+      "line": "select-pane -t %1 -T",
+      "reply": "%begin 1 4 1\n%end 1 4 1\n"
+    },
+    {
+      "line": "list-panes -a -F '#{pane_id} #{pane_title}'",
+      "reply": "%begin 1 5 1\n%0 0 0\t\tzsh\tzsh\n%1 0 1\t\tzsh\teditor\n%4 3 0\t\tzsh\tzsh\n%end 1 5 1\n"
+    },
+    {
+      "line": "select-pane -t %0 -R",
+      "reply": "%window-pane-changed @0 %1\n%begin 1 6 1\n%end 1 6 1\n"
+    },
+    {
+      "line": "select-pane -t %1 -R",
+      "reply": "%begin 1 7 1\n%end 1 7 1\n"
+    },
+    {
+      "line": "select-pane -L",
+      "reply": "%window-pane-changed @0 %0\n%begin 1 8 1\n%end 1 8 1\n"
+    },
+    {
+      "line": "select-pane -t %9 -D",
+      "reply": "%begin 1 9 1\n%end 1 9 1\n"
+    },
+    {
+      "line": "select-pane -U",
+      "reply": "%begin 1 10 1\n%end 1 10 1\n"
+    },
+    {
+      "line": "select-pane -t %4",
+      "reply": "%window-pane-changed @1 %4\n%begin 1 11 1\n%end 1 11 1\n"
+    },
+    {
+      "line": "select-pane -t @0",
+      "reply": "%begin 1 12 1\n%end 1 12 1\n"
+    },
+    {
+      "line": "select-pane -t %0 -Z",
+      "reply": "%window-pane-changed @0 %0\n%begin 1 13 1\n%end 1 13 1\n"
+    },
+    {
+      "line": "resize-pane -Z -t %0",
+      "reply": "%layout-change @0 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} b7dd,83x44,0,0,0 *Z\n%begin 1 14 1\n%end 1 14 1\n"
+    },
+    {
+      "line": "select-pane -t %1 -Z",
+      "reply": "%layout-change @0 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} *\n%window-pane-changed @0 %1\n%layout-change @0 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} b7de,83x44,0,0,1 *Z\n%begin 1 15 1\n%end 1 15 1\n"
+    },
+    {
+      "line": "resize-pane -Z -t %0",
+      "reply": "%window-pane-changed @0 %0\n%layout-change @0 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} *\n%begin 1 16 1\n%end 1 16 1\n"
+    },
+    {
+      "line": "split-window -h -t %1",
+      "reply": "%layout-change @0 0601,83x44,0,0{27x44,0,0,0,27x44,28,0,1,27x44,56,0,5} 0601,83x44,0,0{27x44,0,0,0,27x44,28,0,1,27x44,56,0,5} *\n%window-pane-changed @0 %5\n%begin 1 17 1\n%end 1 17 1\n"
+    },
+    {
+      "line": "split-window",
+      "reply": "%layout-change @0 4c3c,83x44,0,0{20x44,0,0,0,20x44,21,0,1,20x44,42,0,5,20x44,63,0,6} 4c3c,83x44,0,0{20x44,0,0,0,20x44,21,0,1,20x44,42,0,5,20x44,63,0,6} *\n%window-pane-changed @0 %6\n%begin 1 18 1\n%end 1 18 1\n"
+    },
+    {
+      "line": "join-pane -h -s %4 -t %0",
+      "reply": "%window-close @1\n%layout-change @0 b190,83x44,0,0{15x44,0,0,0,15x44,16,0,4,15x44,32,0,1,15x44,48,0,5,19x44,64,0,6} b190,83x44,0,0{15x44,0,0,0,15x44,16,0,4,15x44,32,0,1,15x44,48,0,5,19x44,64,0,6} *\n%begin 1 19 1\n%end 1 19 1\n"
+    },
+    {
+      "line": "join-pane -s %4",
+      "reply": "%begin 1 20 1\n%end 1 20 1\n"
+    },
+    {
+      "line": "kill-pane -t %4",
+      "reply": "%layout-change @0 4c3c,83x44,0,0{20x44,0,0,0,20x44,21,0,1,20x44,42,0,5,20x44,63,0,6} 4c3c,83x44,0,0{20x44,0,0,0,20x44,21,0,1,20x44,42,0,5,20x44,63,0,6} *\n%begin 1 21 1\n%end 1 21 1\n"
+    },
+    {
+      "line": "kill-pane -t @0",
+      "reply": "%begin 1 22 1\n%end 1 22 1\n"
+    },
+    {
+      "line": "kill-pane -t %0",
+      "reply": "%layout-change @0 8631,83x44,0,0{27x44,0,0,1,27x44,28,0,5,27x44,56,0,6} 8631,83x44,0,0{27x44,0,0,1,27x44,28,0,5,27x44,56,0,6} *\n%begin 1 23 1\n%end 1 23 1\n"
+    },
+    {
+      "line": "list-panes",
+      "reply": "%begin 1 24 1\n%1;27;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n%5;27;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n%6;27;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n%end 1 24 1\n"
+    }
+  ],
+  "queries": [
+    {
+      "line": "display-message -p '#{version}'",
+      "reply": "%begin 1 2 1\n3.1\n%end 1 2 1\n"
+    },
+    {
+      "line": "display-message -p '#{@voicemux-rev}'",
+      "reply": "%begin 1 3 1\n1\n%end 1 3 1\n"
+    },
+    {
+      "line": "display-message -p '#{client_name}\t#{session_id}'",
+      "reply": "%begin 1 4 1\n/dev/pts/0\t$42\n%end 1 4 1\n"
+    },
+    {
+      "line": "list-clients -F '#{client_name}\t#{session_id}'",
+      "reply": "%begin 1 5 1\n/dev/pts/0\t$42\n/dev/pts/1\t$42\n%end 1 5 1\n"
+    },
+    {
+      "line": "list-clients",
+      "reply": "%begin 1 6 1\n%end 1 6 1\n"
+    },
+    {
+      "line": "display-message -p '#{client_name}'",
+      "reply": "%begin 1 7 1\n/dev/pts/0\n%end 1 7 1\n"
+    },
+    {
+      "line": "display-message -p '#{session_name}'",
+      "reply": "%begin 1 8 1\nmain\n%end 1 8 1\n"
+    },
+    {
+      "line": "display-message -p 'voicemux-tmux-server #{pid} #{session_id} #{session_created}'",
+      "reply": "%begin 1 9 1\nvoicemux-tmux-server 4242 $42 1765000000\n%end 1 9 1\n"
+    },
+    {
+      "line": "display-message -p '#{session_id}'",
+      "reply": "%begin 1 10 1\n$42\n%end 1 10 1\n"
+    },
+    {
+      "line": "display-message -p '#{pane_id}'",
+      "reply": "%begin 1 11 1\n%end 1 11 1\n"
+    },
+    {
+      "line": "display-message -t %1 -p '#{pane_width} #{pane_height}'",
+      "reply": "%begin 1 12 1\n%1;41;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;vim;/home/demo\n%end 1 12 1\n"
+    },
+    {
+      "line": "display-message -t %9 -p '#{pane_width}'",
+      "reply": "%begin 1 13 1\n%end 1 13 1\n"
+    },
+    {
+      "line": "display-message -t %1 -p '#{pane_current_command}'",
+      "reply": "%begin 1 14 1\nvim\n%end 1 14 1\n"
+    },
+    {
+      "line": "display-message -t %9 -p '#{pane_current_command}'",
+      "reply": "%begin 1 15 1\nzsh\n%end 1 15 1\n"
+    },
+    {
+      "line": "list-windows -F '#{window_id} #{window_layout}'",
+      "reply": "%begin 1 16 1\n$42 @0 1 %0 83 44 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} window-0\n$42 @1 0 %4 83 44 b7e1,83x44,0,0,4 b7e1,83x44,0,0,4 logs\n%end 1 16 1\n"
+    },
+    {
+      "line": "list-windows -F '#{window_id} #{window_zoomed_flag}'",
+      "reply": "%begin 1 17 1\n@0 0 \n@1 0 \n%end 1 17 1\n"
+    },
+    {
+      "line": "list-windows -F '#{window_id} #{window_index}'",
+      "reply": "%begin 1 18 1\n@0 0\n@1 3\n%end 1 18 1\n"
+    },
+    {
+      "line": "list-windows",
+      "reply": "%begin 1 19 1\n%end 1 19 1\n"
+    },
+    {
+      "line": "list-panes -a -F '#{pane_id} #{pane_title}'",
+      "reply": "%begin 1 20 1\n%0 0 0\tworking\tzsh\tzsh\n%1 0 1\t\tvim\tvim\n%4 3 0\t\tzsh\tzsh\n%end 1 20 1\n"
+    },
+    {
+      "line": "list-panes -t @0 -F '#{pane_id};#{pane_current_command};#{pane_current_path}'",
+      "reply": "%begin 1 21 1\n%0;zsh;/home/demo\n%1;vim;/home/demo\n%end 1 21 1\n"
+    },
+    {
+      "line": "list-panes -F '#{pane_id};#{pane_current_command};#{pane_current_path}'",
+      "reply": "%begin 1 22 1\n%0;zsh;/home/demo\n%1;vim;/home/demo\n%4;zsh;/home/demo\n%end 1 22 1\n"
+    },
+    {
+      "line": "list-panes -t @0 -F '#{pane_id} #{alternate_on}'",
+      "reply": "%begin 1 23 1\n%0 0\n%1 0\n%end 1 23 1\n"
+    },
+    {
+      "line": "list-panes -t @1",
+      "reply": "%begin 1 24 1\n%4;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n%end 1 24 1\n"
+    },
+    {
+      "line": "list-panes",
+      "reply": "%begin 1 25 1\n%0;41;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n%1;41;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;vim;/home/demo\n%4;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n%end 1 25 1\n"
+    },
+    {
+      "line": "capture-pane -p -t %0",
+      "reply": "%begin 1 26 1\n%end 1 26 1\n"
+    },
+    {
+      "line": "unknown-command -t %0",
+      "reply": "%begin 1 27 1\n%end 1 27 1\n"
+    }
+  ],
+  "ruler captures": [
+    {
+      "line": "capture-pane -p -t %0",
+      "reply": "%begin 1 2 1\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n============\n\n%end 1 2 1\n"
+    },
+    {
+      "line": "capture-pane -p -t %1",
+      "reply": "%begin 1 3 1\n%end 1 3 1\n"
+    }
+  ],
+  "sessions and clients": [
+    {
+      "line": "rename-session -t main 'work'",
+      "reply": "%begin 1 2 1\n%end 1 2 1\n"
+    },
+    {
+      "line": "rename-session -t work",
+      "reply": "%begin 1 3 1\n%end 1 3 1\n"
+    },
+    {
+      "line": "display-message -p '#{session_name}'",
+      "reply": "%begin 1 4 1\nwork\n%end 1 4 1\n"
+    },
+    {
+      "line": "detach-client -t '/dev/pts/1'",
+      "reply": "%begin 1 5 1\n%end 1 5 1\n"
+    },
+    {
+      "line": "detach-client",
+      "reply": "%begin 1 6 1\n%end 1 6 1\n"
+    },
+    {
+      "line": "list-clients -F '#{client_name}\t#{session_id}'",
+      "reply": "%begin 1 7 1\n/dev/pts/0\t$42\n/dev/pts/2\t$42\n%end 1 7 1\n"
+    },
+    {
+      "line": "kill-session -t 'work'",
+      "reply": "%begin 1 8 1\n%end 1 8 1\n"
+    },
+    {
+      "line": "new-session -d -s 'other'",
+      "reply": "%unlinked-window-add @901\n%sessions-changed\n%begin 1 9 1\n%end 1 9 1\n"
+    },
+    {
+      "line": "kill-session -t '=other'",
+      "reply": "%sessions-changed\n%unlinked-window-close @901\n%begin 1 10 1\n%end 1 10 1\n"
+    },
+    {
+      "line": "kill-session",
+      "reply": "%begin 1 11 1\n%end 1 11 1\n"
+    },
+    {
+      "line": "new-session -d",
+      "reply": "%begin 1 12 1\n%end 1 12 1\n"
+    },
+    {
+      "line": "new-session -s 'attached'",
+      "reply": "%begin 1 13 1\n%end 1 13 1\n"
+    }
+  ],
+  "version with pauses": [
+    {
+      "line": "display-message -p '#{version}'",
+      "reply": "%begin 1 2 1\n3.4\n%end 1 2 1\n"
+    }
+  ],
+  "windows": [
+    {
+      "line": "new-window -n 'tests'",
+      "reply": "%window-add @2\n%session-window-changed $42 @2\n%begin 1 2 1\n%end 1 2 1\n"
+    },
+    {
+      "line": "new-window",
+      "reply": "%window-add @3\n%session-window-changed $42 @3\n%begin 1 3 1\n%end 1 3 1\n"
+    },
+    {
+      "line": "select-window -t @1",
+      "reply": "%session-window-changed $42 @1\n%begin 1 4 1\n%end 1 4 1\n"
+    },
+    {
+      "line": "select-window -t %1",
+      "reply": "%begin 1 5 1\n%end 1 5 1\n"
+    },
+    {
+      "line": "rename-window -t @1 'renamed'",
+      "reply": "%window-renamed @1 renamed\n%begin 1 6 1\n%end 1 6 1\n"
+    },
+    {
+      "line": "rename-window -t @9 'none'",
+      "reply": "%begin 1 7 1\n%end 1 7 1\n"
+    },
+    {
+      "line": "rename-window -t @1",
+      "reply": "%begin 1 8 1\n%end 1 8 1\n"
+    },
+    {
+      "line": "move-window -s @1 -t :5",
+      "reply": "%begin 1 9 1\n%end 1 9 1\n"
+    },
+    {
+      "line": "move-window -s @1 -t :7",
+      "reply": "%window-add @1\n%session-window-changed $42 @1\n%window-close @1\n%begin 1 10 1\n%end 1 10 1\n"
+    },
+    {
+      "line": "move-window -s @1 -t :0",
+      "reply": "%begin 1 11 1\n%end 1 11 1\n"
+    },
+    {
+      "line": "move-window -s @9 -t :7",
+      "reply": "%begin 1 12 1\n%end 1 12 1\n"
+    },
+    {
+      "line": "move-window -s @1 -t 7",
+      "reply": "%begin 1 13 1\n%end 1 13 1\n"
+    },
+    {
+      "line": "move-window -s @1",
+      "reply": "%begin 1 14 1\n%end 1 14 1\n"
+    },
+    {
+      "line": "swap-window -s @0 -t @1",
+      "reply": "%begin 1 15 1\n%end 1 15 1\n"
+    },
+    {
+      "line": "swap-window -d -s @0 -t @1",
+      "reply": "%session-window-changed $42 @0\n%begin 1 16 1\n%end 1 16 1\n"
+    },
+    {
+      "line": "swap-window -s @0 -t @9",
+      "reply": "%begin 1 17 1\n%end 1 17 1\n"
+    },
+    {
+      "line": "select-layout -t @0 even-horizontal",
+      "reply": "%layout-change @0 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} 1c1b,83x44,0,0{41x44,0,0,0,41x44,42,0,1} *\n%begin 1 18 1\n%end 1 18 1\n"
+    },
+    {
+      "line": "select-layout -t @9 even-horizontal",
+      "reply": "%begin 1 19 1\n%end 1 19 1\n"
+    },
+    {
+      "line": "kill-window -t @9",
+      "reply": "%begin 1 20 1\n%end 1 20 1\n"
+    },
+    {
+      "line": "kill-window -t %0",
+      "reply": "%begin 1 21 1\n%end 1 21 1\n"
+    },
+    {
+      "line": "list-windows -F '#{window_id} #{window_index}'",
+      "reply": "%begin 1 22 1\n@0 0\n@2 4\n@3 5\n@1 7\n%end 1 22 1\n"
+    }
+  ]
+}
