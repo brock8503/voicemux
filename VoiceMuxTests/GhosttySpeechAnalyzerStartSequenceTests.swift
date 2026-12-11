@@ -99,19 +99,19 @@ final class GhosttySpeechAnalyzerStartSequenceTests: XCTestCase {
         }
     }
 
-    /// Listening shows once the analyzer is running and the microphone has delivered audio, whichever is last,
-    /// and only once.
-    func testListeningIsReportedOnceBothTheAnalyzerAndTheAudioAreIn() {
-        var audioFirst = GhosttySpeechAnalyzerListeningGate()
-        XCTAssertFalse(audioFirst.heardAudio())
-        XCTAssertTrue(audioFirst.analyzerRunning())
-        XCTAssertFalse(audioFirst.heardAudio())
-        XCTAssertFalse(audioFirst.analyzerRunning())
+    /// Listening shows once the analyzer is running and the microphone has started, whichever is last, and only
+    /// once: not at the first buffer, which iOS delivers only after 100 ms of audio has filled it.
+    func testListeningIsReportedOnceBothTheAnalyzerAndTheMicrophoneHaveStarted() {
+        var microphoneFirst = GhosttySpeechAnalyzerListeningGate()
+        XCTAssertFalse(microphoneFirst.microphoneStarted())
+        XCTAssertTrue(microphoneFirst.analyzerRunning())
+        XCTAssertFalse(microphoneFirst.microphoneStarted())
+        XCTAssertFalse(microphoneFirst.analyzerRunning())
 
         var analyzerFirst = GhosttySpeechAnalyzerListeningGate()
         XCTAssertFalse(analyzerFirst.analyzerRunning())
-        XCTAssertTrue(analyzerFirst.heardAudio())
-        XCTAssertFalse(analyzerFirst.heardAudio())
+        XCTAssertTrue(analyzerFirst.microphoneStarted())
+        XCTAssertFalse(analyzerFirst.microphoneStarted())
     }
 }
 

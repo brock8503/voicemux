@@ -54,31 +54,6 @@ enum GhosttySpeechAnalyzerStartSequence {
     }
 }
 
-/// Listening begins once the analyzer is running and the microphone has delivered audio, whichever comes last.
-struct GhosttySpeechAnalyzerListeningGate {
-    private var isAnalyzerRunning = false
-    private var hasAudio = false
-    private var isOpen = false
-
-    /// Whether listening begins now.
-    mutating func analyzerRunning() -> Bool {
-        isAnalyzerRunning = true
-        return opens()
-    }
-
-    /// Whether listening begins now.
-    mutating func heardAudio() -> Bool {
-        hasAudio = true
-        return opens()
-    }
-
-    private mutating func opens() -> Bool {
-        guard isAnalyzerRunning, hasAudio, !isOpen else { return false }
-        isOpen = true
-        return true
-    }
-}
-
 @available(iOS 26.0, *)
 final class GhosttySpeechAnalyzerComposerDictationBackend:
     GhosttyComposerDictationBackendProtocol,
@@ -348,10 +323,8 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                             throw error
                         }
                         traceStartup("capture.started", id: id, requestedAt: requestedAt)
-                        guard activeRun === run, isDesired() else {
-                            await cancelActiveRun()
-                            return
-                        }
+                        guard activeRun === run, isDesired() else { return await cancelActiveRun() }
+                        if run.listening.microphoneStarted() { startListening(run, requestedAt: requestedAt) }
                     },
                     cancelCapture: { capture in
                         // Stops the microphone, or keeps it from starting, and drops the audio it held; only this
@@ -415,7 +388,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         private func captureStarted(runID: UInt64, requestedAt: UInt64) {
             guard let run = activeRun,
                   run.id == runID,
-                  run.phase == .starting else {
+                  run.phase != .transcribing else {
                 return
             }
             VoiceMuxLog.info(.dictation, "start.step", [
@@ -426,10 +399,9 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 "composer.dictation.startup event=analyzer.firstForwardedAudioBuffer id=\(runID) "
                     + "elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt))"
             )
-            if run.listening.heardAudio() { startListening(run, requestedAt: requestedAt) }
         }
 
-        /// Once the analyzer is running and audio has come in.
+        /// Once the analyzer is running and the microphone has started.
         private func startListening(_ run: Run, requestedAt: UInt64) {
             run.phase = .recording
             traceStartup("listening", id: run.id, requestedAt: requestedAt)
