@@ -245,42 +245,9 @@ struct ElevenLabsToolSync: Sendable {
         var updated = 0
         do {
             for write in plan.writes {
-                switch write {
-                case .update(let toolID, let config):
-                    guard Self.isValidID(toolID) else { throw Failure.unreadable(.updateTool) }
-                    _ = try await request(.updateTool, "PATCH", "/v1/convai/tools/\(toolID)", apiKey,
-                                          body: .object(["tool_config": .object(config)]))
-                    updated += 1
-                case .create(let name, let config):
-                    let answerData = try await request(
-                        .createTool, "POST", "/v1/convai/tools", apiKey, body: .object(["tool_config": .object(config)])
-                    )
-                    let answer = try object(.createTool, answerData)
-                    guard let id = answer["id"]?.string, Self.isValidID(id) else {
-                        throw Failure.unreadable(.createTool)
-                    }
-                    created[name] = id
-                }
+                try await perform(write, apiKey: apiKey, created: &created, updated: &updated)
             }
-            if let patch = plan.patch {
-                if patch.changesIDs {
-                    var ids = patch.keptIDs
-                    for attachment in patch.attach {
-                        switch attachment {
-                        case .existing(let id): ids.append(id)
-                        case .created(let name):
-                            guard let id = created[name] else { throw Failure.unreadable(.createTool) }
-                            ids.append(id)
-                        }
-                    }
-                    _ = try await request(.attachTools, "PATCH", "/v1/convai/agents/\(agentID)", apiKey,
-                                          body: Self.promptPatch(["tool_ids": .array(ids.map(JSONValue.string))]))
-                }
-                if let inline = patch.inline {
-                    _ = try await request(.dropInlineCopies, "PATCH", "/v1/convai/agents/\(agentID)", apiKey,
-                                          body: Self.promptPatch(["tools": .array(inline)]))
-                }
-            }
+            if let patch = plan.patch { try await patchAgent(agentID, patch, created: created, apiKey: apiKey) }
         } catch let failure as Failure where !created.isEmpty {
             throw Failure.partiallyApplied(failure, created: created.count)
         }
@@ -392,7 +359,7 @@ struct ElevenLabsToolSync: Sendable {
     }
 }
 
-/// The steps of `plan`: what the agent and the workspace hold, and where each catalog tool goes.
+/// The steps of `plan`, what the agent and the workspace hold and where each catalog tool goes, and of `apply`.
 extension ElevenLabsToolSync {
     /// The catalog tools the agent has attached and inline, and the workspace's, each by name.
     fileprivate struct Held {
@@ -457,6 +424,47 @@ extension ElevenLabsToolSync {
             sorted.create.append(name)
             sorted.writes.append(.create(name: name, config: config))
             sorted.attachments.append(.created(name: name))
+        }
+    }
+
+    /// Updates a workspace tool, or creates one and keeps its new id by name.
+    fileprivate func perform(_ write: Write, apiKey: String, created: inout [String: String], updated: inout Int)
+        async throws {
+        switch write {
+        case .update(let toolID, let config):
+            guard Self.isValidID(toolID) else { throw Failure.unreadable(.updateTool) }
+            _ = try await request(.updateTool, "PATCH", "/v1/convai/tools/\(toolID)", apiKey,
+                                  body: .object(["tool_config": .object(config)]))
+            updated += 1
+        case .create(let name, let config):
+            let answerData = try await request(
+                .createTool, "POST", "/v1/convai/tools", apiKey, body: .object(["tool_config": .object(config)])
+            )
+            let answer = try object(.createTool, answerData)
+            guard let id = answer["id"]?.string, Self.isValidID(id) else { throw Failure.unreadable(.createTool) }
+            created[name] = id
+        }
+    }
+
+    /// Sets the agent's tool ids, then, on their own, its inline tools.
+    fileprivate func patchAgent(_ agentID: String, _ patch: AgentPatch, created: [String: String], apiKey: String)
+        async throws {
+        if patch.changesIDs {
+            var ids = patch.keptIDs
+            for attachment in patch.attach {
+                switch attachment {
+                case .existing(let id): ids.append(id)
+                case .created(let name):
+                    guard let id = created[name] else { throw Failure.unreadable(.createTool) }
+                    ids.append(id)
+                }
+            }
+            _ = try await request(.attachTools, "PATCH", "/v1/convai/agents/\(agentID)", apiKey,
+                                  body: Self.promptPatch(["tool_ids": .array(ids.map(JSONValue.string))]))
+        }
+        if let inline = patch.inline {
+            _ = try await request(.dropInlineCopies, "PATCH", "/v1/convai/agents/\(agentID)", apiKey,
+                                  body: Self.promptPatch(["tools": .array(inline)]))
         }
     }
 }
