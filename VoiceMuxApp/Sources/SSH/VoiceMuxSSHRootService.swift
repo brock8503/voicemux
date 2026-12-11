@@ -1809,6 +1809,7 @@ enum VoiceMuxSSHRootBootstrap {
             trace.event("bootstrap.configure.end")
 
             let inboundActivity = VoiceMuxLastActivity()
+            let marks = VoiceMuxSSHAuthenticationMarks()
             let connection = try await trace.stage(
                 "tcpConnect",
                 fields: [
@@ -1823,7 +1824,7 @@ enum VoiceMuxSSHRootBootstrap {
                             VoiceMuxSSHInboundActivityHandler(activity: inboundActivity),
                             position: .first
                         ).flatMap {
-                            configureChannel(channel, using: configuration)
+                            configureChannel(channel, using: configuration, marks: marks)
                         }
                     }
                 )
@@ -1831,9 +1832,13 @@ enum VoiceMuxSSHRootBootstrap {
             let channel = connection.channel
             rootChannel = channel
 
+            let authenticationStart = GhosttyRuntimeTrace.nowNanos()
             try await trace.stage("sshAuthentication") {
                 try await connection.authenticated.get()
             }
+            // Where the sign-in's time went: the key exchange up to the server's host key, checking that key, and the
+            // user authentication from its first offer. Timings only.
+            VoiceMuxLog.log(.info, .ssh, "startup.authSplit", pairs: marks.fields(from: authenticationStart))
 
             // Bound to the channel's event loop, where the handler lives, so it never leaves it.
             let sshHandler = try await trace.stage("sshHandler.lookup") {
@@ -1864,7 +1869,8 @@ enum VoiceMuxSSHRootBootstrap {
     /// Authentication is awaited after connect: waiting here would prevent socket registration.
     static func configureChannel(
         _ channel: Channel,
-        using configuration: VoiceMuxSSHRootConfiguration
+        using configuration: VoiceMuxSSHRootConfiguration,
+        marks: VoiceMuxSSHAuthenticationMarks = VoiceMuxSSHAuthenticationMarks()
     ) -> EventLoopFuture<(channel: Channel, authenticated: EventLoopFuture<Void>)> {
         let handshake = VoiceMuxSSHRootHandshakeHandler(
             eventLoop: channel.eventLoop,
@@ -1879,8 +1885,8 @@ enum VoiceMuxSSHRootBootstrap {
         }
 
         var sshConfiguration = SSHClientConfiguration(
-            userAuthDelegate: authenticationMethod,
-            serverAuthDelegate: configuration.hostKeyValidator
+            userAuthDelegate: VoiceMuxSSHAuthenticationMarks.UserAuth(inner: authenticationMethod, marks: marks),
+            serverAuthDelegate: VoiceMuxSSHAuthenticationMarks.ServerAuth(inner: configuration.hostKeyValidator, marks: marks)
         )
         sshConfiguration.maximumPacketSize = channelMaximumPacketSize
         let sshHandler = NIOSSHHandler(
@@ -2045,6 +2051,80 @@ final class VoiceMuxSSHRootHandshakeHandler: ChannelInboundHandler, Sendable {
             } else {
                 promise.fail(ChannelError.connectTimeout(timeout))
             }
+        }
+    }
+}
+
+/// When a connection's sign-in reached its steps, for the log (`startup.authSplit`): the server's host key arriving
+/// (the key exchange's end), that key checked, and the first user authentication offer asked for.
+final class VoiceMuxSSHAuthenticationMarks: Sendable {
+    private struct Times {
+        var hostKeyAt: UInt64?
+        var hostKeyCheckedAt: UInt64?
+        var firstOfferAt: UInt64?
+        var offers = 0
+    }
+
+    private let times = NIOLockedValueBox(Times())
+
+    func hostKeyArrived(at time: UInt64 = GhosttyRuntimeTrace.nowNanos()) {
+        times.withLockedValue { if $0.hostKeyAt == nil { $0.hostKeyAt = time } }
+    }
+
+    func hostKeyChecked(at time: UInt64 = GhosttyRuntimeTrace.nowNanos()) {
+        times.withLockedValue { if $0.hostKeyCheckedAt == nil { $0.hostKeyCheckedAt = time } }
+    }
+
+    func offerAsked(at time: UInt64 = GhosttyRuntimeTrace.nowNanos()) {
+        times.withLockedValue {
+            if $0.firstOfferAt == nil { $0.firstOfferAt = time }
+            $0.offers += 1
+        }
+    }
+
+    /// The steps' durations from `start` (the sign-in's start, just after the TCP connect) to `end`: `kex_ms` to the
+    /// host key, `hostkey_ms` checking it, `userauth_ms` from the first offer, and how many offers were asked for.
+    /// A step that didn't happen is left out.
+    func fields(from start: UInt64, to end: UInt64 = GhosttyRuntimeTrace.nowNanos()) -> [(String, String)] {
+        let times = times.withLockedValue { $0 }
+        var fields: [(String, String)] = []
+        if let hostKeyAt = times.hostKeyAt {
+            fields.append(("kex_ms", GhosttyRuntimeTrace.elapsedMilliseconds(from: start, to: hostKeyAt)))
+            if let checked = times.hostKeyCheckedAt {
+                fields.append(("hostkey_ms", GhosttyRuntimeTrace.elapsedMilliseconds(from: hostKeyAt, to: checked)))
+            }
+        }
+        if let firstOfferAt = times.firstOfferAt {
+            fields.append(("userauth_ms", GhosttyRuntimeTrace.elapsedMilliseconds(from: firstOfferAt, to: end)))
+        }
+        fields.append(("offers", "\(times.offers)"))
+        return fields
+    }
+
+    /// Passes the server's host key on to `inner`, marking when it came and when the check ended.
+    struct ServerAuth: NIOSSHClientServerAuthenticationDelegate {
+        let inner: NIOSSHClientServerAuthenticationDelegate
+        let marks: VoiceMuxSSHAuthenticationMarks
+
+        func validateHostKey(hostKey: NIOSSHPublicKey, validationCompletePromise: EventLoopPromise<Void>) {
+            marks.hostKeyArrived()
+            let marks = marks
+            validationCompletePromise.futureResult.whenComplete { _ in marks.hostKeyChecked() }
+            inner.validateHostKey(hostKey: hostKey, validationCompletePromise: validationCompletePromise)
+        }
+    }
+
+    /// Passes each user authentication request on to `inner`, marking the first.
+    struct UserAuth: NIOSSHClientUserAuthenticationDelegate {
+        let inner: NIOSSHClientUserAuthenticationDelegate
+        let marks: VoiceMuxSSHAuthenticationMarks
+
+        func nextAuthenticationType(
+            availableMethods: NIOSSHAvailableUserAuthenticationMethods,
+            nextChallengePromise: EventLoopPromise<NIOSSHUserAuthenticationOffer?>
+        ) {
+            marks.offerAsked()
+            inner.nextAuthenticationType(availableMethods: availableMethods, nextChallengePromise: nextChallengePromise)
         }
     }
 }

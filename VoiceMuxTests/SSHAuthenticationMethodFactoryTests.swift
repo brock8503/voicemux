@@ -61,3 +61,45 @@ final class SSHAuthenticationMethodFactoryTests: XCTestCase {
         }
     }
 }
+
+/// The sign-in's steps a connection logs (`startup.authSplit`): the wrapped delegates mark when the host key came,
+/// when its check ended and when user authentication first asked for an offer, and pass every call on.
+final class VoiceMuxSSHAuthenticationMarksTests: XCTestCase {
+    func testTheStepsAreTimedFromTheSignInsStart() {
+        let marks = VoiceMuxSSHAuthenticationMarks()
+        let start: UInt64 = 1_000_000_000
+        marks.hostKeyArrived(at: start + 300_000_000)
+        marks.hostKeyChecked(at: start + 302_000_000)
+        marks.offerAsked(at: start + 310_000_000)
+        marks.offerAsked(at: start + 400_000_000)
+        let fields = Dictionary(uniqueKeysWithValues: marks.fields(from: start, to: start + 500_000_000))
+        XCTAssertEqual(fields["kex_ms"], GhosttyRuntimeTrace.elapsedMilliseconds(from: start, to: start + 300_000_000))
+        XCTAssertEqual(fields["hostkey_ms"], GhosttyRuntimeTrace.elapsedMilliseconds(from: 0, to: 2_000_000))
+        XCTAssertEqual(fields["userauth_ms"], GhosttyRuntimeTrace.elapsedMilliseconds(from: 0, to: 190_000_000))
+        XCTAssertEqual(fields["offers"], "2")
+    }
+
+    func testAStepThatDidNotHappenIsLeftOut() {
+        let fields = VoiceMuxSSHAuthenticationMarks().fields(from: 0, to: 1)
+        XCTAssertEqual(fields.map(\.0), ["offers"])
+    }
+
+    func testTheWrappedDelegatesMarkAndPassEveryCallOn() throws {
+        let eventLoop = EmbeddedEventLoop()
+        let marks = VoiceMuxSSHAuthenticationMarks()
+        let server = VoiceMuxSSHAuthenticationMarks.ServerAuth(inner: SSHHostKeyValidator.acceptAnything(), marks: marks)
+        let checked = eventLoop.makePromise(of: Void.self)
+        server.validateHostKey(
+            hostKey: NIOSSHPrivateKey(ed25519Key: .init()).publicKey, validationCompletePromise: checked
+        )
+        XCTAssertNoThrow(try checked.futureResult.wait())
+
+        let user = VoiceMuxSSHAuthenticationMarks.UserAuth(inner: NoneSSHAuthenticationDelegate(username: "demo"), marks: marks)
+        let offer = eventLoop.makePromise(of: NIOSSHUserAuthenticationOffer?.self)
+        user.nextAuthenticationType(availableMethods: .all, nextChallengePromise: offer)
+        XCTAssertNotNil(try offer.futureResult.wait(), "the wrapped delegate's offer didn't come through")
+
+        let names = marks.fields(from: 0).map(\.0)
+        XCTAssertEqual(names, ["kex_ms", "hostkey_ms", "userauth_ms", "offers"])
+    }
+}
