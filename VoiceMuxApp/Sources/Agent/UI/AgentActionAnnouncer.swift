@@ -182,32 +182,68 @@ enum AgentActionPhrase {
     }
 
     /// The verb as "couldn't" takes it, the verb in the past, and what follows both.
-    private static func parts(of action: AgentAction) -> (base: String, past: String, object: String?) {
+    private struct Parts {
+        let base: String
+        let past: String
+        let object: String?
+
+        init(_ base: String, _ past: String, _ object: String?) {
+            self.base = base
+            self.past = past
+            self.object = object
+        }
+    }
+
+    private static func parts(of action: AgentAction) -> Parts {
+        inputParts(action) ?? paneParts(action) ?? windowOrSessionParts(action)
+            ?? Parts("use", "used", joined(action.tool, place(action.target)))
+    }
+
+    /// Tools that send something to a pane.
+    private static func inputParts(_ action: AgentAction) -> Parts? {
         let target = action.target
         let detail = action.detail
+        switch action.tool {
+        case "type_text": return Parts("type", "typed", place(target))
+        case "send_keys": return Parts("send keys", "sent keys", place(target))
+        case "run_command": return Parts("run", "ran", joined(detail ?? "a command", place(target)))
+        case "run_shortcut":
+            return Parts("run", "ran", joined(detail.map { "shortcut \($0)" } ?? "a shortcut", place(target)))
+        case "tmux": return Parts("run", "ran", joined("tmux", detail))
+        default: return nil
+        }
+    }
+
+    /// Tools that act on a pane itself.
+    private static func paneParts(_ action: AgentAction) -> Parts? {
+        let target = action.target
         let pane = target.pane.map { "pane \($0)" } ?? "a pane"
-        let window = window(target).map { "window \($0)" } ?? "a window"
         let paneObject = joined(pane, place(target, naming: false))
         switch action.tool {
-        case "read_pane": return ("read", "read", paneObject)
-        case "type_text": return ("type", "typed", place(target))
-        case "send_keys": return ("send keys", "sent keys", place(target))
-        case "run_command": return ("run", "ran", joined(detail ?? "a command", place(target)))
-        case "run_shortcut": return ("run", "ran", joined(detail.map { "shortcut \($0)" } ?? "a shortcut", place(target)))
-        case "tmux": return ("run", "ran", joined("tmux", detail))
-        case "split_pane": return ("split", "split", paneObject)
+        case "read_pane": return Parts("read", "read", paneObject)
+        case "split_pane": return Parts("split", "split", paneObject)
         case "zoom_pane":
-            return action.verb == "unzoomed" ? ("unzoom", "unzoomed", paneObject) : ("zoom", "zoomed", paneObject)
-        case "focus_pane": return ("focus", "focused", paneObject)
-        case "close_pane": return ("close", "closed", paneObject)
-        case "focus_window": return ("focus", "focused", window)
-        case "rename_window": return ("rename", "renamed", joined(window, detail.map { "to \($0)" }))
-        case "close_window": return ("close", "closed", window)
-        case "new_window": return ("open", "opened", detail.map { "window \($0)" } ?? "a window")
-        case "switch_session": return ("switch", "switched", "to session \(target.session)")
-        case "open_session": return ("open", "opened", "session \(target.session)")
-        case "kill_session": return ("end", "ended", "session \(target.session)")
-        default: return ("use", "used", joined(action.tool, place(target)))
+            return action.verb == "unzoomed"
+                ? Parts("unzoom", "unzoomed", paneObject) : Parts("zoom", "zoomed", paneObject)
+        case "focus_pane": return Parts("focus", "focused", paneObject)
+        case "close_pane": return Parts("close", "closed", paneObject)
+        default: return nil
+        }
+    }
+
+    private static func windowOrSessionParts(_ action: AgentAction) -> Parts? {
+        let target = action.target
+        let detail = action.detail
+        let window = window(target).map { "window \($0)" } ?? "a window"
+        switch action.tool {
+        case "focus_window": return Parts("focus", "focused", window)
+        case "rename_window": return Parts("rename", "renamed", joined(window, detail.map { "to \($0)" }))
+        case "close_window": return Parts("close", "closed", window)
+        case "new_window": return Parts("open", "opened", detail.map { "window \($0)" } ?? "a window")
+        case "switch_session": return Parts("switch", "switched", "to session \(target.session)")
+        case "open_session": return Parts("open", "opened", "session \(target.session)")
+        case "kill_session": return Parts("end", "ended", "session \(target.session)")
+        default: return nil
         }
     }
 }
