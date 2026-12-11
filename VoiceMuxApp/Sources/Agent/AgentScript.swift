@@ -96,24 +96,9 @@ extension AgentScript.Emission: Codable {
         let type = try c.decode(String.self, forKey: .type)
         switch type {
         case "phase":
-            let name = try c.decode(String.self, forKey: .phase)
-            let message = try c.decodeIfPresent(String.self, forKey: .message)
-            switch name {
-            case "idle": self = .phase(.idle)
-            case "connecting": self = .phase(.connecting)
-            case "live": self = .phase(.live)
-            case "ended": self = .phase(.ended(reason: message))
-            case "failed": self = .phase(.failed(message: message ?? "Failed"))
-            default: throw DecodingError.dataCorruptedError(forKey: .phase, in: c, debugDescription: "Unknown phase \(name)")
-            }
+            self = .phase(try Self.phase(in: c))
         case "activity":
-            let name = try c.decode(String.self, forKey: .activity)
-            switch name {
-            case "listening": self = .activity(.listening)
-            case "thinking": self = .activity(.thinking)
-            case "speaking": self = .activity(.speaking)
-            default: throw DecodingError.dataCorruptedError(forKey: .activity, in: c, debugDescription: "Unknown activity \(name)")
-            }
+            self = .activity(try Self.activity(in: c))
         case "agent":
             self = .agent(text: try c.decode(String.self, forKey: .text), final: try c.decodeIfPresent(Bool.self, forKey: .final) ?? true)
         case "user":
@@ -136,6 +121,35 @@ extension AgentScript.Emission: Codable {
             self = .interruption
         default:
             throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown emission \(type)")
+        }
+    }
+
+    private static func phase(in container: KeyedDecodingContainer<Key>) throws -> AgentPhase {
+        let name = try container.decode(String.self, forKey: .phase)
+        let message = try container.decodeIfPresent(String.self, forKey: .message)
+        switch name {
+        case "idle": return .idle
+        case "connecting": return .connecting
+        case "live": return .live
+        case "ended": return .ended(reason: message)
+        case "failed": return .failed(message: message ?? "Failed")
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .phase, in: container, debugDescription: "Unknown phase \(name)"
+            )
+        }
+    }
+
+    private static func activity(in container: KeyedDecodingContainer<Key>) throws -> AgentActivity {
+        let name = try container.decode(String.self, forKey: .activity)
+        switch name {
+        case "listening": return .listening
+        case "thinking": return .thinking
+        case "speaking": return .speaking
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .activity, in: container, debugDescription: "Unknown activity \(name)"
+            )
         }
     }
 
