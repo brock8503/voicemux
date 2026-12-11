@@ -167,17 +167,21 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
             projection: projection,
             surfaceLookup: surfaceLookup,
             trackpadDriver: trackpadDriver,
-            onSurfaceTap: onSurfaceTap,
-            onPreviewSelection: onPreviewSelection,
-            onWindowSwipe: onWindowSwipe,
-            onPinchZoom: onPinchZoom,
-            onResizePane: onResizePane,
-            sendKeyEventToSurface: sendKeyEventToSurface,
-            isMouseCaptured: isMouseCaptured,
-            submitMouseButton: submitMouseButton,
-            submitMousePosition: submitMousePosition,
-            submitMouseScroll: submitMouseScroll,
-            selectionSource: selectionSource
+            gestures: GhosttyViewportGestures(
+                onSurfaceTap: onSurfaceTap,
+                onPreviewSelection: onPreviewSelection,
+                onWindowSwipe: onWindowSwipe,
+                onPinchZoom: onPinchZoom,
+                onResizePane: onResizePane
+            ),
+            paneInput: GhosttyViewportPaneInput(
+                sendKeyEventToSurface: sendKeyEventToSurface,
+                isMouseCaptured: isMouseCaptured,
+                submitMouseButton: submitMouseButton,
+                submitMousePosition: submitMousePosition,
+                submitMouseScroll: submitMouseScroll,
+                selectionSource: selectionSource
+            )
         )
         view.coverHeight = coverHeight
         view.positionBarBottom = positionBarBottom
@@ -495,17 +499,8 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         projection: GhosttyTerminalViewportPresentationProjection,
         surfaceLookup: GhosttyManagedSurfaceLookup,
         trackpadDriver: GhosttyKeyboardCursorTrackpadDriver,
-        onSurfaceTap: ((UUID, Bool) -> Void)?,
-        onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?,
-        onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?,
-        onPinchZoom: ((Bool) -> Void)?,
-        onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)?,
-        sendKeyEventToSurface: @escaping (GhosttySurfaceKeyEvent, UUID) -> Bool,
-        isMouseCaptured: @escaping (UUID) -> Bool,
-        submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?,
-        submitMousePosition: ((UUID, CGPoint, GhosttySurfaceKeyEvent.Mods) -> GhosttyMouseInputSubmissionOutcome)?,
-        submitMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?,
-        selectionSource: GhosttyTerminalSelectionSource?
+        gestures: GhosttyViewportGestures,
+        paneInput: GhosttyViewportPaneInput
     ) {
         let pinchActive = pinchRecognizer.state == .began || pinchRecognizer.state == .changed
         if projection.isServerZoomed != self.projection.isServerZoomed, !pinchActive {
@@ -525,24 +520,24 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         self.projection = projection
         self.surfaceLookup = surfaceLookup
         self.trackpadDriver = trackpadDriver
-        self.onSurfaceTap = onSurfaceTap
-        self.onPreviewSelection = onPreviewSelection
-        self.onWindowSwipe = onWindowSwipe
-        self.onPinchZoom = onPinchZoom
-        self.onResizePane = onResizePane
+        self.onSurfaceTap = gestures.onSurfaceTap
+        self.onPreviewSelection = gestures.onPreviewSelection
+        self.onWindowSwipe = gestures.onWindowSwipe
+        self.onPinchZoom = gestures.onPinchZoom
+        self.onResizePane = gestures.onResizePane
         let pinchEnabled = GhosttyTextPinch.isPinchEnabled(
-            resizesText: onTextPinch != nil, zoomsPanes: onPinchZoom != nil, paneCount: projection.panes.count
+            resizesText: onTextPinch != nil, zoomsPanes: gestures.onPinchZoom != nil, paneCount: projection.panes.count
         )
         if pinchRecognizer.isEnabled != pinchEnabled {
             pinchRecognizer.isEnabled = pinchEnabled
             pinchZoomGesture = GhosttyPinchZoomGesture()
         }
-        self.sendKeyEventToSurface = sendKeyEventToSurface
-        self.isMouseCaptured = isMouseCaptured
-        self.submitMouseButton = submitMouseButton
-        self.submitMousePosition = submitMousePosition
-        self.submitMouseScroll = submitMouseScroll
-        self.selectionSource = selectionSource
+        self.sendKeyEventToSurface = paneInput.sendKeyEventToSurface
+        self.isMouseCaptured = paneInput.isMouseCaptured
+        self.submitMouseButton = paneInput.submitMouseButton
+        self.submitMousePosition = paneInput.submitMousePosition
+        self.submitMouseScroll = paneInput.submitMouseScroll
+        self.selectionSource = paneInput.selectionSource
 
         // A wide window pans on one window as on many; only a window swipe needs another window to go to.
         if activePanAxis == .horizontal, !projection.canNavigateWindows,
