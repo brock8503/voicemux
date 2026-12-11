@@ -202,115 +202,15 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             $0.hasPrefix("@voicemux-") && !reservedNames.contains($0) && !$0.hasPrefix(reservedPrefix)
         }
 
-        // Family members count in name order, as tmux sorts them, so the ones past a limit are the last.
-        var membership: [String: Membership] = [:]
-        var counts: [Family: Int] = [:]
-        // "Defined" is a member within its family's limit, valid or not: a refused alias is still defined.
-        var definedAliases: Set<String> = []
-        var definedReferences: Set<String> = []
-        for name in names {
-            guard let (family, suffix) = Family.of(name) else { continue }
-            guard TmuxConfigGrammar.isValidName(suffix) else {
-                membership[name] = .badName
-                continue
-            }
-            counts[family, default: 0] += 1
-            if let limit = family.limit, counts[family, default: 0] > limit {
-                membership[name] = .excess
-                continue
-            }
-            membership[name] = .member
-            if family == .alias { definedAliases.insert(suffix) }
-            if family == .alias || family == .menu { definedReferences.insert(suffix) }
-        }
-
-        // Aliases before the menus that hold them, and both before the lists that refer to them.
-        let rank: (String) -> Int = { name in
-            switch Family.of(name)?.0 {
-            case .alias: 0
-            case .menu: 1
-            default: 2
-            }
-        }
-        let ordered = (0...2).flatMap { level in names.filter { rank($0) == level } }
-        for name in ordered {
+        let census = FamilyCensus(names: names)
+        for name in FamilyCensus.readingOrder(names) {
             guard let value = options[name], name != "@voicemux-schema" else { continue }
             if let (family, suffix) = Family.of(name) {
-                switch membership[name] {
-                case .badName:
-                    config.problems.append(TmuxConfigProblem(
-                        option: name,
-                        code: .badGrammar,
-                        message: "\"\(suffix)\" after \(family.prefix) must be lowercase letters, digits, - and _, up to 32."
-                    ))
-                    continue
-                case .excess:
-                    config.problems.append(TmuxConfigProblem(
-                        option: name,
-                        code: .tooMany,
-                        message: "More than \(family.limit ?? 0) \(family.prefix)* options; this one is ignored."
-                    ))
-                    continue
-                case .member, nil:
-                    break
-                }
-                let tooLong = value.utf8.count > maxValueBytes
-                if tooLong {
-                    config.problems.append(
-                        TmuxConfigProblem(option: name, code: .tooLong, message: "The value is over \(maxValueBytes) bytes.")
-                    )
-                }
-                switch family {
-                case .alias:
-                    if !tooLong { config.readAlias(name: suffix, option: name, value: value) }
-                case .toolbar:
-                    if !tooLong,
-                       let items = config.readList(option: name, value: value, defined: definedReferences) {
-                        config.toolbars[suffix] = items
-                    }
-                case .composer:
-                    if !tooLong,
-                       let items = config.readList(option: name, value: value, defined: definedReferences) {
-                        config.composers[suffix] = items
-                    }
-                case .collection:
-                    if !tooLong { config.readCollection(id: suffix, option: name, value: value, defined: definedReferences) }
-                case .menu:
-                    if !tooLong { config.readMenu(name: suffix, option: name, value: value, definedAliases: definedAliases) }
-                }
-                continue
-            }
-            // The words are read one by one: several can be refused while the others are kept.
-            if name == TmuxWordList.option {
-                if value.utf8.count > maxValueBytes {
-                    config.problems.append(
-                        TmuxConfigProblem(option: name, code: .tooLong, message: "The value is over \(maxValueBytes) bytes.")
-                    )
-                    continue
-                }
-                let reading = TmuxWordList.read(value)
-                config.words = reading.words
-                config.problems += reading.problems.map {
-                    TmuxConfigProblem(option: name, code: $0.code, message: $0.message)
-                }
-                continue
-            }
-            guard let handler = handlers[name] else {
-                config.problems.append(
-                    TmuxConfigProblem(option: name, code: .unknownOption, message: "Not a VoiceMux option.")
-                )
-                continue
-            }
-            if value.utf8.count > maxValueBytes {
-                config.problems.append(
-                    TmuxConfigProblem(option: name, code: .tooLong, message: "The value is over \(maxValueBytes) bytes.")
-                )
-                continue
-            }
-            do {
-                try handler(value, &config)
-            } catch {
-                config.problems.append(TmuxConfigProblem(option: name, code: error.code, message: error.message))
+                config.readFamilyOption(name, family: family, suffix: suffix, value: value, census: census)
+            } else if name == TmuxWordList.option {
+                config.readWords(option: name, value: value)
+            } else {
+                config.readHandledOption(name, value: value)
             }
         }
         return config
@@ -624,5 +524,129 @@ private extension TmuxKeyTokenError {
         case .unknownToken(let token): "Unknown key {\(token)}."
         case .unterminated: "\"{\" without a closing \"}\"; write {{ for a literal brace."
         }
+    }
+}
+
+// MARK: Reading options by kind
+
+extension TmuxVoiceMuxConfig {
+    /// Which family options count, and the names they define for references.
+    private struct FamilyCensus {
+        var membership: [String: Membership] = [:]
+        /// "Defined" is a member within its family's limit, valid or not: a refused alias is still defined.
+        var definedAliases: Set<String> = []
+        var definedReferences: Set<String> = []
+
+        /// Family members count in name order, as tmux sorts them, so the ones past a limit are the last.
+        init(names: [String]) {
+            var counts: [Family: Int] = [:]
+            for name in names {
+                guard let (family, suffix) = Family.of(name) else { continue }
+                guard TmuxConfigGrammar.isValidName(suffix) else {
+                    membership[name] = .badName
+                    continue
+                }
+                counts[family, default: 0] += 1
+                if let limit = family.limit, counts[family, default: 0] > limit {
+                    membership[name] = .excess
+                    continue
+                }
+                membership[name] = .member
+                if family == .alias { definedAliases.insert(suffix) }
+                if family == .alias || family == .menu { definedReferences.insert(suffix) }
+            }
+        }
+
+        /// Aliases before the menus that hold them, and both before the lists that refer to them.
+        static func readingOrder(_ names: [String]) -> [String] {
+            let rank: (String) -> Int = { name in
+                switch Family.of(name)?.0 {
+                case .alias: 0
+                case .menu: 1
+                default: 2
+                }
+            }
+            return (0...2).flatMap { level in names.filter { rank($0) == level } }
+        }
+    }
+
+    private mutating func readFamilyOption(
+        _ name: String, family: Family, suffix: String, value: String, census: FamilyCensus
+    ) {
+        guard isCounted(name, family: family, suffix: suffix, census: census),
+              isWithinValueLimit(name, value: value)
+        else { return }
+        switch family {
+        case .alias:
+            readAlias(name: suffix, option: name, value: value)
+        case .toolbar:
+            if let items = readList(option: name, value: value, defined: census.definedReferences) {
+                toolbars[suffix] = items
+            }
+        case .composer:
+            if let items = readList(option: name, value: value, defined: census.definedReferences) {
+                composers[suffix] = items
+            }
+        case .collection:
+            readCollection(id: suffix, option: name, value: value, defined: census.definedReferences)
+        case .menu:
+            readMenu(name: suffix, option: name, value: value, definedAliases: census.definedAliases)
+        }
+    }
+
+    /// Whether a family option counts: a bad name or one past its family's limit is reported.
+    private mutating func isCounted(_ name: String, family: Family, suffix: String, census: FamilyCensus) -> Bool {
+        switch census.membership[name] {
+        case .badName:
+            problems.append(TmuxConfigProblem(
+                option: name,
+                code: .badGrammar,
+                message: "\"\(suffix)\" after \(family.prefix) must be lowercase letters, digits, - and _, up to 32."
+            ))
+            return false
+        case .excess:
+            problems.append(TmuxConfigProblem(
+                option: name,
+                code: .tooMany,
+                message: "More than \(family.limit ?? 0) \(family.prefix)* options; this one is ignored."
+            ))
+            return false
+        case .member, nil:
+            return true
+        }
+    }
+
+    /// The words are read one by one: several can be refused while the others are kept.
+    private mutating func readWords(option name: String, value: String) {
+        guard isWithinValueLimit(name, value: value) else { return }
+        let reading = TmuxWordList.read(value)
+        words = reading.words
+        problems += reading.problems.map {
+            TmuxConfigProblem(option: name, code: $0.code, message: $0.message)
+        }
+    }
+
+    private mutating func readHandledOption(_ name: String, value: String) {
+        guard let handler = Self.handlers[name] else {
+            problems.append(
+                TmuxConfigProblem(option: name, code: .unknownOption, message: "Not a VoiceMux option.")
+            )
+            return
+        }
+        guard isWithinValueLimit(name, value: value) else { return }
+        do {
+            try handler(value, &self)
+        } catch {
+            problems.append(TmuxConfigProblem(option: name, code: error.code, message: error.message))
+        }
+    }
+
+    /// Whether `value` is within `maxValueBytes`; a value over it is reported as too long.
+    private mutating func isWithinValueLimit(_ name: String, value: String) -> Bool {
+        guard value.utf8.count > Self.maxValueBytes else { return true }
+        problems.append(
+            TmuxConfigProblem(option: name, code: .tooLong, message: "The value is over \(Self.maxValueBytes) bytes.")
+        )
+        return false
     }
 }
