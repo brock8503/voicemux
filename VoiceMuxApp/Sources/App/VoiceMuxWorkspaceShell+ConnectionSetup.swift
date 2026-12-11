@@ -238,11 +238,7 @@ extension VoiceMuxWorkspaceShell {
     ) -> some View {
         let setupSessionID = model.setupSessionID
         let serverID = setup.mode.existingServerID
-        // An edited path, address or account wasn't checked, so the server's last check doesn't describe it.
-        let checkedBackends = serverID.flatMap { model.library.server(id: $0) }.map { server in
-            Set([SessionBackend.tmux].filter { setup.draft.checksSameExecutable(as: server, for: $0) })
-        } ?? []
-        let discovery = model.sessionDiscovery(for: serverID)
+        let checkedBackends = setupCheckedBackends(setup)
         return ConnectionSetupView(
             draft: setup.draft,
             validation: setup.validation,
@@ -250,17 +246,9 @@ extension VoiceMuxWorkspaceShell {
             setupSessionID: setupSessionID,
             isActionInProgress: model.isSetupActionInProgress,
             showsServerSummaryForNewSession: showsServerSummaryForNewSession,
-            backendProblems: serverID.map { serverID in
-                model.discoveryNotices(for: serverID).backendProblems.filter { checkedBackends.contains($0.key) }
-            } ?? [:],
-            foundExecutables: Dictionary(uniqueKeysWithValues: checkedBackends.compactMap { backend in
-                discovery[backend].executablePath.map { (backend, $0) }
-            }),
-            opensAdvanced: setup.mode.existingServerID.map { serverID in
-                model.discoveryNotices(for: serverID).showsBackendProblem(
-                    savedBackends: Set(model.library.workspaces(for: serverID).map(\.backend))
-                )
-            } ?? false,
+            backendProblems: setupBackendProblems(serverID: serverID, checkedBackends: checkedBackends),
+            foundExecutables: setupFoundExecutables(serverID: serverID, checkedBackends: checkedBackends),
+            opensAdvanced: setupOpensAdvanced(setup),
             isClosing: isClosing,
             onChange: model.updateDraft,
             onConnect: onSave,
@@ -293,6 +281,44 @@ extension VoiceMuxWorkspaceShell {
                 )
             }
         )
+    }
+
+    /// The backends the server's last check describes: an edited path, address or account wasn't checked, so the
+    /// server's last check doesn't describe it.
+    func setupCheckedBackends(_ setup: VoiceMuxRootModel.ConnectionSetupState) -> Set<SessionBackend> {
+        setup.mode.existingServerID.flatMap { model.library.server(id: $0) }.map { server in
+            Set([SessionBackend.tmux].filter { setup.draft.checksSameExecutable(as: server, for: $0) })
+        } ?? []
+    }
+
+    /// The last check's problems with the backends it describes.
+    func setupBackendProblems(
+        serverID: SavedServer.ID?,
+        checkedBackends: Set<SessionBackend>
+    ) -> [SessionBackend: BackendProblem] {
+        serverID.map { serverID in
+            model.discoveryNotices(for: serverID).backendProblems.filter { checkedBackends.contains($0.key) }
+        } ?? [:]
+    }
+
+    /// The executables the last check found for the backends it describes.
+    func setupFoundExecutables(
+        serverID: SavedServer.ID?,
+        checkedBackends: Set<SessionBackend>
+    ) -> [SessionBackend: String] {
+        let discovery = model.sessionDiscovery(for: serverID)
+        return Dictionary(uniqueKeysWithValues: checkedBackends.compactMap { backend in
+            discovery[backend].executablePath.map { (backend, $0) }
+        })
+    }
+
+    /// Whether the setup opens with Advanced shown: when the server's saved backends have a problem.
+    func setupOpensAdvanced(_ setup: VoiceMuxRootModel.ConnectionSetupState) -> Bool {
+        setup.mode.existingServerID.map { serverID in
+            model.discoveryNotices(for: serverID).showsBackendProblem(
+                savedBackends: Set(model.library.workspaces(for: serverID).map(\.backend))
+            )
+        } ?? false
     }
 
     private func saveConnectionSetupSheet() {
