@@ -554,6 +554,43 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
         await session.shutdown()
     }
 
+    /// At an attach the pane on screen is captured first: the current window's active pane, here the second
+    /// window's second pane. GhosttyKit's viewer captured every pane in tmux's order, one command group tmux answers
+    /// in turn, so the pane on screen waited behind every pane listed before it (70 to 306 ms on a phone).
+    func testTheAttachCapturesThePaneOnScreenFirst() async throws {
+        let runtime = try GhosttyKitRuntime()
+        var tmux = SimulatedTmuxServer(windows: [
+            .init(id: 0, index: 0, name: "shell", panes: [0]),
+            .init(id: 1, index: 1, name: "work", panes: [1, 2]),
+        ])
+        _ = tmux.answer("select-window -t @1")
+        _ = tmux.answer("select-pane -t %2")
+        let transport = CommandRecordingTransport(SimulatedTmuxControlTransport(server: tmux))
+        let session = TmuxTerminalSession(
+            app: runtime.appHandleForTesting,
+            transport: transport,
+            baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
+            paneViewTheme: { .voicemuxDark }
+        )
+        session.connect(viewport: .default)
+        func capturedPanes() -> [String] {
+            var panes: [String] = []
+            for line in transport.lines where line.hasPrefix("capture-pane ") {
+                guard let pane = line.components(separatedBy: "-t %").last, !panes.contains(pane) else { continue }
+                panes.append(pane)
+            }
+            return panes
+        }
+        let deadline = ContinuousClock.now + .seconds(10)
+        while capturedPanes().count < 3, ContinuousClock.now < deadline {
+            try await Task.sleep(for: .milliseconds(20))
+        }
+        XCTAssertEqual(Set(capturedPanes()), ["0", "1", "2"], "not every pane was captured")
+        XCTAssertEqual(capturedPanes().first, "2", "the pane on screen wasn't captured first: \(capturedPanes())")
+        await session.shutdown()
+        withExtendedLifetime(runtime) {}
+    }
+
     /// Closing a background window's only pane closes the window, which leaves the menu's windows, as closing the
     /// window does: the simulated tmux tells both with `%window-close`, as tmux 3.8 does.
     func testClosingABackgroundWindowsOnlyPaneTakesTheWindowAway() async throws {
@@ -1482,4 +1519,31 @@ private final class PasteWriteRecorder: @unchecked Sendable {
                 return String(command.replacing(#/remux-paste-[0-9a-f]{16}/#, with: "BUFFER"))
             }
     }
+}
+
+/// A transport that keeps every command line the client sends, each `;`-separated command its own line, and passes
+/// everything on to `inner`.
+private final class CommandRecordingTransport: TmuxControlTransport, @unchecked Sendable {
+    private let inner: SimulatedTmuxControlTransport
+    private let lock = NSLock()
+    private var sent: [String] = []
+
+    init(_ inner: SimulatedTmuxControlTransport) { self.inner = inner }
+
+    var lines: [String] { lock.withLock { sent } }
+    var receivedBytes: AsyncThrowingStream<Data, Error> { inner.receivedBytes }
+
+    func start(initialViewport: TmuxControlViewport?) async throws {
+        try await inner.start(initialViewport: initialViewport)
+    }
+
+    func send(_ data: Data) async throws {
+        let commands = String(decoding: data, as: UTF8.self).split(separator: "\n")
+            .flatMap { $0.components(separatedBy: " ; ") }
+        lock.withLock { sent += commands }
+        try await inner.send(data)
+    }
+
+    func close(disposition: TmuxControlTransportCloseDisposition) async { await inner.close(disposition: disposition) }
+    func serverIdentity() async -> TmuxServerIdentity? { await inner.serverIdentity() }
 }
