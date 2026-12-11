@@ -665,4 +665,107 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(tmux.answer("display-message -p -t %0 '#{pane_current_command}'").contains("\nzsh\n%end"))
         XCTAssertTrue(tmux.answer("display-message -p -t %4 '#{pane_current_command}'").contains("\nvim\n"))
     }
+
+    // MARK: Client pauses
+
+    /// With `client_pause` (or `recapture_delay`) the server is tmux 3.4, which pauses a pane for the client's
+    /// recapture: `%pause` inside the pause's reply, `%continue` inside the continue's, and the pane paused between,
+    /// which a capture doesn't end. Without it the server stays tmux 3.1, which can't pause a pane.
+    func testAClientPauseHoldsThePaneUntilItsContinue() {
+        var plain = server()
+        XCTAssertTrue(plain.answer("display-message -p '#{version}'").contains("\n3.1\n"))
+
+        var tmux = redrawingServer("client_pause")
+        XCTAssertTrue(tmux.answer("display-message -p '#{version}'").contains("\n3.4\n"))
+        let pause = tmux.answer("refresh-client -A '%1:pause'")
+        XCTAssertTrue(pause.hasPrefix("%begin ") && pause.contains(" 1\n%pause %1\n%end "), pause)
+        XCTAssertEqual(tmux.clientPausedPanes, [1])
+        _ = tmux.answer("capture-pane -p -t %1")
+        XCTAssertEqual(tmux.clientPausedPanes, [1], "a capture ended the pause")
+        let resume = tmux.answer("refresh-client -A '%1:continue'")
+        XCTAssertTrue(resume.hasPrefix("%begin ") && resume.contains(" 1\n%continue %1\n%end "), resume)
+        XCTAssertEqual(tmux.clientPausedPanes, [])
+
+        let slow = redrawingServer("recapture_delay=750")
+        XCTAssertEqual(slow.redraw.recaptureDelay, .milliseconds(750))
+        XCTAssertTrue(slow.redraw.pausesForRecaptures)
+        XCTAssertFalse(server().redraw.pausesForRecaptures)
+    }
+
+    /// While the client has a pane paused, the transport drops every `%output` of it, as tmux does, while other panes'
+    /// goes on; `recapture_delay` holds the reply to the paused pane's capture, and every reply after it, that long.
+    func testAPausedPanesOutputIsDroppedAndItsCaptureComesLate() async throws {
+        var tmux = redrawingServer("recapture_delay=400")
+        tmux.echoesInput = true
+        let transport = SimulatedTmuxControlTransport(server: tmux)
+        try await transport.start(initialViewport: nil)
+        let read = Task {
+            var text = ""
+            var continuedAt: ContinuousClock.Instant?
+            for try await data in transport.receivedBytes {
+                text += String(decoding: data, as: UTF8.self)
+                if continuedAt == nil, text.contains("%continue %1") { continuedAt = .now }
+                if text.contains("%output %1 c") { break }
+            }
+            return (text, continuedAt)
+        }
+        try await transport.send(Data("refresh-client -A '%1:pause'\n".utf8))
+        try await transport.send(Data("send-keys -H -t %1 61\n".utf8))
+        try await transport.send(Data("send-keys -H -t %0 62\n".utf8))
+        let captured = ContinuousClock.now
+        try await transport.send(Data("capture-pane -p -t %1 ; refresh-client -A '%1:continue'\n".utf8))
+        try await transport.send(Data("send-keys -H -t %1 63\n".utf8))
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(10))
+            await transport.close(disposition: .invalidated)
+        }
+        let (text, continuedAt) = try await read.value
+        timeout.cancel()
+        await transport.close(disposition: .invalidated)
+
+        XCTAssertFalse(text.contains("%output %1 a"), "the paused pane's output came: \(text)")
+        XCTAssertTrue(text.contains("%output %0 b"), "another pane's output was dropped: \(text)")
+        let order = ["%pause %1", "%output %0 b", "%continue %1", "%output %1 c"].map { text.range(of: $0)?.lowerBound }
+        XCTAssertEqual(order.compactMap { $0 }, order.compactMap { $0 }.sorted(), text)
+        XCTAssertFalse(order.contains(nil), text)
+        let delay = try XCTUnwrap(continuedAt) - captured
+        XCTAssertGreaterThanOrEqual(delay, .milliseconds(400), "the capture came early")
+    }
+
+    /// Ink redraws its box for the width a zoom gives its pane while the client has it paused: the redraw never
+    /// comes as `%output`, and the capture after it reads the box at the new width.
+    func testInksRedrawWhilePausedComesOnlyInTheCapture() async throws {
+        let tmux = redrawingServer("ink_box=100,recapture_delay=300")
+        let full = tmux.columns
+        let transport = SimulatedTmuxControlTransport(server: tmux)
+        try await transport.start(initialViewport: nil)
+        let wide = "╭" + String(repeating: "─", count: full - 2) + "╮"
+        let read = Task {
+            var text = ""
+            var sent = false
+            for try await data in transport.receivedBytes {
+                text += String(decoding: data, as: UTF8.self)
+                if !sent, text.contains("%output %1 ") {
+                    // Ink has drawn at the split width; the client pauses the pane, zooms it and recaptures it.
+                    sent = true
+                    text += "<<switch>>"
+                    try await transport.send(Data("refresh-client -A '%1:pause' ; resize-pane -Z -t %1\n".utf8))
+                    try await transport.send(Data("capture-pane -p -e -t %1 ; refresh-client -A '%1:continue'\n".utf8))
+                }
+                if text.contains("%continue %1") { break }
+            }
+            return text
+        }
+        let timeout = Task {
+            try await Task.sleep(for: .seconds(15))
+            await transport.close(disposition: .invalidated)
+        }
+        let text = try await read.value
+        timeout.cancel()
+        await transport.close(disposition: .invalidated)
+
+        let after = try XCTUnwrap(text.components(separatedBy: "<<switch>>").last)
+        XCTAssertFalse(after.contains("%output %1 "), "Ink's redraw came as output: \(after)")
+        XCTAssertTrue(after.contains("\n" + wide + "\n"), "the capture isn't at the zoomed width: \(after)")
+    }
 }

@@ -39,6 +39,13 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     private var pausedPanes: Set<UInt64> = []
     /// The lost picture's pane has been captured once, which starts the race (`racesPictureRestore`).
     private var pictureRaceStarted = false
+    /// With `Redraw.recaptureDelay`, the lines sent so far, answered one after another, so a held capture holds the
+    /// replies after it as tmux's command queue does; `answeringLine` counts them, for the last to clear it.
+    private var answering: Task<Void, Never>?
+    private var answeringLine = 0
+    /// Each client pause's number, so its safety limit (`clientPauseLimit`) ends only that pause.
+    private var clientPauseNumbers: [UInt64: Int] = [:]
+    private var clientPauseCount = 0
 
     init(server: SimulatedTmuxServer) {
         self.server = server
@@ -384,6 +391,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     /// Sends `text` over the link: at once without a `network`, else after its delay, never before what was sent
     /// before it, and with whatever else has arrived by then in one read.
     private func yield(_ text: String) {
+        let text = server.clientPausedPanes.isEmpty ? text : droppingClientPausedOutput(text)
         guard !text.isEmpty else { return }
         guard var link = network else {
             continuation.yield(Data(text.utf8))
@@ -445,35 +453,92 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
 
     func send(_ data: Data) async throws {
         for line in String(decoding: data, as: UTF8.self).split(separator: "\n") {
-            if line == TmuxControlClientExit.command {
-                finished = true
-                continuation.finish()
-                return
+            guard let delay = server.redraw.recaptureDelay else {
+                answer(line)
+                if finished { return }
+                continue
             }
-            var echoes = ""
-            for command in line.components(separatedBy: " ; ") {
-                guard let input = SimulatedTmuxServer.sentInput(in: command) else { continue }
-                Task { @MainActor in SimulatedTmuxInputProbe.shared.append(input) }
-                echoes += server.echo(of: input, in: command)
+            let previous = answering
+            answeringLine += 1
+            let number = answeringLine
+            answering = Task {
+                await previous?.value
+                await self.answerInTurn(line, recaptureDelay: delay, number: number)
             }
-            let resizes = server.resizes
-            let answer = server.answer(String(line))
-            if network == nil { continuation.yield(Data(answer.utf8)) } else { yield(answer) }
-            if server.racesPictureRestore, !pictureRaceStarted, line.contains("capture-pane"),
-               let pane = server.windows.first?.panes.first, line.contains("-t %\(pane)") {
-                pictureRaceStarted = true
-                startPictureRace(pane: pane)
-            }
-            yield(echoes)
-            // A recapture, or the client asking tmux to go on, ends a pause.
-            if !pausedPanes.isEmpty, line.contains("capture-pane") || line.contains("continue") {
-                pausedPanes = pausedPanes.filter { !line.contains("%\($0)") }
-            }
-            if server.resizes != resizes { redrawAfterResize() }
-            redrawRulersForNewWidths()
-            repaintAlternateScreensForNewWidths()
-            if line.contains("refresh-client -B '\(TmuxShellHistoryMonitor.subscriptionName):") { scheduleHistoryBump() }
         }
+    }
+
+    /// `line` answered once every line before it is (`answering`), and `delay` later when it captures a pane the
+    /// client has paused.
+    private func answerInTurn(_ line: Substring, recaptureDelay delay: Duration, number: Int) async {
+        defer { if number == answeringLine { answering = nil } }
+        guard !finished else { return }
+        let targets = Set(line.components(separatedBy: "-t %").dropFirst().compactMap { UInt64($0.prefix { $0.isNumber }) })
+        if line.contains("capture-pane"), !targets.isDisjoint(with: server.clientPausedPanes) {
+            try? await Task.sleep(for: delay)
+            guard !finished else { return }
+        }
+        answer(line)
+    }
+
+    /// One line of commands from the client: its replies, any echo of input it sends, and what follows them.
+    private func answer(_ line: Substring) {
+        if line == TmuxControlClientExit.command {
+            finished = true
+            continuation.finish()
+            return
+        }
+        var echoes = ""
+        for command in line.components(separatedBy: " ; ") {
+            guard let input = SimulatedTmuxServer.sentInput(in: command) else { continue }
+            Task { @MainActor in SimulatedTmuxInputProbe.shared.append(input) }
+            echoes += server.echo(of: input, in: command)
+        }
+        let resizes = server.resizes
+        let paused = server.clientPausedPanes
+        let reply = server.answer(String(line))
+        if network == nil { continuation.yield(Data(reply.utf8)) } else { yield(reply) }
+        if server.racesPictureRestore, !pictureRaceStarted, line.contains("capture-pane"),
+           let pane = server.windows.first?.panes.first, line.contains("-t %\(pane)") {
+            pictureRaceStarted = true
+            startPictureRace(pane: pane)
+        }
+        yield(echoes)
+        // A recapture, or the client asking tmux to go on, ends a pause.
+        if !pausedPanes.isEmpty, line.contains("capture-pane") || line.contains("continue") {
+            pausedPanes = pausedPanes.filter { !line.contains("%\($0)") }
+        }
+        if server.resizes != resizes { redrawAfterResize() }
+        redrawRulersForNewWidths()
+        repaintAlternateScreensForNewWidths()
+        if line.contains("refresh-client -B '\(TmuxShellHistoryMonitor.subscriptionName):") { scheduleHistoryBump() }
+        limitClientPauses(from: paused)
+    }
+
+    /// Ends each pause the client began since `before` `clientPauseLimit` later, should its continue not have come.
+    private func limitClientPauses(from before: Set<UInt64>) {
+        for pane in server.clientPausedPanes.subtracting(before) {
+            clientPauseCount += 1
+            let number = clientPauseCount
+            clientPauseNumbers[pane] = number
+            Task {
+                try? await Task.sleep(for: Self.clientPauseLimit)
+                guard self.clientPauseNumbers[pane] == number else { return }
+                self.server.clientPausedPanes.remove(pane)
+            }
+        }
+    }
+
+    /// The longest a client's pause lasts without its continue: tmux keeps it, but a test shouldn't lose a pane to a
+    /// continue that never came.
+    static let clientPauseLimit: Duration = .seconds(5)
+
+    /// `text` without the `%output` lines of the panes the client has paused, which tmux drops.
+    private func droppingClientPausedOutput(_ text: String) -> String {
+        let paused = server.clientPausedPanes.map { "%output %\($0) " }
+        return text.split(separator: "\n", omittingEmptySubsequences: false)
+            .filter { line in !paused.contains { line.hasPrefix($0) } }
+            .joined(separator: "\n")
     }
 
     /// As the phone's log showed: the pane hydrated at the window's old size, and the app asked to put the
@@ -638,6 +703,9 @@ struct SimulatedTmuxServer: Sendable {
     private var wideClientColumns: Int?
     /// The redraws the panes' programs make (`VOICEMUX_UI_TEST_TMUX_REDRAW`).
     var redraw = Redraw()
+    /// Panes the client paused for a recapture (`refresh-client -A '%<pane>:pause'`), until it continues them: tmux
+    /// sends none of their output meanwhile.
+    var clientPausedPanes: Set<UInt64> = []
     /// Lines the busy pane streamed after its scrollback, by pane, which follow its numbered lines.
     private var streamedLines: [UInt64: Int] = [:]
     /// Panes on their alternate screen, as a full-screen program puts them (`Redraw.alternateAfter`).
@@ -957,7 +1025,8 @@ struct SimulatedTmuxServer: Sendable {
         let words = command.split(separator: " ").map(String.init)
         switch words.first {
         case "display-message" where command.contains("#{version}"):
-            return ("", "3.1\n")
+            // tmux 3.1 can't pause a pane, so the client recaptures without; from 3.2 it pauses the pane first.
+            return ("", redraw.pausesForRecaptures ? "3.4\n" : "3.1\n")
         case "display-message" where command.contains("#{@voicemux-rev}"):
             // The plugin's revision, which never changes: the options are read once, on attach.
             return ("", "1\n")
@@ -1043,6 +1112,8 @@ struct SimulatedTmuxServer: Sendable {
             return ("", shown.flatMap(\.panes).map { "%\($0) \(alternatePanes.contains($0) ? 1 : 0)\n" }.joined())
         case "refresh-client" where words.contains("-C"):
             return (resizeClient(words), "")
+        case "refresh-client" where words.contains("-A"):
+            return ("", pauseOrContinue(words))
         case "capture-pane" where rulerWidths != nil:
             return ("", rulerCapture(words))
         case "capture-pane" where hasPrinted && scrollbackLines > 0:
@@ -1218,6 +1289,25 @@ struct SimulatedTmuxServer: Sendable {
                 .replacingOccurrences(of: "\"", with: "\\\"")
             return "\(name) \"\(escaped)\"\n"
         }.joined()
+    }
+
+    /// `refresh-client -A '%<pane>:pause'` or `':continue'`, which a client sends around a recapture: tmux pauses the
+    /// pane, saying `%pause` inside the command's reply, and sends nothing of it until the continue, which it answers
+    /// with `%continue`. Any other `-A` request changes nothing.
+    private mutating func pauseOrContinue(_ words: [String]) -> String {
+        guard let flag = words.firstIndex(of: "-A"), flag + 1 < words.count else { return "" }
+        let request = unquoted(words[flag + 1]).split(separator: ":")
+        guard request.count == 2, request[0].first == "%", let pane = UInt64(request[0].dropFirst()) else { return "" }
+        switch request[1] {
+        case "pause":
+            clientPausedPanes.insert(pane)
+            return "%pause %\(pane)\n"
+        case "continue":
+            clientPausedPanes.remove(pane)
+            return "%continue %\(pane)\n"
+        default:
+            return ""
+        }
     }
 
     private mutating func newWindow(named name: String?) -> String {
@@ -1584,6 +1674,14 @@ extension SimulatedTmuxServer {
         /// `pause_every=<s>`: tmux pauses the busy pane this often, as a slow link makes it (`pause-after`): `%pause`,
         /// then nothing from the pane until the client recaptures it.
         var pauseEvery: Duration?
+        /// `client_pause`: the server is tmux 3.4, so the client pauses a pane before it recaptures it, which tmux
+        /// answers with `%pause` and, at the client's continue, `%continue`, sending none of the pane's output between.
+        var clientPause = false
+        /// `recapture_delay=<ms>`: a paused pane's capture is answered this much later, as a slow server's was, and every
+        /// reply after it waits for it. Implies `client_pause`.
+        var recaptureDelay: Duration?
+        /// Whether the client pauses a pane for its recapture (`client_pause`, `recapture_delay`).
+        var pausesForRecaptures: Bool { clientPause || recaptureDelay != nil }
         /// How often the appending pane prints its next part.
         var appendInterval: Duration = .milliseconds(50)
         /// The rows a region clear erases and prints again.
@@ -1636,6 +1734,8 @@ extension SimulatedTmuxServer {
                 case "region_clear": regionClearEvery = value.map { .seconds($0) }
                 case "sync": syncFrames = true
                 case "pause_every": pauseEvery = value.map { .seconds($0) }
+                case "client_pause": clientPause = true
+                case "recapture_delay": recaptureDelay = value.map { .milliseconds($0) }
                 case "rulers": rulerDelay = value.map { .milliseconds($0) }
                 case "ink_box": inkBoxDelay = value.map { .milliseconds($0) }
                 default: break
