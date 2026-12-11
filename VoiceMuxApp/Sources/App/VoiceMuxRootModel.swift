@@ -299,6 +299,9 @@ struct SessionDiscoveryState: Equatable {
     let executablePath: String?
     /// Why the last refresh failed, when it wasn't the backend's program or the host key.
     var failure: ServerCheckFailure? = nil
+    /// The backend's first refresh runs and, for at most `VoiceMuxRootModel.firstSessionListWait`, its saved
+    /// sessions wait for it (`SessionReconciliation.includesSavedWorkspace`).
+    var withholdsSavedSessions = false
 
     var sessions: [DiscoveredSession] {
         lastSuccessfulSessions ?? []
@@ -318,8 +321,16 @@ struct SessionDiscoveryState: Equatable {
             lastSuccessfulSessions: lastSuccessfulSessions,
             hostKeyChallenge: nil,
             problem: nil,
-            executablePath: nil
+            executablePath: nil,
+            withholdsSavedSessions: lastSuccessfulSessions == nil
         )
+    }
+
+    /// The first refresh took longer than its saved sessions wait: they show while it runs.
+    func releasingSavedSessions() -> Self {
+        var state = self
+        state.withholdsSavedSessions = false
+        return state
     }
 
     func finishingRefresh(with listing: SessionListing) -> Self {
@@ -497,15 +508,17 @@ struct ServerDiscoveryNotices: Equatable {
 }
 
 enum SessionReconciliation {
-    /// Hides a saved session once its backend's discovery succeeds without listing it. Each backend's
-    /// discovery says nothing about the other's sessions.
+    /// Hides a saved session once its backend's discovery succeeds without listing it, and while the backend's
+    /// first discovery runs, for up to `VoiceMuxRootModel.firstSessionListWait`: until then nothing says the
+    /// session still exists, and one tmux lost (to a crash, or killed from elsewhere) would show, and count on its
+    /// server's row, only to drop out when the list came. A backend whose discovery hasn't run, failed, or is slower
+    /// than that shows them all, to try. Each backend's discovery says nothing about the other's sessions.
     static func includesSavedWorkspace(
         _ workspace: SavedWorkspace,
         discoveries: [SavedServer.ID: ServerSessionDiscovery]
     ) -> Bool {
-        guard let sessions = discoveries[workspace.serverID]?[workspace.backend].lastSuccessfulSessions else {
-            return true
-        }
+        guard let discovery = discoveries[workspace.serverID]?[workspace.backend] else { return true }
+        guard let sessions = discovery.lastSuccessfulSessions else { return !discovery.withholdsSavedSessions }
         return sessions.contains { $0.name == workspace.sessionName }
     }
 }
@@ -2028,7 +2041,21 @@ final class VoiceMuxRootModel: ObservableObject {
             )
         }
         sessionRefreshes[serverID] = SessionRefresh(id: refreshID, task: task)
+        if sessionDiscovery(for: serverID).tmux.withholdsSavedSessions {
+            Task { [weak self] in
+                try? await Task.sleep(for: Self.firstSessionListWait)
+                guard let self, self.sessionRefreshes[serverID]?.id == refreshID else { return }
+                self.sessionDiscoveries[serverID] = self.sessionDiscovery(for: serverID)
+                    .mapping { $0.releasingSavedSessions() }
+            }
+        }
     }
+
+    /// How long a server's saved sessions wait for its first list of sessions before showing anyway: a list that
+    /// comes by then shows only those tmux still has, and a slower one (a server that doesn't answer, a sign-in
+    /// that waits on the user) doesn't keep them from being tried. A list takes about a second over Tailscale, and
+    /// about nine round trips (connect, key exchange, sign-in, the command): under three seconds at 300 ms each.
+    static let firstSessionListWait: Duration = .seconds(3)
 
     /// How long tmux's word that the server's sessions changed waits for more of it, so a burst (a script making
     /// several sessions) lists them once.

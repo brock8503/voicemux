@@ -81,6 +81,107 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertNotNil(harness.model.library.workspace(id: opened.id))
     }
 
+    /// At launch the app knows a server's saved sessions, not which of them tmux still has: until the server's first
+    /// list of its sessions answers, Home and the switcher show none of them, so sessions tmux lost (to a crash, or
+    /// killed from elsewhere) never show, nor count on the server's row, only to drop out a moment later. An open
+    /// session shows regardless; a list that fails shows them all, to try.
+    func testLaunchShowsNoSavedSessionUntilTheServersFirstListConfirmsIt() async throws {
+        let pair = makePasswordBackedServer()
+        let alive = SavedWorkspace(
+            serverID: pair.server.id, sessionName: "init", lastOpenedAt: Date(timeIntervalSince1970: 300)
+        )
+        let lost = SavedWorkspace(
+            serverID: pair.server.id, sessionName: "test", lastOpenedAt: Date(timeIntervalSince1970: 200)
+        )
+        let discoverer = SuspendingTmuxSessionDiscoverer()
+        let harness = makeRootModelHarness(
+            servers: [pair.server],
+            workspaces: [alive, lost],
+            identities: [pair.identity],
+            tmuxSessionDiscoverer: { target, _, _ in
+                await discoverer.discover(target)
+            }
+        )
+        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+        func shown(_ workspace: SavedWorkspace) -> Bool {
+            SessionReconciliation.includesSavedWorkspace(workspace, discoveries: harness.model.sessionDiscoveries)
+        }
+
+        await harness.model.load()
+        await discoverer.waitForCall()
+        XCTAssertEqual(harness.model.sessionDiscovery(for: pair.server.id).tmux.phase, .loading)
+        XCTAssertFalse(shown(alive), "a session no list has confirmed shows before the server's first list")
+        XCTAssertFalse(shown(lost), "a session tmux no longer has shows before the server's first list")
+
+        await discoverer.resumeAll(with: ["init"])
+        let didList = await waitUntil { harness.model.sessionDiscovery(for: pair.server.id).tmux.phase == .loaded }
+        XCTAssertTrue(didList)
+        XCTAssertTrue(shown(alive))
+        XCTAssertFalse(shown(lost))
+
+        // A refresh after that keeps showing what the last list confirmed while it runs.
+        harness.model.refreshSessions(for: pair.server.id)
+        await discoverer.waitForCall()
+        XCTAssertTrue(shown(alive))
+        XCTAssertFalse(shown(lost))
+        await discoverer.resumeAll(with: ["init"])
+    }
+
+    /// A server whose first list is slower than `firstSessionListWait` (one that doesn't answer, or a sign-in that
+    /// waits on the user) shows its saved sessions from then, so they can still be tried.
+    func testASlowFirstListShowsSavedSessionsAfterTheWait() async throws {
+        let pair = makePasswordBackedServer()
+        let saved = SavedWorkspace(serverID: pair.server.id, sessionName: "init")
+        let discoverer = SuspendingTmuxSessionDiscoverer()
+        let harness = makeRootModelHarness(
+            servers: [pair.server],
+            workspaces: [saved],
+            identities: [pair.identity],
+            tmuxSessionDiscoverer: { target, _, _ in
+                await discoverer.discover(target)
+            }
+        )
+        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+        func shown() -> Bool {
+            SessionReconciliation.includesSavedWorkspace(saved, discoveries: harness.model.sessionDiscoveries)
+        }
+
+        await harness.model.load()
+        await discoverer.waitForCall()
+        XCTAssertFalse(shown())
+        let wait = Double(VoiceMuxRootModel.firstSessionListWait.components.seconds)
+        let didShow = await waitUntil(timeout: wait + 3) { shown() }
+        XCTAssertTrue(didShow)
+        XCTAssertEqual(harness.model.sessionDiscovery(for: pair.server.id).tmux.phase, .loading)
+        await discoverer.resumeAll(with: [])
+        let didList = await waitUntil { harness.model.sessionDiscovery(for: pair.server.id).tmux.phase == .loaded }
+        XCTAssertTrue(didList)
+        XCTAssertFalse(shown(), "a list that came without the session hides it")
+    }
+
+    /// A server whose first list fails (offline, unreachable) shows its saved sessions, so they can still be tried.
+    func testLaunchShowsSavedSessionsWhenTheServersFirstListFails() async throws {
+        let pair = makePasswordBackedServer()
+        let saved = SavedWorkspace(serverID: pair.server.id, sessionName: "init")
+        let discoverer = RecordingTmuxSessionDiscoverer(results: [.failure(URLError(.cannotConnectToHost))])
+        let harness = makeRootModelHarness(
+            servers: [pair.server],
+            workspaces: [saved],
+            identities: [pair.identity],
+            tmuxSessionDiscoverer: { target, _, _ in
+                try await discoverer.discover(target)
+            }
+        )
+        try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
+
+        await harness.model.load()
+        let didFail = await waitUntil { harness.model.sessionDiscovery(for: pair.server.id).tmux.phase == .failed }
+        XCTAssertTrue(didFail)
+        XCTAssertTrue(
+            SessionReconciliation.includesSavedWorkspace(saved, discoveries: harness.model.sessionDiscoveries)
+        )
+    }
+
     func testLaunchDiscoveryStartsForEverySavedServer() async throws {
         let first = makePasswordBackedServer()
         let second = makePasswordBackedServer()
