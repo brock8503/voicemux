@@ -851,6 +851,7 @@
 		F8BF0D312F3C26C4D8664BAA /* TmuxSessionControllerClientSizeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9052FC25D2D26CCE85AE16C7 /* TmuxSessionControllerClientSizeTests.swift */; };
 		F8C022A4DCFC83EF14D28455 /* AgentHighlightOverlay.swift in Sources */ = {isa = PBXBuildFile; fileRef = CDD66A69964A6681C66F4461 /* AgentHighlightOverlay.swift */; };
 		F9237485E1B02F3931C58D15 /* GhosttyTerminalPresentationProjectorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D890F0A19DB0E587156813E6 /* GhosttyTerminalPresentationProjectorTests.swift */; };
+		F9EFAF9DA6D946A55603EAC7 /* SSHPrivateKeyPayload.swift in Sources */ = {isa = PBXBuildFile; fileRef = C47D000333BB5F4360101051 /* SSHPrivateKeyPayload.swift */; };
 		FA1BAE9B2D45A4F1A65AC331 /* VoiceMuxActiveSessionCollectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72BD28F84F04D1745F60FFDC /* VoiceMuxActiveSessionCollectionTests.swift */; };
 		FA4D0FDDD1C46430F833CC2E /* VoiceMuxExternalTextInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607E43825B7C9FE07B9765F8 /* VoiceMuxExternalTextInput.swift */; };
 		FA4E7744B46ACE923CA2B302 /* TerminalRuntimeStatusPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C8B4D35A5EBA15CBCC3464D /* TerminalRuntimeStatusPresentationTests.swift */; };
@@ -1570,6 +1571,7 @@
 		C2D2EBDD25EEBEEF3707CCC7 /* VoiceMuxSSHRootService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxSSHRootService.swift; sourceTree = "<group>"; };
 		C34B29C6C681E48202E333EF /* AgentAudioLevelMeter.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAudioLevelMeter.swift; sourceTree = "<group>"; };
 		C4120A7CD077C7704DDA0B76 /* GhosttyKeyboardChromeModeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardChromeModeTests.swift; sourceTree = "<group>"; };
+		C47D000333BB5F4360101051 /* SSHPrivateKeyPayload.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SSHPrivateKeyPayload.swift; sourceTree = "<group>"; };
 		C491DAD7CC03896A934DF2FB /* AgentCaptionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCaptionsTests.swift; sourceTree = "<group>"; };
 		C49AA74E3A5FADC2D1FBF16E /* TerminalViewportComposerMatrixUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalViewportComposerMatrixUITests.swift; sourceTree = "<group>"; };
 		C4CBFD8C05193A6D3F9C326F /* TmuxPaneCaptureTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPaneCaptureTests.swift; sourceTree = "<group>"; };
@@ -2002,6 +2004,7 @@
 				B2291574E4225F219AA83555 /* SessionTarget.swift */,
 				AE2E3BA113AF40B4AB92FBB6 /* Shortcut.swift */,
 				788EAEF173D1850F06663B70 /* SSHPrivateKeyInspector.swift */,
+				C47D000333BB5F4360101051 /* SSHPrivateKeyPayload.swift */,
 				E295DA316BBB696296E5E947 /* StarterShortcuts.swift */,
 				D02D6F95E5A049203B8F3448 /* TerminalSettings.swift */,
 			);
@@ -3366,6 +3369,7 @@
 				1669DF561F27DC1CCFAD171C /* SSHAuthenticationMethodFactory.swift in Sources */,
 				AC3446B0CCA6848CD9766EB5 /* SSHCredentialStore.swift in Sources */,
 				3EE55F4053A0E755C9410AC4 /* SSHPrivateKeyInspector.swift in Sources */,
+				F9EFAF9DA6D946A55603EAC7 /* SSHPrivateKeyPayload.swift in Sources */,
 				542DCDA0B05C8C15C404FA06 /* SSHPublicKeyInstallCoordinator.swift in Sources */,
 				9084C137F9CA628EA22D7B3E /* SSHPublicKeyInstallDraftError.swift in Sources */,
 				E4100165A2D56543131FBF1D /* SSHPublicKeyInstallSheet.swift in Sources */,
