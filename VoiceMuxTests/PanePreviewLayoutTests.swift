@@ -55,8 +55,7 @@ final class PanePreviewLayoutTests: XCTestCase {
             frameHeight: frameHeight,
             cellHeight: 53,
             cursorRowTop: cursorRow.map { CGFloat(6 + $0 * 53) },
-            budget: .init(width: 480, height: 424),
-            zoom: 0.4
+            scale: .init(budget: .init(width: 480, height: 424), zoom: 0.4)
         )
     }
 
@@ -119,14 +118,11 @@ final class PanePreviewLayoutTests: XCTestCase {
         cursorRow: Int
     ) -> PanePreviewLayout.WindowPreviewPlan<Int>? {
         PanePreviewLayout.windowPreviewPlan(
-            grid: .init(columns: 50, rows: 41),
-            panes: panes,
-            focusedPaneID: focused,
+            window: .init(grid: .init(columns: 50, rows: 41), panes: panes, focusedPaneID: focused),
             cellWidth: 24,
             cellHeight: 53,
             cursorRowTop: CGFloat(cursorRow * 53),
-            budget: .init(width: 504, height: 483),
-            zoom: 0.42
+            scale: .init(budget: .init(width: 504, height: 483), zoom: 0.42)
         )
     }
 

@@ -169,9 +169,9 @@ enum PanePreviewLayout {
         frameHeight: Int,
         cellHeight: Int,
         cursorRowTop: CGFloat?,
-        budget: GhosttyPanePreviewSession.PixelBudget,
-        zoom: CGFloat
+        scale: PreviewScale
     ) -> CGRect? {
+        let budget = scale.budget, zoom = scale.zoom
         guard frameWidth > 0, frameHeight > 0, budget.width > 0, budget.height > 0,
               zoom.isFinite, zoom > 0
         else { return nil }
@@ -193,6 +193,19 @@ enum PanePreviewLayout {
         let bottom = min(lastRowBottom, cursorTop + (1 + rowsBelowCursor) * cellHeight)
         let top = max(firstRowTop, bottom - rows * cellHeight)
         return CGRect(x: 0, y: top, width: width, height: min(rows * cellHeight, lastRowBottom - top))
+    }
+
+    /// The pixels a preview has and the zoom it draws its window at.
+    struct PreviewScale: Equatable {
+        let budget: GhosttyPanePreviewSession.PixelBudget
+        let zoom: CGFloat
+    }
+
+    /// A window to preview: its size in cells, its panes, and the pane whose cursor picks the rows shown.
+    struct PreviewWindow<ID: Hashable>: Equatable {
+        let grid: GhosttyTerminalGridSize
+        let panes: [WindowPane<ID>]
+        let focusedPaneID: ID
     }
 
     /// A window's pane, in the window's cells.
@@ -226,24 +239,21 @@ enum PanePreviewLayout {
     /// with every pane that has a part in them where the window has it. `cursorRowTop` is in the
     /// focused pane's pixels.
     static func windowPreviewPlan<ID: Hashable>(
-        grid: GhosttyTerminalGridSize,
-        panes: [WindowPane<ID>],
-        focusedPaneID: ID,
+        window: PreviewWindow<ID>,
         cellWidth: Int,
         cellHeight: Int,
         cursorRowTop: CGFloat?,
-        budget: GhosttyPanePreviewSession.PixelBudget,
-        zoom: CGFloat
+        scale: PreviewScale
     ) -> WindowPreviewPlan<ID>? {
+        let grid = window.grid, panes = window.panes
         guard cellWidth > 0, cellHeight > 0,
-              let focused = panes.first(where: { $0.id == focusedPaneID }),
+              let focused = panes.first(where: { $0.id == window.focusedPaneID }),
               let shown = previewSourceRect(
                 frameWidth: Int(grid.columns) * cellWidth,
                 frameHeight: Int(grid.rows) * cellHeight,
                 cellHeight: cellHeight,
                 cursorRowTop: cursorRowTop.map { CGFloat(Int(focused.frame.y) * cellHeight) + $0 },
-                budget: budget,
-                zoom: zoom
+                scale: scale
               )
         else { return nil }
 

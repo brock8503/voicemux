@@ -902,14 +902,11 @@ final class TmuxTerminalSession: ObservableObject {
             budget: budget
         )
         guard let plan = PanePreviewLayout.windowPreviewPlan(
-            grid: window.grid,
-            panes: window.panes,
-            focusedPaneID: paneID,
+            window: .init(grid: window.grid, panes: window.panes, focusedPaneID: paneID),
             cellWidth: geometry.cellWidth,
             cellHeight: geometry.cellHeight,
             cursorRowTop: geometry.cursorRowTop,
-            budget: budget,
-            zoom: zoom
+            scale: .init(budget: budget, zoom: zoom)
         ) else { return nil }
 
         var frames: [(frame: GhosttyIOSurfaceFrame, origin: CGPoint)] = []
