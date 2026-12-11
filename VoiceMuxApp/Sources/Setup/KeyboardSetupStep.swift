@@ -68,7 +68,7 @@ private struct KeyboardSetupPage: View {
     let context: SetupContext
     let page: KeyboardSetupStep.Page
     /// Read here as well as in the form: which preview parts show follows the keys.
-    @ObservedObject private var model: VoiceMuxRootModel
+    private var model: VoiceMuxRootModel
     @State private var previewTitle = "History"
 
     init(context: SetupContext, page: KeyboardSetupStep.Page) {

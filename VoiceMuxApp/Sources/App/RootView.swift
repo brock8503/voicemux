@@ -30,13 +30,14 @@ struct RootView: View {
 }
 
 private struct VoiceMuxRootContentView: View {
-    @StateObject private var model: VoiceMuxRootModel
+    @State private var model: VoiceMuxRootModel
     @State private var shortcutStore: ShortcutStore
     @State private var tailscaleSSHCheckRequests: [TailscaleSSHCheckRequest]
     private let tailscaleSSHCheckEvents: AsyncStream<TailscaleSSHCheckEvent>
 
     init(dependencies: VoiceMuxAppDependencies) {
-        _model = StateObject(wrappedValue: VoiceMuxRootModel(dependencies: dependencies))
+        // The App's body builds this view once, so the model is made once.
+        _model = State(initialValue: VoiceMuxRootModel(dependencies: dependencies))
         _shortcutStore = State(
             initialValue: ShortcutStore(repository: dependencies.shortcutRepository)
         )
@@ -167,7 +168,7 @@ private struct VoiceMuxWorkspaceShell: View {
             model.onScreenTerminalSettings.font?.postScriptName ?? "default",
         ]
     }
-    @ObservedObject var model: VoiceMuxRootModel
+    var model: VoiceMuxRootModel
     let composer: GhosttyComposerModel
     let shortcutStore: ShortcutStore
     @Binding var tailscaleSSHCheckRequest: TailscaleSSHCheckRequest?
@@ -2657,7 +2658,7 @@ extension TerminalSettings {
 /// from, and an edit becomes this iPhone's override. The server is the session on screen's, else the one last on
 /// screen, and the header can pick another whose config sets something; with none, this iPhone's settings.
 private struct TerminalSettingsView: View {
-    @ObservedObject private var model: VoiceMuxRootModel
+    private var model: VoiceMuxRootModel
     private let shortcutStore: ShortcutStore
     /// The server picked in the header for this visit; nil until one is, when the model's choice applies.
     @State private var pickedServerID: UUID?

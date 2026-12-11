@@ -236,15 +236,13 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         // to the foreground; a device's retry is still connecting then. Put back the screen that drops.
         carryover.keep(UIView())
         // The harness runtime fails again as the new retry starts, so look at the screen as the retry begins.
-        var keptAsTheRetryBegan: Bool?
-        let observation = harness.model.$activeSessions.sink { sessions in
-            guard keptAsTheRetryBegan == nil,
-                  sessions.first(where: { $0.id == a.id })?.runtimeState == .reconnecting(.foreground) else { return }
-            keptAsTheRetryBegan = carryover.hasFrozenFrame
-        }
-        defer { observation.cancel() }
+        let changes = ChangeSnapshots({ harness.model.activeSessions }) { carryover.hasFrozenFrame }
+        defer { changes.cancel() }
 
         let outcome = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+        let keptAsTheRetryBegan = changes.changes.first {
+            $0.value.first(where: { $0.id == a.id })?.runtimeState == .reconnecting(.foreground)
+        }?.snapshot
 
         guard case .automaticReconnectStarted(.foreground, _) = outcome else {
             return XCTFail("expected the owed foreground retry, got \(outcome)")

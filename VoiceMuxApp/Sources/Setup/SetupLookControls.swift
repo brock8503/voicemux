@@ -175,7 +175,7 @@ struct SetupLookBindings<Writer: SetupSettingsWriting> {
 /// Where `key`'s value comes from, with Use tmux value, as Settings shows it under the control; nothing when the
 /// shown server has no tmux config.
 struct SetupSettingSourceLine: View {
-    @ObservedObject var model: VoiceMuxRootModel
+    var model: VoiceMuxRootModel
     let key: TerminalSettingKey
     let title: String
 
@@ -197,7 +197,7 @@ struct SetupSettingSourceLine: View {
 /// `content`'s sections drawn from the settings on screen, redrawn as they change. The previews list this
 /// iPhone's shortcuts.
 struct SetupLookForm<Content: View>: View {
-    @ObservedObject var model: VoiceMuxRootModel
+    var model: VoiceMuxRootModel
     @ObservedObject var shortcutStore: ShortcutStore
     let systemImage: String
     let title: String

@@ -3,6 +3,7 @@ import GhosttyKit
 import Combine
 import NIOConcurrencyHelpers
 import NIOCore
+import Observation
 @preconcurrency import Citadel
 import SwiftUI
 import UIKit
@@ -289,8 +290,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         )
         try await harness.credentialHelper.savePassword("secret", for: pair.server.id)
         var trusted = false
-        // `@Published` announces before the value lands; the next main turn is the first the sheet could be tapped.
-        let tapper = harness.model.$sessionDiscoveries.receive(on: DispatchQueue.main).sink { [weak model = harness.model] _ in
+        // Each change is told on the main turn after it lands, the first the sheet could be tapped.
+        let tapper = ObservedChanges({ harness.model.sessionDiscoveries }) { [weak model = harness.model] _ in
             guard let model, !trusted, model.sessionDiscovery(for: pair.server.id).tmux.hostKeyChallenge == challenge else {
                 return
             }
@@ -1947,7 +1948,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertEqual(savedCredential, .password("demo-password"))
         // Discovery runs after the server is saved, not as its verification. Waited for as it is published, not
         // polled against a clock a busy runner outran.
-        let didDiscover = await firstPublished(harness.model.$sessionDiscoveries) {
+        let didDiscover = await firstObserved({ harness.model.sessionDiscoveries }) {
             ($0[serverID] ?? .idle).tmux.sessionNames == ["base", "ops"]
         }
         XCTAssertTrue(didDiscover, "\(harness.model.sessionDiscovery(for: serverID))")
@@ -5588,15 +5589,19 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
     /// Whether `publisher` publishes a value meeting `condition` (its current one included), within a cap that
     /// only keeps a broken run from hanging.
-    private func firstPublished<Value>(
-        _ publisher: Published<Value>.Publisher,
+    /// Whether what `read` reads meets `condition`, now or after one of its changes, within `cap`.
+    private func firstObserved<Value>(
+        _ read: @escaping @MainActor () -> Value,
         cap: TimeInterval = 30,
         where condition: @escaping (Value) -> Bool
     ) async -> Bool {
-        let published = XCTestExpectation(description: "published")
-        let subscription = publisher.first(where: condition).sink { _ in published.fulfill() }
-        defer { subscription.cancel() }
-        return await XCTWaiter().fulfillment(of: [published], timeout: cap) == .completed
+        let met = XCTestExpectation(description: "observed")
+        if condition(read()) { return true }
+        let changes = ObservedChanges(read) { value in
+            if condition(value) { met.fulfill() }
+        }
+        defer { changes.cancel() }
+        return await XCTWaiter().fulfillment(of: [met], timeout: cap) == .completed
     }
 
     private func waitUntil(
@@ -6282,5 +6287,70 @@ extension VoiceMuxRootModelTests {
         tmux.printsIdentityAtStartup = printsIdentity
         tmux.answersIdentityQuery = answers
         return SimulatedTmuxControlTransport(server: tmux)
+    }
+}
+
+/// Follows what `read` reads through Observation, telling `changed` each new value on the main turn after it lands,
+/// until cancelled. The model's tests watched its `@Published` publishers this way before it became `@Observable`.
+@MainActor
+final class ObservedChanges<Value> {
+    private let read: @MainActor () -> Value
+    private let changed: @MainActor (Value) -> Void
+    private var isCancelled = false
+
+    init(_ read: @escaping @MainActor () -> Value, changed: @escaping @MainActor (Value) -> Void) {
+        self.read = read
+        self.changed = changed
+        arm()
+    }
+
+    func cancel() { isCancelled = true }
+
+    private func arm() {
+        guard !isCancelled else { return }
+        withObservationTracking { _ = read() } onChange: { [weak self] in
+            Task { @MainActor in
+                guard let self, !self.isCancelled else { return }
+                self.arm()
+                self.changed(self.read())
+            }
+        }
+    }
+}
+
+/// What `capture` saw at each change to what `read` reads, paired with the value that change set: `capture` runs
+/// as the change is made, before anything that follows it, as a `@Published` sink did.
+@MainActor
+final class ChangeSnapshots<Value, Snapshot> {
+    private let read: @MainActor () -> Value
+    private let capture: @MainActor () -> Snapshot
+    private var before: [(value: Value, snapshot: Snapshot)] = []
+    private var isCancelled = false
+
+    init(_ read: @escaping @MainActor () -> Value, capture: @escaping @MainActor () -> Snapshot) {
+        self.read = read
+        self.capture = capture
+        arm()
+    }
+
+    /// Each change's value and what `capture` saw as it was made, in order.
+    var changes: [(value: Value, snapshot: Snapshot)] {
+        // Each entry holds the value before its change; the change's own value is the next entry's, or the current.
+        let values = before.dropFirst().map(\.value) + [read()]
+        return zip(values, before.map(\.snapshot)).map { (value: $0, snapshot: $1) }
+    }
+
+    func cancel() { isCancelled = true }
+
+    private func arm() {
+        guard !isCancelled else { return }
+        // Runs as the change is made, outside the registrar's lock, so it can watch for the next change at once.
+        withObservationTracking { _ = read() } onChange: { [weak self] in
+            MainActor.assumeIsolated {
+                guard let self, !self.isCancelled else { return }
+                self.before.append((value: self.read(), snapshot: self.capture()))
+                self.arm()
+            }
+        }
     }
 }

@@ -539,7 +539,8 @@ enum SessionReconciliation {
 }
 
 @MainActor
-final class VoiceMuxRootModel: ObservableObject {
+@Observable
+final class VoiceMuxRootModel {
     private struct SessionRefresh {
         let id: UUID
         let task: Task<Void, Never>
@@ -636,7 +637,7 @@ final class VoiceMuxRootModel: ObservableObject {
         case failed(String)
     }
 
-    @Published private(set) var state: State = .loading {
+    private(set) var state: State = .loading {
         didSet {
             reconcileRuntimeSelection()
             refreshAgentContext()
@@ -648,13 +649,13 @@ final class VoiceMuxRootModel: ObservableObject {
             }
         }
     }
-    @Published private(set) var connectionSetup: ConnectionSetupState?
+    private(set) var connectionSetup: ConnectionSetupState?
     /// The open setup is the setup wizard's, which shows its own fields.
-    @Published private(set) var isConnectionSetupInWizard = false
-    @Published private(set) var library: ConnectionLibrarySnapshot = .empty
+    private(set) var isConnectionSetupInWizard = false
+    private(set) var library: ConnectionLibrarySnapshot = .empty
     /// This device's settings layer: its overrides (`overriddenKeys`) and the device-only settings. What a
     /// session uses is `effectiveTerminalSettings(serverID:)`, which adds the server's tmux options.
-    @Published private(set) var terminalSettings: TerminalSettings = .default {
+    private(set) var terminalSettings: TerminalSettings = .default {
         didSet {
             if terminalSettings.shellHistoryLimit != oldValue.shellHistoryLimit {
                 for cache in shellHistoryCaches.values { cache.historyLimit = terminalSettings.shellHistoryLimit }
@@ -677,15 +678,15 @@ final class VoiceMuxRootModel: ObservableObject {
             }
         }
     }
-    @Published private(set) var terminalSettingsSaveFailed = false
+    private(set) var terminalSettingsSaveFailed = false
     /// Each server's `@voicemux-*` tmux options, parsed, by server ID: the cached ones until the session's first
     /// read, then the live ones. A server that opts out (`usesTmuxConfig` off) has none.
-    @Published private(set) var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
+    private(set) var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
         didSet { followOnScreenTerminalSettings() }
     }
     /// This device's shortcuts, which the toolbar's device additions name; `setDeviceShortcuts` follows the
     /// shortcut store.
-    @Published private(set) var deviceShortcuts: [Shortcut] = []
+    private(set) var deviceShortcuts: [Shortcut] = []
     /// The tmux aliases hidden from the palette on this device, as the shortcut store keys them; the agent skips
     /// them. `setTmuxHiddenAliasKeys` follows the store.
     private(set) var tmuxHiddenAliasKeys: [String] = []
@@ -695,7 +696,7 @@ final class VoiceMuxRootModel: ObservableObject {
     let composerWords: TmuxComposerWords
     /// Each server's words file being read, by the path it was asked for.
     private var wordsFileLoads: [UUID: (path: String, task: Task<Void, Never>)] = [:]
-    @Published private(set) var activeSessions: [ActiveTerminalSession] = [] {
+    private(set) var activeSessions: [ActiveTerminalSession] = [] {
         didSet {
             refreshAgentContext()
             refreshComposerDraftPane()
@@ -704,8 +705,8 @@ final class VoiceMuxRootModel: ObservableObject {
     }
     /// The server of the session last on screen, in memory only; `lastShownServerID` reads it.
     private var lastShownServerRecord: SavedServer.ID?
-    @Published private(set) var isSetupActionInProgress = false
-    @Published private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
+    private(set) var isSetupActionInProgress = false
+    private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
 
     /// The agent conversation, which outlives switching sessions and screens.
     let agent: AgentSession
@@ -719,9 +720,9 @@ final class VoiceMuxRootModel: ObservableObject {
     /// Hands the microphone between `composer`'s dictation and the agent's voice conversation.
     let agentAudio: AgentAudioCoordinator
     /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
-    @Published private(set) var agentConfiguration: AgentConfiguration?
+    private(set) var agentConfiguration: AgentConfiguration?
     /// Where the user is, as the agent is told: at a conversation's start and, while one is live, on each change.
-    @Published private(set) var agentContext: AgentContextSnapshot = .home
+    private(set) var agentContext: AgentContextSnapshot = .home
     /// The runtime whose topology `agentContext` follows, and the subscription that follows it.
     private var agentContextRuntimeID: ObjectIdentifier?
     private var agentContextObservation: AnyCancellable?
@@ -742,14 +743,14 @@ final class VoiceMuxRootModel: ObservableObject {
     /// The tool calls waiting for the user, for the approval UI.
     let approvals = AgentApprovalCenter()
     /// Runs the agent's tool calls against this model.
-    private(set) lazy var router = VoiceMuxToolRouter(
+    @ObservationIgnored private(set) lazy var router = VoiceMuxToolRouter(
         control: makeAgentControl(),
         policy: agentApprovalPolicy(),
         approvals: approvals,
         redactor: AgentSecretRedactor()
     )
     /// Answers `approvals` for the user, times them out, and cancels them when the conversation ends.
-    private(set) lazy var approvalCoordinator = AgentApprovalCoordinator(
+    @ObservationIgnored private(set) lazy var approvalCoordinator = AgentApprovalCoordinator(
         center: approvals,
         router: router,
         session: agent,
@@ -757,7 +758,7 @@ final class VoiceMuxRootModel: ObservableObject {
     )
 
     /// What the terminal on screen outlines for the agent: the request under review and the tools it runs.
-    private(set) lazy var agentHighlights = AgentHighlightModel(
+    @ObservationIgnored private(set) lazy var agentHighlights = AgentHighlightModel(
         tracker: router.activity,
         approvals: approvalCoordinator,
         screen: { [weak self] in self?.router.control.screen ?? .home },
@@ -765,7 +766,7 @@ final class VoiceMuxRootModel: ObservableObject {
     )
 
     /// Tells VoiceOver what the agent did as each tool call it runs ends.
-    private(set) lazy var agentAnnouncer = AgentActionAnnouncer(tracker: router.activity)
+    @ObservationIgnored private(set) lazy var agentAnnouncer = AgentActionAnnouncer(tracker: router.activity)
 
     /// Shows where an action the agent runs out of sight acts, for the chip that names it
     /// (`AgentOffscreenActivity.show`).
@@ -774,7 +775,7 @@ final class VoiceMuxRootModel: ObservableObject {
     }
 
     /// What the approval cards say, and their answers, for the drawer.
-    private(set) lazy var approvalCards = AgentApprovalCardStore(
+    @ObservationIgnored private(set) lazy var approvalCards = AgentApprovalCardStore(
         center: approvals,
         coordinator: approvalCoordinator,
         session: agent,
@@ -851,8 +852,14 @@ final class VoiceMuxRootModel: ObservableObject {
         )
     }
 
+    /// Counts the focused panes' app changes, which `focusedProfile(for:)` reads so its views follow them.
+    private var focusedPaneAppRevision = 0
+
     /// The app in the session's focused pane, which names its toolbar profile; nil until the pane's app is known.
     func focusedProfile(for session: ActiveTerminalSession) -> String? {
+        // The pane's app lives on the screen model, outside this model's observation; reading the revision makes a
+        // view that asks here redraw when the app changes.
+        _ = focusedPaneAppRevision
         guard case .tmux(let model)? = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] else { return nil }
         return model.focusedPaneApp
     }
@@ -936,7 +943,7 @@ final class VoiceMuxRootModel: ObservableObject {
 
     /// The servers whose tmux can't run the shell history's prompt hook (before 3.2, which refuses the
     /// subscription it bumps): Settings doesn't offer to set it up for them.
-    @Published private(set) var shellHistoryHookUnsupportedServerIDs: Set<SavedServer.ID> = []
+    private(set) var shellHistoryHookUnsupportedServerIDs: Set<SavedServer.ID> = []
 
     func setShellHistoryHookSupport(_ supported: Bool, serverID: SavedServer.ID) {
         if supported {
@@ -3550,7 +3557,7 @@ final class VoiceMuxRootModel: ObservableObject {
                 self?.setShellHistoryHookSupport(supported, serverID: serverID)
             }
             // The toolbar draws from the focused pane's app, so the screen redraws when it changes.
-            screen.onFocusedPaneAppChange = { [weak self] in self?.objectWillChange.send() }
+            screen.onFocusedPaneAppChange = { [weak self] in self?.focusedPaneAppRevision &+= 1 }
             screen.applyPaneAppConfig(tmuxConfigs[serverID])
             screen.setUsesTmuxConfig((library.server(id: serverID) ?? session.target.server).usesTmuxConfig)
             runtime = .tmux(screen)
@@ -3785,7 +3792,7 @@ final class VoiceMuxRootModel: ObservableObject {
     static let useSDKWidgetDefaultsKey = "agent.debug.useSDKWidget"
 
     /// Starts from the stored setting, which a `-agent.debug.useSDKWidget YES` launch argument also sets.
-    @Published private(set) var usesSDKWidget = UserDefaults.standard.bool(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey)
+    private(set) var usesSDKWidget = UserDefaults.standard.bool(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey)
 
     /// Turning the widget on ends a live VoiceMux conversation, so two microphones are never open. The flag is
     /// set first: a VoiceMux launch that comes in while the conversation ends is then refused.

@@ -76,7 +76,7 @@ enum TourCard: String, CaseIterable, Identifiable {
 
 private struct TourSetupPage: View {
     let context: SetupContext
-    @ObservedObject private var model: VoiceMuxRootModel
+    private var model: VoiceMuxRootModel
     @State private var selection = TourCard.composer
     /// Compact in landscape on a phone: the cards turn sideways and shorter, so a whole card shows above Next.
     @Environment(\.verticalSizeClass) private var verticalSizeClass
