@@ -521,6 +521,16 @@ enum SessionReconciliation {
         guard let sessions = discovery.lastSuccessfulSessions else { return !discovery.withholdsSavedSessions }
         return sessions.contains { $0.name == workspace.sessionName }
     }
+
+    /// Whether `serverID`'s first list of sessions is out and its saved sessions wait for it
+    /// (`includesSavedWorkspace`): how many sessions it has isn't known yet, so its row shows no count.
+    static func awaitsFirstList(
+        on serverID: SavedServer.ID,
+        discoveries: [SavedServer.ID: ServerSessionDiscovery]
+    ) -> Bool {
+        guard let discovery = discoveries[serverID] else { return false }
+        return discovery.tmux.lastSuccessfulSessions == nil && discovery.tmux.withholdsSavedSessions
+    }
 }
 
 @MainActor

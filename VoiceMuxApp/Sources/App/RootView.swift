@@ -1657,7 +1657,8 @@ private struct ConnectionLibraryView: View {
                 } label: {
                     ServerLibraryRow(
                         server: server,
-                        sessionCount: workspaces.count,
+                        sessionCount: SessionReconciliation.awaitsFirstList(on: server.id, discoveries: discoveries)
+                            ? nil : workspaces.count,
                         connectedSessionCount: connectedSessionCount(for: server.id),
                         latestWorkspace: latest
                     )
@@ -2548,7 +2549,9 @@ private struct SessionLibraryRow: View {
 
 private struct ServerLibraryRow: View {
     let server: SavedServer
-    let sessionCount: Int
+    /// nil while the server's first list of sessions is out (`SessionReconciliation.awaitsFirstList`): the row
+    /// shows no count until it is known.
+    let sessionCount: Int?
     let connectedSessionCount: Int
     let latestWorkspace: SavedWorkspace?
 
@@ -2570,16 +2573,18 @@ private struct ServerLibraryRow: View {
             Spacer(minLength: 0)
 
             // The session count, as Mail counts a mailbox; VoiceOver reads the whole summary.
-            Text("\(sessionCount)")
-                .font(VoiceMuxFont.callout)
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                .accessibilityLabel(
-                    serverSummary(
-                        sessionCount: sessionCount,
-                        connectedSessionCount: connectedSessionCount,
-                        latestWorkspace: nil
+            if let sessionCount {
+                Text("\(sessionCount)")
+                    .font(VoiceMuxFont.callout)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    .accessibilityLabel(
+                        serverSummary(
+                            sessionCount: sessionCount,
+                            connectedSessionCount: connectedSessionCount,
+                            latestWorkspace: nil
+                        )
                     )
-                )
+            }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())

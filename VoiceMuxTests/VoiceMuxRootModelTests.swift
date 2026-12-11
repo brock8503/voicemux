@@ -127,6 +127,27 @@ final class VoiceMuxRootModelTests: XCTestCase {
         await discoverer.resumeAll(with: ["init"])
     }
 
+    /// A server's row shows no count while its first list is out and its saved sessions wait for it, and its count
+    /// once the list came, failed or took longer than the wait.
+    func testAServersCountIsUnknownOnlyWhileItsFirstListIsHeld() {
+        let serverID = SavedServer.ID()
+        func awaits(_ state: SessionDiscoveryState?) -> Bool {
+            SessionReconciliation.awaitsFirstList(
+                on: serverID,
+                discoveries: state.map { [serverID: ServerSessionDiscovery(tmux: $0)] } ?? [:]
+            )
+        }
+        let held = SessionDiscoveryState.idle.startingRefresh()
+        XCTAssertTrue(awaits(held))
+        XCTAssertFalse(awaits(nil))
+        XCTAssertFalse(awaits(.idle))
+        XCTAssertFalse(awaits(held.releasingSavedSessions()))
+        XCTAssertFalse(awaits(held.failingRefresh()))
+        let listed = held.finishingRefresh(with: tmuxListing(["init"]))
+        XCTAssertFalse(awaits(listed))
+        XCTAssertFalse(awaits(listed.startingRefresh()), "a later refresh keeps the count the last list gave")
+    }
+
     /// A server whose first list is slower than `firstSessionListWait` (one that doesn't answer, or a sign-in that
     /// waits on the user) shows its saved sessions from then, so they can still be tried.
     func testASlowFirstListShowsSavedSessionsAfterTheWait() async throws {
