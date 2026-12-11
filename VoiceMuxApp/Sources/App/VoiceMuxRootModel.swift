@@ -2,542 +2,6 @@ import Combine
 import Foundation
 import SwiftUI
 
-enum SSHPublicKeyInstallDraftError: Error, Equatable, LocalizedError {
-    case invalidHost
-    case invalidPort
-    case invalidUsername
-    case invalidPrivateKey
-
-    var errorDescription: String? {
-        switch self {
-        case .invalidHost:
-            "IP or hostname is required."
-        case .invalidPort:
-            "Port must be a number from 1 to 65535."
-        case .invalidUsername:
-            "Username is required."
-        case .invalidPrivateKey:
-            "Import a valid OpenSSH private key."
-        }
-    }
-}
-
-struct ActiveTerminalSession: Identifiable, Equatable, Sendable {
-    let id: SavedWorkspace.ID
-    var target: SessionTarget
-    var instanceID: UUID
-    var runtimeState: TerminalRuntimeState
-    var automaticReconnectAttemptedSources: Set<TerminalReconnectSource>
-
-    init(
-        target: SessionTarget,
-        instanceID: UUID = UUID(),
-        runtimeState: TerminalRuntimeState = .connecting,
-        automaticReconnectAttemptedSources: Set<TerminalReconnectSource> = []
-    ) {
-        self.id = target.workspace.id
-        self.target = target
-        self.instanceID = instanceID
-        self.runtimeState = runtimeState
-        self.automaticReconnectAttemptedSources = automaticReconnectAttemptedSources
-    }
-
-    mutating func replaceRuntime(source: TerminalReconnectSource) {
-        instanceID = UUID()
-        target.opening = source == .restart ? .create : .attach
-        reconnectRuntime(source: source)
-    }
-
-    /// A reconnect that keeps the runtime, which opens a new connection itself.
-    mutating func reconnectRuntime(source: TerminalReconnectSource) {
-        runtimeState = .reconnecting(source)
-        if !source.isAutomatic {
-            automaticReconnectAttemptedSources.removeAll()
-        }
-    }
-
-    mutating func applyRuntimeState(_ state: TerminalRuntimeState) {
-        runtimeState = state
-        if TerminalRuntimeStateProjection.isRootVisibleConnected(state) {
-            automaticReconnectAttemptedSources.removeAll()
-        }
-    }
-
-    /// A return to the foreground earns a new foreground retry, whatever the last one did.
-    mutating func allowForegroundReconnect() {
-        automaticReconnectAttemptedSources.remove(.foreground)
-    }
-
-    mutating func markAutomaticReconnectAttempted(source: TerminalReconnectSource) -> Bool {
-        guard source.isAutomatic else { return true }
-        return automaticReconnectAttemptedSources.insert(source).inserted
-    }
-}
-
-struct TerminalRuntimeAttemptKey: Hashable, Sendable {
-    let workspaceID: SavedWorkspace.ID
-    let instanceID: UUID
-
-    init(workspaceID: SavedWorkspace.ID, instanceID: UUID) {
-        self.workspaceID = workspaceID
-        self.instanceID = instanceID
-    }
-
-    init(session: ActiveTerminalSession) {
-        self.init(workspaceID: session.id, instanceID: session.instanceID)
-    }
-}
-
-/// Why a runtime attempt stops. Ending the session undoes what VoiceMux left on
-/// the server (its zooms); a replacement leaves it for the new attempt, which
-/// adopts it from tmux's marks on the server.
-enum TerminalRuntimeStopReason: Equatable, Sendable {
-    case sessionEnded
-    case replacedByNewAttempt
-}
-
-/// The screen model behind one active session. The root speaks to it
-/// through these operations; the view builds the shared screen over the model's adapter.
-@MainActor
-enum TerminalRuntime {
-    case tmux(TmuxScreenModel)
-
-    var target: SessionTarget {
-        switch self {
-        case .tmux(let model): model.target
-        }
-    }
-
-    /// True when no connection is open or opening, so the root may replace the model.
-    var isDisconnected: Bool {
-        switch self {
-        case .tmux(let model): model.isDisconnected
-        }
-    }
-
-    /// Where a preview's file is on the server: an absolute path as printed, a relative one in the current
-    /// directory of the pane it was printed in, which tmux reports when asked.
-    func terminalPreviewPathResolver(
-        for candidate: TerminalPreviewCandidate,
-        from surfaceID: UUID
-    ) -> TerminalPreviewSession.PathResolver {
-        switch candidate.target {
-        case .localhost, .web:
-            // Live targets and web addresses carry their destination; the session never invokes this resolver
-            // for them.
-            return { "" }
-        case .file(.absolute(let remotePath)):
-            return { remotePath }
-        case .file(.home):
-            // The preview session resolves a `~/` path against the server's home; it never invokes this.
-            return { "" }
-        case .file(.relative(let path)):
-            let relativePath = TerminalPreviewPath.relative(path)
-            let currentDirectory = switch self {
-            case .tmux(let model): model.paneCurrentDirectory(from: surfaceID)
-            }
-            return { try relativePath.resolved(relativeTo: try await currentDirectory()) }
-        }
-    }
-
-    func handleAppLifecyclePhase(_ phase: GhosttyAppLifecyclePhase) {
-        switch self {
-        case .tmux(let model): model.handleAppLifecyclePhase(phase)
-        }
-    }
-
-    func applyTerminalSettings(_ settings: TerminalSettings) throws {
-        switch self {
-        case .tmux(let model): try model.applyTerminalSettings(settings)
-        }
-    }
-
-    /// The font size the terminal draws at now, where a pinch to resize text starts.
-    var drawnTerminalFontSize: Float32? {
-        switch self {
-        case .tmux(let model): model.drawnTerminalFontSize
-        }
-    }
-
-    /// Draws the terminal at a pinch's font size while it goes on (nil: at its settings again), with no resize.
-    func previewTerminalFontSize(_ fontSize: Float32?) throws {
-        switch self {
-        case .tmux(let model): try model.previewTerminalFontSize(fontSize)
-        }
-    }
-
-    /// Follows the server's tmux config switch: off, its `@voicemux-*` options are neither read nor watched; on,
-    /// they are read at once if the session is attached.
-    func setUsesTmuxConfig(_ isOn: Bool) {
-        switch self {
-        case .tmux(let model): model.setUsesTmuxConfig(isOn)
-        }
-    }
-
-    /// Follows the server's config for the session's panes' apps (`@voicemux-app-format` and its profiles).
-    func applyPaneAppConfig(_ config: TmuxVoiceMuxConfig?) {
-        switch self {
-        case .tmux(let model): model.applyPaneAppConfig(config)
-        }
-    }
-
-    /// Whether the root shows this session; only a shown session draws. A tmux session stays attached
-    /// either way, and its screen claims the viewport once selected.
-    func setSelected(_ selected: Bool) {
-        switch self {
-        case .tmux(let model): model.setSelected(selected)
-        }
-    }
-
-    func stop(_ reason: TerminalRuntimeStopReason) async {
-        switch self {
-        case .tmux(let model): await model.stop(reason)
-        }
-    }
-
-    /// Ends the connection but keeps the terminal on screen for a reconnect; nil when there is nothing to keep.
-    func keepScreenForReconnect() -> GhosttyKeptTerminal? {
-        switch self {
-        case .tmux(let model): model.keepScreenForReconnect()
-        }
-    }
-
-    /// Opens the panes where the kept terminal of the reconnect this runtime replaces had them scrolled. True
-    /// while some pane's rows are still to come; `whenSettled` says when they have come, or stopped coming.
-    func restoreScrollPositions(
-        _ positions: [AnyHashable: GhosttyKeptScrollAnchor],
-        whenSettled: @escaping (GhosttyManagedSurface.AnchorSettlement) -> Void
-    ) -> Bool {
-        switch self {
-        case .tmux(let model): model.restoreScrollPositions(positions, whenSettled: whenSettled)
-        }
-    }
-
-    /// Calls `fitted` once the window on screen is at this client's width and drawn there, and returns why it
-    /// isn't yet; nil, calling nothing, when it is now.
-    func whenFitted(_ fitted: @escaping () -> Void) -> TmuxScreenFit? {
-        switch self {
-        case .tmux(let model): model.whenFitted(fitted)
-        }
-    }
-}
-
-struct ActiveTerminalScreenEntry: Identifiable {
-    let id: SavedWorkspace.ID
-    let instanceID: UUID
-    let runtimeAttemptKey: TerminalRuntimeAttemptKey
-    let presentation: GhosttySurfaceScreenPresentation
-    /// The session's effective settings as they are now; the runtime's own target keeps those it was made with.
-    let terminalSettings: TerminalSettings
-    let runtime: TerminalRuntime
-    let reconnectCarryover: GhosttyReconnectCarryover
-    let attachmentTransferServiceFactory: @Sendable () -> any GhosttyAttachmentTransferService
-    let terminalPreviewClientFactory: @Sendable () -> TerminalPreviewClient?
-    let shellHistory: ShellHistorySource?
-
-    init(
-        session: ActiveTerminalSession,
-        toolbarItems: [InputSurfaceItem],
-        composerItems: [InputSurfaceItem],
-        tmuxConfig: TmuxSessionConfig?,
-        runtime: TerminalRuntime,
-        reconnectCarryover: GhosttyReconnectCarryover,
-        attachmentTransferServiceFactory: @escaping @Sendable () -> any GhosttyAttachmentTransferService,
-        terminalPreviewClientFactory: @escaping @Sendable () -> TerminalPreviewClient?,
-        shellHistory: ShellHistorySource? = nil
-    ) {
-        self.shellHistory = shellHistory
-        self.id = session.id
-        self.instanceID = session.instanceID
-        self.runtimeAttemptKey = TerminalRuntimeAttemptKey(session: session)
-        self.presentation = GhosttySurfaceScreenPresentation(
-            workspaceID: session.target.workspace.id,
-            sessionName: session.target.workspace.sessionName,
-            serverName: session.target.server.displayName,
-            terminalTheme: session.target.terminalSettings.theme,
-            toolbarItems: toolbarItems,
-            composerItems: composerItems,
-            tmuxConfig: tmuxConfig,
-            loadingTitle: TerminalRuntimeStatusPresentation.projection(
-                for: session.runtimeState
-            ).loadingTitle ?? TerminalRuntimeStatusPresentation.defaultLoadingTitle,
-            runtimeState: session.runtimeState,
-            terminalWidthFactor: session.target.terminalSettings.terminalWidthFactor,
-            pinchResizesText: session.target.terminalSettings.pinchResizesText
-        )
-        self.terminalSettings = session.target.terminalSettings
-        self.runtime = runtime
-        self.reconnectCarryover = reconnectCarryover
-        self.attachmentTransferServiceFactory = attachmentTransferServiceFactory
-        self.terminalPreviewClientFactory = terminalPreviewClientFactory
-    }
-}
-
-/// One backend's discovery on one server.
-struct SessionDiscoveryState: Equatable {
-    enum Phase: Equatable {
-        case idle
-        case loading
-        case loaded
-        case failed
-    }
-
-    static let idle = SessionDiscoveryState(
-        phase: .idle,
-        lastSuccessfulSessions: nil,
-        hostKeyChallenge: nil,
-        problem: nil,
-        executablePath: nil
-    )
-
-    let phase: Phase
-    let lastSuccessfulSessions: [DiscoveredSession]?
-    let hostKeyChallenge: SSHHostKeyTrustChallenge?
-    /// Why the last refresh failed, when it was the backend's program on the server.
-    let problem: BackendProblem?
-    /// Where the last refresh found the backend's program, when it listed its sessions.
-    let executablePath: String?
-    /// Why the last refresh failed, when it wasn't the backend's program or the host key.
-    var failure: ServerCheckFailure? = nil
-    /// The backend's first refresh runs and, for at most `VoiceMuxRootModel.firstSessionListWait`, its saved
-    /// sessions wait for it (`SessionReconciliation.includesSavedWorkspace`).
-    var withholdsSavedSessions = false
-
-    var sessions: [DiscoveredSession] {
-        lastSuccessfulSessions ?? []
-    }
-
-    var sessionNames: [String] {
-        sessions.map(\.name)
-    }
-
-    var isLoading: Bool {
-        phase == .loading
-    }
-
-    func startingRefresh() -> Self {
-        Self(
-            phase: .loading,
-            lastSuccessfulSessions: lastSuccessfulSessions,
-            hostKeyChallenge: nil,
-            problem: nil,
-            executablePath: nil,
-            withholdsSavedSessions: lastSuccessfulSessions == nil
-        )
-    }
-
-    /// The first refresh took longer than its saved sessions wait: they show while it runs.
-    func releasingSavedSessions() -> Self {
-        var state = self
-        state.withholdsSavedSessions = false
-        return state
-    }
-
-    func finishingRefresh(with listing: SessionListing) -> Self {
-        Self(
-            phase: .loaded,
-            lastSuccessfulSessions: listing.sessions,
-            hostKeyChallenge: nil,
-            problem: nil,
-            executablePath: listing.executablePath
-        )
-    }
-
-    func failingRefresh(
-        hostKeyChallenge: SSHHostKeyTrustChallenge? = nil,
-        problem: BackendProblem? = nil,
-        failure: ServerCheckFailure = .other
-    ) -> Self {
-        Self(
-            phase: .failed,
-            lastSuccessfulSessions: lastSuccessfulSessions,
-            hostKeyChallenge: hostKeyChallenge,
-            problem: problem,
-            executablePath: nil,
-            failure: hostKeyChallenge == nil && problem == nil ? failure : nil
-        )
-    }
-
-    func cancellingRefresh() -> Self {
-        guard let lastSuccessfulSessions else { return .idle }
-        return Self(
-            phase: .loaded,
-            lastSuccessfulSessions: lastSuccessfulSessions,
-            hostKeyChallenge: nil,
-            problem: nil,
-            executablePath: nil
-        )
-    }
-
-    /// A session that just opened exists and runs, whatever the last list said.
-    func confirmingExistingSession(named sessionName: String) -> Self {
-        guard var lastSuccessfulSessions else { return self }
-        let running = DiscoveredSession(name: sessionName, isRunning: true)
-        if let index = lastSuccessfulSessions.firstIndex(where: { $0.name == sessionName }) {
-            guard !lastSuccessfulSessions[index].isRunning else { return self }
-            lastSuccessfulSessions[index] = running
-        } else {
-            lastSuccessfulSessions.append(running)
-        }
-        return Self(
-            phase: phase,
-            lastSuccessfulSessions: lastSuccessfulSessions,
-            hostKeyChallenge: hostKeyChallenge,
-            problem: problem,
-            executablePath: executablePath,
-            failure: failure
-        )
-    }
-}
-
-/// A server id that isn't in the library, as when it was deleted meanwhile.
-enum SavedServerLookupError: Error, Equatable {
-    case notFound
-}
-
-/// Why a server's sessions couldn't be listed, for a reason that isn't tmux's or the host key's.
-enum ServerCheckFailure: Equatable, Sendable {
-    /// Nothing answered at the server's address.
-    case unreachable
-    /// Nothing answered, and the phone has no usable network.
-    case offline
-    /// The server turned the saved credentials down.
-    case authentication
-    /// The connection failed some other way.
-    case other
-
-    init(_ error: any Error) {
-        switch GhosttyTerminalDisconnectReasonClassifier.transportStartFailure(error).kind {
-        case .serverUnreachable: self = .unreachable
-        case .authentication: self = .authentication
-        default: self = .other
-        }
-    }
-
-    /// Unreachable reads as offline when the phone has no usable network.
-    func markingOffline(isNetworkUsable: Bool) -> Self {
-        self == .unreachable && !isNetworkUsable ? .offline : self
-    }
-}
-
-/// Discovery on one server.
-struct ServerSessionDiscovery: Equatable {
-    static let idle = ServerSessionDiscovery(tmux: .idle)
-
-    var tmux: SessionDiscoveryState
-
-    subscript(backend: SessionBackend) -> SessionDiscoveryState {
-        get {
-            switch backend {
-            case .tmux: tmux
-            }
-        }
-        set {
-            switch backend {
-            case .tmux: tmux = newValue
-            }
-        }
-    }
-
-    var hostKeyChallenge: SSHHostKeyTrustChallenge? {
-        tmux.hostKeyChallenge
-    }
-
-    var isLoading: Bool {
-        tmux.isLoading
-    }
-
-    var isIdle: Bool {
-        tmux.phase == .idle
-    }
-
-    /// Whether the server's sessions haven't been listed: discovery hasn't run, or a cancelled refresh ended
-    /// before its result.
-    var hasIdleBackend: Bool {
-        tmux.phase == .idle
-    }
-
-    func mapping(_ transform: (SessionDiscoveryState) -> SessionDiscoveryState) -> Self {
-        Self(tmux: transform(tmux))
-    }
-
-    var notices: ServerDiscoveryNotices {
-        if let hostKeyChallenge {
-            return ServerDiscoveryNotices(hostKey: hostKeyChallenge, checkFailed: false, backendProblems: [:])
-        }
-        let checkFailed = tmux.phase == .failed && tmux.problem == nil
-        var backendProblems: [SessionBackend: BackendProblem] = [:]
-        if tmux.phase == .failed {
-            backendProblems[.tmux] = tmux.problem
-        }
-        return ServerDiscoveryNotices(
-            hostKey: nil,
-            checkFailed: checkFailed,
-            backendProblems: backendProblems,
-            checkFailure: checkFailed ? tmux.failure ?? .other : nil
-        )
-    }
-}
-
-/// What a server's discovery has to say, each where it applies: a host key to review at the top of the
-/// server page, a server that couldn't be checked after its saved sessions, and a backend's own problem on
-/// that backend's saved sessions and where its path is set. A backend missing from a server where none of its
-/// sessions is saved shows nowhere on the server page: most servers have only one of the two.
-struct ServerDiscoveryNotices: Equatable {
-    static let none = ServerDiscoveryNotices(hostKey: nil, checkFailed: false, backendProblems: [:])
-
-    /// Nothing on the server can be checked until it's reviewed.
-    let hostKey: SSHHostKeyTrustChallenge?
-    /// Neither backend could be checked, for a reason that isn't either backend's: the server didn't answer,
-    /// signing in failed, or the connection dropped.
-    let checkFailed: Bool
-    let backendProblems: [SessionBackend: BackendProblem]
-    /// Why the server couldn't be checked, when `checkFailed`.
-    var checkFailure: ServerCheckFailure? = nil
-
-    /// Nothing that can run was found for either backend, on Automatic or at the path set.
-    var isNeitherBackendInstalled: Bool {
-        backendProblems[.tmux]?.isNotFound == true
-    }
-
-    /// No session on the server could be listed.
-    var isServerUnchecked: Bool {
-        hostKey != nil || checkFailed
-    }
-
-    /// Whether the server page shows a backend's problem: on that backend's saved sessions, or as one line when
-    /// neither backend is installed.
-    func showsBackendProblem(savedBackends: Set<SessionBackend>) -> Bool {
-        isNeitherBackendInstalled || backendProblems.keys.contains(where: savedBackends.contains)
-    }
-}
-
-enum SessionReconciliation {
-    /// Hides a saved session once its backend's discovery succeeds without listing it, and while the backend's
-    /// first discovery runs, for up to `VoiceMuxRootModel.firstSessionListWait`: until then nothing says the
-    /// session still exists, and one tmux lost (to a crash, or killed from elsewhere) would show, and count on its
-    /// server's row, only to drop out when the list came. A backend whose discovery hasn't run, failed, or is slower
-    /// than that shows them all, to try. Each backend's discovery says nothing about the other's sessions.
-    static func includesSavedWorkspace(
-        _ workspace: SavedWorkspace,
-        discoveries: [SavedServer.ID: ServerSessionDiscovery]
-    ) -> Bool {
-        guard let discovery = discoveries[workspace.serverID]?[workspace.backend] else { return true }
-        guard let sessions = discovery.lastSuccessfulSessions else { return !discovery.withholdsSavedSessions }
-        return sessions.contains { $0.name == workspace.sessionName }
-    }
-
-    /// Whether `serverID`'s first list of sessions is out and its saved sessions wait for it
-    /// (`includesSavedWorkspace`): how many sessions it has isn't known yet, so its row shows no count.
-    static func awaitsFirstList(
-        on serverID: SavedServer.ID,
-        discoveries: [SavedServer.ID: ServerSessionDiscovery]
-    ) -> Bool {
-        guard let discovery = discoveries[serverID] else { return false }
-        return discovery.tmux.lastSuccessfulSessions == nil && discovery.tmux.withholdsSavedSessions
-    }
-}
-
 @MainActor
 @Observable
 final class VoiceMuxRootModel {
@@ -637,7 +101,7 @@ final class VoiceMuxRootModel {
         case failed(String)
     }
 
-    private(set) var state: State = .loading {
+    var state: State = .loading {
         didSet {
             reconcileRuntimeSelection()
             refreshAgentContext()
@@ -649,13 +113,17 @@ final class VoiceMuxRootModel {
             }
         }
     }
+
     private(set) var connectionSetup: ConnectionSetupState?
+
     /// The open setup is the setup wizard's, which shows its own fields.
     private(set) var isConnectionSetupInWizard = false
+
     private(set) var library: ConnectionLibrarySnapshot = .empty
+
     /// This device's settings layer: its overrides (`overriddenKeys`) and the device-only settings. What a
     /// session uses is `effectiveTerminalSettings(serverID:)`, which adds the server's tmux options.
-    private(set) var terminalSettings: TerminalSettings = .default {
+    var terminalSettings: TerminalSettings = .default {
         didSet {
             if terminalSettings.shellHistoryLimit != oldValue.shellHistoryLimit {
                 for cache in shellHistoryCaches.values { cache.historyLimit = terminalSettings.shellHistoryLimit }
@@ -678,26 +146,35 @@ final class VoiceMuxRootModel {
             }
         }
     }
+
     private(set) var terminalSettingsSaveFailed = false
+
     /// Each server's `@voicemux-*` tmux options, parsed, by server ID: the cached ones until the session's first
     /// read, then the live ones. A server that opts out (`usesTmuxConfig` off) has none.
     private(set) var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
         didSet { followOnScreenTerminalSettings() }
     }
+
     /// This device's shortcuts, which the toolbar's device additions name; `setDeviceShortcuts` follows the
     /// shortcut store.
     private(set) var deviceShortcuts: [Shortcut] = []
+
     /// The tmux aliases hidden from the palette on this device, as the shortcut store keys them; the agent skips
     /// them. `setTmuxHiddenAliasKeys` follows the store.
     private(set) var tmuxHiddenAliasKeys: [String] = []
+
     /// The tmux config cache's writes, run one after another so a delete never lands before an earlier save.
     private var tmuxConfigCacheWrites: Task<Void, Never>?
+
     /// The spelling words each server's tmux config gives the composers.
     let composerWords: TmuxComposerWords
+
     /// Whether each workspace's window was split when last seen, which a cold attach is sized by.
     private let windowSplitMemory: TmuxWindowSplitMemory
+
     /// Each server's words file being read, by the path it was asked for.
     private var wordsFileLoads: [UUID: (path: String, task: Task<Void, Never>)] = [:]
+
     private(set) var activeSessions: [ActiveTerminalSession] = [] {
         didSet {
             refreshAgentContext()
@@ -705,34 +182,50 @@ final class VoiceMuxRootModel {
             rememberShownServer()
         }
     }
+
     /// The server of the session last on screen, in memory only; `lastShownServerID` reads it.
     private var lastShownServerRecord: SavedServer.ID?
+
     private(set) var isSetupActionInProgress = false
+
     private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
 
     /// The agent conversation, which outlives switching sessions and screens.
     let agent: AgentSession
+
     /// The message composer, shared by every session. Its dictation hands the microphone to the agent's voice.
     let composer: GhosttyComposerModel
+
     /// Keeps `composer`'s draft across launches for the pane on screen; nil when the dependencies keep no drafts.
     let composerDrafts: ComposerDraftPersistence?
+
     /// The runtime whose pane `composerDrafts` follows, and the subscription that follows it.
     private var composerDraftRuntimeID: ObjectIdentifier?
+
     private var composerDraftObservation: AnyCancellable?
+
     /// Hands the microphone between `composer`'s dictation and the agent's voice conversation.
     let agentAudio: AgentAudioCoordinator
+
     /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
     private(set) var agentConfiguration: AgentConfiguration?
+
     /// Where the user is, as the agent is told: at a conversation's start and, while one is live, on each change.
     private(set) var agentContext: AgentContextSnapshot = .home
+
     /// The runtime whose topology `agentContext` follows, and the subscription that follows it.
     private var agentContextRuntimeID: ObjectIdentifier?
+
     private var agentContextObservation: AnyCancellable?
+
     /// What the current conversation knows of `agentContext`: set at its start, advanced by each update.
     private var agentContextTold: AgentContextSnapshot?
+
     /// The newest context update, which the next one waits for.
     private var agentContextPush: Task<Void, Never>?
+
     private var agentPhaseObservation: AnyCancellable?
+
     /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the agent's router, policy and highlights read, from the
     /// dependencies; none in Release.
     private var agentTestEnvironment: [String: String] {
@@ -742,8 +235,10 @@ final class VoiceMuxRootModel {
         [:]
 #endif
     }
+
     /// The tool calls waiting for the user, for the approval UI.
     let approvals = AgentApprovalCenter()
+
     /// Runs the agent's tool calls against this model.
     @ObservationIgnored private(set) lazy var router = VoiceMuxToolRouter(
         control: makeAgentControl(),
@@ -751,6 +246,7 @@ final class VoiceMuxRootModel {
         approvals: approvals,
         redactor: AgentSecretRedactor()
     )
+
     /// Answers `approvals` for the user, times them out, and cancels them when the conversation ends.
     @ObservationIgnored private(set) lazy var approvalCoordinator = AgentApprovalCoordinator(
         center: approvals,
@@ -964,6 +460,7 @@ final class VoiceMuxRootModel {
 
     /// Each session's last screen and held input across reconnects, which replace its screen.
     private var reconnectCarryovers: [SavedWorkspace.ID: GhosttyReconnectCarryover] = [:]
+
     /// The pinch to resize text going on: its session, the size it started at, and the size it shows.
     private var textPinch: (id: SavedWorkspace.ID, start: Float32, shown: Float32)?
 
@@ -975,28 +472,44 @@ final class VoiceMuxRootModel {
     }
 
     private let dependencies: VoiceMuxAppDependencies
+
     private let preparedTransportCoordinator: VoiceMuxPreparedTransportCoordinator
+
     private let librarySSHPrewarmCoordinator: VoiceMuxLibrarySSHPrewarmCoordinator
+
     private let terminalScreenModelFactory: TerminalScreenModelFactory
+
     private var terminalRuntimes: [TerminalRuntimeAttemptKey: TerminalRuntime] = [:]
+
     private var currentAppLifecyclePhase: GhosttyAppLifecyclePhase?
+
     /// Set on going to the background, cleared by the connection check on return.
     private var hasBeenInBackground = false
+
     /// Sessions that went to the background and have not had their foreground retry since. A retry started in
     /// the background can still be connecting when the app returns, so the runtime has no failure to report
     /// then; when it fails later, the foreground retry it is owed is made instead.
     private var foregroundReconnectOwed: Set<SavedWorkspace.ID> = []
+
     /// What happened around reconnects, for Settings' "Copy reconnect log".
     let reconnectLog: VoiceMuxReconnectLog
+
     /// Where the tmux config's reloads are logged; tests read their own.
     private let logger: VoiceMuxLogger
+
     private let networkPathObserver: any VoiceMuxNetworkPathObserving
+
     private var currentSetupID: UUID?
+
     private var activeSetupAction: SetupAction?
+
     private var editServerTrustSnapshot: EditServerTrustSnapshot?
+
     private var sessionRefreshes: [SavedServer.ID: SessionRefresh] = [:]
+
     /// A refresh waiting out a burst of tmux saying the server's sessions changed (`tmuxSessionsChanged`).
     private var sessionsChangedRefreshes: [SavedServer.ID: Task<Void, Never>] = [:]
+
     // Keep the user's order across library reloads, including reads started before a move.
 
     /// `makeNetworkPathObserver` gets what to run when the path changes and is usable; by default the device's.
@@ -3311,7 +2824,7 @@ final class VoiceMuxRootModel {
         }
     }
 
-    private func target(
+    func target(
         server: SavedServer,
         workspace: SavedWorkspace,
         sshAuth: ResolvedSSHAuth
@@ -3798,6 +3311,7 @@ final class VoiceMuxRootModel {
     }
 
 #if DEBUG
+
     /// Whether the ElevenLabs SDK widget stands in for VoiceMux's own agent UI. Developer reference only.
     static let useSDKWidgetDefaultsKey = "agent.debug.useSDKWidget"
 
