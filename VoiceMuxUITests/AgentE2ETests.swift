@@ -227,8 +227,10 @@ final class AgentE2ETests: AgentUITestCase {
         let settings = app.buttons["library.settings"]
         XCTAssertTrue(settings.waitForExistence(timeout: navigation))
         settings.tap()
+        // The theme sits below Settings' setup rows and Font, off screen, where the form hasn't made it yet.
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: navigation))
         let dracula = app.buttons["Dracula"]
-        XCTAssertTrue(dracula.waitForExistence(timeout: navigation))
+        XCTAssertTrue(scrollSettings { isTappableInSettings(dracula) }, "no Dracula theme in Settings")
         dracula.tap()
         XCTAssertTrue(app.staticTexts["Dracula"].firstMatch.waitForExistence(timeout: inDrawer))
         app.navigationBars.buttons.firstMatch.tap()
