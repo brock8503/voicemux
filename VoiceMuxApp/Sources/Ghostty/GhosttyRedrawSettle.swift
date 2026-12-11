@@ -134,10 +134,10 @@ struct GhosttyRedrawSettle {
     /// opened, and the hold over the rest of it after the render hold's timeout. A hold whose caps a timeout moved
     /// ends by then (from the earlier of the block's begin and the hold's start), on every path (armed, quiet, synced, cap).
     static let totalFreezeCap: Duration = .seconds(3)
-    /// When a `paneSwitch` or `anchorSearch` hold ends at the latest, unless the switch waits for the reprint.
+    /// When a `paneSwitch` or `anchorSearch` hold ends at the latest, unless the switch waits for a reprint or a size.
     static let shortCap: Duration = .milliseconds(500)
-    /// How long a switch's hold waits for the reprint of a pane tmux resized for the switch to begin, counted from its
-    /// start or the size's arrival. pi's began 800 ms after the tap on a phone, later than a resize's usually does.
+    /// How long a switch's hold waits for the reprint of a pane tmux resized for the switch to begin, from its start
+    /// or the size's arrival, or for the size of one that won't reprint. pi's began 800 ms after a tap on a phone.
     static let switchOutputWait: Duration = .seconds(1)
     /// A full-screen program's repaint that reached the pane's bottom (`TmuxClearScanner`) is whole once its output pauses this long: it
     /// draws every row at once, unlike Ink's paced reprint (`noteFullScreenRepaintDrawn`).
@@ -207,7 +207,8 @@ struct GhosttyRedrawSettle {
     /// The pane's changes aren't counted until its program's first output (`noteProgramOutput`): a switch's
     /// recapture of the pane isn't its reprint.
     private var awaitsProgramOutput = false
-    /// A switch's hold waits for tmux's size for the arriving pane, which a `rearm` brings, before the reprint.
+    /// A switch's hold waits for tmux's size for the arriving pane: a `rearm` brings it before the reprint, or, for a
+    /// pane that won't reprint, `noteSwitchSize`, which a slow link brings a round trip after the switch.
     private var awaitsSwitchSize = false
     /// tmux paused the arriving pane during a switch's hold, and hasn't continued it (`noteOutputPaused`): the pane
     /// shows its screen from before the pause, at the width it had in the split, until the recapture is in.
@@ -270,6 +271,7 @@ struct GhosttyRedrawSettle {
         guard waitsForReprint else {
             if let placeBy { return placedAt.map { $0 + Self.placeDelay } ?? placeBy }
             if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
+            if awaitsSwitchSize { return sizedAt.map { $0 + Self.placeDelay } ?? start + Self.switchOutputWait }
             let quiet = min(lastActivity + Self.quietWindow, start + Self.shortCap)
             return sizedAt.map { min(quiet, $0 + Self.placeDelay) } ?? quiet
         }
@@ -356,10 +358,8 @@ struct GhosttyRedrawSettle {
         awaitsRecapture = false
         recapturedAt = nil
         sawPause = false
-        if cause == .paneSwitch, awaitsReprint {
-            awaitSwitchReprint()
-            awaitsSwitchSize = awaitsSize
-        }
+        if cause == .paneSwitch, awaitsReprint { awaitSwitchReprint() }
+        awaitsSwitchSize = cause == .paneSwitch && awaitsSize
         return true
     }
 

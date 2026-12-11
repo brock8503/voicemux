@@ -1368,7 +1368,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// Opens the seeded session on the simulated server with `redraw`'s modes (any list, even empty, makes the
     /// server follow the app's size), each pane printing `scrollback` lines, and waits `settle` seconds for them.
     @MainActor
-    private func launch(
+    func launch(
         redraw: String, scrollback: Int = 0, panes: [Int] = [0], zoomed: Bool = false, settle: TimeInterval = 4
     ) {
         let paneList = panes.map(String.init).joined(separator: ",")
@@ -1423,7 +1423,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// The index of the window's current pane (in the menu's order), as the navigation menu marks it; the menu is
     /// closed again by going to that pane.
     @MainActor
-    private func currentPaneIndex() -> Int? {
+    func currentPaneIndex() -> Int? {
         app.buttons["terminal.navigation"].tap()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
@@ -1442,7 +1442,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
 
     /// Goes to the window's pane at `index` (in the menu's order) through the navigation menu.
     @MainActor
-    private func goToPane(at index: Int, in windowName: String = "window-0") {
+    func goToPane(at index: Int, in windowName: String = "window-0") {
         app.buttons["terminal.navigation"].tap()
         let window = app.buttons["terminal.navigation.window.\(windowName)"]
         XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
@@ -1509,13 +1509,13 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
 
     /// The newest log event's number, to read what comes after it.
     @MainActor
-    private func eventMark() throws -> Int {
+    func eventMark() throws -> Int {
         try readKeptEvents().last?.number ?? 0
     }
 
     /// Waits for the first `name` event after `since` that `matches`, and returns it.
     @MainActor
-    private func waitForEvent(
+    func waitForEvent(
         _ name: String,
         since mark: Int = 0,
         where matches: (Event) -> Bool = { _ in true },
