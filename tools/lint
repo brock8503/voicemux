@@ -86,8 +86,9 @@ PY
 
 # Lints and compares with the baseline. SwiftLint's own --baseline matches on the reason text, which for the size
 # and complexity rules holds the current count, so shrinking an oversized function would count as new. Here
-# those rules match on rule, file and the line they point at, and pass while the count is at most the
-# baseline's; other rules match as SwiftLint does, on rule, file, reason and line text.
+# those rules match on rule and the line they point at, and pass while the count is at most the baseline's;
+# other rules match on rule, reason and line text. Neither depends on the file, so moving code to a new file
+# keeps its baselined violations; file_length alone is per file, so a new file must be within the limit.
 check() {
   local json
   json="$(mktemp)"
@@ -122,31 +123,43 @@ def count(reason):
 
 
 def key(rule, path, reason, line_text):
+    # file_length is per file. Every other rule matches by its line, first in the same file and then, for code
+    # that moved, in any file, so a move to a new file keeps the violations the baseline already lists.
     if rule == "file_length":
-        return (rule, path)
-    if rule in measured:
-        return (rule, path, line_text.strip())
-    return (rule, path, reason, line_text.strip())
+        return (rule, path), None
+    line_key = (rule, line_text.strip()) if rule in measured else (rule, reason, line_text.strip())
+    return (path,) + line_key, line_key
 
 
-allowed = collections.defaultdict(list)
+entries = []
+by_file = collections.defaultdict(list)
+by_line = collections.defaultdict(list)
 for entry in baseline:
     v = entry["violation"]
-    path = v["location"]["file"]
-    allowed[key(v["ruleIdentifier"], path, v["reason"], entry.get("text", ""))].append(count(v["reason"]))
+    file_key, line_key = key(v["ruleIdentifier"], v["location"]["file"], v["reason"], entry.get("text", ""))
+    entries.append({"count": count(v["reason"]), "used": False})
+    by_file[file_key].append(len(entries) - 1)
+    if line_key:
+        by_line[line_key].append(len(entries) - 1)
 
-new = []
+
+def take(candidates, now):
+    for i in candidates:
+        e = entries[i]
+        if not e["used"] and (e["count"] is None or now is None or now <= e["count"]):
+            e["used"] = True
+            return True
+    return False
+
+
+pending = []
 for v in current:
     path = v["file"].replace(root, "")
-    k = key(v["rule_id"], path, v["reason"], text(path, v["line"] or 0))
-    room = allowed.get(k)
+    file_key, line_key = key(v["rule_id"], path, v["reason"], text(path, v["line"] or 0))
     now = count(v["reason"])
-    if room:
-        fits = [c for c in room if c is None or now is None or now <= c]
-        if fits:
-            room.remove(fits[0])
-            continue
-    new.append(v)
+    if not take(by_file.get(file_key, []), now):
+        pending.append((v, line_key, now))
+new = [v for v, line_key, now in pending if not (line_key and take(by_line.get(line_key, []), now))]
 
 for v in new:
     print(f"{v['file']}:{v['line']}:{v['character'] or 1}: error: {v['reason']} ({v['rule_id']})")
