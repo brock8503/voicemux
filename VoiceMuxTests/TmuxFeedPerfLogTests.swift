@@ -13,8 +13,9 @@ final class TmuxFeedPerfLogTests: TmuxControllerTestCase {
         settings.setDetailed(true)
         defer { settings.setDetailed(wasDetailed) }
         let harness = try await readyController(
-            listWindowsBody: Self.windowRecord(id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0",
-                                               visibleLayout: "b7dd,83x44,0,0,0", name: "window-0"),
+            listWindowsBody: Self.windowRecord(
+                id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", name: "window-0"
+            ),
             expectedPaneCount: 1
         )
         let store = VoiceMuxLogger.shared.store

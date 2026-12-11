@@ -10,7 +10,7 @@ import XCTest
 final class TmuxControlModeFuzzTests: TmuxControllerTestCase {
     static let marker = "FUZZCONTENT-9d1e"
     static let onePane = windowRecord(
-        id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", visibleLayout: "b7dd,83x44,0,0,0",
+        id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0",
         name: "window-0"
     )
 

@@ -15,8 +15,9 @@ final class TmuxHistoryCaptureLimitTests: TmuxControllerTestCase {
     func testAnOversizedHistoryCaptureIsRetriedWithFewerRows() async throws {
         let states = StateLog()
         let harness = try await hydratingController(
-            listWindowsBody: Self.windowRecord(id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0",
-                                               visibleLayout: "b7dd,83x44,0,0,0", name: "window-0"),
+            listWindowsBody: Self.windowRecord(
+                id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", name: "window-0"
+            ),
             expectedPaneCount: 1,
             callbacks: .init(onState: { states.append("\($0)") })
         )

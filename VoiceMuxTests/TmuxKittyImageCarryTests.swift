@@ -9,7 +9,7 @@ import XCTest
 @MainActor
 final class TmuxKittyImageCarryTests: TmuxControllerTestCase {
     static let window = windowRecord(
-        id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", visibleLayout: "b7dd,83x44,0,0,0",
+        id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0",
         name: "window-0"
     )
 

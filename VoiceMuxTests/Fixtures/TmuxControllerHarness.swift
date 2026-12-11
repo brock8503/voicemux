@@ -254,16 +254,18 @@ class TmuxControllerTestCase: XCTestCase {
         name: "window-0"
     )
 
+    /// A window as `list-windows` reports it. An unzoomed window shows its whole layout, which is the default for
+    /// `visibleLayout`.
     static func windowRecord(
         id: Int,
         active: Bool,
         paneID: Int,
         layout: String,
-        visibleLayout: String,
+        visibleLayout: String? = nil,
         name: String
     ) -> String {
         "$42 @\(id) \(active ? 1 : 0) %\(paneID) 83 44 "
-            + "\(layout) \(visibleLayout) \(name)\n"
+            + "\(layout) \(visibleLayout ?? layout) \(name)\n"
     }
 }
 

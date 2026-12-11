@@ -77,9 +77,9 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
     }
 
     private static let threeWindows =
-        windowRecord(id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", visibleLayout: "b7dd,83x44,0,0,0", name: "window-0")
-        + windowRecord(id: 3, active: false, paneID: 3, layout: "b7e0,83x44,0,0,3", visibleLayout: "b7e0,83x44,0,0,3", name: "logs")
-        + windowRecord(id: 4, active: false, paneID: 4, layout: "b7e1,83x44,0,0,4", visibleLayout: "b7e1,83x44,0,0,4", name: "build")
+        windowRecord(id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", name: "window-0")
+        + windowRecord(id: 3, active: false, paneID: 3, layout: "b7e0,83x44,0,0,3", name: "logs")
+        + windowRecord(id: 4, active: false, paneID: 4, layout: "b7e1,83x44,0,0,4", name: "build")
 
     func testSelectLayoutSendsEachPresetsTmuxName() async throws {
         let h = try await readyController(listWindowsBody: Self.threePaneZoomedWindow, expectedPaneCount: 3)
@@ -160,7 +160,7 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
     }
 
     private static let renamedWindow = windowRecord(
-        id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", visibleLayout: "b7dd,83x44,0,0,0", name: "editor"
+        id: 0, active: true, paneID: 0, layout: "b7dd,83x44,0,0,0", name: "editor"
     )
 
     /// GhosttyKit goes on reporting the session's old name after a rename: each later topology of the same session
