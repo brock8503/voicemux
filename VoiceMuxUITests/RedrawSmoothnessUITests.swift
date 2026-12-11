@@ -950,13 +950,11 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         attachment.name = "attach"
         attachment.lifetime = .keepAlways
         add(attachment)
-        // The screen's first measurement can come before its bars and change once, which sends a size of its own.
         let policies = events.filter { $0.name == "clientSize.policy" }
         XCTAssertFalse(policies.isEmpty, "no size policy: \(attach)")
         XCTAssertEqual(policies.filter { $0["split"] != "0" }.count, 0, "the attach went by a split: \(attach)")
-        XCTAssertLessThanOrEqual(
-            events.filter { $0.name == "clientSize.sent" }.count, 1, "the zoom sent the tall size after the attach: \(attach)"
-        )
+        let sent = events.filter { $0.name == "clientSize.sent" }.count
+        XCTAssertEqual(sent, 0, "the attach sent a size after the one it attached at: \(attach)")
     }
 
     /// A session last seen zoomed whose window is now split attaches tall and goes to the rows shown once tmux
@@ -1674,16 +1672,16 @@ extension RedrawSmoothnessUITests {
         app.launchEnvironment["VOICEMUX_UI_TEST_AGENT_SCRIPT"] = "live-on-start"
         app.launchEnvironment["VOICEMUX_UI_TEST_DOCKED_LAUNCH"] = "1"
         launch(redraw: "reprint_on_resize", scrollback: 100)
-        // The launch sends tmux one client size, once the screen settles, and no other; with the tall screen, the
-        // attach's rows shown (the window may be split until tmux's topology says) and then the tall rows, once.
+        // The attach goes at the rows shown, once the screen has laid out (the window may be split until tmux's
+        // topology says), so the launch sends tmux at most one client size: the tall rows, once, if they differ.
         let launched = try readEvents()
         XCTAssertEqual(launched.first?.number, 1, "the log events probe dropped the launch's first events")
         let launchSizes = launched.filter { $0.name == "clientSize.sent" }
         let policy = try XCTUnwrap(launched.last("clientSize.policy"), "no client size policy was logged")
         let shown = try XCTUnwrap(policy["visible_rows"], "the policy has no shown rows")
         let tall = try XCTUnwrap(policy["rows"], "the policy has no rows")
-        XCTAssertEqual(launchSizes.map { $0["rows"] ?? "?" }, shown == tall ? [tall] : [shown, tall],
-                       "the launch didn't send the rows shown and then the tall rows: \(launchSizes.map(\.fields))")
+        XCTAssertEqual(launchSizes.map { $0["rows"] ?? "?" }, shown == tall ? [] : [tall],
+                       "the launch didn't send only the tall rows: \(launchSizes.map(\.fields))")
         XCTAssertEqual(Set(launchSizes.map { $0["cols"] ?? "?" }), [policy["cols"] ?? "-"],
                        "the launch's sizes aren't all the policy's columns: \(launchSizes.map(\.fields))")
         let rows = try readRows()

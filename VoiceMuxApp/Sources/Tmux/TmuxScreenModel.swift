@@ -385,10 +385,12 @@ final class TmuxScreenModel: ObservableObject {
             ) else {
                 return
             }
+            let isFirstMeasurement = session?.viewportMeasurement == nil
             session?.updateViewportMeasurement(measurement)
             guard !isPreviewingTerminalFontSize || initialViewport == nil else { return }
             let policy = clientSizePolicy(for: measurement, viewportHeight: size.height)
             if initialViewport == nil {
+                guard !isFirstMeasurement else { return connectAfterLayout() }
                 connect(viewport: Self.viewport(measurement.controlViewport, size: policy.clientSize))
             } else {
                 _ = submitClientSizeIfChanged(policy.clientSize, claimActiveViewport: claimActiveViewport)
@@ -396,6 +398,19 @@ final class TmuxScreenModel: ObservableObject {
         } catch {
             startupFailure = String(describing: error)
             report(.disconnected(Self.initialViewportFailureReason))
+        }
+    }
+
+    /// The screen lays its terminal out a row of the measured cell height below its top bar, so a first measurement,
+    /// taken before it had one, is rows taller than the terminal laid out next: attached at it, the attach sent tmux a
+    /// second size just after ready, which paused and recaptured every pane. The connect waits for the next size, or
+    /// goes at the last one should none come.
+    private func connectAfterLayout() {
+        Task { @MainActor [weak self] in
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, self.initialViewport == nil, let size = self.lastViewportPointSize,
+                  let scale = self.lastViewportScale else { return }
+            self.prepareInitialViewport(size: size, scale: scale)
         }
     }
 
@@ -498,23 +513,6 @@ final class TmuxScreenModel: ObservableObject {
     private func resubmitClientSize() {
         guard let lastViewportPointSize, let lastViewportScale else { return }
         prepareInitialViewport(size: lastViewportPointSize, scale: lastViewportScale)
-    }
-
-    /// The measured `viewport` at tmux's client `size`, its pixel width and height scaled with its columns and rows.
-    private static func viewport(
-        _ viewport: TmuxControlViewport,
-        size: TmuxSessionController.ClientSize
-    ) -> TmuxControlViewport {
-        let measuredColumns = UInt64(max(viewport.columns, 1))
-        let pixelWidth = UInt64(viewport.pixelWidth) * UInt64(size.cols) / measuredColumns
-        let measuredRows = UInt64(max(viewport.rows, 1))
-        let pixelHeight = UInt64(viewport.pixelHeight) * UInt64(size.rows) / measuredRows
-        return TmuxControlViewport(
-            columns: UInt16(min(size.cols, UInt32(UInt16.max))),
-            rows: UInt16(min(size.rows, UInt32(UInt16.max))),
-            pixelWidth: UInt32(min(pixelWidth, UInt64(UInt32.max))),
-            pixelHeight: UInt32(min(pixelHeight, UInt64(UInt32.max)))
-        )
     }
 
     /// The single host authority for this control connection's client grid.
