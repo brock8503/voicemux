@@ -259,7 +259,9 @@ import SwiftUI
                 }
             }
         }
-        return SetupPage(identifier: "setup.page.server.\(part.rawValue)", content: content, primary: primary)
+        return SetupPage(
+            identifier: "setup.page.server.\(part.rawValue)", content: content, primary: primary, scrollsItself: true
+        )
     }
 
     func doneSummary() -> String {
@@ -305,27 +307,55 @@ struct ServerSetupPage: View {
             : "Where your tmux runs. VoiceMux keeps the key on this phone."
     }
 
+    /// The fields, in order, for the keyboard's Next.
+    enum Field: Hashable {
+        case host, user, port
+    }
+
+    @FocusState private var focused: Field?
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            SetupPageHeading(systemImage: "server.rack", title: "Connect a server", subtitle: subtitle)
+        ScrollViewReader { proxy in
+            form
+                // The check's rows come in under the fields: scrolled to, so they're seen.
+                .onChange(of: step.check != nil) { _, checked in
+                    guard checked else { return }
+                    focused = nil
+                    withAnimation { proxy.scrollTo(Self.checkID, anchor: .top) }
+                }
+        }
+        .onAppear { step.begin() }
+    }
+
+    private static let checkID = "setup.server.check"
+
+    private var form: some View {
+        Form {
+            Section {
+                SetupPageHeading(systemImage: "server.rack", title: "Connect a server", subtitle: subtitle)
+                    .padding(.horizontal, 16)
+                    .listRowInsets(EdgeInsets())
+                    .listRowBackground(Color.clear)
+                    .listRowSeparator(.hidden)
+            }
             if step.isBlockedByAnotherSetup {
-                Text("Finish or close the server you're adding first.")
-                    .font(VoiceMuxFont.font(.subheadline))
-                    .foregroundStyle(.red)
-                    .accessibilityIdentifier("setup.server.error")
+                Section {
+                    problem("Finish or close the server you're adding first.")
+                }
+                .homeListRowSurface()
             } else {
                 if part == .all || part == .where { fields }
                 if part == .all || part == .key { key }
                 if part == .all || part == .check { checkRows }
                 if let message = errorMessage {
-                    Text(message)
-                        .font(VoiceMuxFont.font(.subheadline))
-                        .foregroundStyle(.red)
-                        .accessibilityIdentifier("setup.server.error")
+                    Section {
+                        problem(message)
+                    }
+                    .homeListRowSurface()
                 }
             }
         }
-        .onAppear { step.begin() }
+        .libraryHomeGroupedScrollBackground()
         .alert("Trust This Server?", isPresented: trustAlertIsShown, presenting: trustChallenge) { challenge in
             Button("Cancel", role: .cancel) { step.dismissTrust(challenge) }
             if challenge.receivedKeyFingerprint != nil {
@@ -368,88 +398,103 @@ struct ServerSetupPage: View {
         )
     }
 
+    private func problem(_ message: String) -> some View {
+        Text(message)
+            .font(VoiceMuxFont.subheadline)
+            .foregroundStyle(.red)
+            .accessibilityIdentifier("setup.server.error")
+    }
+
     private var fields: some View {
-        VStack(spacing: 0) {
-            field("Host", identifier: "setup.server.host", placeholder: "mac-mini.local", text: \.host, keyboard: .URL)
-            Divider().padding(.leading, 14)
-            field("User", identifier: "setup.server.user", placeholder: "you", text: \.username, keyboard: .asciiCapable)
-            Divider().padding(.leading, 14)
-            field("Port", identifier: "setup.server.port", placeholder: "22", text: \.port, keyboard: .numberPad)
+        Section {
+            field("IP or Hostname", .host, identifier: "setup.server.host", text: \.host, keyboard: .URL)
+            field("User", .user, identifier: "setup.server.user", text: \.username)
+            field("Port", .port, identifier: "setup.server.port", placeholder: "22", text: \.port, keyboard: .numbersAndPunctuation)
+        } header: {
+            VoiceMuxSectionHeader("Server")
         }
-        .background(VoiceMuxAppPalette.homeRowSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+        .homeListRowSurface()
         .disabled(step.isSaved || step.isConnecting)
     }
 
     private func field(
-        _ title: String, identifier: String, placeholder: String,
-        text: WritableKeyPath<TmuxConnectionDraft, String>, keyboard: UIKeyboardType
+        _ title: String, _ field: Field, identifier: String, placeholder: String = "Required",
+        text: WritableKeyPath<TmuxConnectionDraft, String>, keyboard: UIKeyboardType = .default
     ) -> some View {
-        HStack {
-            Text(title)
-            TextField(title, text: Binding(
+        ConnectionTextInputRow(
+            title: title,
+            placeholder: placeholder,
+            text: Binding(
                 get: { step.draft[keyPath: text] },
                 set: { value in step.update { $0[keyPath: text] = value } }
-            ), prompt: VoiceMuxAppPalette.placeholderText(placeholder))
-            .multilineTextAlignment(.trailing)
-            .keyboardType(keyboard)
-            .textInputAutocapitalization(.never)
-            .autocorrectionDisabled()
-            .accessibilityIdentifier(identifier)
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 12)
+            ),
+            focus: $focused,
+            field: field,
+            validationMessage: nil,
+            keyboardType: keyboard,
+            submitLabel: field == .port ? .done : .next,
+            accessibilityIdentifier: identifier,
+            onSubmit: {
+                focused = switch field {
+                case .host: .user
+                case .user: .port
+                case .port: nil
+                }
+            }
+        )
     }
 
     private var key: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            HStack {
-                Text("Key")
-                Spacer()
-                Text(step.keyLabel).foregroundStyle(.secondary)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 12)
-            .background(VoiceMuxAppPalette.homeRowSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
-            .accessibilityElement(children: .combine)
-            .accessibilityIdentifier("setup.server.key")
-
-            VStack(alignment: .leading, spacing: 8) {
-                Text("Add this key to the server's authorized_keys: Install on Server does it with your password, once.")
-                    .font(VoiceMuxFont.font(.footnote))
-                    .foregroundStyle(.secondary)
-                HStack {
-                    Button("Install on Server") { step.requestInstall() }
-                        .disabled(step.isSaved || step.isConnecting)
-                        .accessibilityIdentifier("setup.server.install")
-                    if let result = step.installResult {
-                        Text(result.message)
-                            .font(VoiceMuxFont.font(.footnote))
-                            .foregroundStyle(.secondary)
-                            .accessibilityIdentifier("setup.server.install-status")
+        Section {
+            LabeledContent("Key", value: step.keyLabel)
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("setup.server.key")
+            Button {
+                step.requestInstall()
+            } label: {
+                ConnectionActionRowLabel(
+                    title: "Install on Server",
+                    subtitle: "Add this public key using a one-time password",
+                    systemImage: "square.and.arrow.down.on.square",
+                    outcome: step.installResult.map {
+                        ConnectionActionOutcome(
+                            message: $0.message, systemImage: "checkmark.circle.fill", style: AnyShapeStyle(.green),
+                            accessibilityIdentifier: "setup.server.install-status"
+                        )
                     }
-                }
+                )
             }
-            .padding(14)
-            .background(VoiceMuxAppPalette.homeRowSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .buttonStyle(.plain)
+            .disabled(step.isSaved || step.isConnecting)
+            .accessibilityIdentifier("setup.server.install")
+        } header: {
+            VoiceMuxSectionHeader("Authentication")
+        } footer: {
+            Text("Add this key to the server's authorized_keys: Install on Server does it with your password, once.")
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         }
+        .homeListRowSurface()
     }
 
     @ViewBuilder
     private var checkRows: some View {
         if let check = step.check {
-            VStack(alignment: .leading, spacing: 6) {
+            Section {
                 checkRow(check.connectedLine, ok: true, identifier: "setup.server.check.connected")
                 checkRow(check.tmuxLine, ok: check.tmux != .missing && check.tmux != .unknown,
                          identifier: "setup.server.check.tmux")
+            } header: {
+                VoiceMuxSectionHeader("Check")
+            } footer: {
                 if check.tmux == .missing {
                     Text("Install tmux on the server; VoiceMux finds it the next time you open the server.")
-                        .font(VoiceMuxFont.font(.footnote))
-                        .foregroundStyle(.secondary)
+                        .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
             }
-            .padding(14)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .background(VoiceMuxAppPalette.homeRowSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
+            .homeListRowSurface()
+            .id(Self.checkID)
         }
     }
 
