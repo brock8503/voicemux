@@ -906,6 +906,34 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertEqual(narrow, [], "screens shown unheld with rows not \(width) wide")
     }
 
+    /// tmux 3.8 moves a zoom with `select-pane -Z` by unzooming the window, selecting the pane and zooming it again,
+    /// all in one write: a switch drew the window split, both panes side by side, for a frame. Main hears only the
+    /// zoomed window on its new pane, so no switch sizes the client for a split or calls the window unzoomed.
+    @MainActor
+    func testSwitchesBetweenZoomedPanesNeverShowTheWindowSplit() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
+        launch(redraw: "ink_box=30", panes: [0, 1])
+        var split: [String] = []
+        for (step, index) in [1, 0, 1, 0].enumerated() {
+            let mark = try eventMark()
+            goToPane(at: index)
+            _ = try waitForEvent("redraw.settled", since: mark, timeout: 10)
+            XCTAssertEqual(currentPaneIndex(), index, "the switch didn't make pane \(index) current")
+            let events = try readEvents(since: mark)
+            let switched = events.filter { $0.name == "pane.switched" }.map { "zoomed=\($0["zoomed"] ?? "?")" }
+            let policies = events.filter { $0.name == "clientSize.policy" }.map { "split=\($0["split"] ?? "?")" }
+            let attachment = XCTAttachment(string: (switched + policies).joined(separator: "\n"))
+            attachment.name = "switch-\(step)-to-\(index)"
+            attachment.lifetime = .keepAlways
+            add(attachment)
+            XCTAssertEqual(switched.count, 1, "switch \(step) logged \(switched.count) pane switches")
+            let shownSplit = switched.filter { $0 != "zoomed=true" } + policies.filter { $0 != "split=0" }
+            if !shownSplit.isEmpty { split.append("switch \(step) to \(index): \(shownSplit)") }
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        XCTAssertEqual(split, [], "switches that showed the window split")
+    }
+
     /// The Ink switch soak: `VOICEMUX_SOAK_SWITCHES` menu switches (16 unless set) between the two panes of a zoomed
     /// window running Claude Code, over a link 300 ms each way. Off unless `VOICEMUX_SOAK=1` reaches the test runner,
     /// as the other soaks are. Each switch prints an `INKSOAK` line: the pane's tap's time, how many screens shown unheld in

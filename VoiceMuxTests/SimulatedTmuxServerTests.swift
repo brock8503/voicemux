@@ -260,7 +260,9 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%0;83;44;"))
 
         let moved = tmux.answer("select-pane -Z -t %1")
-        XCTAssertTrue(moved.contains("%window-pane-changed @0 %1\n%layout-change @0 \(split) \(onSecond) *Z\n"), moved)
+        XCTAssertTrue(moved.hasPrefix(
+            "%layout-change @0 \(split) \(split) *\n%window-pane-changed @0 %1\n%layout-change @0 \(split) \(onSecond) *Z\n"
+        ), "tmux unzooms the window first: \(moved)")
         XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%1;83;44;"))
 
         let unzoomed = tmux.answer("select-pane -t %0")

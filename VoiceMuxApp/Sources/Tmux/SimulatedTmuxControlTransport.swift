@@ -1328,11 +1328,19 @@ struct SimulatedTmuxServer: Sendable {
         guard let index = windows.firstIndex(where: { $0.panes.contains(pane) }) else { return "" }
         let wasZoomed = isZoomed(windows[index])
         let changed = activePane(of: windows[index]) != pane
+        // tmux 3.8 unzooms the window before it moves the zoom with -Z, and says so: the window's split layout
+        // comes first, then the new pane, then the zoom on it, all in one write.
+        var notifications = ""
+        if wasZoomed, changed, keepingZoom {
+            windows[index].zoomed = false
+            notifications += layoutChange(windows[index])
+            windows[index].zoomed = true
+        }
         activePanes[windows[index].id] = pane
         if !keepingZoom { windows[index].zoomed = false }
         let window = windows[index]
         // As tmux does: the pane becomes its window's active pane, and no other window shows.
-        var notifications = "%window-pane-changed @\(window.id) %\(pane)\n"
+        notifications += "%window-pane-changed @\(window.id) %\(pane)\n"
         if wasZoomed, changed || !keepingZoom { notifications += layoutChange(window) }
         return notifications
     }
