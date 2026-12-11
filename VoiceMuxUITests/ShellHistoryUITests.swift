@@ -352,8 +352,15 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
     }
 
-    /// A tap high on the screen, outside the open list: it closes the list, or lands on the terminal.
+    /// A tap high on the screen, outside the open list: it closes the list, or lands on the terminal. A tap that comes
+    /// as the list is still opening does nothing, and the next tap, meant for something else, closes it instead, so
+    /// it taps again until the history key no longer reads Open.
     private func dismissMenu() {
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+        let closed = NSPredicate { _, _ in (self.historyKey.value as? String ?? "") != "Open" }
+        for _ in 0..<3 {
+            app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
+            let wait = XCTNSPredicateExpectation(predicate: closed, object: nil)
+            if XCTWaiter().wait(for: [wait], timeout: 2) == .completed { return }
+        }
     }
 }
