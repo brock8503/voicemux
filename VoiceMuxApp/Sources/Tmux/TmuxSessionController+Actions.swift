@@ -91,32 +91,10 @@ extension TmuxSessionController {
 
     private func handleTopology(_ action: ghostty_tmux_topology_action_s) {
         preconditionOnWriterQueue()
-        var accumulator = TopologyAccumulator()
-        let visitResult = withUnsafeMutablePointer(to: &accumulator) { accumulator in
-            ghostty_tmux_topology_visit(
-                action.view,
-                UnsafeMutableRawPointer(accumulator),
-                { userdata, record in
-                    guard let userdata, let record else { return }
-                    userdata.assumingMemoryBound(to: TopologyAccumulator.self)
-                        .pointee.append(record.pointee)
-                }
-            )
-        }
-        guard visitResult == GHOSTTY_TMUX_RESULT_OK else {
-            handleClientFailure(visitResult)
-            return
-        }
+        guard let accumulator = visitTopology(action.view) else { return }
 
         let reportedSessionName = decodeTmuxString(action.session_name)
-        let reportedWindowIDs = Set(accumulator.windows.map(\.id))
-        if let rename = sessionRename {
-            if rename.from == reportedSessionName, !rename.windowIDs.isDisjoint(with: reportedWindowIDs) {
-                sessionRename?.windowIDs = reportedWindowIDs
-            } else {
-                sessionRename = nil
-            }
-        }
+        followSessionRename(reportedSessionName, windowIDs: Set(accumulator.windows.map(\.id)))
         let snapshot = TopologySnapshot(
             sessionName: sessionRename?.to ?? reportedSessionName,
             windows: accumulator.windows,
@@ -136,6 +114,46 @@ extension TmuxSessionController {
         if previousActivePaneID != nil, let active = activePaneID(in: snapshot), active != previousActivePaneID {
             logPassthroughs(of: active, at: "switch")
         }
+        forgetRemovedPanes(removed)
+        queueTopologyForMain(snapshot, removed: removed)
+        admitDeferredMutationsIfPossible()
+        applyZoomDecisions(to: snapshot)
+    }
+
+    /// The topology's windows and panes, or nil when the client couldn't read them, which fails the client.
+    private func visitTopology(_ view: ghostty_tmux_topology_view_t) -> TopologyAccumulator? {
+        var accumulator = TopologyAccumulator()
+        let visitResult = withUnsafeMutablePointer(to: &accumulator) { accumulator in
+            ghostty_tmux_topology_visit(
+                view,
+                UnsafeMutableRawPointer(accumulator),
+                { userdata, record in
+                    guard let userdata, let record else { return }
+                    userdata.assumingMemoryBound(to: TopologyAccumulator.self)
+                        .pointee.append(record.pointee)
+                }
+            )
+        }
+        guard visitResult == GHOSTTY_TMUX_RESULT_OK else {
+            handleClientFailure(visitResult)
+            return nil
+        }
+        return accumulator
+    }
+
+    /// A rename in flight follows the session while tmux reports it under the old name with the same windows.
+    private func followSessionRename(_ reportedSessionName: String, windowIDs reportedWindowIDs: Set<TmuxWindowID>) {
+        if let rename = sessionRename {
+            if rename.from == reportedSessionName, !rename.windowIDs.isDisjoint(with: reportedWindowIDs) {
+                sessionRename?.windowIDs = reportedWindowIDs
+            } else {
+                sessionRename = nil
+            }
+        }
+    }
+
+    /// Everything kept for panes the topology no longer has.
+    private func forgetRemovedPanes(_ removed: [TmuxPaneID]) {
         for paneID in removed {
             loggedPassthroughBreaks.removeValue(forKey: paneID)
             retainedPaneIDs.remove(paneID)
@@ -148,6 +166,10 @@ extension TmuxSessionController {
             clearScanner.forget(paneID)
             if let kittyImageKeeping, let kittyCacheScope { kittyImageKeeping.cache.dropPane(paneID, scope: kittyCacheScope) }
         }
+    }
+
+    /// The controller is ready; main hears of the topology with the panes it removed, now or when the feed ends.
+    private func queueTopologyForMain(_ snapshot: TopologySnapshot, removed: [TmuxPaneID]) {
         let didBecomeReady = state != .ready
         VoiceMuxLog.info(.tmux, "topology", [
             "windows": snapshot.windows.count, "panes": snapshot.panes.count, "removed": removed.count,
@@ -162,12 +184,8 @@ extension TmuxSessionController {
         )
         pendingTopology = published
         if !isFeeding { publishPendingTopology() }
-        admitDeferredMutationsIfPossible()
-        applyZoomDecisions(to: snapshot)
     }
 
-    /// Main hears of the last topology tmux reported, with every pane the topologies since the last one it heard
-    /// of removed.
     func publishPendingTopology() {
         preconditionOnWriterQueue()
         guard let pending = pendingTopology else { return }
