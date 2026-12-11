@@ -70,7 +70,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     let queue: DispatchQueue
 
-    private let callbacks: Callbacks
+    let callbacks: Callbacks
     /// Whose zooms this client marks on their windows; nil records none.
     private let zoomOwner: TmuxZoomOwner?
     private let zoomCommands: TmuxZoomCommands
@@ -130,20 +130,20 @@ final class TmuxSessionController: @unchecked Sendable {
     private var loggedPassthroughBreaks: [TmuxPaneID: UInt32] = [:]
     /// Finds the full clears in the bytes `pump` feeds, across its chunks.
     var clearScanner = TmuxClearScanner()
-    private var switchOutputScanner = TmuxSwitchOutputScanner()
-    private var pauseScanner = TmuxPauseScanner()
+    var switchOutputScanner = TmuxSwitchOutputScanner()
+    var pauseScanner = TmuxPauseScanner()
     var kittyUploadScanner = TmuxKittyUploadScanner()
     /// Finds the windows tmux closes, which GhosttyKit's client keeps until it lists them again.
-    private var windowCloseScanner = TmuxWindowCloseScanner()
+    var windowCloseScanner = TmuxWindowCloseScanner()
     /// Finds tmux saying the server's sessions changed, which GhosttyKit's client leaves alone.
-    private var sessionsChangedScanner = TmuxSessionsChangedScanner()
+    var sessionsChangedScanner = TmuxSessionsChangedScanner()
     /// Closed windows whose `%window-add`, which has the client list the windows again, waits for a line's start
     /// outside a reply.
-    private var pendingWindowRelists: [TmuxWindowID] = []
+    var pendingWindowRelists: [TmuxWindowID] = []
     /// Takes other programs' sequences out of the panes' passthroughs before anything reads the stream.
-    private var passthroughFilter = TmuxPassthroughFilter()
+    var passthroughFilter = TmuxPassthroughFilter()
     /// What the filter took out of each pane since it was last logged, and when that was.
-    private var passthroughCutsToLog: [TmuxPaneID: (cuts: TmuxPassthroughFilter.Cuts, since: ContinuousClock.Instant?)] = [:]
+    var passthroughCutsToLog: [TmuxPaneID: (cuts: TmuxPassthroughFilter.Cuts, since: ContinuousClock.Instant?)] = [:]
     let kittyImageKeeping: KittyImageKeeping?
     /// The kept uploads' scope for this attach, once its tmux server and session are known.
     var kittyCacheScope: KittyImageCacheScope?
@@ -169,7 +169,7 @@ final class TmuxSessionController: @unchecked Sendable {
     private var topologyRevision: UInt64 = 0
     /// Whether the client is taking a chunk from tmux (`pump`): the topologies it reports then wait for the next
     /// other action or the chunk's end (`pendingTopology`).
-    private var isFeeding = false
+    var isFeeding = false
     /// The last topology of a run of them in one chunk, not yet on main. tmux 3.8's `select-pane -Z` unzooms the
     /// window, selects the pane and zooms it again in one write, and main drew the split between for a frame.
     private var pendingTopology: PendingTopology?
@@ -244,154 +244,6 @@ final class TmuxSessionController: @unchecked Sendable {
     deinit {
         assert(client == nil, "TmuxSessionController deinit without shutdown()")
         assert(clientKeptForSuccessor == nil, "TmuxSessionController deinit while kept for a successor")
-    }
-
-    func pump(_ received: Data) {
-        let enqueuedAt = GhosttyRuntimeTrace.perfStart()
-        queue.async { [self, received] in
-            guard let client, !shuttingDown else { return }
-            let applyStart = GhosttyRuntimeTrace.perfStart()
-            let data = passthroughFilter.filter(received)
-            logPassthroughCuts()
-            guard !data.isEmpty else { return }
-            // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
-            // draw the cleared screen.
-            let cleared = clearScanner.scan(data)
-            let alternateClears = clearScanner.clearsOnAlternateScreen
-            for paneID in alternateClears {
-                VoiceMuxLog.debug(.terminal, "pane.clearOnAlternateScreen", ["pane": paneID.rawValue])
-            }
-            let wholeRepaints = clearScanner.repaintsReachingBottom
-            for paneID in wholeRepaints {
-                VoiceMuxLog.debug(.terminal, "pane.repaintReachedBottom", ["pane": paneID.rawValue])
-            }
-            if !alternateClears.isEmpty || !wholeRepaints.isEmpty {
-                DispatchQueue.main.async {
-                    for paneID in alternateClears { self.callbacks.onPaneClearedOnAlternateScreen(paneID) }
-                    for paneID in wholeRepaints { self.callbacks.onPaneRepaintReachedBottom(paneID) }
-                }
-            }
-            if !cleared.isEmpty {
-                let scannedAt = ContinuousClock.now
-                DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
-            }
-            if let paneID = switchOutputScanner.scan(data) {
-                DispatchQueue.main.async { self.callbacks.onPaneSwitchOutput(paneID) }
-            }
-            let paused = pauseScanner.scan(data)
-            if !paused.isEmpty {
-                // tmux dropped these panes' output from here until the recapture, kitty uploads included: the log
-                // tells a picture lost to a pause from one lost some other way.
-                for paneID in paused {
-                    VoiceMuxLog.info(.tmux, "pane.paused", ["pane": paneID.rawValue])
-                    passthroughFilter.forget(paneID)
-                    // tmux sends nothing more of the pane until the client resumes it, so nothing after the pause
-                    // in this chunk is the pane's.
-                    clearScanner.followTmux(paneID)
-                }
-                DispatchQueue.main.async { for paneID in paused { self.callbacks.onPanePaused(paneID) } }
-            }
-            let continued = pauseScanner.continued
-            let kittyEvents = kittyUploadScanner.scan(data)
-            if !kittyEvents.isEmpty {
-                keepKittyUploads(kittyEvents)
-                callbacks.onKittyUploads(kittyEvents)
-            }
-            pendingWindowRelists += windowCloseScanner.scan(data)
-            if sessionsChangedScanner.scan(data) > 0 {
-                DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
-            }
-            lineFraming.scan(data)
-            isFeeding = true
-            var result = data.withUnsafeBytes { bytes in
-                ghostty_tmux_client_feed(
-                    client,
-                    bytes.bindMemory(to: UInt8.self).baseAddress,
-                    bytes.count
-                )
-            }
-            isFeeding = false
-            publishPendingTopology()
-            if !continued.isEmpty {
-                // After the feed: the recapture's replies, applied with the continue's, are in the terminals.
-                DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
-            }
-            if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingKittyRestores(to: client) }
-            if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingWindowRelists(to: client) }
-            if state == .attaching {
-                publishState(.syncing)
-            }
-            let outboundBytes = drainOutbound()
-            GhosttyRuntimeTrace.perf(
-                "tmuxFeed bytes=\(data.count) wait_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: enqueuedAt, to: applyStart)) apply_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: applyStart)) outbound_bytes=\(outboundBytes) result=\(result)"
-            )
-            guard result == GHOSTTY_TMUX_RESULT_OK else {
-                handleClientFailure(result)
-                return
-            }
-        }
-    }
-
-    /// Logs what the passthrough filter took out of each pane, at most every few seconds a pane: another program's
-    /// sequences landing in a picture's upload. Counts only.
-    private func logPassthroughCuts() {
-        let now = ContinuousClock.now
-        for (pane, taken) in passthroughFilter.takeCuts() {
-            var entry = passthroughCutsToLog[pane] ?? (TmuxPassthroughFilter.Cuts(), nil)
-            entry.cuts.sequences += taken.sequences
-            entry.cuts.bytes += taken.bytes
-            passthroughCutsToLog[pane] = entry
-        }
-        for (pane, entry) in passthroughCutsToLog where entry.cuts.sequences > 0 {
-            if let since = entry.since, now - since < .seconds(5) { continue }
-            VoiceMuxLog.info(.tmux, "passthrough.foreignCut", [
-                "pane": pane.rawValue, "sequences": entry.cuts.sequences, "bytes": entry.cuts.bytes,
-            ])
-            passthroughCutsToLog[pane] = (TmuxPassthroughFilter.Cuts(), now)
-        }
-    }
-
-    /// Has the client list the windows again after tmux closed one: GhosttyKit's client leaves `%window-close`
-    /// alone, and lists the windows on `%window-add`. The list drops a closed window and keeps one tmux still links
-    /// here. The line goes in after tmux's own, at a line's start outside a reply; one list covers every close
-    /// waiting for it.
-    private func feedPendingWindowRelists(to client: ghostty_tmux_client_t) -> ghostty_tmux_result_e {
-        preconditionOnWriterQueue()
-        guard let last = pendingWindowRelists.last, lineFraming.acceptsLine else { return GHOSTTY_TMUX_RESULT_OK }
-        for window in pendingWindowRelists {
-            VoiceMuxLog.debug(.tmux, "window.closeRelisted", ["window": window.rawValue])
-        }
-        pendingWindowRelists.removeAll()
-        let line = Data("%window-add @\(last.rawValue)\n".utf8)
-        return line.withUnsafeBytes { bytes in
-            ghostty_tmux_client_feed(client, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
-        }
-    }
-
-    @discardableResult
-    func drainOutbound() -> Int {
-        preconditionOnWriterQueue()
-        guard let client, let outboundSink else { return 0 }
-        var bytes = ghostty_tmux_bytes_s()
-        let result = ghostty_tmux_client_outbound(client, &bytes)
-        guard result == GHOSTTY_TMUX_RESULT_OK else {
-            handleClientFailure(result)
-            return 0
-        }
-        guard bytes.len > 0 else { return 0 }
-        guard let pointer = bytes.ptr else {
-            handleClientFailure(GHOSTTY_TMUX_RESULT_CLIENT_FAILED)
-            return 0
-        }
-
-        let owned = Data(bytes: pointer, count: bytes.len)
-        let consumeResult = ghostty_tmux_client_consume(client, bytes.len)
-        guard consumeResult == GHOSTTY_TMUX_RESULT_OK else {
-            handleClientFailure(consumeResult)
-            return 0
-        }
-        outboundSink(owned)
-        return owned.count
     }
 
     // MARK: Native actions
@@ -544,7 +396,7 @@ final class TmuxSessionController: @unchecked Sendable {
 
     /// Main hears of the last topology tmux reported, with every pane the topologies since the last one it heard
     /// of removed.
-    private func publishPendingTopology() {
+    func publishPendingTopology() {
         preconditionOnWriterQueue()
         guard let pending = pendingTopology else { return }
         pendingTopology = nil
