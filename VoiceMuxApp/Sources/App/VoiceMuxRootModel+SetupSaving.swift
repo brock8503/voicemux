@@ -8,14 +8,14 @@ extension VoiceMuxRootModel {
         guard activeSetupAction == nil, let currentSetupID else { return nil }
         let action = SetupAction(id: UUID(), setupID: currentSetupID)
         activeSetupAction = action
-        isSetupActionInProgress = true
+        setSetupActionInProgress(true)
         return action
     }
 
     func finishSetupAction(_ action: SetupAction) {
         guard activeSetupAction == action else { return }
         activeSetupAction = nil
-        isSetupActionInProgress = false
+        setSetupActionInProgress(false)
         guard currentSetupID == action.setupID else { return }
         guard connectionSetup != nil else {
             finishSetupSession(action.setupID)
@@ -29,9 +29,9 @@ extension VoiceMuxRootModel {
 
     func finishSetupSession(_ setupID: UUID?) {
         guard currentSetupID == setupID else { return }
-        connectionSetup = nil
+        setConnectionSetup(nil)
         currentSetupID = nil
-        isConnectionSetupInWizard = false
+        setConnectionSetupInWizard(false)
         if editServerTrustSnapshot?.setupID == setupID {
             editServerTrustSnapshot = nil
         }
@@ -49,7 +49,7 @@ extension VoiceMuxRootModel {
             existingWorkspaceID: nil
         ) {
         case .invalid(let validation):
-            connectionSetup = setupWithValidation(validation, from: setup)
+            setConnectionSetup(setupWithValidation(validation, from: setup))
 
         case .valid(let submission):
             do {
@@ -89,7 +89,7 @@ extension VoiceMuxRootModel {
         do {
             try await dependencies.profileRepository.saveWorkspace(workspace)
             updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-            VoiceMuxActiveSessionCollection.refreshWorkspace(workspace, in: &activeSessions)
+            updateActiveSessions { VoiceMuxActiveSessionCollection.refreshWorkspace(workspace, in: &$0) }
         } catch {
             let nsError = error as NSError
             VoiceMuxLog.error(.app, "menu.renameSession.saveFailed", ["domain": nsError.domain, "code": nsError.code])
@@ -109,7 +109,7 @@ extension VoiceMuxRootModel {
             existingWorkspaceID: workspaceID
         ) {
         case .invalid(let validation):
-            connectionSetup = setupWithValidation(validation, from: setup)
+            setConnectionSetup(setupWithValidation(validation, from: setup))
 
         case .valid(let submission):
             do {
@@ -122,10 +122,12 @@ extension VoiceMuxRootModel {
                 try await dependencies.profileRepository.saveWorkspace(workspace)
                 updateLibrary(try await dependencies.profileRepository.loadSnapshot())
                 closePreparedTransport(for: workspace.id)
-                VoiceMuxActiveSessionCollection.refreshWorkspace(
-                    workspace,
-                    in: &activeSessions
-                )
+                updateActiveSessions {
+                    VoiceMuxActiveSessionCollection.refreshWorkspace(
+                        workspace,
+                        in: &$0
+                    )
+                }
                 finishSetupSession(action.setupID)
                 scheduleLibrarySSHPrewarm(snapshot: library)
             } catch {

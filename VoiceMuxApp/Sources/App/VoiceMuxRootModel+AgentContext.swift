@@ -20,7 +20,7 @@ extension VoiceMuxRootModel {
         agentHighlights.screenChanged()
         let snapshot = shown.map { Self.agentContext(session: $0.session, runtime: $0.runtime) } ?? .home
         guard snapshot != agentContext else { return }
-        agentContext = snapshot
+        setAgentContext(snapshot)
         if agent.phase == .live { tellAgentContext() }
     }
 

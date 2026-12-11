@@ -10,13 +10,13 @@ extension VoiceMuxRootModel {
     func beginNewServer(inWizard: Bool = false) -> Bool {
         guard activeSetupAction == nil, currentSetupID == nil else { return false }
         currentSetupID = UUID()
-        isConnectionSetupInWizard = inWizard
+        setConnectionSetupInWizard(inWizard)
         editServerTrustSnapshot = nil
         cancelLibrarySSHPrewarm()
-        connectionSetup = ConnectionSetupState(
+        setConnectionSetup(ConnectionSetupState(
             draft: TmuxConnectionDraft(),
             mode: .newServer
-        )
+        ))
         return true
     }
 
@@ -34,10 +34,10 @@ extension VoiceMuxRootModel {
             backend: backend,
             sessionName: backend.defaultSessionName
         )
-        connectionSetup = ConnectionSetupState(
+        setConnectionSetup(ConnectionSetupState(
             draft: TmuxConnectionDraft(server: server, workspace: workspace),
             mode: .newWorkspace(serverID)
-        )
+        ))
         return true
     }
 
@@ -107,7 +107,7 @@ extension VoiceMuxRootModel {
             return
         }
         cancelLibrarySSHPrewarm()
-        connectionSetup = ConnectionSetupState(
+        setConnectionSetup(ConnectionSetupState(
             draft: TmuxConnectionDraft(
                 server: server,
                 workspace: workspace,
@@ -115,7 +115,7 @@ extension VoiceMuxRootModel {
                 credential: credential
             ),
             mode: .editServer(serverID, reconnectWorkspaceID: reconnectWorkspaceID, unsavedReconnect: unsavedReconnect)
-        )
+        ))
     }
 
     func beginEditWorkspace(serverID: SavedServer.ID, workspaceID: SavedWorkspace.ID) async {
@@ -130,10 +130,10 @@ extension VoiceMuxRootModel {
         currentSetupID = UUID()
         editServerTrustSnapshot = nil
         cancelLibrarySSHPrewarm()
-        connectionSetup = ConnectionSetupState(
+        setConnectionSetup(ConnectionSetupState(
             draft: TmuxConnectionDraft(server: server, workspace: workspace),
             mode: .editWorkspace(serverID, workspaceID)
-        )
+        ))
     }
 
     func updateDraft(_ mutation: (inout TmuxConnectionDraft) -> Void) {
@@ -141,6 +141,6 @@ extension VoiceMuxRootModel {
         guard var setup = connectionSetup else { return }
         mutation(&setup.draft)
         setup.submissionIssue = nil
-        connectionSetup = setup
+        setConnectionSetup(setup)
     }
 }

@@ -36,10 +36,10 @@ extension VoiceMuxRootModel {
     /// Reads the agent's configuration again, after Settings saved it.
     func reloadAgentConfiguration() async {
         do {
-            agentConfiguration = try await dependencies.agentCredentialStore.loadConfiguration()
+            setAgentConfiguration(try await dependencies.agentCredentialStore.loadConfiguration())
         } catch {
             VoiceMuxLog.error(.agent, "configuration.loadFailed", error: error)
-            agentConfiguration = nil
+            setAgentConfiguration(nil)
         }
     }
 
@@ -65,21 +65,8 @@ extension VoiceMuxRootModel {
     }
 
 #if DEBUG
-
     /// Whether the ElevenLabs SDK widget stands in for VoiceMux's own agent UI. Developer reference only.
     static let useSDKWidgetDefaultsKey = "agent.debug.useSDKWidget"
-
-    /// Turning the widget on ends a live VoiceMux conversation, so two microphones are never open. The flag is
-    /// set first: a VoiceMux launch that comes in while the conversation ends is then refused.
-    func setUsesSDKWidget(_ enabled: Bool) async {
-        guard enabled != usesSDKWidget else { return }
-        UserDefaults.standard.set(enabled, forKey: Self.useSDKWidgetDefaultsKey)
-        usesSDKWidget = enabled
-        if enabled {
-            widgetSessionCount += 1
-            await agent.end(reason: "Switched to the SDK widget.")
-        }
-    }
 
     /// The widget's session while it is on, `VoiceMuxToolRouter.noConversation` while it is off. A widget tool call
     /// is stamped with it on arrival and refused if the widget is turned off, or off and on again, before it runs.

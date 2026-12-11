@@ -13,7 +13,7 @@ extension VoiceMuxRootModel {
             logger.log(.error, .reconnect, "reconnect.failed", [
                 "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
             ], error: ReconnectError.sessionNotOpen)
-            state = .library
+            setState(.library)
             return
         }
 
@@ -46,14 +46,14 @@ extension VoiceMuxRootModel {
             logger.log(.error, .reconnect, "reconnect.failed", [
                 "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
             ], error: ReconnectError.sessionNotOpen)
-            state = .library
+            setState(.library)
             return
         }
         prepareTmuxTransport(for: session.target, reason: .reconnect)
         keepLastScreen(of: currentSession, reconnectingFrom: source)
         replaceTerminalRuntime(for: session)
-        VoiceMuxActiveSessionCollection.replaceRuntime(with: session, in: &activeSessions)
-        state = .terminal(id)
+        updateActiveSessions { VoiceMuxActiveSessionCollection.replaceRuntime(with: session, in: &$0) }
+        setState(.terminal(id))
         applyCurrentAppLifecyclePhase(to: session)
         GhosttyRuntimeTrace.flowEvent(
             sessionReconnectFlowID(id),
@@ -72,8 +72,10 @@ extension VoiceMuxRootModel {
 
     /// Gives each session on `serverID` (every session when nil) its server's effective settings.
     func applyTerminalSettingsToActiveSessions(onServer serverID: SavedServer.ID? = nil) {
-        VoiceMuxActiveSessionCollection.refreshTerminalSettings(in: &activeSessions, onServer: serverID) { server in
-            effectiveTerminalSettings(serverID: server.id)
+        updateActiveSessions { sessions in
+            VoiceMuxActiveSessionCollection.refreshTerminalSettings(in: &sessions, onServer: serverID) { server in
+                effectiveTerminalSettings(serverID: server.id)
+            }
         }
 
         for session in activeSessions where serverID == nil || session.target.server.id == serverID {
@@ -151,12 +153,14 @@ extension VoiceMuxRootModel {
         let activeSession = ActiveTerminalSession(target: target)
         prepareTmuxTransport(for: target, reason: .activation)
         replaceTerminalRuntime(for: activeSession)
-        VoiceMuxActiveSessionCollection.upsertActivatedSession(
-            activeSession,
-            in: &activeSessions
-        )
+        updateActiveSessions {
+            VoiceMuxActiveSessionCollection.upsertActivatedSession(
+                activeSession,
+                in: &$0
+            )
+        }
 
-        state = .terminal(workspace.id)
+        setState(.terminal(workspace.id))
         applyCurrentAppLifecyclePhase(to: activeSession)
         GhosttyRuntimeTrace.flowEvent(
             flow,
@@ -292,8 +296,8 @@ extension VoiceMuxRootModel {
         VoiceMuxLog.error(.app, "failed", ["sessions": activeSessions.count], error: error)
         finishSetupSession(currentSetupID)
         stopAllTerminalRuntimes()
-        activeSessions.removeAll()
-        state = .failed(String(describing: error))
+        updateActiveSessions { $0.removeAll() }
+        setState(.failed(String(describing: error)))
     }
 
     func prepareTmuxTransport(

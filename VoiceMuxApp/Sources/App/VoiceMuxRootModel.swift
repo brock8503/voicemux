@@ -101,7 +101,7 @@ final class VoiceMuxRootModel {
         case failed(String)
     }
 
-    var state: State = .loading {
+    private(set) var state: State = .loading {
         didSet {
             reconcileRuntimeSelection()
             refreshAgentContext()
@@ -114,16 +114,16 @@ final class VoiceMuxRootModel {
         }
     }
 
-    var connectionSetup: ConnectionSetupState?
+    private(set) var connectionSetup: ConnectionSetupState?
 
     /// The open setup is the setup wizard's, which shows its own fields.
-    var isConnectionSetupInWizard = false
+    private(set) var isConnectionSetupInWizard = false
 
-    var library: ConnectionLibrarySnapshot = .empty
+    private(set) var library: ConnectionLibrarySnapshot = .empty
 
     /// This device's settings layer: its overrides (`overriddenKeys`) and the device-only settings. What a
     /// session uses is `effectiveTerminalSettings(serverID:)`, which adds the server's tmux options.
-    var terminalSettings: TerminalSettings = .default {
+    private(set) var terminalSettings: TerminalSettings = .default {
         didSet {
             if terminalSettings.shellHistoryLimit != oldValue.shellHistoryLimit {
                 for cache in shellHistoryCaches.values { cache.historyLimit = terminalSettings.shellHistoryLimit }
@@ -147,21 +147,21 @@ final class VoiceMuxRootModel {
         }
     }
 
-    var terminalSettingsSaveFailed = false
+    private(set) var terminalSettingsSaveFailed = false
 
     /// Each server's `@voicemux-*` tmux options, parsed, by server ID: the cached ones until the session's first
     /// read, then the live ones. A server that opts out (`usesTmuxConfig` off) has none.
-    var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
+    private(set) var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {
         didSet { followOnScreenTerminalSettings() }
     }
 
     /// This device's shortcuts, which the toolbar's device additions name; `setDeviceShortcuts` follows the
     /// shortcut store.
-    var deviceShortcuts: [Shortcut] = []
+    private(set) var deviceShortcuts: [Shortcut] = []
 
     /// The tmux aliases hidden from the palette on this device, as the shortcut store keys them; the agent skips
     /// them. `setTmuxHiddenAliasKeys` follows the store.
-    var tmuxHiddenAliasKeys: [String] = []
+    private(set) var tmuxHiddenAliasKeys: [String] = []
 
     /// The tmux config cache's writes, run one after another so a delete never lands before an earlier save.
     var tmuxConfigCacheWrites: Task<Void, Never>?
@@ -175,7 +175,7 @@ final class VoiceMuxRootModel {
     /// Each server's words file being read, by the path it was asked for.
     var wordsFileLoads: [UUID: (path: String, task: Task<Void, Never>)] = [:]
 
-    var activeSessions: [ActiveTerminalSession] = [] {
+    private(set) var activeSessions: [ActiveTerminalSession] = [] {
         didSet {
             refreshAgentContext()
             refreshComposerDraftPane()
@@ -186,9 +186,9 @@ final class VoiceMuxRootModel {
     /// The server of the session last on screen, in memory only; `lastShownServerID` reads it.
     var lastShownServerRecord: SavedServer.ID?
 
-    var isSetupActionInProgress = false
+    private(set) var isSetupActionInProgress = false
 
-    var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
+    private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
 
     /// The agent conversation, which outlives switching sessions and screens.
     let agent: AgentSession
@@ -208,10 +208,10 @@ final class VoiceMuxRootModel {
     let agentAudio: AgentAudioCoordinator
 
     /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
-    var agentConfiguration: AgentConfiguration?
+    private(set) var agentConfiguration: AgentConfiguration?
 
     /// Where the user is, as the agent is told: at a conversation's start and, while one is live, on each change.
-    var agentContext: AgentContextSnapshot = .home
+    private(set) var agentContext: AgentContextSnapshot = .home
 
     /// The runtime whose topology `agentContext` follows, and the subscription that follows it.
     var agentContextRuntimeID: ObjectIdentifier?
@@ -289,7 +289,7 @@ final class VoiceMuxRootModel {
 
     /// The servers whose tmux can't run the shell history's prompt hook (before 3.2, which refuses the
     /// subscription it bumps): Settings doesn't offer to set it up for them.
-    var shellHistoryHookUnsupportedServerIDs: Set<SavedServer.ID> = []
+    private(set) var shellHistoryHookUnsupportedServerIDs: Set<SavedServer.ID> = []
 
     /// Each session's last screen and held input across reconnects, which replace its screen.
     var reconnectCarryovers: [SavedWorkspace.ID: GhosttyReconnectCarryover] = [:]
@@ -497,10 +497,99 @@ final class VoiceMuxRootModel {
 
 #if DEBUG
     /// Starts from the stored setting, which a `-agent.debug.useSDKWidget YES` launch argument also sets.
-    var usesSDKWidget = UserDefaults.standard.bool(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey)
+    private(set) var usesSDKWidget = UserDefaults.standard.bool(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey)
 
     /// How many times the widget has been turned on; each time starts a new widget session.
     var widgetSessionCount = 0
+#endif
+}
+
+// The setters of the model's observed state. The state is private(set), so the model's extensions in other files
+// change it only through these, and nothing outside the model assigns it.
+extension VoiceMuxRootModel {
+    func setState(_ state: State) {
+        self.state = state
+    }
+
+    func setConnectionSetup(_ setup: ConnectionSetupState?) {
+        connectionSetup = setup
+    }
+
+    func setConnectionSetupInWizard(_ inWizard: Bool) {
+        isConnectionSetupInWizard = inWizard
+    }
+
+    func setSetupActionInProgress(_ inProgress: Bool) {
+        isSetupActionInProgress = inProgress
+    }
+
+    func setLibrary(_ library: ConnectionLibrarySnapshot) {
+        self.library = library
+    }
+
+    func setTerminalSettings(_ settings: TerminalSettings) {
+        terminalSettings = settings
+    }
+
+    func setTerminalSettingsSaveFailed(_ failed: Bool) {
+        terminalSettingsSaveFailed = failed
+    }
+
+    /// Sets one server's tmux config, or removes it for nil.
+    func storeTmuxConfig(_ config: TmuxVoiceMuxConfig?, serverID: SavedServer.ID) {
+        tmuxConfigs[serverID] = config
+    }
+
+    /// Sets one server's session discovery, or removes it for nil.
+    func setSessionDiscovery(_ discovery: ServerSessionDiscovery?, for serverID: SavedServer.ID) {
+        sessionDiscoveries[serverID] = discovery
+    }
+
+    /// Changes the active sessions in place, as one change that `activeSessions`' observers see once. `change`
+    /// mustn't read `activeSessions` itself: it is held for the change.
+    @discardableResult
+    func updateActiveSessions<Result>(_ change: (inout [ActiveTerminalSession]) -> Result) -> Result {
+        change(&activeSessions)
+    }
+
+    func setAgentConfiguration(_ configuration: AgentConfiguration?) {
+        agentConfiguration = configuration
+    }
+
+    func setAgentContext(_ context: AgentContextSnapshot) {
+        agentContext = context
+    }
+
+    /// Follows the shortcut store, whose shortcuts the toolbar's device additions name.
+    func setDeviceShortcuts(_ shortcuts: [Shortcut]) {
+        guard deviceShortcuts != shortcuts else { return }
+        deviceShortcuts = shortcuts
+    }
+
+    /// Follows the shortcut store's tmux aliases hidden from the palette.
+    func setTmuxHiddenAliasKeys(_ keys: [String]) {
+        tmuxHiddenAliasKeys = keys
+    }
+
+    func setShellHistoryHookSupport(_ supported: Bool, serverID: SavedServer.ID) {
+        if supported {
+            shellHistoryHookUnsupportedServerIDs.remove(serverID)
+        } else {
+            shellHistoryHookUnsupportedServerIDs.insert(serverID)
+        }
+    }
+#if DEBUG
+    /// Turning the widget on ends a live VoiceMux conversation, so two microphones are never open. The flag is
+    /// set first: a VoiceMux launch that comes in while the conversation ends is then refused.
+    func setUsesSDKWidget(_ enabled: Bool) async {
+        guard enabled != usesSDKWidget else { return }
+        UserDefaults.standard.set(enabled, forKey: Self.useSDKWidgetDefaultsKey)
+        usesSDKWidget = enabled
+        if enabled {
+            widgetSessionCount += 1
+            await agent.end(reason: "Switched to the SDK widget.")
+        }
+    }
 #endif
 }
 

@@ -17,7 +17,7 @@ extension VoiceMuxRootModel {
             return
         }
         setup.submissionIssue = nil
-        connectionSetup = setup
+        setConnectionSetup(setup)
     }
 
     @discardableResult
@@ -38,11 +38,11 @@ extension VoiceMuxRootModel {
         do {
             try dependencies.trustedHostStore.trustHostKey(challenge)
             setup.submissionIssue = nil
-            connectionSetup = setup
+            setConnectionSetup(setup)
             return true
         } catch {
             setup.submissionIssue = .verificationFailed(error.localizedDescription)
-            connectionSetup = setup
+            setConnectionSetup(setup)
             return false
         }
     }

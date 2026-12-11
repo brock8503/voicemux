@@ -8,11 +8,11 @@ extension VoiceMuxRootModel {
         _ update: TerminalRuntimeStateUpdate
     ) -> ActiveSessionRuntimeTransitionOutcome {
         let update = Self.markingOffline(update, isNetworkUsable: networkPathObserver.isUsable)
-        let outcome = VoiceMuxActiveSessionCollection.applyRuntimeStateUpdate(
-            update,
-            to: &activeSessions,
-            requestedReconnectSource: automaticReconnectSource(for: update)
-        )
+        // Read before the sessions are held for the update, as the call's arguments were.
+        let source = automaticReconnectSource(for: update)
+        let outcome = updateActiveSessions {
+            VoiceMuxActiveSessionCollection.applyRuntimeStateUpdate(update, to: &$0, requestedReconnectSource: source)
+        }
         traceTerminalRuntimeStateUpdate(update, outcome: outcome)
         logTerminalRuntimeStateUpdate(update, outcome: outcome)
         switch outcome {
@@ -36,7 +36,7 @@ extension VoiceMuxRootModel {
                 let previousPhase = discovery[backend].phase
                 discovery[backend] = discovery[backend]
                     .confirmingExistingSession(named: session.target.workspace.sessionName)
-                sessionDiscoveries[serverID] = discovery
+                setSessionDiscovery(discovery, for: serverID)
                 if previousPhase == .failed || discovery.hasIdleBackend {
                     refreshSessions(for: serverID)
                 }
@@ -96,7 +96,7 @@ extension VoiceMuxRootModel {
             hasBeenInBackground = true
             foregroundReconnectOwed = Set(activeSessions.map(\.id))
             for index in activeSessions.indices {
-                activeSessions[index].allowForegroundReconnect()
+                updateActiveSessions { $0[index].allowForegroundReconnect() }
             }
             cancelAllSessionRefreshes()
             endTextAgentConversation(reason: "App went to the background")

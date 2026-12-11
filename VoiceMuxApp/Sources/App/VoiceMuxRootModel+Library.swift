@@ -20,9 +20,9 @@ extension VoiceMuxRootModel {
                 await loadCachedTmuxConfig(for: server)
             }
             guard setupAllowsLibraryReload else { return }
-            self.terminalSettings = terminalSettings
+            self.setTerminalSettings(terminalSettings)
             updateLibrary(library)
-            state = .library
+            setState(.library)
             scheduleLibrarySSHPrewarm(snapshot: library)
             // Each launch check is registered before load returns, so a later
             // request for the same server joins it instead of repeating it.
@@ -40,9 +40,9 @@ extension VoiceMuxRootModel {
             dependencies.applyHostKeyPolicy(allowInsecureRSA: terminalSettings.allowInsecureRSAHostKeys)
             let library = try await dependencies.profileRepository.loadSnapshot()
             guard setupAllowsLibraryReload else { return }
-            self.terminalSettings = terminalSettings
+            self.setTerminalSettings(terminalSettings)
             updateLibrary(library)
-            state = .library
+            setState(.library)
             scheduleLibrarySSHPrewarm(snapshot: library)
         } catch {
             guard setupAllowsLibraryReload else { return }
@@ -56,7 +56,7 @@ extension VoiceMuxRootModel {
 
     func updateLibrary(_ snapshot: ConnectionLibrarySnapshot) {
         let previous = library
-        library = snapshot
+        setLibrary(snapshot)
         forgetTmuxConfigsNoLongerUsed()
         applyTmuxConfigSwitches(since: previous)
     }
@@ -85,13 +85,13 @@ extension VoiceMuxRootModel {
             closePreparedTransports(forServerID: id)
             dependencies.closeIdleSSHConnections(forServerID: id)
             stopTerminalRuntimes(serverID: id)
-            VoiceMuxActiveSessionCollection.removeServer(id, from: &activeSessions)
+            updateActiveSessions { VoiceMuxActiveSessionCollection.removeServer(id, from: &$0) }
             updateLibrary(snapshot)
             // After the library drops the server, so no read of its options can cache them again.
             await writeTmuxConfigCache { await $0.delete(serverID: id) }.value
             KittyImageDiskCache.shared.dropServer(id)
             composerDrafts?.dropServer(id)
-            state = .library
+            setState(.library)
             scheduleLibrarySSHPrewarm(snapshot: library)
         } catch {
             VoiceMuxLog.error(.settings, "server.deleteFailed", error: error)
@@ -107,9 +107,9 @@ extension VoiceMuxRootModel {
             try await dependencies.profileRepository.deleteWorkspace(id: id)
             closePreparedTransport(for: id)
             stopTerminalRuntimes(workspaceID: id)
-            VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &activeSessions)
+            updateActiveSessions { VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &$0) }
             updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-            state = .library
+            setState(.library)
             scheduleLibrarySSHPrewarm(snapshot: library)
         } catch {
             transitionToFailed(error)

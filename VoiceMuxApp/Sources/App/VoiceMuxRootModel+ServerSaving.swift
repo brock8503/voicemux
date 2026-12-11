@@ -48,7 +48,7 @@ extension VoiceMuxRootModel {
             existingServerID: nil
         ) {
         case .invalid(let validation):
-            connectionSetup = setupWithValidation(validation, from: setup)
+            setConnectionSetup(setupWithValidation(validation, from: setup))
             return nil
 
         case .valid(let submission):
@@ -56,10 +56,10 @@ extension VoiceMuxRootModel {
             do {
                 identityCredential = try makeIdentityCredentialPair(from: submission)
             } catch {
-                connectionSetup = setupWithValidation(
+                setConnectionSetup(setupWithValidation(
                     privateKeyValidation(from: error),
                     from: setup
-                )
+                ))
                 return nil
             }
             let identity = identityCredential.identity
@@ -88,18 +88,18 @@ extension VoiceMuxRootModel {
                 return nil
             } catch TrustedHostStoreError.hostKeyTrustRequired(let challenge) {
                 guard isCurrentSetupAction(action) else { return nil }
-                connectionSetup = setupWithSubmissionIssue(
+                setConnectionSetup(setupWithSubmissionIssue(
                     .hostKeyTrustRequired(challenge),
                     from: setup
-                )
+                ))
                 return nil
             } catch {
                 guard isCurrentSetupAction(action) else { return nil }
                 VoiceMuxLog.warning(.settings, "server.verifyFailed", [:], error: error)
-                connectionSetup = setupWithSubmissionIssue(
+                setConnectionSetup(setupWithSubmissionIssue(
                     .verificationFailed(Self.newServerVerificationMessage(for: error)),
                     from: setup
-                )
+                ))
                 return nil
             }
         }
@@ -146,7 +146,7 @@ extension VoiceMuxRootModel {
                 await cleanupCreatedCredential(identity, savedCredential: savedCredential)
                 guard isCurrentSetupAction(action) else { return nil }
                 VoiceMuxLog.error(.settings, "server.saveFailed", error: error)
-                connectionSetup = setupWithSubmissionIssue(.saveFailed, from: setup)
+                setConnectionSetup(setupWithSubmissionIssue(.saveFailed, from: setup))
                 return nil
             }
             transitionToFailed(error)
@@ -167,7 +167,7 @@ extension VoiceMuxRootModel {
             existingServerID: serverID
         ) {
         case .invalid(let validation):
-            connectionSetup = setupWithValidation(validation, from: setup)
+            setConnectionSetup(setupWithValidation(validation, from: setup))
 
         case .valid(let submission):
             let updatedIdentityCredential: SSHIdentityCredentialPair
@@ -185,10 +185,10 @@ extension VoiceMuxRootModel {
                     existingIdentity: identity
                 )
             } catch let error as SSHPrivateKeyInspectionError {
-                connectionSetup = setupWithValidation(
+                setConnectionSetup(setupWithValidation(
                     privateKeyValidation(from: error),
                     from: setup
-                )
+                ))
                 return
             } catch {
                 failEditServerSave(error, serverID: serverID, action: action)
@@ -271,11 +271,9 @@ extension VoiceMuxRootModel {
                 guard isCurrentSetupAction(action) else { return }
                 closePreparedTransports(forServerID: server.id)
                 dependencies.closeIdleSSHConnections(forServerID: server.id)
-                VoiceMuxActiveSessionCollection.refreshServer(
-                    server,
-                    sshAuth: updatedSSHAuth,
-                    in: &activeSessions
-                )
+                updateActiveSessions {
+                    VoiceMuxActiveSessionCollection.refreshServer(server, sshAuth: updatedSSHAuth, in: &$0)
+                }
                 refreshDisconnectedTerminalRuntimes(serverID: server.id)
 
                 guard let reconnectWorkspaceID else {

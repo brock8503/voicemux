@@ -174,17 +174,17 @@ extension VoiceMuxRootModel {
             try await dependencies.settingsRepository.saveSettings(updated)
         } catch {
             VoiceMuxLog.error(.settings, "terminalSettings.saveFailed", error: error)
-            terminalSettingsSaveFailed = true
+            setTerminalSettingsSaveFailed(true)
             return
         }
 
-        terminalSettingsSaveFailed = false
-        terminalSettings = updated
+        setTerminalSettingsSaveFailed(false)
+        setTerminalSettings(updated)
         dependencies.applyHostKeyPolicy(allowInsecureRSA: updated.allowInsecureRSAHostKeys)
         applyTerminalSettingsToActiveSessions()
     }
 
     func dismissTerminalSettingsSaveFailure() {
-        terminalSettingsSaveFailed = false
+        setTerminalSettingsSaveFailed(false)
     }
 }

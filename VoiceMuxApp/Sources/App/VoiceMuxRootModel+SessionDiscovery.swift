@@ -32,8 +32,8 @@ extension VoiceMuxRootModel {
         }
 
         let refreshID = UUID()
-        sessionDiscoveries[serverID] = sessionDiscovery(for: serverID)
-            .mapping { $0.startingRefresh() }
+        setSessionDiscovery(sessionDiscovery(for: serverID)
+            .mapping { $0.startingRefresh() }, for: serverID)
         let requestedAt = GhosttyRuntimeTrace.nowNanos()
         // Home's lists are what the user waits for: at utility priority, dictation's model warming up as the app
         // became active held a launch's refreshes back by 700 ms on a phone in Low Power Mode.
@@ -53,8 +53,8 @@ extension VoiceMuxRootModel {
             Task { [weak self] in
                 try? await Task.sleep(for: Self.firstSessionListWait)
                 guard let self, self.sessionRefreshes[serverID]?.id == refreshID else { return }
-                self.sessionDiscoveries[serverID] = self.sessionDiscovery(for: serverID)
-                    .mapping { $0.releasingSavedSessions() }
+                self.setSessionDiscovery(self.sessionDiscovery(for: serverID)
+                    .mapping { $0.releasingSavedSessions() }, for: serverID)
             }
         }
     }
@@ -98,9 +98,9 @@ extension VoiceMuxRootModel {
             try dependencies.trustedHostStore.trustHostKey(challenge)
             refreshSessions(for: challenge.serverID)
         } catch {
-            sessionDiscoveries[challenge.serverID] = sessionDiscovery(
+            setSessionDiscovery(sessionDiscovery(
                 for: challenge.serverID
-            ).mapping { $0.failingRefresh() }
+            ).mapping { $0.failingRefresh() }, for: challenge.serverID)
         }
     }
 
@@ -136,9 +136,9 @@ extension VoiceMuxRootModel {
         } catch {
             guard isCurrentSessionRefresh(server, refreshID: refreshID) else { return }
             let isNetworkUsable = networkPathObserver.isUsable
-            sessionDiscoveries[server.id] = sessionDiscovery(for: server.id).mapping {
+            setSessionDiscovery(sessionDiscovery(for: server.id).mapping {
                 Self.applying(.failure(error), to: $0, backend: nil, configuredPath: nil, isNetworkUsable: isNetworkUsable)
-            }
+            }, for: server.id)
             return
         }
         guard isCurrentSessionRefresh(server, refreshID: refreshID) else { return }
@@ -183,7 +183,7 @@ extension VoiceMuxRootModel {
                 // With the last result shown the refresh is done: a refresh asked for from it, as the trust its
                 // host-key challenge asks for, runs rather than finding this one still going.
                 if running == 0 { finishSessionRefresh(for: server.id, refreshID: refreshID) }
-                sessionDiscoveries[server.id] = discovery
+                setSessionDiscovery(discovery, for: server.id)
             }
         }
     }
@@ -249,7 +249,7 @@ extension VoiceMuxRootModel {
 
     func invalidateSessionRefresh(for serverID: SavedServer.ID) {
         sessionRefreshes.removeValue(forKey: serverID)?.task.cancel()
-        sessionDiscoveries.removeValue(forKey: serverID)
+        setSessionDiscovery(nil, for: serverID)
     }
 
     func cancelSessionRefreshForInteractiveConnection(
@@ -257,8 +257,8 @@ extension VoiceMuxRootModel {
     ) {
         guard let refresh = sessionRefreshes.removeValue(forKey: serverID) else { return }
         refresh.task.cancel()
-        sessionDiscoveries[serverID] = sessionDiscovery(for: serverID)
-            .mapping { $0.cancellingRefresh() }
+        setSessionDiscovery(sessionDiscovery(for: serverID)
+            .mapping { $0.cancellingRefresh() }, for: serverID)
     }
 
     func cancelAllSessionRefreshes() {
@@ -266,8 +266,8 @@ extension VoiceMuxRootModel {
         sessionRefreshes.removeAll()
         for (serverID, refresh) in refreshes {
             refresh.task.cancel()
-            sessionDiscoveries[serverID] = sessionDiscovery(for: serverID)
-                .mapping { $0.cancellingRefresh() }
+            setSessionDiscovery(sessionDiscovery(for: serverID)
+                .mapping { $0.cancellingRefresh() }, for: serverID)
         }
     }
 }

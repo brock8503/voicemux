@@ -167,7 +167,7 @@ extension VoiceMuxRootModel {
 
     private func setTmuxConfig(_ config: TmuxVoiceMuxConfig?, serverID: SavedServer.ID) {
         guard tmuxConfigs[serverID] != config else { return }
-        tmuxConfigs[serverID] = config
+        storeTmuxConfig(config, serverID: serverID)
         composerWords.setConfig(config, serverID: serverID)
         if config?.wordsFile == nil {
             wordsFileLoads.removeValue(forKey: serverID)?.task.cancel()

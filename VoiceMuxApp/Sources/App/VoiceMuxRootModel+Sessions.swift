@@ -119,7 +119,7 @@ extension VoiceMuxRootModel {
                 event: "model.showActiveSession.missing",
                 fields: ["workspaceID": id.uuidString]
             )
-            state = .library
+            setState(.library)
             return
         }
 
@@ -133,7 +133,7 @@ extension VoiceMuxRootModel {
             return
         }
 
-        state = .terminal(id)
+        setState(.terminal(id))
         GhosttyRuntimeTrace.flowEnd(
             sessionShowFlowID(id),
             event: "model.showActiveSession.end",
@@ -195,7 +195,7 @@ extension VoiceMuxRootModel {
             .firstIndex { $0.id == id }
         closePreparedTransport(for: id)
         stopTerminalRuntimes(workspaceID: id)
-        VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &activeSessions)
+        updateActiveSessions { VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &$0) }
         thawLastScreen(id, reason: "session_closed")
         reconnectCarryovers.removeValue(forKey: id)
 
@@ -205,11 +205,11 @@ extension VoiceMuxRootModel {
 
         let remaining = VoiceMuxActiveSessionCollection.sortedForDisplay(activeSessions)
         if let displayedIndex, !remaining.isEmpty {
-            state = .terminal(remaining[min(displayedIndex, remaining.count - 1)].id)
+            setState(.terminal(remaining[min(displayedIndex, remaining.count - 1)].id))
             return
         }
 
-        state = .library
+        setState(.library)
         scheduleLibrarySSHPrewarm(snapshot: library)
     }
 

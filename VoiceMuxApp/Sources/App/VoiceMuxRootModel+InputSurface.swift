@@ -4,17 +4,6 @@ import SwiftUI
 
 // The input surface's items, the focused pane's profile, the shown screens and shell history.
 extension VoiceMuxRootModel {
-    /// Follows the shortcut store, whose shortcuts the toolbar's device additions name.
-    func setDeviceShortcuts(_ shortcuts: [Shortcut]) {
-        guard deviceShortcuts != shortcuts else { return }
-        deviceShortcuts = shortcuts
-    }
-
-    /// Follows the shortcut store's tmux aliases hidden from the palette.
-    func setTmuxHiddenAliasKeys(_ keys: [String]) {
-        tmuxHiddenAliasKeys = keys
-    }
-
     /// The toolbar of a session on `serverID`: the server's tmux list, else this device's keys, then this
     /// device's additions, for the app in the session's focused pane (`profile`; the server's `default` list when
     /// it names no profile).
@@ -121,14 +110,6 @@ extension VoiceMuxRootModel {
                 }
             }
         )
-    }
-
-    func setShellHistoryHookSupport(_ supported: Bool, serverID: SavedServer.ID) {
-        if supported {
-            shellHistoryHookUnsupportedServerIDs.remove(serverID)
-        } else {
-            shellHistoryHookUnsupportedServerIDs.insert(serverID)
-        }
     }
 
     /// Whether Settings offers Set Up Instant History for `serverID`'s sessions: not where its tmux refused the hook's
