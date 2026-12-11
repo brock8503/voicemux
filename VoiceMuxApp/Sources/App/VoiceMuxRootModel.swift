@@ -5,7 +5,7 @@ import SwiftUI
 @MainActor
 @Observable
 final class VoiceMuxRootModel {
-    private struct SessionRefresh {
+    struct SessionRefresh {
         let id: UUID
         let task: Task<Void, Never>
     }
@@ -188,7 +188,7 @@ final class VoiceMuxRootModel {
 
     var isSetupActionInProgress = false
 
-    private(set) var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
+    var sessionDiscoveries: [SavedServer.ID: ServerSessionDiscovery] = [:]
 
     /// The agent conversation, which outlives switching sessions and screens.
     let agent: AgentSession
@@ -455,17 +455,10 @@ final class VoiceMuxRootModel {
     }
 
     /// Each session's last screen and held input across reconnects, which replace its screen.
-    private var reconnectCarryovers: [SavedWorkspace.ID: GhosttyReconnectCarryover] = [:]
+    var reconnectCarryovers: [SavedWorkspace.ID: GhosttyReconnectCarryover] = [:]
 
     /// The pinch to resize text going on: its session, the size it started at, and the size it shows.
     private var textPinch: (id: SavedWorkspace.ID, start: Float32, shown: Float32)?
-
-    func reconnectCarryover(for id: SavedWorkspace.ID) -> GhosttyReconnectCarryover {
-        if let carryover = reconnectCarryovers[id] { return carryover }
-        let carryover = GhosttyReconnectCarryover()
-        reconnectCarryovers[id] = carryover
-        return carryover
-    }
 
     let dependencies: VoiceMuxAppDependencies
 
@@ -475,9 +468,9 @@ final class VoiceMuxRootModel {
 
     private let terminalScreenModelFactory: TerminalScreenModelFactory
 
-    private var terminalRuntimes: [TerminalRuntimeAttemptKey: TerminalRuntime] = [:]
+    var terminalRuntimes: [TerminalRuntimeAttemptKey: TerminalRuntime] = [:]
 
-    private var currentAppLifecyclePhase: GhosttyAppLifecyclePhase?
+    var currentAppLifecyclePhase: GhosttyAppLifecyclePhase?
 
     /// Set on going to the background, cleared by the connection check on return.
     private var hasBeenInBackground = false
@@ -485,7 +478,7 @@ final class VoiceMuxRootModel {
     /// Sessions that went to the background and have not had their foreground retry since. A retry started in
     /// the background can still be connecting when the app returns, so the runtime has no failure to report
     /// then; when it fails later, the foreground retry it is owed is made instead.
-    private var foregroundReconnectOwed: Set<SavedWorkspace.ID> = []
+    var foregroundReconnectOwed: Set<SavedWorkspace.ID> = []
 
     /// What happened around reconnects, for Settings' "Copy reconnect log".
     let reconnectLog: VoiceMuxReconnectLog
@@ -493,7 +486,7 @@ final class VoiceMuxRootModel {
     /// Where the tmux config's reloads are logged; tests read their own.
     let logger: VoiceMuxLogger
 
-    private let networkPathObserver: any VoiceMuxNetworkPathObserving
+    let networkPathObserver: any VoiceMuxNetworkPathObserving
 
     var currentSetupID: UUID?
 
@@ -501,10 +494,10 @@ final class VoiceMuxRootModel {
 
     var editServerTrustSnapshot: EditServerTrustSnapshot?
 
-    private var sessionRefreshes: [SavedServer.ID: SessionRefresh] = [:]
+    var sessionRefreshes: [SavedServer.ID: SessionRefresh] = [:]
 
     /// A refresh waiting out a burst of tmux saying the server's sessions changed (`tmuxSessionsChanged`).
-    private var sessionsChangedRefreshes: [SavedServer.ID: Task<Void, Never>] = [:]
+    var sessionsChangedRefreshes: [SavedServer.ID: Task<Void, Never>] = [:]
 
     // Keep the user's order across library reloads, including reads started before a move.
 
@@ -591,243 +584,6 @@ final class VoiceMuxRootModel {
         }
     }
 
-    func connect(to workspaceID: SavedWorkspace.ID) async {
-        guard
-            let workspace = library.workspace(id: workspaceID),
-            let server = library.server(id: workspace.serverID)
-        else {
-            GhosttyRuntimeTrace.flowEnd(
-                sessionOpenFlowID(workspaceID),
-                event: "model.connect.missingProfile",
-                fields: ["workspaceID": workspaceID.uuidString]
-            )
-            return
-        }
-
-        await connect(server: server, workspace: workspace)
-    }
-
-    /// Opens a session that discovery found on a server, through its saved session if there is one.
-    func connectToDiscoveredSession(
-        _ locator: SessionLocator,
-        on serverID: SavedServer.ID
-    ) async {
-        guard !locator.name.isEmpty,
-              let server = library.server(id: serverID) else {
-            return
-        }
-        let workspace = library.workspaces(for: serverID).first {
-            $0.locator == locator
-        } ?? SavedWorkspace(serverID: serverID, backend: locator.backend, sessionName: locator.name)
-        await connect(server: server, workspace: workspace)
-    }
-
-    private func connect(
-        server: SavedServer,
-        workspace: SavedWorkspace
-    ) async {
-        let workspaceID = workspace.id
-        let flow = sessionOpenFlowID(workspaceID)
-        GhosttyRuntimeTrace.flowEvent(
-            flow,
-            event: "model.connect.begin",
-            fields: ["workspaceID": workspaceID.uuidString]
-        )
-        cancelSessionRefreshForInteractiveConnection(serverID: server.id)
-
-        let sshAuth: ResolvedSSHAuth
-        do {
-            sshAuth = try await resolveSSHAuth(for: server)
-        } catch SSHAuthResolverError.missingCredential {
-            // Without its saved key the server needs another one, which Edit Server takes, then connects.
-            let isSaved = library.workspace(id: workspaceID) != nil
-            await beginEditServer(
-                serverID: server.id,
-                reconnectWorkspaceID: isSaved ? workspaceID : nil,
-                unsavedReconnect: isSaved ? nil : workspace
-            )
-            return
-        } catch {
-            GhosttyRuntimeTrace.flowEnd(
-                flow,
-                event: "model.connect.authResolutionFailed",
-                fields: [
-                    "workspaceID": workspaceID.uuidString,
-                    "server": server.displayName,
-                    "error": String(describing: error),
-                ]
-            )
-            transitionToFailed(error)
-            return
-        }
-
-        var openedWorkspace = workspace
-        openedWorkspace.lastOpenedAt = Date()
-        await loadCachedTmuxConfig(for: server)
-
-        // Activate before the bookkeeping so the screen builds while
-        // lastOpenedAt is saved and the library reloads. The awaits stay
-        // sequential in this call so a later delete or edit cannot interleave
-        // with a dangling save and resurrect a removed profile.
-        activate(server: server, workspace: openedWorkspace, sshAuth: sshAuth)
-
-        do {
-            try await dependencies.profileRepository.saveProfile(server: server, workspace: openedWorkspace)
-            GhosttyRuntimeTrace.flowEvent(
-                flow,
-                event: "model.connect.profileSaved",
-                fields: [
-                    "server": server.displayName,
-                    "session": openedWorkspace.sessionName,
-                ]
-            )
-            updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-            GhosttyRuntimeTrace.flowEvent(flow, event: "model.connect.libraryReloaded")
-        } catch {
-            // The session is already active; failing to persist
-            // bookkeeping must not tear it down.
-            GhosttyRuntimeTrace.flowEvent(
-                flow,
-                event: "model.connect.profileSaveFailed",
-                fields: ["error": String(describing: error)]
-            )
-        }
-    }
-
-    func sessionDiscovery(
-        for serverID: SavedServer.ID?
-    ) -> ServerSessionDiscovery {
-        guard let serverID else { return .idle }
-        return sessionDiscoveries[serverID] ?? .idle
-    }
-
-    func discoveryNotices(for serverID: SavedServer.ID) -> ServerDiscoveryNotices {
-        guard library.server(id: serverID) != nil else { return .none }
-        return sessionDiscovery(for: serverID).notices
-    }
-
-    func refreshSessions() {
-        for server in library.servers {
-            refreshSessions(for: server.id)
-        }
-    }
-
-    /// Coalesces launch and explicit refresh requests for one server. A
-    /// completed result must still match the server profile it started with;
-    /// editing or deleting that server makes the result stale.
-    func refreshSessions(for serverID: SavedServer.ID) {
-        guard sessionRefreshes[serverID] == nil,
-              let server = library.server(id: serverID) else {
-            return
-        }
-
-        let refreshID = UUID()
-        sessionDiscoveries[serverID] = sessionDiscovery(for: serverID)
-            .mapping { $0.startingRefresh() }
-        let requestedAt = GhosttyRuntimeTrace.nowNanos()
-        // Home's lists are what the user waits for: at utility priority, dictation's model warming up as the app
-        // became active held a launch's refreshes back by 700 ms on a phone in Low Power Mode.
-        let task = Task(priority: .userInitiated) { [weak self] in
-            guard let self else { return }
-            VoiceMuxLog.info(.ssh, "sessions.refreshStarted", [
-                "server_id": serverID.uuidString,
-                "wait_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt),
-            ])
-            await self.performSessionRefresh(
-                for: server,
-                refreshID: refreshID
-            )
-        }
-        sessionRefreshes[serverID] = SessionRefresh(id: refreshID, task: task)
-        if sessionDiscovery(for: serverID).tmux.withholdsSavedSessions {
-            Task { [weak self] in
-                try? await Task.sleep(for: Self.firstSessionListWait)
-                guard let self, self.sessionRefreshes[serverID]?.id == refreshID else { return }
-                self.sessionDiscoveries[serverID] = self.sessionDiscovery(for: serverID)
-                    .mapping { $0.releasingSavedSessions() }
-            }
-        }
-    }
-
-    /// How long a server's saved sessions wait for its first list of sessions before showing anyway: a list that
-    /// comes by then shows only those tmux still has, and a slower one (a server that doesn't answer, a sign-in
-    /// that waits on the user) doesn't keep them from being tried. A list takes about a second over Tailscale, and
-    /// about nine round trips (connect, key exchange, sign-in, the command): under three seconds at 300 ms each.
-    static let firstSessionListWait: Duration = .seconds(3)
-
-    /// How long tmux's word that the server's sessions changed waits for more of it, so a burst (a script making
-    /// several sessions) lists them once.
-    static let sessionsChangedSettle: Duration = .milliseconds(300)
-
-    /// tmux said a session on `serverID` was made or killed, by anyone: its sessions are listed again once a burst
-    /// has passed, so the menu and Home show the change while they're open.
-    func tmuxSessionsChanged(serverID: SavedServer.ID) {
-        sessionsChangedRefreshes[serverID]?.cancel()
-        sessionsChangedRefreshes[serverID] = Task { [weak self] in
-            try? await Task.sleep(for: Self.sessionsChangedSettle)
-            guard !Task.isCancelled, let self else { return }
-            self.sessionsChangedRefreshes[serverID] = nil
-            VoiceMuxLog.debug(.app, "sessions.changedRefresh")
-            self.refreshSessions(for: serverID)
-        }
-    }
-
-    func refreshSessionsAndWait(for serverID: SavedServer.ID) async {
-        refreshSessions(for: serverID)
-        guard let refresh = sessionRefreshes[serverID] else { return }
-        await refresh.task.value
-    }
-
-    func trustSessionDiscoveryHostKey(_ challenge: SSHHostKeyTrustChallenge) {
-        guard library.server(id: challenge.serverID) != nil,
-              sessionDiscovery(for: challenge.serverID).hostKeyChallenge == challenge else {
-            return
-        }
-
-        do {
-            try dependencies.trustedHostStore.trustHostKey(challenge)
-            refreshSessions(for: challenge.serverID)
-        } catch {
-            sessionDiscoveries[challenge.serverID] = sessionDiscovery(
-                for: challenge.serverID
-            ).mapping { $0.failingRefresh() }
-        }
-    }
-
-    func showActiveSession(_ id: SavedWorkspace.ID) {
-        GhosttyRuntimeTrace.flowEvent(
-            sessionShowFlowID(id),
-            event: "model.showActiveSession.begin",
-            fields: ["workspaceID": id.uuidString]
-        )
-        guard VoiceMuxActiveSessionCollection.containsWorkspace(id, in: activeSessions) else {
-            GhosttyRuntimeTrace.flowEnd(
-                sessionShowFlowID(id),
-                event: "model.showActiveSession.missing",
-                fields: ["workspaceID": id.uuidString]
-            )
-            state = .library
-            return
-        }
-
-        if VoiceMuxActiveSessionCollection.session(id, in: activeSessions)?.runtimeState.disconnectedReason != nil {
-            reconnectActiveSession(id, source: .activeSessionTap)
-            GhosttyRuntimeTrace.flowEnd(
-                sessionShowFlowID(id),
-                event: "model.showActiveSession.reconnect",
-                fields: ["workspaceID": id.uuidString]
-            )
-            return
-        }
-
-        state = .terminal(id)
-        GhosttyRuntimeTrace.flowEnd(
-            sessionShowFlowID(id),
-            event: "model.showActiveSession.end",
-            fields: ["workspaceID": id.uuidString]
-        )
-    }
-
     func reconnectActiveSession(
         _ id: SavedWorkspace.ID,
         source: TerminalReconnectSource
@@ -890,82 +646,6 @@ final class VoiceMuxRootModel {
         )
     }
 
-    /// Why a reconnect didn't start.
-    enum ReconnectError: LocalizedError {
-        /// The session isn't open any more.
-        case sessionNotOpen
-
-        var errorDescription: String? { "The session to reconnect isn't open." }
-    }
-
-    /// A session that was on screen keeps its last screen while it reconnects: the previous terminal itself, its
-    /// connection shut, so it can still be scrolled, or a picture of it when there is no terminal to keep. A
-    /// restart opens a new, empty
-    /// session, and a session that never drew has nothing to keep. A reconnect that follows another keeps the
-    /// screen the first one took.
-    private func keepLastScreen(
-        of session: ActiveTerminalSession,
-        reconnectingFrom source: TerminalReconnectSource
-    ) {
-        let carryover = reconnectCarryover(for: session.id)
-        // A wait for an earlier reconnect's window to fit, or its veil, ends with this reconnect.
-        carryover.fitWait += 1
-        carryover.isAwaitingFit = false
-        carryover.isFitVeiled = false
-        let decision = Self.lastScreenDecision(
-            runtimeState: session.runtimeState,
-            source: source,
-            hasFrozenFrame: carryover.hasFrozenFrame
-        )
-        var fields = [
-            ("session", VoiceMuxReconnectLog.sessionTag(session.id)),
-            ("source", source.traceLabel),
-            ("state", session.runtimeState.traceLabel),
-            ("decision", "\(decision)"),
-        ]
-        switch decision {
-        case .discard:
-            // A restart's new, empty session has no use for the old screen, what was typed for it or where it was
-            // panned.
-            carryover.thaw()
-            _ = carryover.takeHeldInput()
-            carryover.horizontalPan.reset()
-        case .keep:
-            fields.append(("kept", carryover.liveTerminal != nil ? "live" : carryover.hasFrozenFrame ? "snapshot" : "nothing"))
-        case .freeze:
-            // The terminal itself, still scrollable, when there is one to keep; otherwise a picture of it.
-            if let kept = terminalRuntimes.first(where: { $0.key.workspaceID == session.id })?
-                .value.keepScreenForReconnect() {
-                carryover.keep(live: kept)
-                fields.append(("kept", "live"))
-            } else {
-                fields.append(("kept", carryover.freeze().rawValue))
-            }
-        }
-        reconnectLog.record("lastScreen", fields)
-    }
-
-    enum LastScreenDecision: Equatable {
-        case discard
-        case keep
-        case freeze
-    }
-
-    static func lastScreenDecision(
-        runtimeState: TerminalRuntimeState,
-        source: TerminalReconnectSource,
-        hasFrozenFrame: Bool
-    ) -> LastScreenDecision {
-        guard source != .restart else { return .discard }
-        guard !hasFrozenFrame else { return .keep }
-        let wasOnScreen = switch runtimeState {
-        case .connected: true
-        case .disconnected: source.isAutomatic
-        case .connecting, .reconnecting: false
-        }
-        return wasOnScreen ? .freeze : .keep
-    }
-
     /// The reconnected session's new screen has drawn its panes, so the last screen it kept gives way to it and
     /// what was typed meanwhile is offered. Until then the last screen stays, even once connected, so the user
     /// never sees an empty, opening screen, and keys keep going to the held input.
@@ -1020,176 +700,6 @@ final class VoiceMuxRootModel {
                 }
             }
         }
-    }
-
-    func handleReconnectedScreenDrawn(_ id: SavedWorkspace.ID) {
-        if reconnectCarryovers[id]?.hasFrozenFrame == true {
-            reconnectLog.record("screenDrawn", [("session", VoiceMuxReconnectLog.sessionTag(id))])
-        }
-        guard !carryKeptScrollPositions(id) else { return }
-        thawLastScreenOnceFitted(id, reason: "screen_drawn")
-    }
-
-    /// The last screen gives way, but while another client holds the reconnected window wider than this one it
-    /// stays until the window is back at this client's width and drawn there (`TmuxScreenFit`), so the user never
-    /// sees it fitted small and redrawing. Past `TmuxScreenFit.limit` it gives way regardless, under a veil
-    /// that says the window is still being fitted.
-    private func thawLastScreenOnceFitted(_ id: SavedWorkspace.ID, reason: String) {
-        guard let carryover = reconnectCarryovers[id], carryover.hasFrozenFrame,
-              let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
-              let runtime = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]
-        else {
-            thawLastScreen(id, reason: reason)
-            offerHeldInputIfSelected(id)
-            return
-        }
-        carryover.fitWait += 1
-        let wait = carryover.fitWait
-        let pending = runtime.whenFitted { [weak self] in self?.finishAwaitingFit(id, wait: wait, timedOut: false) }
-        // Only a window another client holds wider is waited for; a reconnect at this client's width gives way at
-        // once, as it always has.
-        guard pending == .wide else {
-            thawLastScreen(id, reason: reason)
-            offerHeldInputIfSelected(id)
-            return
-        }
-        carryover.isAwaitingFit = true
-        carryover.fadeOutOnThaw()
-        reconnectLog.record("fitHeld", [("session", VoiceMuxReconnectLog.sessionTag(id)), ("reason", "wide")])
-        VoiceMuxLog.info(.reconnect, "fit.held", ["reason": "wide"])
-        Task { @MainActor [weak self] in
-            try? await Task.sleep(for: TmuxScreenFit.limit)
-            self?.finishAwaitingFit(id, wait: wait, timedOut: true)
-        }
-    }
-
-    /// The reconnected window fits, or the wait for it ran out: the last screen gives way. Run out, a veil stays
-    /// over the window until it fits, or `TmuxScreenFit.veilLimit` passes.
-    private func finishAwaitingFit(_ id: SavedWorkspace.ID, wait: Int, timedOut: Bool) {
-        guard let carryover = reconnectCarryovers[id], carryover.fitWait == wait, carryover.isAwaitingFit else { return }
-        carryover.isAwaitingFit = false
-        if timedOut {
-            let runtime = VoiceMuxActiveSessionCollection.session(id, in: activeSessions)
-                .flatMap { terminalRuntimes[TerminalRuntimeAttemptKey(session: $0)] }
-            let pending = runtime?.whenFitted { [weak self] in self?.endFitVeil(id, wait: wait, reason: "fitted") }
-            let field = pending?.rawValue ?? "none"
-            reconnectLog.record("fitTimeout", [("session", VoiceMuxReconnectLog.sessionTag(id)), ("reason", field)])
-            VoiceMuxLog.info(.reconnect, "fit.timeout", ["reason": field])
-            if pending != nil {
-                carryover.isFitVeiled = true
-                Task { @MainActor [weak self] in
-                    try? await Task.sleep(for: TmuxScreenFit.veilLimit)
-                    self?.endFitVeil(id, wait: wait, reason: "limit")
-                }
-            }
-        } else {
-            VoiceMuxLog.info(.reconnect, "fit.released", ["reason": "fitted"])
-        }
-        thawLastScreen(id, reason: timedOut ? "fit_timeout" : "fitted")
-        offerHeldInputIfSelected(id)
-    }
-
-    /// The veil over a window still being fitted goes: it fits now, or it has been there long enough.
-    private func endFitVeil(_ id: SavedWorkspace.ID, wait: Int, reason: String) {
-        guard let carryover = reconnectCarryovers[id], carryover.fitWait == wait, carryover.isFitVeiled else { return }
-        carryover.isFitVeiled = false
-        VoiceMuxLog.info(.reconnect, "fit.veilEnded", ["reason": reason])
-    }
-
-    /// The new screen opens where the user had scrolled the kept terminal, in the same pass that drops the kept
-    /// one, so it never shows the bottom first. Panes at the bottom, or no longer there, stay at the bottom.
-    /// Returns true when a pane's place isn't settled yet (its history comes late, or its rows were found but are
-    /// still moving): the kept one then stays until they are back and still for the stable window, or the hold on
-    /// them ends (`GhosttyManagedSurface.heldAnchorLimit` at most), so the user never sees other lines first and
-    /// then a jump.
-    private func carryKeptScrollPositions(_ id: SavedWorkspace.ID) -> Bool {
-        guard let carryover = reconnectCarryovers[id], let kept = carryover.liveTerminal else { return false }
-        let positions = kept.scrollPositions()
-        VoiceMuxLog.info(.reconnect, "anchor.carried", [
-            "panes": positions.count,
-            "scrolled": positions.values.filter { $0.position != .bottom }.count,
-        ])
-        guard let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
-              let runtime = terminalRuntimes[TerminalRuntimeAttemptKey(session: session)] else { return false }
-        let awaiting = runtime.restoreScrollPositions(positions) { [weak self] settlement in
-            self?.finishAwaitingAnchor(id, settlement: settlement)
-        }
-        guard awaiting else { return false }
-        VoiceMuxLog.info(.reconnect, "anchor.awaiting", ["session": VoiceMuxReconnectLog.sessionTag(id)])
-        carryover.isAwaitingAnchor = true
-        Task { @MainActor [weak self] in
-            // Past the hold's own limit and a last stable window, in case no change comes to end it.
-            try? await Task.sleep(
-                for: GhosttyManagedSurface.heldAnchorLimit + GhosttyManagedSurface.heldAnchorStableWindow
-                    + .milliseconds(250)
-            )
-            self?.finishAwaitingAnchor(id, settlement: .released("limit"))
-        }
-        return true
-    }
-
-    /// The reconnected panes have their rows on screen, or stopped waiting for them: the kept screen gives way.
-    private func finishAwaitingAnchor(_ id: SavedWorkspace.ID, settlement: GhosttyManagedSurface.AnchorSettlement) {
-        guard let carryover = reconnectCarryovers[id], carryover.isAwaitingAnchor else { return }
-        carryover.isAwaitingAnchor = false
-        let reason = switch settlement {
-        case .found: "anchor_found"
-        case .released(let why): "anchor_\(why)"
-        }
-        thawLastScreenOnceFitted(id, reason: reason)
-    }
-
-    /// What was typed while a session reconnected goes to the composer, which every session shares, only
-    /// while that session is on screen, connected and drawn; otherwise it waits for the session to be shown.
-    private func offerHeldInputIfSelected(_ id: SavedWorkspace.ID) {
-        guard state == .terminal(id),
-              let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
-              session.runtimeState == .connected,
-              let carryover = reconnectCarryovers[id],
-              !carryover.hasFrozenFrame,
-              !carryover.heldInput.isEmpty else {
-            return
-        }
-        composer.offerHeldInput(carryover.takeHeldInput())
-    }
-
-    func trustHostKeyAndReconnect(_ id: SavedWorkspace.ID) {
-        guard let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
-              let challenge = session.runtimeState.disconnectedReason?.hostKeyChallenge else {
-            return
-        }
-
-        do {
-            try dependencies.trustedHostStore.trustHostKey(challenge)
-            reconnectActiveSession(id, source: .manualButton)
-        } catch {
-            transitionToFailed(error)
-        }
-    }
-
-    @discardableResult
-    /// A server that couldn't be reached while the phone had no usable network: the reason says so, for the
-    /// panel to name the network rather than the server.
-    static func markingOffline(_ update: TerminalRuntimeStateUpdate, isNetworkUsable: Bool) -> TerminalRuntimeStateUpdate {
-        guard !isNetworkUsable, case .disconnected(var reason) = update.state, reason.kind == .serverUnreachable,
-              !reason.isOffline else { return update }
-        reason.isOffline = true
-        return TerminalRuntimeStateUpdate(
-            workspaceID: update.workspaceID, instanceID: update.instanceID, state: .disconnected(reason),
-            source: update.source
-        )
-    }
-
-    /// The network is usable again after a change: the session on screen, if it lost its connection or couldn't
-    /// reach its server, reconnects now rather than waiting for a tap.
-    func networkBecameUsable() {
-        guard connectionSetup == nil, case .terminal(let id) = state,
-              let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions),
-              let reason = session.runtimeState.disconnectedReason, reason.allowsForegroundReconnect else { return }
-        VoiceMuxLog.info(.reconnect, "network.back", [
-            "session": VoiceMuxReconnectLog.sessionTag(id), "was": "\(reason.kind)", "offline": reason.isOffline,
-        ])
-        reconnectActiveSession(id, source: .pathChange)
     }
 
     func handleTerminalRuntimeStateUpdate(
@@ -1334,31 +844,6 @@ final class VoiceMuxRootModel {
               state == .terminal(session.id)
         else { return }
         model.terminalScreenAdapter.claimActiveTmuxViewportIfNeeded()
-    }
-
-    func disconnectActiveSession(_ id: SavedWorkspace.ID) {
-        // Fallback selection follows the order users see in the switcher
-        // and library, not internal activation order.
-        let displayedIndex = VoiceMuxActiveSessionCollection.sortedForDisplay(activeSessions)
-            .firstIndex { $0.id == id }
-        closePreparedTransport(for: id)
-        stopTerminalRuntimes(workspaceID: id)
-        VoiceMuxActiveSessionCollection.removeWorkspace(id, from: &activeSessions)
-        thawLastScreen(id, reason: "session_closed")
-        reconnectCarryovers.removeValue(forKey: id)
-
-        guard case .terminal(let selectedID) = state, selectedID == id else {
-            return
-        }
-
-        let remaining = VoiceMuxActiveSessionCollection.sortedForDisplay(activeSessions)
-        if let displayedIndex, !remaining.isEmpty {
-            state = .terminal(remaining[min(displayedIndex, remaining.count - 1)].id)
-            return
-        }
-
-        state = .library
-        scheduleLibrarySSHPrewarm(snapshot: library)
     }
 
     /// Edits this device's settings. A setting a server's tmux options can set that the edit changes becomes this
@@ -1655,173 +1140,6 @@ final class VoiceMuxRootModel {
         try await dependencies.profileRepository.saveServer(server)
         VoiceMuxLog.info(.settings, "server.usesTmuxConfig", ["on": isOn])
         updateLibrary(try await dependencies.profileRepository.loadSnapshot())
-    }
-
-    /// The tmux version on a saved server, from where its last discovery found tmux; nil when that isn't known or
-    /// `-V` says nothing VoiceMux reads. A failure is logged, never the version or the path.
-    func tmuxVersion(for serverID: SavedServer.ID) async -> String? {
-        guard let server = library.servers.first(where: { $0.id == serverID }),
-              let executable = sessionDiscovery(for: serverID).tmux.executablePath
-        else { return nil }
-        do {
-            let sshAuth = try await resolveSSHAuth(for: server)
-            let versionTarget = target(
-                server: server, workspace: SavedWorkspace(serverID: server.id, sessionName: ""), sshAuth: sshAuth
-            )
-            return try await dependencies.readTmuxVersion(for: versionTarget, executable: executable)
-        } catch {
-            VoiceMuxLog.warning(.ssh, "tmuxVersion.failed", [:], error: error)
-            return nil
-        }
-    }
-
-    /// Lists both backends' sessions over the server's SSH connection, each applied as it arrives, so a
-    /// slow or missing backend doesn't hold back the other.
-    private func performSessionRefresh(
-        for server: SavedServer,
-        refreshID: UUID
-    ) async {
-        defer { finishSessionRefresh(for: server.id, refreshID: refreshID) }
-
-        let sshAuth: ResolvedSSHAuth
-        do {
-            sshAuth = try await resolveSSHAuth(for: server)
-        } catch {
-            guard isCurrentSessionRefresh(server, refreshID: refreshID) else { return }
-            let isNetworkUsable = networkPathObserver.isUsable
-            sessionDiscoveries[server.id] = sessionDiscovery(for: server.id).mapping {
-                Self.applying(.failure(error), to: $0, backend: nil, configuredPath: nil, isNetworkUsable: isNetworkUsable)
-            }
-            return
-        }
-        guard isCurrentSessionRefresh(server, refreshID: refreshID) else { return }
-        let discoveryTarget = target(
-            server: server,
-            workspace: SavedWorkspace(serverID: server.id, sessionName: ""),
-            sshAuth: sshAuth
-        )
-        let dependencies = dependencies
-        // Each child awaits before building its tuple: optimized Swift 6.3 and 6.4 builds return the wrong first
-        // element from a tuple expression that contains the `await`.
-        await withTaskGroup(of: (SessionBackend, Result<SessionListing, Error>).self) { group in
-            var running = 0
-            group.addTask {
-                do {
-                    let listing = try await dependencies.discoverTmuxSessions(for: discoveryTarget)
-                    return (.tmux, .success(listing))
-                } catch {
-                    return (.tmux, .failure(error))
-                }
-            }
-            running += 1
-            for await (backend, result) in group {
-                running -= 1
-                guard isCurrentSessionRefresh(server, refreshID: refreshID) else { continue }
-                if case .failure(let error) = result, Self.isDiscoveryFailure(error) {
-                    VoiceMuxLog.error(.ssh, "discovery.failed", [
-                        "server_id": server.id.uuidString, "backend": backend.rawValue,
-                        "cause": error is RemoteProgramFailure
-                            ? "program"
-                            : "\(ServerCheckFailure(error).markingOffline(isNetworkUsable: networkPathObserver.isUsable))",
-                    ], error: error)
-                }
-                var discovery = sessionDiscovery(for: server.id)
-                discovery[backend] = Self.applying(
-                    result,
-                    to: discovery[backend],
-                    backend: backend,
-                    configuredPath: server.executablePath(for: backend),
-                    isNetworkUsable: networkPathObserver.isUsable
-                )
-                // With the last result shown the refresh is done: a refresh asked for from it, as the trust its
-                // host-key challenge asks for, runs rather than finding this one still going.
-                if running == 0 { finishSessionRefresh(for: server.id, refreshID: refreshID) }
-                sessionDiscoveries[server.id] = discovery
-            }
-        }
-    }
-
-    /// Discovery is auxiliary: a failure stays in the server's discovery state and never replaces the app
-    /// route. `backend` is nil for a failure before either backend ran; `configuredPath` is the backend's
-    /// path set in Edit Server, nil for Automatic.
-    private static func applying(
-        _ result: Result<SessionListing, Error>,
-        to state: SessionDiscoveryState,
-        backend: SessionBackend?,
-        configuredPath: String?,
-        isNetworkUsable: Bool
-    ) -> SessionDiscoveryState {
-        switch result {
-        case .success(let listing):
-            return state.finishingRefresh(with: SessionListing(
-                executablePath: listing.executablePath,
-                sessions: normalizedSessions(listing.sessions)
-            ))
-        case .failure(let error) where error is CancellationError:
-            return state.cancellingRefresh()
-        case .failure(SecureEnclaveSSHError.unavailableWhileLocked):
-            // The key waits for the device to be unlocked: the check didn't run, as one cancelled didn't.
-            return state.cancellingRefresh()
-        case .failure(TrustedHostStoreError.hostKeyTrustRequired(let challenge)):
-            return state.failingRefresh(hostKeyChallenge: challenge)
-        case .failure(let error):
-            return state.failingRefresh(
-                problem: backend == nil ? nil : BackendProblem(discoveryError: error, path: configuredPath),
-                failure: ServerCheckFailure(error).markingOffline(isNetworkUsable: isNetworkUsable)
-            )
-        }
-    }
-
-    /// A cancelled check, a locked device's key and a host key to review stop a discovery without failing it.
-    private static func isDiscoveryFailure(_ error: any Error) -> Bool {
-        if error is CancellationError || error is TrustedHostStoreError { return false }
-        if case .unavailableWhileLocked? = error as? SecureEnclaveSSHError { return false }
-        return true
-    }
-
-    private static func normalizedSessions(_ sessions: [DiscoveredSession]) -> [DiscoveredSession] {
-        var seen = Set<String>()
-        return sessions.filter { !$0.name.isEmpty && seen.insert($0.name).inserted }
-    }
-
-    private func isCurrentSessionRefresh(
-        _ server: SavedServer,
-        refreshID: UUID
-    ) -> Bool {
-        sessionRefreshes[server.id]?.id == refreshID
-            && library.server(id: server.id) == server
-    }
-
-    private func finishSessionRefresh(
-        for serverID: SavedServer.ID,
-        refreshID: UUID
-    ) {
-        guard sessionRefreshes[serverID]?.id == refreshID else { return }
-        sessionRefreshes.removeValue(forKey: serverID)
-    }
-
-    func invalidateSessionRefresh(for serverID: SavedServer.ID) {
-        sessionRefreshes.removeValue(forKey: serverID)?.task.cancel()
-        sessionDiscoveries.removeValue(forKey: serverID)
-    }
-
-    private func cancelSessionRefreshForInteractiveConnection(
-        serverID: SavedServer.ID
-    ) {
-        guard let refresh = sessionRefreshes.removeValue(forKey: serverID) else { return }
-        refresh.task.cancel()
-        sessionDiscoveries[serverID] = sessionDiscovery(for: serverID)
-            .mapping { $0.cancellingRefresh() }
-    }
-
-    private func cancelAllSessionRefreshes() {
-        let refreshes = sessionRefreshes
-        sessionRefreshes.removeAll()
-        for (serverID, refresh) in refreshes {
-            refresh.task.cancel()
-            sessionDiscoveries[serverID] = sessionDiscovery(for: serverID)
-                .mapping { $0.cancellingRefresh() }
-        }
     }
 
     private static func makeDefaultTerminalScreenModel(
@@ -2441,47 +1759,6 @@ final class VoiceMuxRootModel {
         state = .failed(String(describing: error))
     }
 
-    private func automaticReconnectSource(
-        for update: TerminalRuntimeStateUpdate
-    ) -> TerminalReconnectSource? {
-        guard connectionSetup == nil,
-              case .terminal(let selectedID) = state,
-              selectedID == update.workspaceID else {
-            return nil
-        }
-        guard let reason = update.state.disconnectedReason else { return nil }
-
-        switch update.source {
-        case .foreground:
-            return reason.allowsForegroundReconnect ? .foreground : nil
-        case .runtime:
-            let own: TerminalReconnectSource? = reason.allowsAutomaticReconnect
-                ? .afterRuntimeDisconnect(reason)
-                : nil
-            let attempted = VoiceMuxActiveSessionCollection.session(update.workspaceID, in: activeSessions)?
-                .automaticReconnectAttemptedSources ?? []
-            if let own, !attempted.contains(own) { return own }
-            // A retry that was still connecting when the app came back, failing now: the foreground retry it
-            // missed.
-            if currentAppLifecyclePhase == .active,
-               foregroundReconnectOwed.contains(update.workspaceID),
-               reason.allowsForegroundReconnect,
-               !attempted.contains(.foreground) {
-                return .foreground
-            }
-            return own
-        case .readiness:
-            return nil
-        }
-    }
-
-    /// Drops a session's last screen, noting why when there was one.
-    private func thawLastScreen(_ id: SavedWorkspace.ID, reason: String) {
-        guard let carryover = reconnectCarryovers[id], carryover.hasFrozenFrame else { return }
-        reconnectLog.record("thaw", [("session", VoiceMuxReconnectLog.sessionTag(id)), ("reason", reason)])
-        carryover.thaw()
-    }
-
     private func logTerminalRuntimeStateUpdate(
         _ update: TerminalRuntimeStateUpdate,
         outcome: ActiveSessionRuntimeTransitionOutcome
@@ -2562,18 +1839,6 @@ final class VoiceMuxRootModel {
         reason: VoiceMuxPreparedTransportPrepareReason
     ) {
         preparedTransportCoordinator.prepareTransport(for: target, reason: reason)
-    }
-
-    private func sessionOpenFlowID(_ workspaceID: SavedWorkspace.ID) -> String {
-        "session.open.\(workspaceID.uuidString)"
-    }
-
-    private func sessionShowFlowID(_ workspaceID: SavedWorkspace.ID) -> String {
-        "session.show.\(workspaceID.uuidString)"
-    }
-
-    private func sessionReconnectFlowID(_ workspaceID: SavedWorkspace.ID) -> String {
-        "session.reconnect.\(workspaceID.uuidString)"
     }
 }
 
