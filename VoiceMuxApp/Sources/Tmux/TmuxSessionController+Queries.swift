@@ -199,34 +199,47 @@ extension TmuxSessionController {
     /// single quotes a backslash is literal; elsewhere it escapes the next
     /// character.
     static func containsCommandSeparator(_ command: String) -> Bool {
-        enum Quote { case none, single, double }
-        var quote = Quote.none
-        var escaped = false
-        for character in command {
-            if escaped {
-                escaped = false
-                continue
-            }
-            switch (quote, character) {
-            case (.single, "'"):
-                quote = .none
-            case (.single, _):
-                break
-            case (_, "\\"):
+        var scan = CommandSeparatorScan()
+        return command.contains { scan.separates(at: $0) }
+    }
+}
+
+/// tmux's parser reading a command one character at a time, for where it would split it at a `;`.
+private struct CommandSeparatorScan {
+    private enum Quote { case none, single, double }
+
+    private var quote = Quote.none
+    private var escaped = false
+
+    /// Whether `character`, next in the command, is a `;` tmux would split at.
+    mutating func separates(at character: Character) -> Bool {
+        if escaped {
+            escaped = false
+            return false
+        }
+        switch quote {
+        case .single:
+            // A backslash is literal inside single quotes.
+            if character == "'" { quote = .none }
+        case .double:
+            if character == "\\" {
                 escaped = true
-            case (.double, "\""):
+            } else if character == "\"" {
                 quote = .none
-            case (.double, _):
-                break
-            case (.none, "'"):
-                quote = .single
-            case (.none, "\""):
-                quote = .double
-            case (.none, ";"):
-                return true
-            case (.none, _):
-                break
             }
+        case .none:
+            return separatesUnquoted(at: character)
+        }
+        return false
+    }
+
+    private mutating func separatesUnquoted(at character: Character) -> Bool {
+        switch character {
+        case "\\": escaped = true
+        case "'": quote = .single
+        case "\"": quote = .double
+        case ";": return true
+        default: break
         }
         return false
     }
