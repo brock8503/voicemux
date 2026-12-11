@@ -287,17 +287,7 @@ struct ConnectionSetupView: View {
         case .port:
             return .username
         case .username:
-            if showsAuthenticationFields {
-                switch draft.authenticationKind {
-                case .password:
-                    return .password
-                case .privateKey where shouldShowPrivateKeyPassphrase:
-                    return .privateKeyPassphrase
-                case .privateKey, .none:
-                    break
-                }
-            }
-            return fieldAfterAuthentication
+            return fieldAfterUsername
         case .password, .privateKeyPassphrase:
             return fieldAfterAuthentication
         case .tmuxExecutablePath:
@@ -305,6 +295,21 @@ struct ConnectionSetupView: View {
         case .sessionName:
             return nil
         }
+    }
+
+    /// After the username: the password or the key's passphrase when shown, else what follows them.
+    private var fieldAfterUsername: Field? {
+        if showsAuthenticationFields {
+            switch draft.authenticationKind {
+            case .password:
+                return .password
+            case .privateKey where shouldShowPrivateKeyPassphrase:
+                return .privateKeyPassphrase
+            case .privateKey, .none:
+                break
+            }
+        }
+        return fieldAfterAuthentication
     }
 
     /// The path field is hidden while Advanced is collapsed, so Next skips it.
