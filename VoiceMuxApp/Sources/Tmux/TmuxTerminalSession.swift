@@ -51,7 +51,8 @@ final class TmuxTerminalSession: ObservableObject {
     @Published private(set) var surfacesByPaneID: [TmuxPaneID: TmuxPaneSurface] = [:]
     /// Previews are captured one at a time: the generation tells a capture it was ended, and the
     /// awaited pane is the one whose frame it waits for.
-    private var pickerPreviewCapture: (generation: Int, awaitedPaneID: TmuxPaneID?) = (0, nil)
+    /// The picker preview capture running, by generation, and the pane whose frame it waits for.
+    var pickerPreviewCapture: (generation: Int, awaitedPaneID: TmuxPaneID?) = (0, nil)
     private var pendingTerminalsByPaneID: [
         TmuxPaneID: TmuxSessionController.RetainedPaneTerminal
     ] = [:]
@@ -91,7 +92,7 @@ final class TmuxTerminalSession: ObservableObject {
     private var shownUpdate: Task<Void, Never>?
     private var didStartLink = false
     private var linkIsActive = false
-    private var isShutDown = false
+    private(set) var isShutDown = false
     private var shutdownDrainContinuation: CheckedContinuation<Void, Never>?
     /// Renderers whose surfaces aren't freed yet. Ghostty requires the app to outlive every surface,
     /// so a shutdown returns, and its owner frees the app, only once this is back to zero.
@@ -139,7 +140,35 @@ final class TmuxTerminalSession: ObservableObject {
         self.createPaneSurface = createPaneSurface
 
         let relay = Relay()
-        let controller = TmuxSessionController(callbacks: TmuxSessionController.Callbacks(
+        let controller = TmuxSessionController(
+            callbacks: Self.controllerCallbacks(relay: relay),
+            zoomOwner: zoomOwner, kittyImageSource: kittyImageSource, kittyImageKeeping: kittyImageKeeping
+        )
+        self.controller = controller
+        self.link = TmuxSessionLink(controller: controller, transport: transport)
+        relay.target = self
+        bottomOverscanObserver = NotificationCenter.default.addObserver(
+            forName: TerminalBottomOverscan.didChange, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { relay.target?.reconcileSurfaceDisplayMetrics() }
+        }
+        topOverscanObserver = NotificationCenter.default.addObserver(
+            forName: TerminalTopOverscan.didChange, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { relay.target?.reconcileSurfaceDisplayMetrics() }
+        }
+        // The frames hidden full-screen panes keep for a switch back are a screen's pixels each: memory runs short,
+        // they go.
+        memoryWarningObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { relay.target?.dropKeptFrames() }
+        }
+    }
+
+    /// The controller's callbacks, each handed on main to the session the relay points at.
+    private static func controllerCallbacks(relay: Relay) -> TmuxSessionController.Callbacks {
+        var callbacks = TmuxSessionController.Callbacks(
             onState: { state in
                 MainActor.assumeIsolated { relay.target?.handleState(state) }
             },
@@ -173,55 +202,41 @@ final class TmuxTerminalSession: ObservableObject {
             },
             onPaneSwitchOutput: { paneID in
                 MainActor.assumeIsolated { relay.target?.surfacesByPaneID[paneID]?.renderer.noteProgramOutput() }
-            },
-            onPaneRenderHoldTimedOut: { paneID, endedAt, blockBegan in
-                MainActor.assumeIsolated {
-                    relay.target?.handlePaneRenderHoldTimedOut(paneID, endedAt: endedAt, blockBegan: blockBegan)
-                }
-            },
-            onPaneRenderHoldEnded: { paneID, endedAt in
-                MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldEnded(paneID, endedAt: endedAt) }
-            },
-            onActivePaneChanged: { paneID in
-                MainActor.assumeIsolated { relay.target?.handleActivePaneChanged(paneID) }
-            },
-            onPaneSurfaceFailed: { paneID, failedSurface in
-                MainActor.assumeIsolated {
-                    relay.target?.handlePaneSurfaceFailure(paneID, failedSurface: failedSurface)
-                }
-            },
-            onRequestFailed: { request in
-                MainActor.assumeIsolated { relay.target?.handleRequestFailed(request) }
-            },
-            onSubscriptionChanged: { name, value in
-                MainActor.assumeIsolated { relay.target?.onSubscriptionChanged?(name, value) }
-            },
-            onEnterSent: { paneID in
-                MainActor.assumeIsolated { relay.target?.onEnterSent?(paneID) }
-            },
-            onSessionsChanged: {
-                MainActor.assumeIsolated { relay.target?.onSessionsChanged?() }
             }
-        ), zoomOwner: zoomOwner, kittyImageSource: kittyImageSource, kittyImageKeeping: kittyImageKeeping)
-        self.controller = controller
-        self.link = TmuxSessionLink(controller: controller, transport: transport)
-        relay.target = self
-        bottomOverscanObserver = NotificationCenter.default.addObserver(
-            forName: TerminalBottomOverscan.didChange, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { relay.target?.reconcileSurfaceDisplayMetrics() }
+        )
+        relayHoldsAndRequests(into: &callbacks, relay: relay)
+        return callbacks
+    }
+
+    /// The controller's render holds, active pane, failures, subscriptions, sent Enters and sessions changes.
+    private static func relayHoldsAndRequests(into callbacks: inout TmuxSessionController.Callbacks, relay: Relay) {
+        callbacks.onPaneRenderHoldTimedOut = { paneID, endedAt, blockBegan in
+            MainActor.assumeIsolated {
+                relay.target?.handlePaneRenderHoldTimedOut(paneID, endedAt: endedAt, blockBegan: blockBegan)
+            }
         }
-        topOverscanObserver = NotificationCenter.default.addObserver(
-            forName: TerminalTopOverscan.didChange, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { relay.target?.reconcileSurfaceDisplayMetrics() }
+        callbacks.onPaneRenderHoldEnded = { paneID, endedAt in
+            MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldEnded(paneID, endedAt: endedAt) }
         }
-        // The frames hidden full-screen panes keep for a switch back are a screen's pixels each: memory runs short,
-        // they go.
-        memoryWarningObserver = NotificationCenter.default.addObserver(
-            forName: UIApplication.didReceiveMemoryWarningNotification, object: nil, queue: .main
-        ) { _ in
-            MainActor.assumeIsolated { relay.target?.dropKeptFrames() }
+        callbacks.onActivePaneChanged = { paneID in
+            MainActor.assumeIsolated { relay.target?.handleActivePaneChanged(paneID) }
+        }
+        callbacks.onPaneSurfaceFailed = { paneID, failedSurface in
+            MainActor.assumeIsolated {
+                relay.target?.handlePaneSurfaceFailure(paneID, failedSurface: failedSurface)
+            }
+        }
+        callbacks.onRequestFailed = { request in
+            MainActor.assumeIsolated { relay.target?.handleRequestFailed(request) }
+        }
+        callbacks.onSubscriptionChanged = { name, value in
+            MainActor.assumeIsolated { relay.target?.onSubscriptionChanged?(name, value) }
+        }
+        callbacks.onEnterSent = { paneID in
+            MainActor.assumeIsolated { relay.target?.onEnterSent?(paneID) }
+        }
+        callbacks.onSessionsChanged = {
+            MainActor.assumeIsolated { relay.target?.onSessionsChanged?() }
         }
     }
 
@@ -594,78 +609,104 @@ final class TmuxTerminalSession: ObservableObject {
             ),
             controller,
             terminal,
-            { [weak self] paneID in self?.handleRendererFailure(paneID) }
-        ) { [weak self] result in
-            guard let self else {
-                if case .success(let surface) = result { surface.renderer.close() }
-                return
-            }
-            creatingPaneIDs.remove(paneID)
-            // The terminal stays pending until its renderer's creation and
-            // registration finish, whatever the result.
-            pendingTerminalsByPaneID.removeValue(forKey: paneID)
-            switch result {
-            case .failure(let error):
-                failPresentation(
-                    paneID, "renderer_not_created", message: "Terminal renderer could not be created. Reconnect to try again.",
-                    error: error
-                )
-                GhosttyRuntimeTrace.diagnostics(
-                    "tmuxPane.createFailed pane=\(paneID) error=\(String(describing: error))"
-                )
-            case .success(let surface):
-                guard !isShutDown,
-                      self.topology?.panes.contains(where: { $0.id == paneID }) == true
-                else {
-                    close(surface.renderer)
-                    resumeShutdownDrainIfQuiescent()
+            { [weak self] paneID in self?.handleRendererFailure(paneID) },
+            { [weak self] result in
+                guard let self else {
+                    if case .success(let surface) = result { surface.renderer.close() }
                     return
                 }
-                surface.renderer.onPresentationChange = { [weak self] in self?.presentationDidChange() }
-                surface.renderer.onScrollRouteChange = { [weak self] route in
-                    self?.onPaneScrollRouteChange?(paneID, route)
-                }
-                surface.renderer.onRedrawSettled = { [weak self] summary in
-                    // From the last client size sent to a resize hold's start: 0 when the send started it,
-                    // more when only tmux's layout change did.
-                    let fromSend: Int? = {
-                        guard summary.cause == .resize, let sent = self?.clientSizeSentAt else { return nil }
-                        return Int((summary.start - sent) / .milliseconds(1))
-                    }()
-                    // From the synchronized update's end, as its last byte was fed, to a `synced` hold's release: the
-                    // held frame is let go then and crossfades into the live screen, so the fade comes after this.
-                    let fromSyncEnd: Int? = {
-                        guard let ended = self?.synchronizedUpdateEndedAt.removeValue(forKey: paneID),
-                              summary.ending == .synced
-                        else { return nil }
-                        return Int((ContinuousClock.now - ended) / .milliseconds(1))
-                    }()
-                    VoiceMuxLog.info(.terminal, "redraw.settled", [
-                        "pane": "\(paneID)",
-                        "cause": summary.cause.rawValue,
-                        "ended": summary.ending.rawValue,
-                        "duration_ms": Int(summary.duration / .milliseconds(1)),
-                        "outputs": summary.outputs,
-                        "first_output_ms": summary.firstOutput.map { "\(Int($0 / .milliseconds(1)))" } ?? "none",
-                        "from_send_ms": fromSend.map { "\($0)" } ?? "none",
-                        "from_sync_end_ms": fromSyncEnd.map { "\($0)" } ?? "none",
-                        "frame": summary.heldFrame.rawValue,
-                    ])
-                    self?.notifyFitWaitersIfFitted()
-                }
-                surfacesByPaneID[paneID] = surface
-                // Registration crosses the writer queue. Geometry and settings
-                // may have changed while this renderer was being admitted.
-                if let failure = presentationFailures.removeValue(forKey: paneID) {
-                    surface.renderer.failPresentation(.failedWhileRegistering, message: failure.message)
-                } else {
-                    applyCurrentPresentationConfiguration(to: surface)
-                }
-                surface.renderer.setSceneActive(isAppActive)
-                reconcilePresentationActivity()
+                finishSurfaceCreation(paneID, result)
             }
-            resumeShutdownDrainIfQuiescent()
+        )
+    }
+
+    /// A pane's surface creation ended: the pane stops waiting for it, and a surface it gave is kept, or closed if
+    /// the pane or the session went meanwhile.
+    private func finishSurfaceCreation(
+        _ paneID: TmuxPaneID,
+        _ result: Result<TmuxPaneSurface, TerminalPaneRenderer.CreateError>
+    ) {
+        creatingPaneIDs.remove(paneID)
+        // The terminal stays pending until its renderer's creation and
+        // registration finish, whatever the result.
+        pendingTerminalsByPaneID.removeValue(forKey: paneID)
+        switch result {
+        case .failure(let error):
+            failPresentation(
+                paneID, "renderer_not_created",
+                message: "Terminal renderer could not be created. Reconnect to try again.",
+                error: error
+            )
+            GhosttyRuntimeTrace.diagnostics(
+                "tmuxPane.createFailed pane=\(paneID) error=\(String(describing: error))"
+            )
+        case .success(let surface):
+            guard !isShutDown,
+                  self.topology?.panes.contains(where: { $0.id == paneID }) == true
+            else {
+                close(surface.renderer)
+                resumeShutdownDrainIfQuiescent()
+                return
+            }
+            wireRenderer(of: surface, paneID: paneID)
+            surfacesByPaneID[paneID] = surface
+            // Registration crosses the writer queue. Geometry and settings
+            // may have changed while this renderer was being admitted.
+            if let failure = presentationFailures.removeValue(forKey: paneID) {
+                surface.renderer.failPresentation(.failedWhileRegistering, message: failure.message)
+            } else {
+                applyCurrentPresentationConfiguration(to: surface)
+            }
+            surface.renderer.setSceneActive(isAppActive)
+            reconcilePresentationActivity()
         }
+        resumeShutdownDrainIfQuiescent()
+    }
+
+    /// Hands the renderer's presentation, scroll routes and settled redraws to the session.
+    private func wireRenderer(of surface: TmuxPaneSurface, paneID: TmuxPaneID) {
+        surface.renderer.onPresentationChange = { [weak self] in self?.presentationDidChange() }
+        surface.renderer.onScrollRouteChange = { [weak self] route in
+            self?.onPaneScrollRouteChange?(paneID, route)
+        }
+        surface.renderer.onRedrawSettled = { [weak self] summary in
+            Self.logRedrawSettled(summary, paneID: paneID, session: self)
+            self?.notifyFitWaitersIfFitted()
+        }
+    }
+
+    /// Logs a settled redraw, with how long after the last client size sent and the last synchronized update's end it
+    /// came, when the session is still there to say.
+    private static func logRedrawSettled(
+        _ summary: GhosttyRedrawSettle.Summary,
+        paneID: TmuxPaneID,
+        session: TmuxTerminalSession?
+    ) {
+        // From the last client size sent to a resize hold's start: 0 when the send started it,
+        // more when only tmux's layout change did.
+        let fromSend: Int? = {
+            guard summary.cause == .resize, let sent = session?.clientSizeSentAt else { return nil }
+            return Int((summary.start - sent) / .milliseconds(1))
+        }()
+        // From the synchronized update's end, as its last byte was fed, to a `synced` hold's release: the
+        // held frame is let go then and crossfades into the live screen, so the fade comes after this.
+        let fromSyncEnd: Int? = {
+            guard let ended = session?.synchronizedUpdateEndedAt.removeValue(forKey: paneID),
+                  summary.ending == .synced
+            else { return nil }
+            return Int((ContinuousClock.now - ended) / .milliseconds(1))
+        }()
+        VoiceMuxLog.info(.terminal, "redraw.settled", [
+            "pane": "\(paneID)",
+            "cause": summary.cause.rawValue,
+            "ended": summary.ending.rawValue,
+            "duration_ms": Int(summary.duration / .milliseconds(1)),
+            "outputs": summary.outputs,
+            "first_output_ms": summary.firstOutput.map { "\(Int($0 / .milliseconds(1)))" } ?? "none",
+            "from_send_ms": fromSend.map { "\($0)" } ?? "none",
+            "from_sync_end_ms": fromSyncEnd.map { "\($0)" } ?? "none",
+            "frame": summary.heldFrame.rawValue,
+        ])
     }
 
     private func applyCurrentPresentationConfiguration(to surface: TmuxPaneSurface) {
@@ -834,131 +875,6 @@ final class TmuxTerminalSession: ObservableObject {
     func prepareForPaneSelection(paneID: TmuxPaneID) {
         guard !isShutDown else { return }
         cancelPickerPreview()
-    }
-
-    /// The preview of the window `paneID` is the active pane of: the window's rows around that pane's
-    /// cursor, with every pane that has a part in them. The other panes are best-effort; without the
-    /// active one there is no preview. A capture ends the one before it.
-    func capturePickerPreview(
-        paneID: TmuxPaneID,
-        budget: GhosttyPanePreviewSession.PixelBudget
-    ) async -> GhosttyPanePreviewSession.Preview? {
-        cancelPickerPreview()
-        let generation = pickerPreviewCapture.generation
-        // A window whose panes change while they are captured is captured once more, as it then is.
-        for _ in 0..<2 {
-            guard let window = pickerPreviewWindow(activePaneID: paneID) else { return nil }
-            let preview = await capturePickerPreview(
-                of: window, activePaneID: paneID, budget: budget, generation: generation
-            )
-            guard generation == pickerPreviewCapture.generation else { return nil }
-            if pickerPreviewWindow(activePaneID: paneID) == window { return preview }
-        }
-        return nil
-    }
-
-    /// Ends the running preview capture, whichever pane's frame it waits for.
-    func cancelPickerPreview() {
-        pickerPreviewCapture.generation += 1
-        guard let paneID = pickerPreviewCapture.awaitedPaneID else { return }
-        pickerPreviewCapture.awaitedPaneID = nil
-        surfacesByPaneID[paneID]?.renderer.cancelPickerCaptureForPresentation()
-    }
-
-    private struct PickerPreviewWindow: Equatable {
-        let grid: GhosttyTerminalGridSize
-        let panes: [PanePreviewLayout.WindowPane<TmuxPaneID>]
-    }
-
-    /// The window `paneID` is the active pane of, as its preview shows it.
-    private func pickerPreviewWindow(activePaneID paneID: TmuxPaneID) -> PickerPreviewWindow? {
-        guard !isShutDown,
-              state == .ready,
-              livePaneIDs.contains(paneID),
-              let topology,
-              let active = topology.panes.first(where: { $0.id == paneID }),
-              let window = topology.windows.first(where: { $0.id == active.windowID })
-        else { return nil }
-        // A zoomed window shows its active pane alone, at the window's size.
-        let panes: [PanePreviewLayout.WindowPane<TmuxPaneID>] = window.zoomed && window.activePaneID == paneID
-            ? [.init(id: paneID, frame: .init(x: 0, y: 0, columns: window.width, rows: window.height))]
-            : topology.panes.filter { $0.windowID == window.id }.map {
-                .init(id: $0.id, frame: .init(x: $0.x, y: $0.y, columns: $0.width, rows: $0.height))
-            }
-        return PickerPreviewWindow(grid: .init(columns: window.width, rows: window.height), panes: panes)
-    }
-
-    private func capturePickerPreview(
-        of window: PickerPreviewWindow,
-        activePaneID paneID: TmuxPaneID,
-        budget: GhosttyPanePreviewSession.PixelBudget,
-        generation: Int
-    ) async -> GhosttyPanePreviewSession.Preview? {
-        guard let geometry = surfacesByPaneID[paneID]?.renderer.pickerPreviewGeometry else { return nil }
-        let zoom = PanePreviewLayout.previewZoom(
-            windowWidth: Int(window.grid.columns) * geometry.cellWidth,
-            budget: budget
-        )
-        guard let plan = PanePreviewLayout.windowPreviewPlan(
-            window: .init(grid: window.grid, panes: window.panes, focusedPaneID: paneID),
-            cellWidth: geometry.cellWidth,
-            cellHeight: geometry.cellHeight,
-            cursorRowTop: geometry.cursorRowTop,
-            scale: .init(budget: budget, zoom: zoom)
-        ) else { return nil }
-
-        var frames: [(frame: GhosttyIOSurfaceFrame, origin: CGPoint)] = []
-        for part in plan.parts {
-            guard !isShutDown, state == .ready else { return nil }
-            var frame: GhosttyIOSurfaceFrame?
-            if let pane = window.panes.first(where: { $0.id == part.id }),
-               let surface = surfacesByPaneID[part.id],
-               !surface.renderer.isClosing {
-                pickerPreviewCapture.awaitedPaneID = part.id
-                frame = await surface.renderer.capturePickerFrame(
-                    columns: pane.frame.columns,
-                    rows: pane.frame.rows,
-                    sourceRect: part.sourceRect
-                )
-                guard generation == pickerPreviewCapture.generation else { return nil }
-                pickerPreviewCapture.awaitedPaneID = nil
-            }
-            if let frame {
-                frames.append((frame, part.origin))
-            } else if part.id == paneID {
-                return nil
-            }
-        }
-
-        // The pixels are drawn `zoom` times their size.
-        let imageScale = geometry.contentScale / zoom
-        func points(_ point: CGPoint) -> CGPoint {
-            CGPoint(x: point.x / imageScale, y: point.y / imageScale)
-        }
-        let size = CGSize(width: plan.size.width / imageScale, height: plan.size.height / imageScale)
-        let separators = plan.separators.map {
-            GhosttyPanePreviewSession.Preview.Line(start: points($0.start), end: points($0.end))
-        }
-        let placed = frames.map { (frame: $0.frame, origin: points($0.origin)) }
-        return await Task.detached(priority: .userInitiated) {
-            do {
-                return GhosttyPanePreviewSession.Preview(
-                    size: size,
-                    panes: try placed.map {
-                        .init(
-                            image: UIImage(cgImage: try $0.frame.image(), scale: imageScale, orientation: .up),
-                            origin: $0.origin
-                        )
-                    },
-                    separators: separators
-                )
-            } catch {
-                GhosttyRuntimeTrace.diagnostics(
-                    "tmux.windowPreview failed pane=\(paneID) error=\(String(describing: error))"
-                )
-                return nil
-            }
-        }.value
     }
 
     private func reconcilePresentationActivity() {
