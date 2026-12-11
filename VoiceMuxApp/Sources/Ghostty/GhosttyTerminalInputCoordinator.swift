@@ -139,6 +139,10 @@ struct GhosttyTerminalInputController: Equatable {
         case submit(String)
         case schedulePrefixFlush(token: UInt64)
         case enterCopyMode(fallbackInput: String)
+        /// The key after tmux's prefix, or a repeat, has this binding in the server's prefix table.
+        case runBinding(TmuxKeyBinding)
+        /// An unbound key after the prefix, which tmux drops.
+        case dropKey
     }
 
     struct PasteAction: Equatable {
@@ -149,6 +153,8 @@ struct GhosttyTerminalInputController: Equatable {
     struct KeyEventAction: Equatable {
         var pendingPrefixInput: String?
         var event: GhosttySurfaceKeyEvent
+        /// The prefix table took the key: `.runBinding` or `.dropKey`, and the key isn't sent.
+        var prefixAction: TextAction?
     }
 
     private var modifierState = GhosttyModifierState()
@@ -179,32 +185,49 @@ struct GhosttyTerminalInputController: Equatable {
     /// `holdsTmuxPrefix` is the session's `holdsTmuxPrefixKey`. An armed modifier applies to the
     /// text unless `appliesModifiers` is false, as for a draft an app action finishes, which leaves
     /// it armed for that action's own key.
+    /// `keyTable` is the server's prefix table, nil until it has been read.
     mutating func receiveText(
         _ text: String,
         holdsTmuxPrefix: Bool = true,
-        appliesModifiers: Bool = true
+        keyTable: TmuxPrefixKeyTable? = nil,
+        appliesModifiers: Bool = true,
+        now: TimeInterval = GhosttyTmuxPrefixInputBuffer.now
     ) -> TextAction {
         let outbound = appliesModifiers ? modifierState.apply(to: text) : text
         guard holdsTmuxPrefix else { return .submit(outbound) }
-        switch tmuxPrefixInputBuffer.handleText(outbound) {
+        return Self.textAction(tmuxPrefixInputBuffer.handleText(outbound, keyTable: keyTable, now: now))
+    }
+
+    private static func textAction(_ action: GhosttyTmuxPrefixInputBuffer.Action) -> TextAction {
+        switch action {
         case .submit(let input):
             return .submit(input)
         case .armPrefix(let token):
             return .schedulePrefixFlush(token: token)
         case .enterCopyMode(let fallbackInput):
             return .enterCopyMode(fallbackInput: fallbackInput)
+        case .runBinding(let binding):
+            return .runBinding(binding)
+        case .dropKey:
+            return .dropKey
         }
     }
 
     mutating func performTextInput(
         _ text: String,
         holdsTmuxPrefix: Bool = true,
+        keyTable: TmuxPrefixKeyTable? = nil,
         appliesModifiers: Bool = true,
         submit: (String) -> Bool,
         schedulePrefixFlush: (UInt64) -> Void,
-        enterCopyMode: () -> Bool
+        enterCopyMode: () -> Bool,
+        runBinding: (TmuxKeyBinding) -> Bool = { _ in false }
     ) -> Bool {
-        switch receiveText(text, holdsTmuxPrefix: holdsTmuxPrefix, appliesModifiers: appliesModifiers) {
+        switch receiveText(text, holdsTmuxPrefix: holdsTmuxPrefix, keyTable: keyTable, appliesModifiers: appliesModifiers) {
+        case .runBinding(let binding):
+            return runBinding(binding)
+        case .dropKey:
+            return true
         case .submit(let input):
             return submit(input)
         case .schedulePrefixFlush(let token):
@@ -242,20 +265,40 @@ struct GhosttyTerminalInputController: Equatable {
 
     /// `appliesModifiers` is false for a key that isn't the one armed modifiers wait for, such as an arrow of the
     /// space bar's cursor drag; they stay armed for the next key.
-    mutating func receiveKeyEvent(_ event: GhosttySurfaceKeyEvent, appliesModifiers: Bool = true) -> KeyEventAction {
-        KeyEventAction(
+    ///
+    /// With the server's prefix table, a key after the prefix, or within a repeat, is the table's: the action says
+    /// which binding runs, or that the key is dropped, and nothing is sent.
+    mutating func receiveKeyEvent(
+        _ event: GhosttySurfaceKeyEvent,
+        appliesModifiers: Bool = true,
+        keyTable: TmuxPrefixKeyTable? = nil,
+        now: TimeInterval = GhosttyTmuxPrefixInputBuffer.now
+    ) -> KeyEventAction {
+        let outbound = appliesModifiers ? modifierState.apply(to: event) : event
+        if let keyTable, let key = TmuxKey(keyEvent: outbound),
+           let action = tmuxPrefixInputBuffer.handleKey(key, keyTable: keyTable, now: now) {
+            return KeyEventAction(pendingPrefixInput: nil, event: outbound, prefixAction: Self.textAction(action))
+        }
+        return KeyEventAction(
             pendingPrefixInput: tmuxPrefixInputBuffer.flushPendingInput(),
-            event: appliesModifiers ? modifierState.apply(to: event) : event
+            event: outbound
         )
     }
 
     mutating func performKeyEvent(
         _ event: GhosttySurfaceKeyEvent,
         appliesModifiers: Bool = true,
+        keyTable: TmuxPrefixKeyTable? = nil,
         submitPendingPrefix: (String) -> Bool,
-        sendKey: (GhosttySurfaceKeyEvent) -> Bool
+        sendKey: (GhosttySurfaceKeyEvent) -> Bool,
+        runBinding: (TmuxKeyBinding) -> Bool = { _ in false }
     ) -> Bool {
-        let action = receiveKeyEvent(event, appliesModifiers: appliesModifiers)
+        let action = receiveKeyEvent(event, appliesModifiers: appliesModifiers, keyTable: keyTable)
+        switch action.prefixAction {
+        case .runBinding(let binding): return runBinding(binding)
+        case .some: return true
+        case nil: break
+        }
         if let pendingPrefixInput = action.pendingPrefixInput {
             _ = submitPendingPrefix(pendingPrefixInput)
         }

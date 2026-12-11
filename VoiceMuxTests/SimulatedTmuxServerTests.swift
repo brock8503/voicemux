@@ -138,6 +138,53 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertEqual(tmux.activeWindow, 2)
     }
 
+    // MARK: Key bindings
+
+    func testTheDefaultKeysAreTmuxsOwn() {
+        var tmux = server()
+        XCTAssertTrue(tmux.answer("show-options -gv prefix").contains("\nC-b\n%end"))
+        let table = TmuxPrefixKeyTable.parse(
+            prefix: "C-b", prefix2: "None", repeatTime: "500",
+            listKeys: tmux.answer("list-keys -T prefix")
+        )
+        XCTAssertEqual(table.binding(for: TmuxKey(tmuxName: "\"")!)?.commands, ["split-window"])
+        XCTAssertEqual(table.binding(for: TmuxKey(tmuxName: "[")!)?.commands, ["copy-mode"])
+    }
+
+    func testACustomConfigMovesThePrefixAndBindsItsOwnKeys() throws {
+        var tmux = server()
+        tmux.keys = .custom
+        XCTAssertTrue(tmux.answer("show-options -gv prefix").contains("\nC-a\n%end"))
+        XCTAssertTrue(tmux.answer("show-options -gv prefix2").contains("\nNone\n%end"))
+        XCTAssertTrue(tmux.answer("show-options -gv repeat-time").contains("\n500\n%end"))
+        let listed = tmux.answer("list-keys -T prefix")
+        XCTAssertTrue(listed.contains("split-window -h"))
+        XCTAssertTrue(listed.contains("select-pane -L"))
+        XCTAssertFalse(tmux.answer("list-keys -T root").contains("bind-key"))
+    }
+
+    func testSplitWindowAddsAPaneAfterTheTargetAndSelectsIt() {
+        var tmux = server()
+        let answer = tmux.answer("split-window -t %0 -h")
+        XCTAssertTrue(answer.hasPrefix("%layout-change @0 "), answer)
+        XCTAssertTrue(answer.contains("%window-pane-changed @0 %5\n"), answer)
+        XCTAssertEqual(tmux.windows.first?.panes, [0, 5, 1])
+    }
+
+    func testSplitWindowWithoutATargetSplitsTheActivePane() {
+        var tmux = server()
+        _ = tmux.answer("select-pane -t %1")
+        _ = tmux.answer("split-window -h")
+        XCTAssertEqual(tmux.windows.first?.panes, [0, 1, 5])
+    }
+
+    func testSelectPaneByDirectionMovesToTheNeighbour() {
+        var tmux = server()
+        XCTAssertTrue(tmux.answer("select-pane -t %1 -L").hasPrefix("%window-pane-changed @0 %0\n"))
+        XCTAssertTrue(tmux.answer("select-pane -t %0 -R").hasPrefix("%window-pane-changed @0 %1\n"))
+        XCTAssertTrue(tmux.answer("select-pane -t %0 -L").hasPrefix("%begin"))
+    }
+
     /// As tmux 3.8 tells a control client of another session: a new one's window, unlinked from this client's
     /// session, before the sessions changed; a killed one's window going after it. The UI tests' listing follows.
     func testAnotherSessionMadeOrKilledSaysTheSessionsChanged() {

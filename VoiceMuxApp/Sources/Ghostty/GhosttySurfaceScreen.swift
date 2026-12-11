@@ -107,6 +107,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     private let shortcutStore: ShortcutStore
     @State private var inputCoordinator = GhosttyTerminalInputCoordinator()
     @State private var terminalInputController = GhosttyTerminalInputController()
+    /// A close a tmux key binding asked for (`confirm-before kill-pane`), awaiting the user's answer.
+    @State private var bindingCloseRequest: GhosttyBindingCloseRequest?
     /// The toolbar key page on show, kept while the keyboard or composer come and go.
     @State private var toolbarKeyPage = 0
     /// Goes up as the shell history cache changes, so the history key shows or hides with it.
@@ -1051,6 +1053,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
             .sheet(item: terminalImagePreviewBinding) { image in
                 GhosttyTerminalImagePreview(image: image, theme: presentation.terminalTheme, location: navigationLocation)
             }
+            .modifier(GhosttyBindingCloseDialog(request: $bindingCloseRequest, perform: performBindingClose))
             .fullScreenCover(isPresented: $isAttachmentCameraPresented) {
                 GhosttyAttachmentCameraPicker(onFinish: handleAttachmentCameraCapture)
                     .ignoresSafeArea()
@@ -2603,6 +2606,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         return terminalInputController.performTextInput(
             text,
             holdsTmuxPrefix: model.holdsTmuxPrefixKey,
+            keyTable: model.tmuxKeyTable,
             appliesModifiers: appliesModifiers,
             submit: submitTerminalText(_:),
             schedulePrefixFlush: scheduleTmuxPrefixInputFlush(token:),
@@ -2616,8 +2620,52 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     return true
                 }
                 return false
-            }
+            },
+            runBinding: performTmuxBinding(_:)
         )
+    }
+
+    /// The key after tmux's prefix had `binding` in the server's prefix table: what `TmuxBindingAction` makes of it.
+    private func performTmuxBinding(_ binding: TmuxKeyBinding) -> Bool {
+        let action = TmuxBindingAction.plan(binding)
+        GhosttyRuntimeTrace.flowEventIfActive(
+            "terminal.input",
+            event: "ui.tmuxPrefix.binding",
+            fields: ["action": action.traceLabel]
+        )
+        switch action {
+        case .sendPrefix(let secondary):
+            let prefixes = model.tmuxKeyTable?.prefixes ?? []
+            let index = secondary ? 1 : 0
+            if index < prefixes.count, let text = prefixes[index].inputText { return submitTerminalText(text) }
+            return model.runTmuxBindingCommands([secondary ? "send-prefix -2" : "send-prefix"]).isQueued
+        case .copyMode:
+            return model.enterFocusedTmuxCopyMode().isQueued
+        case .toggleZoom:
+            return model.toggleFocusedPaneZoom().isQueued
+        case .showSessions:
+            openNavigationMenu(from: .session)
+        case .showWindows:
+            openNavigationMenu(from: .window)
+        case .confirmClosePane:
+            bindingCloseRequest = model.focusedPaneCloseRequest()
+        case .confirmCloseWindow:
+            bindingCloseRequest = model.focusedWindowCloseRequest()
+        case .run(let commands):
+            return model.runTmuxBindingCommands(commands).isQueued
+        case .refuse(let message):
+            model.presentTmuxBindingRefusal(message)
+        }
+        return true
+    }
+
+    private func performBindingClose(_ request: GhosttyBindingCloseRequest) {
+        switch request.target {
+        case .pane(let id, let topLevelID):
+            closePaneFromNavigationMenu(id, topLevelID: topLevelID)
+        case .topLevel(let id):
+            closeTopLevelFromNavigationMenu(id)
+        }
     }
 
     private func submitTerminalText(_ outbound: String) -> Bool {
@@ -2776,6 +2824,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         return terminalInputController.performKeyEvent(
             event,
             appliesModifiers: appliesModifiers,
+            keyTable: model.tmuxKeyTable,
             submitPendingPrefix: submitTerminalText(_:),
             sendKey: { event in
                 let start = GhosttyRuntimeTrace.nowNanos()
@@ -2784,7 +2833,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
                     "input.sendKey result=\(result) accepted=\(result.isAccepted) elapsed_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: start))"
                 )
                 return result.isAccepted
-            }
+            },
+            runBinding: performTmuxBinding(_:)
         )
     }
 
@@ -3738,5 +3788,26 @@ private struct ReleasesKeyboardForFeedbackReport: ViewModifier {
             .onReceive(NotificationCenter.default.publisher(for: .feedbackReportDidDismiss)) { _ in
                 isPresented = false
             }
+    }
+}
+
+/// The close confirmation a tmux key binding asks for (`confirm-before kill-pane`), as the menu words it.
+private struct GhosttyBindingCloseDialog: ViewModifier {
+    @Binding var request: GhosttyBindingCloseRequest?
+    let perform: (GhosttyBindingCloseRequest) -> Void
+
+    func body(content: Content) -> some View {
+        content.confirmationDialog(
+            request?.confirmation.title ?? "",
+            isPresented: Binding(get: { request != nil }, set: { if !$0 { request = nil } }),
+            titleVisibility: .visible,
+            presenting: request
+        ) { request in
+            Button(request.confirmation.action, role: .destructive) { perform(request) }
+                .accessibilityIdentifier("tmuxBinding.close.confirm")
+            Button("Cancel", role: .cancel) {}
+        } message: { request in
+            Text(request.confirmation.message)
+        }
     }
 }

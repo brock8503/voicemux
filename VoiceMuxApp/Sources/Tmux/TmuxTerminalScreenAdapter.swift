@@ -30,6 +30,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     }
     /// How many `join-pane`s tmux has refused, for the menu's pending Move.
     @Published private(set) var paneMoveFailures = 0
+    /// The server's prefix keys and prefix table, read at each attach; nil until the first read.
+    @Published var tmuxKeyTable: TmuxPrefixKeyTable?
     /// The server's `@voicemux-app-format`, set from its tmux config; the caller refreshes the titles after.
     var appFormat: String?
     /// Logs the titles query failing once until it succeeds again.
@@ -1190,6 +1192,60 @@ extension TmuxTerminalScreenAdapter: GhosttyTerminalScreenModeling {
         }
         controller.requestCopyMode(paneID: activeManagedPaneID)
         return .queued
+    }
+
+    // MARK: Prefix-table bindings
+
+    /// Runs a binding's commands in order over the control channel, the first aimed at the focused pane
+    /// (`TmuxBindingAction.targeted`). A command tmux refuses stops the rest, as in tmux, and is shown and logged by
+    /// its error alone.
+    func runTmuxBindingCommands(_ commands: [String]) -> GhosttyTerminalActionOutcome {
+        guard let controller else { return .missingTarget(.focusedPane) }
+        let aimed = TmuxBindingAction.targeted(commands, at: activeManagedPaneID)
+        Task { @MainActor [weak self] in
+            for command in aimed {
+                do {
+                    _ = try await controller.run(command)
+                } catch {
+                    guard !(error is CancellationError) else { return }
+                    VoiceMuxLog.error(.tmux, "tmuxKeys.bindingFailed", ["commands": aimed.count], error: error)
+                    self?.commandFailure.presentFailure("tmux: that key's command failed")
+                    return
+                }
+            }
+        }
+        return .queued
+    }
+
+    func presentTmuxBindingRefusal(_ message: String) {
+        commandFailure.presentFailure(message)
+    }
+
+    /// `resize-pane -Z`: zooms the focused pane in, or its window out when it is zoomed.
+    func toggleFocusedPaneZoom() -> GhosttyTerminalActionOutcome {
+        let zoomed = latestTopology.flatMap { topology in
+            topology.windows.first { $0.id == topology.activeWindowID }?.zoomed
+        } ?? false
+        return setFocusedPaneZoomed(!zoomed)
+    }
+
+    /// The focused pane and its window, with the confirmation the menu shows before closing it.
+    func focusedPaneCloseRequest() -> GhosttyBindingCloseRequest? {
+        guard let paneSurface = activeManagedSurface?.id,
+              let windowSurface = topologySnapshot.selectedTopLevelID
+        else { return nil }
+        let pane = paneSelectionSheetRenderProjection(topLevelID: windowSurface).panes.first { $0.id == paneSurface }
+        guard let confirmation = pane?.closeConfirmation else { return nil }
+        return GhosttyBindingCloseRequest(target: .pane(paneSurface, topLevelID: windowSurface), confirmation: confirmation)
+    }
+
+    /// The window on screen, with the confirmation the menu shows before closing it.
+    func focusedWindowCloseRequest() -> GhosttyBindingCloseRequest? {
+        guard let windowSurface = topologySnapshot.selectedTopLevelID,
+              let confirmation = windowSelectionSheetRenderProjection().windows
+                  .first(where: { $0.id == windowSurface })?.closeConfirmation
+        else { return nil }
+        return GhosttyBindingCloseRequest(target: .topLevel(windowSurface), confirmation: confirmation)
     }
 
     // MARK: Selection sheet projections

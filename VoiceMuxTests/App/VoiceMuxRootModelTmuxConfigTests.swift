@@ -412,6 +412,41 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         XCTAssertEqual(readsAfter, reads, "a server switched off was read again")
     }
 
+    /// The server's prefix keys and key table are part of its tmux config: an opted-out server's are never read, and
+    /// the terminal keeps Ctrl+B [ alone. Opting in reads them.
+    func testOptedOutServerSendsNoKeyTableReads() async throws {
+        let transport = ScriptedTmuxServerTransport(sessionName: "alpha")
+        let fixture = try await makeFixture(usesTmuxConfigA: false, transport: transport)
+        let keyReads = [
+            TmuxPrefixKeyTable.prefixCommand, TmuxPrefixKeyTable.prefix2Command,
+            TmuxPrefixKeyTable.repeatTimeCommand, TmuxPrefixKeyTable.listKeysCommand,
+        ]
+        func sentKeyReads() async -> [String] {
+            await transport.lines.filter { line in keyReads.contains { line.hasPrefix($0) } }
+        }
+
+        await fixture.model.connect(to: fixture.workspaceA.id)
+        let deadline = Date().addingTimeInterval(5)
+        while await !transport.lines.contains(where: { $0.hasPrefix("list-panes -s -F") }), Date() < deadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        try await Task.sleep(for: .milliseconds(500))
+        let whileOff = await sentKeyReads()
+        XCTAssertEqual(whileOff, [], "an opted-out server's key bindings were read")
+        XCTAssertNil(try fixture.screenModel(fixture.workspaceA).terminalScreenAdapter.tmuxKeyTable)
+
+        var server = fixture.serverA
+        server.usesTmuxConfig = true
+        try await fixture.harness.profileRepository.saveServer(server)
+        await fixture.model.showLibrary()
+        let onDeadline = Date().addingTimeInterval(5)
+        while await sentKeyReads().count < keyReads.count, Date() < onDeadline {
+            try await Task.sleep(for: .milliseconds(10))
+        }
+        let whileOn = await sentKeyReads()
+        XCTAssertEqual(whileOn.count, keyReads.count, "opting in didn't read the key bindings: \(whileOn)")
+    }
+
     func testDeviceOnlySettingsUnaffected() async throws {
         var device = TerminalSettings.default
         device.toolbarKeys = TerminalToolbarKeys([.escape, .tab])

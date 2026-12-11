@@ -877,6 +877,9 @@ struct SimulatedTmuxServer: Sendable {
     var paneAgentStates: [UInt64: String] = [:]
     /// Titles `select-pane -T` gave panes; any other pane's title is its program.
     private var paneTitles: [UInt64: String] = [:]
+    /// The key bindings: tmux's default prefix and prefix table, or with `VOICEMUX_UI_TEST_TMUX_KEYS=custom` a
+    /// config that moves the prefix to Ctrl+A and binds a few keys of its own (`customKeys`).
+    var keys = SimulatedTmuxKeys.defaults
 
     /// A command the first pane's shell runs this long after the client follows `@voicemux-hist`, bumping it as
     /// the plugin's prompt hook does (`VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP`, `<ms>:<command>`).
@@ -927,6 +930,7 @@ struct SimulatedTmuxServer: Sendable {
             reconnectSizeReturn = .milliseconds(returnAfter)
         }
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
+        if environment["VOICEMUX_UI_TEST_TMUX_KEYS"] == "custom" { keys = .custom }
         lineEnd = environment["VOICEMUX_UI_TEST_TMUX_LINE_END"] ?? ""
         echoesInput = environment["VOICEMUX_UI_TEST_TMUX_ECHO"] == "1"
         wrappedPath = environment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"]
@@ -1093,6 +1097,13 @@ struct SimulatedTmuxServer: Sendable {
         case "set-option" where words.count >= 4 && words[1] == "-s":
             store.setServerOption(words[2], unquoted(words.dropFirst(3).joined(separator: " ")))
             return ("", "")
+        case "show-options" where words.count == 3 && words[1] == "-gv":
+            // One option's value, for the client's key bindings.
+            return ("", keys.options[words[2]].map { $0 + "\n" } ?? "")
+        case "list-keys" where words.count == 3 && words[1] == "-T":
+            return ("", words[2] == "prefix" ? keys.prefixTable : "")
+        case "split-window":
+            return (split(words), "")
         case "show-options" where words.contains("-s"):
             return ("", store.allServerOptions.sorted { $0.key < $1.key }.map { "\($0.key) \"\($0.value)\"\n" }.joined())
         case "show-options":
@@ -1151,6 +1162,16 @@ struct SimulatedTmuxServer: Sendable {
                 paneTitles[pane] = title
             }
             return ("", "")
+        case "select-pane" where words.contains(where: { ["-L", "-R", "-U", "-D"].contains($0) }):
+            // The simulated layout is side by side: left and up are the pane before, right and down the one after.
+            let back = words.contains("-L") || words.contains("-U")
+            guard let from = target(words, "%") ?? windows.first(where: { $0.id == activeWindow }).map(activePane(of:)),
+                  let window = windows.first(where: { $0.panes.contains(from) }),
+                  let position = window.panes.firstIndex(of: from)
+            else { return ("", "") }
+            let next = back ? position - 1 : position + 1
+            guard window.panes.indices.contains(next) else { return ("", "") }
+            return (selectPane(window.panes[next]), "")
         case "select-pane":
             // tmux keeps a zoomed window zoomed, on the newly selected pane, only with -Z.
             return (target(words, "%").map { selectPane($0, keepingZoom: words.contains("-Z")) } ?? "", "")
@@ -1383,6 +1404,18 @@ struct SimulatedTmuxServer: Sendable {
             notifications += layoutChange(windows[index])
         }
         return notifications
+    }
+
+    /// `split-window [-h|-v] [-t %pane]`: a new pane after the target, the active pane of the window on screen
+    /// without one, which becomes its window's active pane, as in tmux.
+    private mutating func split(_ words: [String]) -> String {
+        let pane = target(words, "%") ?? windows.first { $0.id == activeWindow }.map(activePane(of:))
+        guard let pane, let index = windows.firstIndex(where: { $0.panes.contains(pane) }) else { return "" }
+        let new = (windows.flatMap(\.panes).max() ?? 0) + 1
+        let position = windows[index].panes.firstIndex(of: pane).map { $0 + 1 } ?? windows[index].panes.count
+        windows[index].panes.insert(new, at: position)
+        activePanes[windows[index].id] = new
+        return layoutChange(windows[index]) + "%window-pane-changed @\(windows[index].id) %\(new)\n"
     }
 
     private mutating func killPane(_ pane: UInt64) -> String {
@@ -2187,5 +2220,52 @@ struct SimulatedRandom: Sendable, Equatable {
     mutating func int(in range: ClosedRange<Int>) -> Int {
         range.lowerBound + Int(next() % UInt64(range.count))
     }
+}
+#endif
+
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+/// The simulated server's key options and prefix table, as `show-options -gv` and `list-keys -T prefix` print them.
+struct SimulatedTmuxKeys: Sendable {
+    var options: [String: String]
+    var prefixTable: String
+
+    /// tmux 3.4's own, in part.
+    static let defaults = SimulatedTmuxKeys(
+        options: ["prefix": "C-b", "prefix2": "None", "repeat-time": "500"],
+        prefixTable: """
+        bind-key    -T prefix       C-b                    send-prefix
+        bind-key    -T prefix       \\"                     split-window
+        bind-key    -T prefix       %                      split-window -h
+        bind-key    -T prefix       [                      copy-mode
+        bind-key    -T prefix       c                      new-window
+        bind-key    -T prefix       n                      next-window
+        bind-key    -T prefix       p                      previous-window
+        bind-key    -T prefix       z                      resize-pane -Z
+        bind-key    -T prefix       d                      detach-client
+        bind-key    -T prefix       :                      command-prompt
+        bind-key    -T prefix       x                      confirm-before -p "kill-pane #P? (y/n)" kill-pane
+        bind-key -r -T prefix       Up                     select-pane -U
+        bind-key -r -T prefix       Down                   select-pane -D
+        bind-key -r -T prefix       Left                   select-pane -L
+        bind-key -r -T prefix       Right                  select-pane -R
+        bind-key    -T prefix       MouseDown1Pane         select-pane
+
+        """
+    )
+
+    /// A config with `set -g prefix C-a` and its own bindings.
+    static let custom = SimulatedTmuxKeys(
+        options: ["prefix": "C-a", "prefix2": "None", "repeat-time": "500"],
+        prefixTable: """
+        bind-key    -T prefix       C-a                    send-prefix
+        bind-key    -T prefix       |                      split-window -h
+        bind-key    -T prefix       c                      new-window
+        bind-key -r -T prefix       h                      select-pane -L
+        bind-key    -T prefix       [                      copy-mode
+        bind-key    -T prefix       x                      confirm-before -p "kill-pane #P? (y/n)" kill-pane
+        bind-key    -T prefix       S                      set-window-option synchronize-panes
+
+        """
+    )
 }
 #endif

@@ -136,6 +136,9 @@ protocol GhosttyTerminalInputModeling: ObservableObject {
     /// tmux's prefix key (Ctrl+B) is held briefly so Ctrl+B [ can open tmux's copy mode.
     var holdsTmuxPrefixKey: Bool { get }
 
+    /// The server's prefix keys and prefix table, once read; nil holds only Ctrl+B, for Ctrl+B [.
+    var tmuxKeyTable: TmuxPrefixKeyTable? { get }
+
     /// The surface the focused input operations reach now, by the same checks they make; nil while
     /// they would refuse input. The keyboard's unfinished composition belongs to it.
     var focusedInputSurfaceID: UUID? { get }
@@ -307,6 +310,13 @@ protocol GhosttyTerminalActionModeling: ObservableObject {
     @discardableResult
     func enterFocusedTmuxCopyMode() -> GhosttyTerminalActionOutcome
 
+    /// A prefix-table binding's commands, already allowed by `TmuxBindingAction.plan`.
+    func runTmuxBindingCommands(_ commands: [String]) -> GhosttyTerminalActionOutcome
+    func presentTmuxBindingRefusal(_ message: String)
+    func toggleFocusedPaneZoom() -> GhosttyTerminalActionOutcome
+    func focusedPaneCloseRequest() -> GhosttyBindingCloseRequest?
+    func focusedWindowCloseRequest() -> GhosttyBindingCloseRequest?
+
     // MARK: Topology action interaction effects
 
     func createTopLevelInteractionEffect() -> GhosttyTopologyActionInteractionEffect
@@ -368,3 +378,15 @@ protocol GhosttyTerminalScreenModeling:
     GhosttyTerminalActionModeling,
     GhosttyTerminalSelectionModeling
 {}
+
+/// A close a key binding asks for (`confirm-before kill-pane`), with the confirmation the menu shows for it.
+struct GhosttyBindingCloseRequest: Equatable, Identifiable {
+    enum Target: Equatable {
+        case pane(UUID, topLevelID: UUID)
+        case topLevel(UUID)
+    }
+
+    let id = UUID()
+    let target: Target
+    let confirmation: GhosttyCloseConfirmation
+}

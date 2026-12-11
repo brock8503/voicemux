@@ -51,6 +51,8 @@ final class TmuxScreenModel: ObservableObject {
     private var stopped = false
     /// Reads this server's `@voicemux-*` options while the session is attached.
     private var configMonitor: TmuxConfigMonitor?
+    /// Reads the server's prefix keys and prefix table at each attach, for the terminal's input.
+    private var keyTableReader: TmuxKeyTableReader?
     /// Follows each pane's app by subscription, for the toolbar's profile.
     let paneAppMonitor = TmuxPaneAppMonitor(run: { _ in "" })
     let shellHistoryMonitor = TmuxShellHistoryMonitor(run: { _ in "" })
@@ -791,8 +793,10 @@ final class TmuxScreenModel: ObservableObject {
         if case .ready = state {
             pendingForegroundInactiveReason = nil
             startConfigMonitor()
+            startKeyTableReader()
         } else {
             stopConfigMonitor()
+            stopKeyTableReader()
         }
         paneAppMonitor.isAttached = state == .ready
         shellHistoryMonitor.isAttached = state == .ready
@@ -849,10 +853,14 @@ final class TmuxScreenModel: ObservableObject {
         guard usesTmuxConfig != isOn else { return }
         usesTmuxConfig = isOn
         if isOn {
-            if case .ready = session?.state { startConfigMonitor() }
+            if case .ready = session?.state {
+                startConfigMonitor()
+                startKeyTableReader()
+            }
         } else {
             configMonitor?.turnOff()
             configMonitor = nil
+            stopKeyTableReader()
         }
     }
 
@@ -863,6 +871,23 @@ final class TmuxScreenModel: ObservableObject {
         configMonitor = monitor
         if appLifecyclePhase == .background { monitor.appDidEnterBackground() }
         monitor.start()
+    }
+
+    /// One read per attach: tmux tells a control client nothing when a binding changes. The bindings are part of
+    /// the server's tmux config, so a server whose config the user opted out of is never asked for them.
+    private func startKeyTableReader() {
+        guard keyTableReader == nil, usesTmuxConfig, !stopped, let controller = session?.controller else { return }
+        let reader = TmuxKeyTableReader(run: { try await controller.run($0) })
+        reader.onTable = { [weak self] table in self?.terminalScreenAdapter.tmuxKeyTable = table }
+        keyTableReader = reader
+        reader.start()
+    }
+
+    /// Opting out also forgets the bindings read, so the terminal holds only Ctrl+B again, for Ctrl+B [.
+    private func stopKeyTableReader() {
+        keyTableReader?.stop()
+        keyTableReader = nil
+        if !usesTmuxConfig { terminalScreenAdapter.tmuxKeyTable = nil }
     }
 
     private func stopConfigMonitor() {
