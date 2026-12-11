@@ -1695,10 +1695,10 @@ final class GhosttyManagedSurface {
     /// (`GhosttyPaneGridScroll.pinOverrun`): the window showed the grid's top for a frame, as before the pin.
     private(set) static var pinOverruns = 0
 
-    /// Output pushed a rest within the headroom of the grid's top row (`GhosttyPaneGridScroll.wantsPin`): Ghostty's
-    /// viewport goes up to a row above the place now, while the frames it draws at its bottom still show it, rather
-    /// than once the place went past the grid's top, when they no longer did. A row above its bottom at most, so it
-    /// keeps that row as output comes; on the place, when the place is in the history by Ghostty's newer state.
+    /// Output pushed a rest in the grid up (`GhosttyPaneGridScroll.wantsPin`): Ghostty's viewport goes up to a row
+    /// above the place now, while the frames it draws at its bottom still show it, rather than once the place went
+    /// past the grid's top, when they no longer did. A row above its bottom at most, so it keeps that row as output
+    /// comes; on the place, when the place is in the history by Ghostty's newer state.
     /// `frame` is the scroll state of the frame on screen, which the rest counts from.
     private func pinAheadOfGridTop(frame: GhosttySurfaceScrollState) {
         guard scrollRoute == .viewport, gridScroll.wantsPin, let rest = gridScroll.restRows,
@@ -1717,9 +1717,8 @@ final class GhosttyManagedSurface {
         ])
     }
 
-    /// The user's scroll came to rest (`GhosttyPaneGridScroll.userRest`): a rest within the headroom of the grid's
-    /// top row pins now, counted from the frame on screen, rather than once output pushed it there, when one burst
-    /// can take it past the top before a pin.
+    /// The user's scroll came to rest (`GhosttyPaneGridScroll.userRest`): a rest in the grid pins now, counted from
+    /// the frame on screen, rather than once output pushed it, when one burst can take it past the top before a pin.
     func pinAtGridRest() {
         guard let frame = shownFrameScroll,
               CACurrentMediaTime() - lastHistoryGrowthAt < Self.pinIdleReturn

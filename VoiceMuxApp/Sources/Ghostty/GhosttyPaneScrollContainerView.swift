@@ -404,7 +404,7 @@ struct GhosttySlideTiming: Equatable {
 ///   to rest under it (`userRest`) moves only the rest, and drops neither.
 /// - The user's scroll can also rest in the slide's room (`slideRestRows`), today's size or tall. It stays while
 ///   output comes, until the bottom is followed again (`follow`, the scroll to bottom button or input) or a reset.
-/// - A rest output pushes near the grid's top row (`wantsPin`) has Ghostty's viewport go up ahead of it (`pin`): a
+/// - A rest output pushes up the grid (`wantsPin`) has Ghostty's viewport go up ahead of it (`pin`): a
 ///   frame Ghostty draws at its followed bottom starts at the grid's top, so once the place went past that row no
 ///   such frame showed it, and the window showed the grid's top for a frame or two until one drawn at the moved
 ///   viewport came (the soak's at-rest jumps of the rows past the top). Moved while the place is still in the grid,
@@ -446,15 +446,11 @@ struct GhosttyPaneGridScroll: Equatable {
     /// show the place from the rest (`restRows`), which still moves with them.
     private(set) var pinAwaitsFrame = false
 
-    /// Rows below the grid's top row within which a rest that output pushes up has the viewport go up ahead of it
-    /// (`wantsPin`): half the travel, so a burst of up to that many rows in one frame still finds the place in it.
-    var pinHeadroomRows: UInt64 { max(travelRows / 2, 1) }
-
-    /// A rest in the grid within `pinHeadroomRows` of its top row, with no pin yet: the viewport should go up ahead
-    /// of it.
+    /// A rest in the grid, with no pin yet: the viewport should go up ahead of it. Any rest, not only one near the
+    /// grid's top: a burst of more rows than the rest in one frame took a place far below the top past it before a pin
+    /// came, and the window showed the grid's top for a frame (seed 5's 72 rows over a rest of 48).
     var wantsPin: Bool {
-        guard let rest = restRows, pinLiftRows == nil, !isFrozen, !isPinHeld else { return false }
-        return rest < pinHeadroomRows
+        restRows != nil && pinLiftRows == nil && !isFrozen && !isPinHeld
     }
 
     /// The user's scroll is under way, from the drag's start to its rest (`holdPin`): no pin moves the viewport under
@@ -469,7 +465,7 @@ struct GhosttyPaneGridScroll: Equatable {
         return true
     }
 
-    /// The user's scroll came to rest: a rest within the headroom may pin again. True when it changed.
+    /// The user's scroll came to rest: a rest in the grid may pin again. True when it changed.
     @discardableResult
     mutating func releasePin() -> Bool {
         guard isPinHeld else { return false }
@@ -692,7 +688,7 @@ struct GhosttyPaneGridScroll: Equatable {
         if rows > rest {
             restRows = nil
             rowsPastTop += rows - rest
-            // A burst past the headroom before a frame at the moved viewport came: the place goes up into the
+            // A burst past the rest before a frame at the moved viewport came: the place goes up into the
             // history as before the pin (`pinOverrun`).
             if pinAwaitsFrame {
                 unpin()
@@ -2157,7 +2153,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         endViewportScrollSignpost()
         noteGridRest()
         surface?.updateGridScroll { $0.releasePin() }
-        // A rest that starts within the headroom of the grid's top pins now, before output can push it past.
+        // A rest in the grid pins now, while output comes, before a burst can push it past the grid's top.
         surface?.pinAtGridRest()
         noteSlideRest()
         synchronizeFromSurface()

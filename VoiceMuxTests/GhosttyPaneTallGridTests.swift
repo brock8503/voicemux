@@ -535,17 +535,31 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.historyGrew(byRows: 3), "following, the rest is the bottom")
     }
 
-    /// Output pushing a rest within half the travel of the grid's top row has Ghostty's viewport go up ahead of it
-    /// (`pin`), while frames drawn at the bottom still show the place: until a frame drawn at the moved viewport is
-    /// on screen the rest stands and moves with them, and from that frame on the window's top is the pin's lift below
-    /// the viewport's, which Ghostty keeps as output comes. Never further up than the travel, where a frame drawn there
-    /// wouldn't cover the window.
+    /// A rest far below the grid's top pins as soon as output comes, not only once it is pushed near the top: a later
+    /// burst of more rows than the rest (seed 5's 72 rows over a rest of 48) then finds the viewport already up, rather
+    /// than taking the place past the grid's top before any pin, where the window showed the grid's top for a frame.
+    func testARestFarFromTheGridsTopPinsBeforeABurstPastIt() {
+        var grid = GhosttyPaneGridScroll()
+        grid.take(targetRows: 66)
+        grid.rest(atRows: 48, targetRows: 66)
+        XCTAssertTrue(grid.historyGrew(byRows: 1))
+        XCTAssertEqual(grid.restRows, 47)
+        XCTAssertTrue(grid.wantsPin, "a rest far from the grid's top waited for a burst to push it past")
+        XCTAssertTrue(grid.pin(liftRows: 48))
+        XCTAssertTrue(grid.pinnedFrameShown())
+        XCTAssertFalse(grid.historyGrew(byRows: 72), "a burst moved a place the pinned viewport keeps")
+        XCTAssertEqual(grid.takeRowsPastTop(), 0)
+        XCTAssertFalse(grid.takePinOverrun())
+    }
+
+    /// Output pushing a rest anywhere in the grid has Ghostty's viewport go up ahead of it (`pin`), while frames drawn
+    /// at the bottom still show the place: until a frame drawn at the moved viewport is on screen the rest stands and
+    /// moves with them, and from that frame on the window's top is the pin's lift below the viewport's, which Ghostty
+    /// keeps as output comes. Never further up than the travel, where a frame drawn there wouldn't cover the window.
     func testARestNearTheGridsTopPinsTheViewportAheadOfIt() {
         var grid = GhosttyPaneGridScroll()
         grid.take(targetRows: 33)
         grid.rest(atRows: 20, targetRows: 33)
-        XCTAssertEqual(grid.pinHeadroomRows, 16)
-        XCTAssertFalse(grid.wantsPin, "a rest far from the grid's top pinned")
         XCTAssertTrue(grid.historyGrew(byRows: 5))
         XCTAssertEqual(grid.restRows, 15)
         XCTAssertTrue(grid.wantsPin)
@@ -630,8 +644,8 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(frozen.pin(liftRows: 11))
     }
 
-    /// From a drag's start to its rest no pin comes: the drag moves the viewport itself. The rest lets a rest within
-    /// the headroom pin again.
+    /// From a drag's start to its rest no pin comes: the drag moves the viewport itself. The rest lets a rest in the
+    /// grid pin again.
     func testADragHoldsOffAPinUntilItsRest() {
         var grid = GhosttyPaneGridScroll()
         grid.take(targetRows: 33)
@@ -643,7 +657,7 @@ final class GhosttyPaneTallGridTests: XCTestCase {
         XCTAssertFalse(grid.holdPin(), "a second hold changed something")
         grid.historyGrew(byRows: 2)
         XCTAssertEqual(grid.restRows, 8)
-        XCTAssertFalse(grid.wantsPin, "a rest in the headroom wanted a pin under the finger")
+        XCTAssertFalse(grid.wantsPin, "a rest in the grid wanted a pin under the finger")
         XCTAssertTrue(grid.releasePin())
         XCTAssertFalse(grid.releasePin(), "a second release changed something")
         XCTAssertTrue(grid.wantsPin)

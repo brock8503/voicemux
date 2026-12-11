@@ -667,9 +667,9 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         await fixture.session.shutdown()
     }
 
-    /// A pane with output coming: a scroll that comes to rest within the headroom of the grid's top pins there and
-    /// then, before output can push the rest past the top in one burst; not while the drag holds the pin off.
-    func testARestWithinTheHeadroomPinsTheViewportAtTheRestWhileOutputComes() async throws {
+    /// A pane with output coming: a scroll that comes to rest in the grid pins there and then, before output can push
+    /// the rest past the top in one burst; not while the drag holds the pin off.
+    func testARestInTheGridPinsTheViewportAtTheRestWhileOutputComes() async throws {
         let (fixture, surface) = try await makeGridFixture()
         defer { fixture.window.isHidden = true }
         let frame = try await showOutputFrame(fixture, surface, lines: 2)
@@ -775,7 +775,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         return surface.scrollState
     }
 
-    /// Rests 12 rows into a 20-row travel, and output pushes it into the headroom: pinned, with its frame shown.
+    /// Rests 12 rows into a 20-row travel, and output pushes it up: pinned, with its frame shown.
     private func pinWithOutput(_ fixture: NativeFixture, _ surface: GhosttyManagedSurface) async throws {
         surface.updateGridScroll { $0.rest(atRows: 12, targetRows: 20) }
         try await showOutputFrame(fixture, surface, lines: 3)
