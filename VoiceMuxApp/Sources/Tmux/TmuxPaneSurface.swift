@@ -14,46 +14,20 @@ final class TmuxPaneSurface: TerminalPaneInputSink {
     let renderer: TerminalPaneRenderer
     private let binding: RendererBinding
 
-    static func create(
-        app: ghostty_app_t,
-        controller: TmuxSessionController,
-        terminal: TmuxSessionController.RetainedPaneTerminal,
-        baseConfig: ghostty_terminal_surface_config_s,
-        metrics: GhosttySurfaceDisplayMetrics,
-        theme: TerminalTheme,
-        onRendererFailure: @escaping @MainActor (TmuxPaneID) -> Void,
-        completion: @escaping @MainActor (Result<TmuxPaneSurface, TerminalPaneRenderer.CreateError>) -> Void
-    ) {
-        create(
-            app: app,
-            controller: controller,
-            terminal: terminal,
-            baseConfig: baseConfig,
-            metrics: metrics,
-            theme: theme,
-            onRendererFailure: onRendererFailure,
-            wrapFence: { $0 },
-            completion: completion
-        )
-    }
-
     /// `wrapFence` stands between the renderer and the controller's fence, where a test can hold an
     /// unregistration back.
     static func create(
-        app: ghostty_app_t,
+        setup: TerminalPaneRenderer.Setup,
         controller: TmuxSessionController,
         terminal: TmuxSessionController.RetainedPaneTerminal,
-        baseConfig: ghostty_terminal_surface_config_s,
-        metrics: GhosttySurfaceDisplayMetrics,
-        theme: TerminalTheme,
         onRendererFailure: @escaping @MainActor (TmuxPaneID) -> Void,
-        wrapFence: (any TerminalPaneRendererFence) -> any TerminalPaneRendererFence,
+        wrapFence: (any TerminalPaneRendererFence) -> any TerminalPaneRendererFence = { $0 },
         completion: @escaping @MainActor (Result<TmuxPaneSurface, TerminalPaneRenderer.CreateError>) -> Void
     ) {
         let paneID = terminal.paneID
         let binding = RendererBinding(controller: controller, paneID: paneID)
         TerminalPaneRenderer.create(
-            setup: TerminalPaneRenderer.Setup(app: app, baseConfig: baseConfig, metrics: metrics, theme: theme),
+            setup: setup,
             source: TerminalPaneRenderer.Source(
                 terminal: terminal,
                 fence: wrapFence(binding),

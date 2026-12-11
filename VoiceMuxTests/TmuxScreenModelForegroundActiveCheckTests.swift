@@ -264,7 +264,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
             transport: transport,
             baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
             paneViewTheme: { .voicemuxDark },
-            createPaneSurface: { _, _, _, _, _, _, _, completion in
+            createPaneSurface: { _, _, _, _, completion in
                 completion(.failure(.surfaceCreationFailed(
                     GHOSTTY_TERMINAL_SURFACE_RESULT_INVALID_INPUT
                 )))

@@ -40,12 +40,9 @@ final class TmuxTerminalSession: ObservableObject {
     private var askedTmuxForServerIdentity = false
 
     typealias PaneSurfaceCreator = @MainActor (
-        ghostty_app_t,
+        TerminalPaneRenderer.Setup,
         TmuxSessionController,
         TmuxSessionController.RetainedPaneTerminal,
-        ghostty_terminal_surface_config_s,
-        GhosttySurfaceDisplayMetrics,
-        TerminalTheme,
         @escaping @MainActor (TmuxPaneID) -> Void,
         @escaping @MainActor (Result<TmuxPaneSurface, TerminalPaneRenderer.CreateError>) -> Void
     ) -> Void
@@ -131,7 +128,9 @@ final class TmuxTerminalSession: ObservableObject {
         zoomOwner: TmuxZoomOwner? = nil,
         kittyImageSource: TmuxSessionController? = nil,
         kittyImageKeeping: TmuxSessionController.KittyImageKeeping? = nil,
-        createPaneSurface: @escaping PaneSurfaceCreator = TmuxPaneSurface.create
+        createPaneSurface: @escaping PaneSurfaceCreator = {
+            TmuxPaneSurface.create(setup: $0, controller: $1, terminal: $2, onRendererFailure: $3, completion: $4)
+        }
     ) {
         self.app = app
         self.baseSurfaceConfig = baseSurfaceConfig
@@ -590,12 +589,11 @@ final class TmuxTerminalSession: ObservableObject {
         else { return }
 
         createPaneSurface(
-            app,
+            TerminalPaneRenderer.Setup(
+                app: app, baseConfig: baseSurfaceConfig(), metrics: metrics, theme: paneViewTheme()
+            ),
             controller,
             terminal,
-            baseSurfaceConfig(),
-            metrics,
-            paneViewTheme(),
             { [weak self] paneID in self?.handleRendererFailure(paneID) }
         ) { [weak self] result in
             guard let self else {

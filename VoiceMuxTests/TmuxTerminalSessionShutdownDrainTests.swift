@@ -109,7 +109,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
             transport: DeterministicTmuxControlTransport(chunks: []),
             baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
             paneViewTheme: { .voicemuxDark },
-            createPaneSurface: { _, _, terminal, _, _, _, _, completion in
+            createPaneSurface: { _, _, terminal, _, completion in
                 creations += 1
                 handedOff = terminal
                 complete = completion
@@ -2563,10 +2563,9 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
             transport: DeterministicTmuxControlTransport(chunks: []),
             baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
             paneViewTheme: { theme.value },
-            createPaneSurface: { app, controller, terminal, config, metrics, paneTheme, failure, completion in
+            createPaneSurface: { setup, controller, terminal, failure, completion in
                 TmuxPaneSurface.create(
-                    app: app, controller: controller, terminal: terminal, baseConfig: config,
-                    metrics: metrics, theme: paneTheme, onRendererFailure: failure,
+                    setup: setup, controller: controller, terminal: terminal, onRendererFailure: failure,
                     wrapFence: { Self.fence($0, heldBy: closeGate) }
                 ) { result in
                     if case .success(let surface) = result { created = surface }
@@ -2605,10 +2604,9 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
             transport: DeterministicTmuxControlTransport(chunks: []),
             baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
             paneViewTheme: { .voicemuxDark },
-            createPaneSurface: { app, controller, terminal, config, metrics, paneTheme, failure, completion in
+            createPaneSurface: { setup, controller, terminal, failure, completion in
                 TmuxPaneSurface.create(
-                    app: app, controller: controller, terminal: terminal, baseConfig: config,
-                    metrics: metrics, theme: paneTheme, onRendererFailure: failure,
+                    setup: setup, controller: controller, terminal: terminal, onRendererFailure: failure,
                     wrapFence: { Self.fence($0, heldBy: closeGate) },
                     completion: completion
                 )
@@ -2678,7 +2676,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
             transport: DeterministicTmuxControlTransport(chunks: []),
             baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
             paneViewTheme: { .voicemuxDark },
-            createPaneSurface: { _, _, _, _, _, _, _, _ in
+            createPaneSurface: { _, _, _, _, _ in
                 XCTFail("topology alone must not create a pane renderer")
             }
         )

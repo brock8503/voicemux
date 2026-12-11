@@ -18,11 +18,11 @@ final class TmuxPaneSurfaceCreatorTests: XCTestCase {
             transport: DeterministicTmuxControlTransport(chunks: []),
             baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
             paneViewTheme: { .dracula },
-            createPaneSurface: { app, _, terminal, _, metrics, theme, failure, completion in
-                received.app = app
+            createPaneSurface: { setup, _, terminal, failure, completion in
+                received.app = setup.app
                 received.paneID = terminal.paneID
-                received.metrics = metrics
-                received.theme = theme
+                received.metrics = setup.metrics
+                received.theme = setup.theme
                 received.failure = failure
                 received.completion = completion
             }
