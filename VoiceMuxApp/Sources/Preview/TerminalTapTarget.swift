@@ -108,101 +108,132 @@ struct TerminalTapTarget: Equatable {
     ) -> TerminalTapTarget? {
         let reported = start.flatMap { start in end.map { TerminalPreviewTapTarget.ordered(start, $0) } }
             .map { Span(start: $0.0, end: $0.1) }
-
         if let explicitTarget {
-            if let url = TerminalExternalLink.url(selection: word, explicitTarget: explicitTarget) {
-                return TerminalTapTarget(
-                    kind: .web(TerminalWebLink.Match(printed: explicitTarget, url: url)),
-                    text: explicitTarget,
-                    span: reported
-                )
-            }
-            return TerminalPreviewTapTarget.candidate(for: word, explicitTarget: explicitTarget).map {
-                TerminalTapTarget(kind: .preview($0), text: word, span: reported)
-            }
+            return explicitTargetText(word: word, explicitTarget: explicitTarget, span: reported)
         }
-
         var word = word
         if let reported, let rows, columns > 0 {
             let grid = rows.map { TerminalPreviewTapTarget.cells(of: $0, columns: columns) }
             if let shift = TerminalPreviewTapTarget.rowShift(
                 of: word, from: reported.start, to: reported.end, grid: grid
             ) {
-                func shifted(_ cell: Cell, by rows: Int) -> Cell { Cell(row: cell.row + rows, column: cell.column) }
-                let first = shifted(reported.start, by: shift)
-                let last = shifted(reported.end, by: shift)
-                // An address, which runs through characters a word stops at (`:`, `?`, `(`).
-                // A local one previews through the server, as a printed `localhost:3000` does.
-                if let located = TerminalWebLink.located(at: first, grid: grid) {
-                    let local = TerminalPreviewLocalhostTarget(selection: located.match.printed) == nil
-                        ? nil : TerminalPreviewCandidate(selection: located.match.printed)
-                    let span = Span(start: shifted(located.start, by: -shift), end: shifted(located.end, by: -shift))
-                    return TerminalTapTarget(
-                        kind: local.map(Kind.preview) ?? .web(located.match),
-                        text: located.match.printed,
-                        span: span,
-                        segments: segments(of: span, grid: grid, shift: shift, columns: columns)
-                    )
-                }
-                // A path a shell reads through quotes or backslashes, spaces and all: `'~/a b.txt'`,
-                // `a\ b.txt`, `~/'Bob'"'"'s.txt'`.
-                switch TerminalShellWord.target(at: first, grid: grid) {
-                case .path(let candidate, let start, let end):
-                    let span = Span(start: shifted(start, by: -shift), end: shifted(end, by: -shift))
-                    return TerminalTapTarget(
-                        kind: .preview(candidate),
-                        text: candidate.selectionText,
-                        span: span,
-                        segments: segments(of: span, grid: grid, shift: shift, columns: columns)
-                    )
-                case .notAPath:
-                    // A quoted word naming no one file: no part of it opens.
-                    return nil
-                case nil:
-                    break
-                }
-                // A word in a run of path characters with shell syntax in it, as `$f-600.png` is in
-                // `/a/$f-600.png`, names no one file.
-                if TerminalPreviewTapTarget.hasShellSyntax(
-                    TerminalPreviewTapTarget.pathRun(from: first, to: last, grid: grid)
-                ) {
-                    return nil
-                }
-                // A word Ghostty joined over a soft wrap that is a sentence's end and the next's start
-                // (`directory.` then `The`) is the first sentence's last word alone.
-                var isCutAtASentence = false
-                if first.row < last.row {
-                    for row in first.row..<last.row where grid.indices.contains(row + 1) {
-                        let next = Array(grid[row + 1].drop { $0 == " " })
-                        guard TerminalPreviewTapTarget.isSentenceBreak(
-                            rowEndingWith: grid[row][columns - 1], nextRowStartingWith: next
-                        ) else { continue }
-                        let before = (first.row...row).map { r in
-                            String(grid[r][(r == first.row ? first.column : 0)...].compactMap { $0 })
-                        }.joined()
-                        word = before
-                        isCutAtASentence = true
-                        break
-                    }
-                }
-                // A path, with the rows a program wrapped it onto. A word that's only part of what the rows join
-                // is never opened alone: what it opens is the whole, or nothing.
-                if !isCutAtASentence,
-                   let joined = TerminalPreviewTapTarget.hardWrappedSpan(word, from: first, to: last, grid: grid),
-                   joined.text != word {
-                    guard let candidate = TerminalPreviewTapTarget.candidate(for: joined.text) else { return nil }
-                    let span = Span(start: shifted(joined.start, by: -shift), end: shifted(joined.end, by: -shift))
-                    return TerminalTapTarget(
-                        kind: .preview(candidate),
-                        text: candidate.selectionText,
-                        span: span,
-                        segments: segments(of: span, grid: grid, shift: shift, columns: columns)
-                    )
+                let printed = Printed(grid: grid, shift: shift, columns: columns, reported: reported)
+                switch printed.read(word) {
+                case .settled(let target): return target
+                case .word(let read): word = read
                 }
             }
         }
         return TerminalPreviewTapTarget.candidate(for: word).map {
             TerminalTapTarget(kind: .preview($0), text: $0.selectionText, span: reported)
+        }
+    }
+
+    /// A link the terminal marked (OSC 8): its address, or a path it names.
+    private static func explicitTargetText(word: String, explicitTarget: String, span: Span?) -> TerminalTapTarget? {
+        if let url = TerminalExternalLink.url(selection: word, explicitTarget: explicitTarget) {
+            return TerminalTapTarget(
+                kind: .web(TerminalWebLink.Match(printed: explicitTarget, url: url)), text: explicitTarget, span: span
+            )
+        }
+        return TerminalPreviewTapTarget.candidate(for: word, explicitTarget: explicitTarget).map {
+            TerminalTapTarget(kind: .preview($0), text: word, span: span)
+        }
+    }
+
+    /// What the screen's rows say about a tapped word: a target, or that nothing opens, or the word to try as a path.
+    private enum Reading {
+        case settled(TerminalTapTarget?)
+        case word(String)
+    }
+
+    /// The tapped word where the rows print it: `shift` rows from the cells the selection reported.
+    private struct Printed {
+        let grid: [[Character?]]
+        let shift: Int
+        let columns: Int
+        let first: Cell
+        let last: Cell
+
+        init(grid: [[Character?]], shift: Int, columns: Int, reported: Span) {
+            self.grid = grid
+            self.shift = shift
+            self.columns = columns
+            first = Cell(row: reported.start.row + shift, column: reported.start.column)
+            last = Cell(row: reported.end.row + shift, column: reported.end.column)
+        }
+
+        /// A target from `start` to `end` in the printed rows, reported in the selection's rows.
+        func target(_ kind: Kind, text: String, from start: Cell, to end: Cell) -> TerminalTapTarget {
+            let span = Span(
+                start: Cell(row: start.row - shift, column: start.column),
+                end: Cell(row: end.row - shift, column: end.column)
+            )
+            return TerminalTapTarget(
+                kind: kind, text: text, span: span,
+                segments: TerminalTapTarget.segments(of: span, grid: grid, shift: shift, columns: columns)
+            )
+        }
+
+        func read(_ word: String) -> Reading {
+            if let reading = addressOrShellPath() { return reading }
+            // A word in a run of path characters with shell syntax in it, as `$f-600.png` is in
+            // `/a/$f-600.png`, names no one file.
+            if TerminalPreviewTapTarget.hasShellSyntax(
+                TerminalPreviewTapTarget.pathRun(from: first, to: last, grid: grid)
+            ) {
+                return .settled(nil)
+            }
+            if let cut = sentenceCut() { return .word(cut) }
+            // A path, with the rows a program wrapped it onto. A word that's only part of what the rows join
+            // is never opened alone: what it opens is the whole, or nothing.
+            if let joined = TerminalPreviewTapTarget.hardWrappedSpan(word, from: first, to: last, grid: grid),
+               joined.text != word {
+                guard let candidate = TerminalPreviewTapTarget.candidate(for: joined.text) else { return .settled(nil) }
+                return .settled(
+                    target(.preview(candidate), text: candidate.selectionText, from: joined.start, to: joined.end)
+                )
+            }
+            return .word(word)
+        }
+
+        /// An address, which runs through characters a word stops at (`:`, `?`, `(`); a local one previews through
+        /// the server, as a printed `localhost:3000` does. Then a path a shell reads through quotes or
+        /// backslashes, spaces and all: `'~/a b.txt'`, `a\ b.txt`, `~/'Bob'"'"'s.txt'`.
+        private func addressOrShellPath() -> Reading? {
+            if let located = TerminalWebLink.located(at: first, grid: grid) {
+                let local = TerminalPreviewLocalhostTarget(selection: located.match.printed) == nil
+                    ? nil : TerminalPreviewCandidate(selection: located.match.printed)
+                return .settled(target(
+                    local.map(Kind.preview) ?? .web(located.match), text: located.match.printed,
+                    from: located.start, to: located.end
+                ))
+            }
+            switch TerminalShellWord.target(at: first, grid: grid) {
+            case .path(let candidate, let start, let end):
+                return .settled(target(.preview(candidate), text: candidate.selectionText, from: start, to: end))
+            case .notAPath:
+                // A quoted word naming no one file: no part of it opens.
+                return .settled(nil)
+            case nil:
+                return nil
+            }
+        }
+
+        /// A word Ghostty joined over a soft wrap that is a sentence's end and the next's start (`directory.` then
+        /// `The`) is the first sentence's last word alone.
+        private func sentenceCut() -> String? {
+            guard first.row < last.row else { return nil }
+            for row in first.row..<last.row where grid.indices.contains(row + 1) {
+                let next = Array(grid[row + 1].drop { $0 == " " })
+                guard TerminalPreviewTapTarget.isSentenceBreak(
+                    rowEndingWith: grid[row][columns - 1], nextRowStartingWith: next
+                ) else { continue }
+                return (first.row...row).map { line in
+                    String(grid[line][(line == first.row ? first.column : 0)...].compactMap { $0 })
+                }.joined()
+            }
+            return nil
         }
     }
 }
