@@ -115,7 +115,7 @@ import Observation
         case .ended:
             limitTask?.cancel()
             finish(.ended)
-        case .idle, .connecting, .live, .ended:
+        case .idle, .connecting, .live:
             break
         }
     }
