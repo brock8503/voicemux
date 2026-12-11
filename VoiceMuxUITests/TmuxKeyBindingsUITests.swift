@@ -123,6 +123,9 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
     /// narrower, and a second H within the repeat time, with no prefix, moves it 5 more.
     func testResizeInOneDirectionMovesTheBorder() {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"main","panes":[0,1]}]"#
+        // A loaded simulator can take 680 ms to type one key, past tmux's default 500 ms, so the second H would
+        // reach the pane as text; a server set to repeat-time 3000 keeps the two presses one repeat.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REPEAT_TIME"] = "3000"
         launchWithCustomKeys()
         warmUpHardwareKeyboard()
         var before = 0

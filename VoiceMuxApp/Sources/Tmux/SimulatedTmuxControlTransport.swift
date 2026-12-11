@@ -480,7 +480,7 @@ struct SimulatedTmuxServer: Sendable {
     /// Titles `select-pane -T` gave panes; any other pane's title is its program.
     var paneTitles: [UInt64: String] = [:]
     /// The key bindings: tmux's default prefix and prefix table, or with `VOICEMUX_UI_TEST_TMUX_KEYS=custom` a
-    /// config that moves the prefix to Ctrl+A and binds a few keys of its own (`customKeys`).
+    /// config that moves the prefix to Ctrl+A and binds a few keys of its own (`SimulatedTmuxKeys(environment:)`).
     var keys = SimulatedTmuxKeys.defaults
 
     /// A command the first pane's shell runs this long after the client follows `@voicemux-hist`, bumping it as
@@ -534,7 +534,7 @@ struct SimulatedTmuxServer: Sendable {
             reconnectSizeReturn = .milliseconds(returnAfter)
         }
         lineWidth = environment["VOICEMUX_UI_TEST_TMUX_LINE_WIDTH"].flatMap(Int.init)
-        if environment["VOICEMUX_UI_TEST_TMUX_KEYS"] == "custom" { keys = .custom }
+        keys = SimulatedTmuxKeys(environment: environment)
         lineEnd = environment["VOICEMUX_UI_TEST_TMUX_LINE_END"] ?? ""
         echoesInput = environment["VOICEMUX_UI_TEST_TMUX_ECHO"] == "1"
         wrappedPath = environment["VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH"]

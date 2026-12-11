@@ -47,4 +47,13 @@ struct SimulatedTmuxKeys: Sendable {
         """
     )
 }
+
+extension SimulatedTmuxKeys {
+    /// `custom` with `VOICEMUX_UI_TEST_TMUX_KEYS=custom`, else `defaults`; `VOICEMUX_UI_TEST_TMUX_REPEAT_TIME` sets
+    /// `repeat-time` in milliseconds, as `set -g repeat-time` would.
+    init(environment: [String: String]) {
+        self = environment["VOICEMUX_UI_TEST_TMUX_KEYS"] == "custom" ? .custom : .defaults
+        if let repeatTime = environment["VOICEMUX_UI_TEST_TMUX_REPEAT_TIME"] { options["repeat-time"] = repeatTime }
+    }
+}
 #endif
