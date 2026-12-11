@@ -157,72 +157,35 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         conversation: Int,
         source: @MainActor () -> Int
     ) async -> AgentToolReply {
-        let tools = VoiceMuxToolCatalog.all(fullControl: policy.fullControlEnabled)
-        guard let tool = tools.first(where: { $0.name == call.name }) else {
-            if call.name == "tmux" {
-                return Self.failure("The tmux tool is off. The user can turn on full control in VoiceMux settings.")
+        do throws(Refusal) {
+            let tool = try catalogTool(named: call.name)
+            var arguments = try parsedArguments(call)
+            if let problem = blocker(for: tool) {
+                throw Refusal(problem.errorDescription ?? "")
             }
-            return Self.failure(Self.unknownToolMessage(call.name, known: tools.map(\.name)))
-        }
-        var arguments: AgentToolArguments
-        do {
-            arguments = try AgentToolArguments(call.arguments)
-        } catch {
-            return Self.failure(Self.message(for: error))
-        }
-        if let problem = blocker(for: tool) {
-            return Self.failure(problem.errorDescription ?? "")
-        }
-        // A `pane` of the wrong type is the agent's mistake to hear about, never a reason to use the focused pane.
-        let paneCommand: String?
-        do {
-            paneCommand = try targetPaneCommand(arguments)
-        } catch {
-            return Self.failure(Self.message(for: error))
-        }
-        if let approved {
-            if Self.sessionPinnedTools.contains(tool.name), currentScope != approved.scope {
-                return Self.failure(Self.sessionSwitchedMessage)
-            }
-            switch approved.target {
-            case .pane(let pane)?:
-                guard paneExists(pane) else {
-                    return Self.failure("The pane this was approved for no longer exists.")
-                }
-                if Self.focusedPaneTools.contains(tool.name) {
-                    arguments = arguments.setting("pane", to: .string(pane))
-                }
-            case .window(let window)?:
-                guard windowExists(window) else {
-                    return Self.failure("The window this was approved for no longer exists.")
-                }
-                arguments = arguments.setting("window", to: .string(window))
-            case nil:
-                break
-            }
-        } else if policy.requiresApproval(tool: tool, arguments: arguments, paneCommand: paneCommand) {
-            return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation, source: source)
-        } else if tool.name == "run_command", !policy.typeFreely {
-            // Allowlisted: the screen said the pane runs a shell. Ask again, live, and type only into
-            // the pane that was asked about.
-            let pane = try? targetPane(arguments)
-            if let pane { arguments = arguments.setting("pane", to: .string(pane)) }
-            let askedScope = currentScope
-            guard case .answered(let live) = await liveForegroundCommand(pane) else {
-                return Self.failure("\(tool.name) was cancelled.")
-            }
-            // The pane was asked about in the session on screen then; another session's pane can share its id.
-            guard currentScope == askedScope else {
-                return Self.failure(Self.sessionSwitchedMessage)
-            }
-            guard AgentApprovalPolicy.isShell(live) else {
+            // A `pane` of the wrong type is the agent's mistake to hear about, never a reason to use the focused
+            // pane.
+            let paneCommand = try refusing { try targetPaneCommand(arguments) }
+            if let approved {
+                arguments = try applying(approved, to: arguments, for: tool)
+            } else if policy.requiresApproval(tool: tool, arguments: arguments, paneCommand: paneCommand) {
                 return enqueue(call, arguments: arguments, arrival: arrival, conversation: conversation, source: source)
+            } else if tool.name == "run_command", !policy.typeFreely {
+                let check = try await liveShellCheck(arguments, for: tool)
+                arguments = check.arguments
+                guard check.isShell else {
+                    return enqueue(
+                        call, arguments: arguments, arrival: arrival, conversation: conversation, source: source
+                    )
+                }
             }
+            guard isCurrent(conversation, source: source) else {
+                throw Refusal(Self.conversationEndedMessage)
+            }
+            return await run(tool, callID: call.id, arguments: arguments, approved: approved != nil, arrival: arrival)
+        } catch {
+            return Self.failure(error.message)
         }
-        guard isCurrent(conversation, source: source) else {
-            return Self.failure(Self.conversationEndedMessage)
-        }
-        return await run(tool, callID: call.id, arguments: arguments, approved: approved != nil, arrival: arrival)
     }
 
     /// Queues `call` for the user and returns `.pending`, or a failure when its prompt can't be built.
@@ -604,5 +567,74 @@ struct AgentApprovalCancellation: Equatable, Sendable {
         case let error as AgentControlError: return error.errorDescription ?? error.localizedDescription
         default: return error.localizedDescription
         }
+    }
+}
+
+// MARK: Routing steps
+
+extension VoiceMuxToolRouter {
+    /// A routing step's reason to answer the call with a failure instead of running it.
+    private struct Refusal: Error {
+        let message: String
+        init(_ message: String) { self.message = message }
+    }
+
+    /// `body`'s error as a refusal with its message for the agent.
+    private func refusing<Value>(_ body: () throws -> Value) throws(Refusal) -> Value {
+        do {
+            return try body()
+        } catch {
+            throw Refusal(Self.message(for: error))
+        }
+    }
+
+    private func catalogTool(named name: String) throws(Refusal) -> VoiceMuxToolDefinition {
+        let tools = VoiceMuxToolCatalog.all(fullControl: policy.fullControlEnabled)
+        if let tool = tools.first(where: { $0.name == name }) { return tool }
+        if name == "tmux" {
+            throw Refusal("The tmux tool is off. The user can turn on full control in VoiceMux settings.")
+        }
+        throw Refusal(Self.unknownToolMessage(name, known: tools.map(\.name)))
+    }
+
+    private func parsedArguments(_ call: AgentToolCall) throws(Refusal) -> AgentToolArguments {
+        try refusing { try AgentToolArguments(call.arguments) }
+    }
+
+    /// `arguments` pinned to what the user approved: the session must still be on screen for a pinned tool, and
+    /// the approved pane or window must still exist.
+    private func applying(
+        _ approved: AgentApprovalRequest, to arguments: AgentToolArguments, for tool: VoiceMuxToolDefinition
+    ) throws(Refusal) -> AgentToolArguments {
+        if Self.sessionPinnedTools.contains(tool.name), currentScope != approved.scope {
+            throw Refusal(Self.sessionSwitchedMessage)
+        }
+        switch approved.target {
+        case .pane(let pane)?:
+            guard paneExists(pane) else { throw Refusal("The pane this was approved for no longer exists.") }
+            return Self.focusedPaneTools.contains(tool.name) ? arguments.setting("pane", to: .string(pane)) : arguments
+        case .window(let window)?:
+            guard windowExists(window) else { throw Refusal("The window this was approved for no longer exists.") }
+            return arguments.setting("window", to: .string(window))
+        case nil:
+            return arguments
+        }
+    }
+
+    /// An allowlisted run_command: the screen said the pane runs a shell. Ask again, live, and type only into the
+    /// pane that was asked about. The arguments come back pinned to that pane.
+    private func liveShellCheck(
+        _ arguments: AgentToolArguments, for tool: VoiceMuxToolDefinition
+    ) async throws(Refusal) -> (arguments: AgentToolArguments, isShell: Bool) {
+        var arguments = arguments
+        let pane = try? targetPane(arguments)
+        if let pane { arguments = arguments.setting("pane", to: .string(pane)) }
+        let askedScope = currentScope
+        guard case .answered(let live) = await liveForegroundCommand(pane) else {
+            throw Refusal("\(tool.name) was cancelled.")
+        }
+        // The pane was asked about in the session on screen then; another session's pane can share its id.
+        guard currentScope == askedScope else { throw Refusal(Self.sessionSwitchedMessage) }
+        return (arguments, AgentApprovalPolicy.isShell(live))
     }
 }
