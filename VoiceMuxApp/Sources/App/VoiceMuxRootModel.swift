@@ -7,15 +7,6 @@ import SwiftUI
 final class VoiceMuxRootModel {
     private static let libraryPrewarmServerLimit = 3
 
-    typealias TerminalScreenModelFactory = @MainActor @Sendable (
-        SessionTarget,
-        UUID,
-        @escaping TmuxScreenModel.TransportFactory,
-        @escaping (TerminalRuntimeStateUpdate) -> Void,
-        TmuxSessionController.ClientSize?,
-        TmuxSessionController?
-    ) -> TmuxScreenModel
-
     private(set) var state: State = .loading {
         didSet {
             reconcileRuntimeSelection()
@@ -392,24 +383,6 @@ final class VoiceMuxRootModel {
                 }
             }
         }
-    }
-
-    private static func makeDefaultTerminalScreenModel(
-        target: SessionTarget,
-        sessionInstanceID: UUID,
-        transportFactory: @escaping TmuxScreenModel.TransportFactory,
-        onRuntimeStateChange: @escaping (TerminalRuntimeStateUpdate) -> Void,
-        initialClientSize: TmuxSessionController.ClientSize?,
-        kittyImageSource: TmuxSessionController?
-    ) -> TmuxScreenModel {
-        TmuxScreenModel(
-            target: target,
-            sessionInstanceID: sessionInstanceID,
-            transportFactory: transportFactory,
-            onRuntimeStateChange: onRuntimeStateChange,
-            initialClientSize: initialClientSize,
-            kittyImageSource: kittyImageSource
-        )
     }
 
 #if DEBUG
