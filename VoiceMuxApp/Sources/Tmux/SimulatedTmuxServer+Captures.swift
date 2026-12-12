@@ -25,6 +25,14 @@ extension SimulatedTmuxServer {
         return (words.contains("-E") ? shown : shown + onScreen).map { $0 + "\n" }.joined()
     }
 
+    /// `display-message '#{history_size} #{pane_height}'` for a pane, as `capture` splits its rows: the rows above
+    /// the screen, and the screen's.
+    func displayPaneHistory(_ command: Command) -> Reply? {
+        guard command.text.contains("#{history_size}"), let pane = target(command.words, "%") else { return nil }
+        let cursorRow = liveRegions[pane] == nil ? 1 : 0
+        return ("", "\(max(0, printedRows(of: pane).count - (rows - cursorRow))) \(rows)\n")
+    }
+
     /// The ruler program's screen as it last drew it, at the width it drew at, above the row its cursor waits on; it
     /// has no history, nor an alternate screen saved or output pending. Ink's box (`Redraw.inkBoxDelay`) likewise.
     func rulerCapture(_ words: [String]) -> String {

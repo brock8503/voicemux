@@ -257,13 +257,13 @@ class SyncTests(unittest.TestCase):
             open_session switch_session focus_window focus_pane zoom_pane go_home
             type_text send_keys run_command new_window split_pane rename_window run_shortcut
             update_settings close_pane close_window kill_session disconnect tmux
-            recall_history set_agent_view end_conversation""".split())
+            recall_history set_agent_view end_conversation scroll_terminal""".split())
         with open(sync.NAMES_FIXTURE) as handle:
             self.assertEqual(json.load(handle), expected)
         self.assertEqual(sorted(sync.CATALOG_NAMES), expected)
 
     def test_repo_snapshots_exist_and_use_catalog_names(self):
-        for path, count in ((sync.DEFAULT_SNAPSHOT, 26), (sync.FULL_CONTROL_SNAPSHOT, 27)):
+        for path, count in ((sync.DEFAULT_SNAPSHOT, 27), (sync.FULL_CONTROL_SNAPSHOT, 28)):
             self.assertTrue(os.path.exists(path), path)
             self.assertEqual(len(sync.load_snapshot(path)), count)
 

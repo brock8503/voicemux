@@ -18,6 +18,7 @@
   "rename_window",
   "run_command",
   "run_shortcut",
+  "scroll_terminal",
   "send_keys",
   "set_agent_view",
   "split_pane",

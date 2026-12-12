@@ -2,7 +2,7 @@ import Foundation
 
 enum VoiceMuxToolCatalog {
     static func all(fullControl: Bool) -> [VoiceMuxToolDefinition] {
-        (fullControl ? tools : tools.filter { $0.name != "tmux" }) + sessionTools
+        (fullControl ? tools : tools.filter { $0.name != "tmux" }) + viewTools + sessionTools
     }
 
     typealias Handler = @MainActor @Sendable (AgentToolArguments, any VoiceMuxAppControlling) async throws -> AgentToolOutput

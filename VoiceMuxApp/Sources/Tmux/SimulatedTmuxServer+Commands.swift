@@ -27,7 +27,8 @@ extension SimulatedTmuxServer {
         "display-message": [
             { $0.displayVersion($1) }, { $0.displayPluginRevision($1) }, { $0.displayClientAndSession($1) },
             { $0.displayClientName($1) }, { $0.displaySessionName($1) }, { $0.displayIdentity($1) },
-            { $0.displaySessionID($1) }, { $0.displayPaneState($1) }, { $0.displayPaneCommand($1) }
+            { $0.displaySessionID($1) }, { $0.displayPaneState($1) }, { $0.displayPaneCommand($1) },
+            { $0.displayPaneHistory($1) }
         ],
         "list-clients": [{ $0.listClients($1) }],
         "rename-session": [{ $0.renameSession($1) }],

@@ -54,7 +54,7 @@ import GhosttyKit
     private let now: @MainActor () -> ContinuousClock.Instant
 
     /// The tmux session a window index cache belongs to, and its windows when it was read.
-    private struct WindowIndexKey: Equatable {
+    struct WindowIndexKey: Equatable {
         let server: SavedServer.ID
         let session: String
         let windowIDs: [TmuxWindowID]
@@ -667,7 +667,7 @@ import GhosttyKit
 
     // MARK: The terminal on screen
 
-    private struct TmuxTerminal {
+    struct TmuxTerminal {
         let server: SavedServer.ID
         let model: TmuxScreenModel
         let session: TmuxTerminalSession
@@ -687,7 +687,7 @@ import GhosttyKit
         }
     }
 
-    private enum Backend {
+    enum Backend {
         case tmux(TmuxTerminal)
 
         var tmux: TmuxTerminal {
@@ -697,7 +697,7 @@ import GhosttyKit
         }
     }
 
-    private struct ShownTerminal {
+    struct ShownTerminal {
         let session: ActiveTerminalSession
         let backend: Backend
     }
@@ -714,7 +714,7 @@ import GhosttyKit
         return (session, model.hasTerminalRuntime(for: session) ? model.terminalRuntime(for: session) : nil)
     }
 
-    private func requireTerminal() throws -> ShownTerminal {
+    func requireTerminal() throws -> ShownTerminal {
         guard let shown = shownTerminal() else { throw AgentControlError.noTerminal }
         switch shown.runtime {
         case .tmux(let tmuxModel)?:
@@ -800,7 +800,7 @@ import GhosttyKit
         return TmuxWindowID(raw)
     }
 
-    private func resolveTmuxPane(_ argument: String, _ tmux: TmuxTerminal) throws -> TmuxPaneID {
+    func resolveTmuxPane(_ argument: String, _ tmux: TmuxTerminal) throws -> TmuxPaneID {
         let trimmed = argument.trimmingCharacters(in: .whitespaces)
         let digits = trimmed.hasPrefix("%") ? trimmed.dropFirst() : Substring(trimmed)
         guard let raw = UInt64(digits), tmux.topology.panes.contains(where: { $0.id.rawValue == raw }) else {
@@ -809,7 +809,7 @@ import GhosttyKit
         return TmuxPaneID(raw)
     }
 
-    private func focusedTmuxPane(_ tmux: TmuxTerminal) throws -> TmuxPaneID {
+    func focusedTmuxPane(_ tmux: TmuxTerminal) throws -> TmuxPaneID {
         guard let pane = tmux.focusedPane else { throw AgentControlError.failed("No pane is focused. Call focus_pane first.") }
         return pane
     }
@@ -824,7 +824,7 @@ import GhosttyKit
     }
 
     /// The surface of `pane` (else the focused pane), which must be in the window on screen.
-    private func tmuxInputSurface(_ pane: String?, _ tmux: TmuxTerminal) throws -> UUID {
+    func tmuxInputSurface(_ pane: String?, _ tmux: TmuxTerminal) throws -> UUID {
         let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
         guard tmux.isInActiveWindow(paneID) else { throw otherWindow(paneID, tmux) }
         guard let surfaceID = tmux.adapter.inputSurfaceID(forPane: paneID) else { throw notReadyForInput(paneID) }

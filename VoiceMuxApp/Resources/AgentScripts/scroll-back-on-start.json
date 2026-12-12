@@ -1,0 +1,14 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"delay","ms":3000},
+    {"type":"agent","text":"Scrolling back two pages.","final":true},
+    {"type":"toolCall","id":"scroll-up","name":"scroll_terminal","arguments":{"direction":"up","pages":2}},
+    {"type":"delay","ms":3000},
+    {"type":"agent","text":"Here's line 60.","final":true},
+    {"type":"toolCall","id":"scroll-find","name":"scroll_terminal","arguments":{"find":"pane 0 line 60"}},
+    {"type":"delay","ms":3000},
+    {"type":"agent","text":"Back to the bottom.","final":true},
+    {"type":"toolCall","id":"scroll-bottom","name":"scroll_terminal","arguments":{"direction":"bottom"}}
+  ]}
+]}
