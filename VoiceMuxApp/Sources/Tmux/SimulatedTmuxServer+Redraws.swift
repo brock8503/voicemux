@@ -124,9 +124,14 @@ extension SimulatedTmuxServer {
     /// A full-screen program's screen at the windows' size (or `width`): cleared, then each row placed and written,
     /// cut to the width so no row wraps and the screen never scrolls.
     func alternateScreen(of pane: UInt64, width: Int? = nil) -> String {
-        "\\033[H\\033[2J" + (1...max(rows, 1)).map { row in
-            "\\033[\(row);1H" + String("pane \(pane) alternate row \(row)".prefix(width ?? columns))
+        "\\033[H\\033[2J" + alternateRows(of: pane, width: width).enumerated().map { index, text in
+            "\\033[\(index + 1);1H" + text
         }.joined()
+    }
+
+    /// The text of each row of the full-screen program's screen, cut to the windows' width (or `width`).
+    func alternateRows(of pane: UInt64, width: Int? = nil) -> [String] {
+        (1...max(rows, 1)).map { String("pane \(pane) alternate row \($0)".prefix(width ?? columns)) }
     }
 
     /// The busy pane's live region at its `tick`th frame (`Redraw.inkRows`): from the second frame on, up over the

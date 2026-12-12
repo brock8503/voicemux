@@ -5,8 +5,9 @@ import Foundation
 extension SimulatedTmuxServer {
     /// A pane that printed `scrollbackLines` lines, each with CR LF, has the last `rows - 1` on screen above the
     /// empty line the cursor waits on; the rest are its history. `-S -<n> -E -1` reads the last n history lines (`-S -`
-    /// all of them), `-S -<n>` alone those and then the screen, `-a` the alternate screen's saved one (none), `-P`
-    /// pending output (none), and a plain capture the screen.
+    /// all of them), `-S -<n>` alone those and then the screen, `-P` pending output (none), and a plain capture the
+    /// screen. On its alternate screen the screen is the full-screen program's and `-a` the primary screen kept
+    /// behind it; on its primary screen `-a` has nothing. The history is the same on either screen.
     func capture(_ words: [String]) -> String {
         guard let pane = target(words, "%") else { return "" }
         let screenRows = rows
@@ -15,14 +16,17 @@ extension SimulatedTmuxServer {
         let cursorRow = liveRegions[pane] == nil ? 1 : 0
         let onScreen = Array(lines.suffix(screenRows - cursorRow)) + (cursorRow == 1 ? [""] : [])
         let history = Array(lines.dropLast(screenRows - cursorRow))
-        if words.contains("-a") || words.contains("-P") { return "" }
+        let alternate = alternatePanes.contains(pane)
+        if words.contains("-P") { return "" }
+        if words.contains("-a") { return alternate ? onScreen.map { $0 + "\n" }.joined() : "" }
+        let screen = alternate ? alternateRows(of: pane) : onScreen
         var shown = isHistoryShort ? Array(history.suffix(Self.lateHistoryTail)) : history
-        guard let start = words.firstIndex(of: "-S") else { return onScreen.map { $0 + "\n" }.joined() }
+        guard let start = words.firstIndex(of: "-S") else { return screen.map { $0 + "\n" }.joined() }
         if start + 1 < words.count, let limit = Int(words[start + 1].dropFirst()), words[start + 1] != "-" {
             shown = Array(shown.suffix(limit))
         }
         // With no `-E` the capture runs on to the screen's end, as `read_pane` asks for.
-        return (words.contains("-E") ? shown : shown + onScreen).map { $0 + "\n" }.joined()
+        return (words.contains("-E") ? shown : shown + screen).map { $0 + "\n" }.joined()
     }
 
     /// `display-message '#{history_size} #{pane_height}'` for a pane, as `capture` splits its rows: the rows above
