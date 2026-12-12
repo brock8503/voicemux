@@ -308,7 +308,21 @@ struct AgentApprovalCancellation: Equatable, Sendable {
             }
         }
         let reply = reply(for: outcome, tool: tool, limit: limit)
-        // By name only: arguments and results can hold terminal content.
+        Self.logFinished(tool, outcome: outcome, approved: approved, arrival: arrival)
+        if reported {
+            let succeeded = if case .result = reply { true } else { false }
+            activity.end(callID: callID, succeeded: succeeded)
+        }
+        return reply
+    }
+
+    /// Logs how `tool`'s run ended, by name only: arguments and results can hold terminal content.
+    private static func logFinished(
+        _ tool: VoiceMuxToolDefinition,
+        outcome: RaceOutcome<Result<AgentToolOutput, Error>>,
+        approved: Bool,
+        arrival: ContinuousClock.Instant
+    ) {
         let result = switch outcome {
         case .finished(.success): "ok"
         case .finished(.failure): "failed"
@@ -326,11 +340,6 @@ struct AgentApprovalCancellation: Equatable, Sendable {
                 "elapsed_ms": Int((ContinuousClock.now - arrival) / .milliseconds(1)),
             ])
         }
-        if reported {
-            let succeeded = if case .result = reply { true } else { false }
-            activity.end(callID: callID, succeeded: succeeded)
-        }
-        return reply
     }
 
     /// Reports `callID` to `activity` as starting, when its tool has a verb and a target, with its detail
