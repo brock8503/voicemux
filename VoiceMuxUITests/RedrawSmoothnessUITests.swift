@@ -138,7 +138,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// When the scrolled-up reconnect tests' connection drops, in seconds after the attach: after the swipes that
     /// reach the history, which take two with the tall screen on (the first stays in the tall grid's region), about
     /// 4 s each here. At 16 s the drop came and went while the second swipe was still being read.
-    private static let scrolledDropAfter = 24
+    static let scrolledDropAfter = 24
 
     /// Ink's full clear (`ESC[3J`) at the bottom, and its reprint over 1.5 s: the pane holds the frame it showed
     /// from the clear until the reprint is done, so no screen of the reprint shows.
@@ -1384,7 +1384,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     }
 
     @MainActor
-    private func showKeyboard(timeout: TimeInterval = 8) {
+    func showKeyboard(timeout: TimeInterval = 8) {
         guard !app.keyboards.firstMatch.exists else { return }
         let keyboard = app.buttons["terminal.keyboard"]
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
@@ -1393,7 +1393,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     }
 
     @MainActor
-    private func hideKeyboard() {
+    func hideKeyboard() {
         guard app.keyboards.firstMatch.exists else { return }
         let keyboard = app.buttons["terminal.keyboard"]
         XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
@@ -1403,7 +1403,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
 
     /// Zooms or unzooms the window's pane at `index` (in the menu's order) with the navigation menu's pane action.
     @MainActor
-    private func togglePaneZoom(at index: Int) {
+    func togglePaneZoom(at index: Int) {
         app.buttons["terminal.navigation"].tap()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
@@ -1653,7 +1653,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         add(attachment)
     }
 
-    private func attachScreenshot(_ name: String) {
+    func attachScreenshot(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
