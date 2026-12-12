@@ -2468,6 +2468,9 @@ extension RedrawSmoothnessUITests {
             let end = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: to))
             start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0.15)
         }
+        // Frames from the first drag on: the first frame after launch shows the tall grid's top until the travel
+        // comes (the tall grid's launch flash, backlog ## perf), which is no rest's.
+        let firstDrag = Date().timeIntervalSince1970
         for _ in 0..<4 {
             // Back to the bottom, then a short drag up: the scroll rests a few rows into the grid.
             drag(0.7, 0.2, velocity: .fast)
@@ -2484,9 +2487,8 @@ extension RedrawSmoothnessUITests {
         add(attachment)
         let summary = report.split(separator: "\n").first.map(String.init) ?? ""
         XCTAssertTrue(summary.contains(" failures="), "the oracle's report couldn't be read: \(summary)")
-        let moves = report.split(separator: "\n").filter { line in
-            guard line.hasPrefix("! "),
-                  !["dragJitter", "settle", "gridDrift"].contains(where: { line.hasPrefix("! \($0) ") })
+        let moves = ScrollOracleReport.violations(in: report, since: firstDrag).filter { line in
+            guard !["dragJitter", "settle", "gridDrift"].contains(where: { line.hasPrefix("! \($0) ") })
             else { return false }
             guard line.hasPrefix("! jumpUp ") || line.hasPrefix("! jumpToBottom ") else { return true }
             // "from bottom line 1090 to line 1090": the place went into the history, or back, where it was.

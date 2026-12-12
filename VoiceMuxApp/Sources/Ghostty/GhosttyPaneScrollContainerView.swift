@@ -1190,9 +1190,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard let surface else { return nil }
         let state = surface.scrollState
         let cell = max(cellHeight(for: surface), 1)
-        // The visible part: from the container's top to the cover's top (the keyboard and the composer).
         let top = convert(CGPoint(x: 0, y: 0), to: surface.view).y
-        let bottom = convert(CGPoint(x: 0, y: max(bounds.height - coverHeight, 1)), to: surface.view).y
+        let bottom = pictureBottom(in: surface.view, window: scrollWindowHeight)
         var frame = GhosttyScrollFrame(
             time: time, topLine: nil, fromTop: Double(state.offset) + Double(top / cell), region: .grid,
             blankRows: 0, visibleRows: 0,
