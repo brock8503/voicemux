@@ -120,17 +120,19 @@ struct VoiceSyncPlanSection: View {
             if plan.isInSync {
                 Text("Its tools are already up to date. Nothing will change.")
                     .font(VoiceMuxFont.body)
+            } else if let summary = Self.summary(
+                added: plan.create.count + plan.adopt.count + plan.attach.count,
+                updated: plan.update.count, detached: plan.detach.count
+            ) {
+                Text(summary)
+                    .font(VoiceMuxFont.body)
+                    .accessibilityIdentifier("setup.voice.syncPlan.summary")
             }
-            ForEach(Self.lines(plan), id: \.0) { title, names in
-                VStack(alignment: .leading, spacing: 4) {
-                    Text(title)
-                        .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    Text(names.joined(separator: ", "))
-                        .font(.system(.footnote, design: .monospaced))
-                }
-                .accessibilityElement(children: .combine)
-                .accessibilityIdentifier("setup.voice.syncPlan.line")
+            // The tools by name, for whoever wants them: a long list of identifiers to most people.
+            if !Self.lines(plan).isEmpty {
+                DisclosureGroup("Show Tools") { toolLines }
+                    .font(VoiceMuxFont.body)
+                    .tint(VoiceMuxAccent.fill)
             }
             VoiceRowAction("Apply", isBusy: isApplying, id: "setup.voice.applySync") { step.applySync() }
                 .fontWeight(.semibold)
@@ -143,6 +145,30 @@ struct VoiceSyncPlanSection: View {
             VoiceSetupNote("Nothing is written until you apply.")
         }
         .homeListRowSurface()
+    }
+
+    private var toolLines: some View {
+        ForEach(Self.lines(plan), id: \.0) { title, names in
+            VStack(alignment: .leading, spacing: 4) {
+                Text(title)
+                    .font(VoiceMuxFont.font(.footnote, weight: .semibold))
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                Text(names.joined(separator: ", "))
+                    .font(.system(.footnote, design: .monospaced))
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityIdentifier("setup.voice.syncPlan.line")
+        }
+    }
+
+    /// The plan in a line, as "Adds 23 tools, updates 1.", nil when it changes nothing it counts.
+    static func summary(added: Int, updated: Int, detached: Int) -> String? {
+        let parts = [("adds", added), ("updates", updated), ("detaches", detached)]
+            .filter { $0.1 > 0 }
+            .enumerated()
+            .map { index, part in "\(part.0) \(part.1)" + (index == 0 ? (part.1 == 1 ? " tool" : " tools") : "") }
+        guard let first = parts.first else { return nil }
+        return ([first.prefix(1).uppercased() + first.dropFirst()] + parts.dropFirst()).joined(separator: ", ") + "."
     }
 
     static func lines(_ plan: ElevenLabsToolSync.Plan) -> [(String, [String])] {

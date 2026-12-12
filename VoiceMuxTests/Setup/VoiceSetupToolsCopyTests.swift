@@ -13,4 +13,11 @@ final class VoiceSetupToolsCopyTests: XCTestCase {
         XCTAssertTrue(VoiceSyncSections.fullControlNote(isOn: false).contains("left out"))
         XCTAssertTrue(VoiceSyncSections.fullControlNote(isOn: true).contains("goes too"))
     }
+
+    func testThePlanReadsAsCounts() {
+        XCTAssertEqual(VoiceSyncPlanSection.summary(added: 23, updated: 0, detached: 0), "Adds 23 tools.")
+        XCTAssertEqual(VoiceSyncPlanSection.summary(added: 1, updated: 0, detached: 0), "Adds 1 tool.")
+        XCTAssertEqual(VoiceSyncPlanSection.summary(added: 0, updated: 2, detached: 1), "Updates 2 tools, detaches 1.")
+        XCTAssertNil(VoiceSyncPlanSection.summary(added: 0, updated: 0, detached: 0))
+    }
 }
