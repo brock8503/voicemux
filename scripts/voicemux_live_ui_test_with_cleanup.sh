@@ -657,6 +657,16 @@ pane_mode() {
   "$tmux_bin" display-message -p -t "$pane_id" '#{pane_in_mode}' 2>/dev/null
 }
 
+# What a pane-mode expectation saw, for its failure: the pane's mode, its mode
+# keys and command, and the last lines on its screen (the fixture's own text).
+pane_mode_report() {
+  pane_id="$(pane_id_at "$1" "$2")" || exit 1
+  "$tmux_bin" display-message -p -t "$pane_id" \
+    'pane_in_mode=#{pane_in_mode} pane_mode=#{pane_mode} mode_keys=#{mode-keys} command=#{pane_current_command}' \
+    2>/dev/null
+  "$tmux_bin" capture-pane -p -t "$pane_id" 2>/dev/null | grep -v '^[[:space:]]*$' | tail -n 5 | sed 's/^/  screen: /'
+}
+
 # Looks for a marker on the screen of a session's <index>th pane, or with
 # "history" also in its scrollback.
 pane_contains() {
@@ -898,8 +908,10 @@ verify_tmux_expectations() {
           continue
         fi
 
-        expect_remote_value "$kind" "$session pane $arg1" "$arg2" \
-          pane_mode "$session" "$arg1" || status=1
+        if ! expect_remote_value "$kind" "$session pane $arg1" "$arg2" pane_mode "$session" "$arg1"; then
+          status=1
+          remote pane_mode_report "$session" "$arg1" >&2 || true
+        fi
         ;;
       pane-index-contains|pane-index-history-contains)
         if [[ ! "$arg1" =~ ^[0-9]+$ || "$arg1" -eq 0 ]]; then
