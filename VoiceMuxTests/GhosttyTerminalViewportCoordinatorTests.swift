@@ -25,7 +25,7 @@ final class GhosttyTerminalViewportCoordinatorTests: XCTestCase {
         let full = CGSize(width: 402, height: 726)
 
         XCTAssertEqual(coordinator.observeLiveSize(keyboard).outcome, .appliedStableSize)
-        coordinator.setSheetPresented(true, liveSize: keyboard)
+        coordinator.setCoveredPresentation(true, liveSize: keyboard)
 
         let observation = coordinator.observeLiveSize(full)
 
@@ -86,7 +86,7 @@ final class GhosttyTerminalViewportCoordinatorTests: XCTestCase {
         let full = CGSize(width: 402, height: 726)
 
         XCTAssertEqual(coordinator.observeLiveSize(keyboard).outcome, .appliedStableSize)
-        coordinator.setSheetPresented(true, liveSize: keyboard)
+        coordinator.setCoveredPresentation(true, liveSize: keyboard)
         XCTAssertFalse(coordinator.observeLiveSize(full).didApplyStableSize)
 
         let observation = coordinator.reconcileLiveSize(full)
@@ -108,7 +108,7 @@ final class GhosttyTerminalViewportCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.observeLiveSize(keyboard).outcome, .appliedStableSize)
         XCTAssertEqual(coordinator.effectiveSize(liveSize: keyboard), keyboard)
 
-        coordinator.setSheetPresented(true, liveSize: keyboard)
+        coordinator.setCoveredPresentation(true, liveSize: keyboard)
         XCTAssertFalse(coordinator.observeLiveSize(full).didApplyStableSize)
         XCTAssertEqual(coordinator.effectiveSize(liveSize: full), keyboard)
 
@@ -118,7 +118,7 @@ final class GhosttyTerminalViewportCoordinatorTests: XCTestCase {
             allowsTargetOverride: true,
             liveSize: full
         )
-        coordinator.setSheetPresented(false, liveSize: full)
+        coordinator.setCoveredPresentation(false, liveSize: full)
         XCTAssertEqual(coordinator.effectiveSize(liveSize: full), keyboard)
 
         XCTAssertFalse(coordinator.observeLiveSize(keyboard).didApplyStableSize)
@@ -193,14 +193,14 @@ final class GhosttyTerminalViewportCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.effectiveSize(liveSize: keyboard), keyboard)
     }
 
-    func testSheetDismissalReleasesGeometryWhileKeyboardTransitionRemainsActive() {
+    func testCoverEndingReleasesGeometryWhileKeyboardTransitionRemainsActive() {
         var coordinator = GhosttyTerminalViewportCoordinator()
         let keyboard = CGSize(width: 402, height: 452)
         let full = CGSize(width: 402, height: 726)
 
         XCTAssertEqual(coordinator.observeLiveSize(keyboard).outcome, .appliedStableSize)
         XCTAssertEqual(
-            coordinator.setSheetPresented(true, liveSize: keyboard),
+            coordinator.setCoveredPresentation(true, liveSize: keyboard),
             .hold(effectiveSize: keyboard)
         )
         XCTAssertFalse(coordinator.observeLiveSize(full).didApplyStableSize)
@@ -211,7 +211,7 @@ final class GhosttyTerminalViewportCoordinatorTests: XCTestCase {
         )
 
         XCTAssertEqual(
-            coordinator.setSheetPresented(false, liveSize: full),
+            coordinator.setCoveredPresentation(false, liveSize: full),
             .release(previousEffectiveSize: keyboard)
         )
         XCTAssertTrue(coordinator.isKeyboardTransitionActive)
@@ -244,20 +244,20 @@ final class GhosttyTerminalViewportCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.effectiveSize(liveSize: keyboard), keyboard)
     }
 
-    func testSheetPresentationReportsCurrentEffectiveHoldForReplacement() {
+    func testCoveredPresentationReportsCurrentEffectiveHoldForReplacement() {
         var coordinator = GhosttyTerminalViewportCoordinator()
         let keyboard = CGSize(width: 402, height: 452)
         let full = CGSize(width: 402, height: 726)
 
         XCTAssertEqual(coordinator.observeLiveSize(keyboard).outcome, .appliedStableSize)
         XCTAssertEqual(
-            coordinator.setSheetPresented(true, liveSize: keyboard),
+            coordinator.setCoveredPresentation(true, liveSize: keyboard),
             .hold(effectiveSize: keyboard)
         )
 
         XCTAssertFalse(coordinator.observeLiveSize(full).didApplyStableSize)
         XCTAssertEqual(
-            coordinator.setSheetPresented(true, liveSize: full),
+            coordinator.setCoveredPresentation(true, liveSize: full),
             .hold(effectiveSize: keyboard)
         )
         XCTAssertEqual(coordinator.effectiveSize(liveSize: full), keyboard)
@@ -363,48 +363,22 @@ final class GhosttyTerminalViewportCoordinatorTests: XCTestCase {
         XCTAssertEqual(coordinator.effectiveSize(liveSize: finalLandscape), finalLandscape)
     }
 
-    func testCoveredPresentationComposesWithSheetAndTopologyHolds() {
+    func testCoveredPresentationComposesWithTopologyHold() {
         var coordinator = GhosttyTerminalViewportCoordinator()
         let keyboard = CGSize(width: 402, height: 452)
         let full = CGSize(width: 402, height: 726)
 
         XCTAssertTrue(coordinator.observeLiveSize(keyboard).didApplyStableSize)
-        coordinator.setSheetPresented(true, liveSize: keyboard)
         coordinator.setCoveredPresentation(true, liveSize: keyboard)
         coordinator.requestTopologyRefocus(liveSize: keyboard)
         XCTAssertFalse(coordinator.observeLiveSize(full).didApplyStableSize)
 
         coordinator.setCoveredPresentation(false, liveSize: full)
         XCTAssertTrue(coordinator.isFrozen)
-        coordinator.setSheetPresented(false, liveSize: full)
-        XCTAssertTrue(coordinator.isFrozen)
         coordinator.completeTopologyRefocus(liveSize: full, releasePolicy: .adoptLatestLive)
 
         XCTAssertFalse(coordinator.isFrozen)
         XCTAssertEqual(coordinator.effectiveSize(liveSize: full), full)
-    }
-
-    /// The Tabs or Panes sheet is a cover too, so its own hold and the cover's hold the same size. The sheet's
-    /// ends as it goes, while the keyboard is still down; the size stays the keyboard's until the cover's
-    /// ends with the keyboard back, so the terminal is never resized to the full area in between.
-    func testASheetsHoldEndingBeforeItsCoversKeepsOneSize() {
-        var coordinator = GhosttyTerminalViewportCoordinator()
-        let keyboard = CGSize(width: 402, height: 452)
-        let full = CGSize(width: 402, height: 726)
-
-        XCTAssertTrue(coordinator.observeLiveSize(keyboard).didApplyStableSize)
-        coordinator.setCoveredPresentation(true, liveSize: keyboard)
-        XCTAssertEqual(coordinator.setSheetPresented(true, liveSize: keyboard), .hold(effectiveSize: keyboard))
-        XCTAssertFalse(coordinator.observeLiveSize(full).didApplyStableSize)
-
-        XCTAssertEqual(coordinator.setSheetPresented(false, liveSize: full), .release(previousEffectiveSize: keyboard))
-        XCTAssertTrue(coordinator.isFrozen)
-        XCTAssertEqual(coordinator.effectiveSize(liveSize: full), keyboard)
-
-        XCTAssertFalse(coordinator.observeLiveSize(keyboard).didApplyStableSize)
-        XCTAssertEqual(coordinator.setCoveredPresentation(false, liveSize: keyboard), .release(previousEffectiveSize: keyboard))
-        XCTAssertFalse(coordinator.isFrozen)
-        XCTAssertEqual(coordinator.effectiveSize(liveSize: keyboard), keyboard)
     }
 
     func testTopologyRefocusCompleteReportsReleaseAndPreservesCurrentEffectiveViewport() {

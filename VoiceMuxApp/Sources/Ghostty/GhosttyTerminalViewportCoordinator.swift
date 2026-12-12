@@ -2,7 +2,6 @@ import CoreGraphics
 import Foundation
 
 enum GhosttyTerminalViewportHoldReason: Hashable {
-    case sheet
     case coveredPresentation
     case keyboardTransition
     case topologyRefocus
@@ -10,8 +9,6 @@ enum GhosttyTerminalViewportHoldReason: Hashable {
 
     var traceLabel: String {
         switch self {
-        case .sheet:
-            return "sheet"
         case .coveredPresentation:
             return "coveredPresentation"
         case .keyboardTransition:
@@ -182,14 +179,6 @@ struct GhosttyTerminalViewportCoordinator: Equatable {
     }
 
     @discardableResult
-    mutating func setSheetPresented(
-        _ isPresented: Bool,
-        liveSize: CGSize
-    ) -> GhosttyTerminalViewportGeometryHoldEffect {
-        setGeometryHold(.sheet, isActive: isPresented, liveSize: liveSize)
-    }
-
-    @discardableResult
     mutating func setCoveredPresentation(
         _ isCovered: Bool,
         liveSize: CGSize
@@ -278,7 +267,7 @@ struct GhosttyTerminalViewportCoordinator: Equatable {
 
     private static func isGeometryHold(_ reason: GhosttyTerminalViewportHoldReason) -> Bool {
         switch reason {
-        case .sheet, .coveredPresentation, .topologyRefocus, .unsizedInitialLayout:
+        case .coveredPresentation, .topologyRefocus, .unsizedInitialLayout:
             return true
         case .keyboardTransition:
             return false

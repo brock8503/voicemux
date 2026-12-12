@@ -328,7 +328,6 @@ final class TerminalPaneRenderer {
         firstFrameObservation = nil
         firstFrameDeadline?.cancel()
         firstFrameDeadline = nil
-        cancelFramePublicationWait()
         beginRendererRecovery()
         applyPresentationActivity()
         finishReplacement(.failed)
@@ -341,7 +340,6 @@ final class TerminalPaneRenderer {
     }
 
     private var closeCompletions: [@MainActor @Sendable () -> Void] = []
-    private var framePublicationWait: FramePublicationWait?
     private var replacementCompletion: (@MainActor (RendererReplacementResult) -> Void)?
     private let previewRelay = PreviewRelay()
     private var currentTheme: TerminalTheme
@@ -369,31 +367,10 @@ final class TerminalPaneRenderer {
         weak var renderer: TerminalPaneRenderer?
     }
 
-    private final class FramePublicationWait: @unchecked Sendable {
-        let sourceRect: CGRect
-        var observation: NSKeyValueObservation?
-        var continuation: CheckedContinuation<GhosttyIOSurfaceFrame?, Never>?
-        var timeoutTask: Task<Void, Never>?
-
-        init(sourceRect: CGRect) {
-            self.sourceRect = sourceRect
-        }
-    }
-
-    /// What a preview's layout needs of the pane, in the pane's pixels.
-    struct PickerPreviewGeometry {
-        let cellWidth: Int
-        let cellHeight: Int
-        /// The top of the cursor's row; nil without a cursor.
-        let cursorRowTop: CGFloat?
-        let contentScale: CGFloat
-    }
 
     private final class PreviewRelay: @unchecked Sendable {
         weak var renderer: TerminalPaneRenderer?
     }
-
-    private static let framePublicationTimeout: Duration = .seconds(2)
 
     private final class LayerReference: @unchecked Sendable {
         weak var layer: CALayer?
@@ -677,7 +654,6 @@ final class TerminalPaneRenderer {
         firstFrameObservation = nil
         rendererFailureReported = true
         renderer?.callbackBox.failureRelay.renderer = nil
-        cancelFramePublicationWait()
         beginRendererRecovery()
         updatePresentationReadiness()
 
@@ -800,7 +776,6 @@ final class TerminalPaneRenderer {
         onPresentationChange = nil
         onScrollRouteChange = nil
         finishReplacement(.failed)
-        cancelFramePublicationWait()
         previewRelay.renderer = nil
         renderer?.callbackBox.failureRelay.renderer = nil
         managedSurface?.prepareForPermanentRemoval()
@@ -817,52 +792,6 @@ final class TerminalPaneRenderer {
         }
     }
 
-    /// Cancel a pending picker frame before pane selection owns the surface.
-    /// Invalidating the observation prevents a delayed preview completion
-    /// from racing the pane's presentation.
-    func cancelPickerCaptureForPresentation() {
-        cancelFramePublicationWait()
-    }
-
-    var pickerPreviewGeometry: PickerPreviewGeometry? {
-        guard lifecycle == .active, let renderer else { return nil }
-        let size = renderer.control.currentSize()
-        guard size.cell_width_px > 0, size.cell_height_px > 0 else { return nil }
-        let scale = CGFloat(canonicalViewportMetrics.contentScale)
-        return PickerPreviewGeometry(
-            cellWidth: Int(size.cell_width_px),
-            cellHeight: Int(size.cell_height_px),
-            cursorRowTop: renderer.control.cursorGeometry().map { $0.minY * scale },
-            contentScale: scale
-        )
-    }
-
-    /// The pixels of `sourceRect` in the pane's frame: the frame on screen, or the next one a pane
-    /// that isn't on screen publishes.
-    func capturePickerFrame(
-        columns: UInt32,
-        rows: UInt32,
-        sourceRect: CGRect
-    ) async -> GhosttyIOSurfaceFrame? {
-        guard lifecycle == .active,
-              framePublicationWait == nil,
-              replacementCompletion == nil, rendererIsAvailable, presentationFailure == nil,
-              columns > 0, rows > 0,
-              let renderer,
-              let rendererLayer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer)
-        else { return nil }
-        let current = renderer.control.currentSize()
-
-        guard (current.columns == columns && current.rows == rows)
-                || isViewportSized(current)
-        else { return nil }
-
-        if presented {
-            return try? GhosttyIOSurfaceFrame.read(from: rendererLayer, sourceRect: sourceRect)
-        }
-        return await matchingPublication(on: rendererLayer, sourceRect: sourceRect)
-    }
-
     func reportRendererFailure() { rendererDidFail() }
 
     private func rendererDidFail() {
@@ -875,7 +804,6 @@ final class TerminalPaneRenderer {
         rendererFailureReported = true
         rendererIsAvailable = false
         firstFrameObservation = nil
-        cancelFramePublicationWait()
         updatePresentationReadiness()
         beginRendererRecovery()
         onRendererFailure()
@@ -1105,7 +1033,6 @@ final class TerminalPaneRenderer {
         firstFrameObservation = nil
         firstFrameDeadline?.cancel()
         view.onWindowAttachmentChange = nil
-        cancelFramePublicationWait()
         previewRelay.renderer = nil
         renderer?.callbackBox.failureRelay.renderer = nil
         renderer?.control.invalidate()
@@ -1143,92 +1070,6 @@ final class TerminalPaneRenderer {
         config.visible = visible
         config.focused = focused
         return config
-    }
-
-    private func matchingPublication(
-        on layer: CALayer,
-        sourceRect: CGRect
-    ) async -> GhosttyIOSurfaceFrame? {
-        // Drain stale display invalidation before observing the next renderer
-        // publication.
-        layer.displayIfNeeded()
-        return await withCheckedContinuation { continuation in
-            guard !Task.isCancelled, framePublicationWait == nil else {
-                continuation.resume(returning: nil)
-                return
-            }
-            let wait = FramePublicationWait(sourceRect: sourceRect)
-            let layerReference = LayerReference(layer)
-            let relay = previewRelay
-            wait.continuation = continuation
-            framePublicationWait = wait
-            wait.timeoutTask = Task { @MainActor [weak self, weak wait] in
-                try? await Task.sleep(for: Self.framePublicationTimeout)
-                guard !Task.isCancelled, let self, let wait else { return }
-                self.finishFramePublicationWait(wait, publication: nil)
-            }
-            wait.observation = layer.observe(\.contents, options: [.new]) { [weak wait] _, _ in
-                DispatchQueue.main.async {
-                    MainActor.assumeIsolated {
-                        guard let renderer = relay.renderer,
-                              let wait,
-                              let layer = layerReference.layer
-                        else { return }
-                        renderer.finishFramePublicationIfMatching(wait, layer: layer)
-                    }
-                }
-            }
-            guard renderer?.control.requestFrame() == true else {
-                finishFramePublicationWait(wait, publication: nil)
-                return
-            }
-        }
-    }
-
-    private func finishFramePublicationIfMatching(
-        _ wait: FramePublicationWait,
-        layer: CALayer
-    ) {
-        guard framePublicationWait === wait,
-              GhosttyIOSurfaceFrame.dimensions(in: layer) != nil
-        else { return }
-
-        let frame: GhosttyIOSurfaceFrame
-        do {
-            frame = try GhosttyIOSurfaceFrame.read(from: layer, sourceRect: wait.sourceRect)
-        } catch {
-            GhosttyRuntimeTrace.diagnostics(
-                "terminalPane.frameRead failed \(diagnosticName) error=\(String(describing: error))"
-            )
-            finishFramePublicationWait(wait, publication: nil)
-            return
-        }
-        finishFramePublicationWait(wait, publication: frame)
-    }
-
-    private func finishFramePublicationWait(
-        _ wait: FramePublicationWait,
-        publication: GhosttyIOSurfaceFrame?
-    ) {
-        guard framePublicationWait === wait else { return }
-        wait.timeoutTask?.cancel()
-        wait.timeoutTask = nil
-        wait.observation?.invalidate()
-        wait.observation = nil
-        framePublicationWait = nil
-        let continuation = wait.continuation
-        wait.continuation = nil
-        continuation?.resume(returning: publication)
-    }
-
-    private func cancelFramePublicationWait() {
-        guard let wait = framePublicationWait else { return }
-        finishFramePublicationWait(wait, publication: nil)
-    }
-
-    private func isViewportSized(_ size: ghostty_surface_size_s) -> Bool {
-        size.width_px == canonicalViewportMetrics.pixelWidth
-            && size.height_px == canonicalViewportMetrics.pixelHeight
     }
 
     private func applyDisplayMetrics(

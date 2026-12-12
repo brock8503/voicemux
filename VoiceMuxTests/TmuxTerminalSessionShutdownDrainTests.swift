@@ -2351,21 +2351,6 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         XCTAssertEqual(results, [.failed])
     }
 
-    func testNeverPresentedPaneCanPublishPickerPreviewWithoutEnablingInput() async throws {
-        let fixture = try await makeNativeFixture(attach: false)
-        defer { fixture.window.isHidden = true }
-        fixture.surface.renderer.setPresented(false)
-        let managed = try XCTUnwrap(fixture.surface.renderer.managedSurface)
-        XCTAssertFalse(managed.rendererIsAvailable)
-        let preview = await fixture.surface.renderer.capturePickerFrame(
-            columns: 83, rows: 44, sourceRect: CGRect(x: 0, y: 0, width: 200, height: 120)
-        )
-        XCTAssertNotNil(preview)
-        XCTAssertEqual(fixture.surface.renderer.presentation, .pending)
-        XCTAssertFalse(managed.rendererIsAvailable)
-        await fixture.session.shutdown()
-    }
-
     /// A session the root doesn't show keeps its pane live but draws nothing; showing it draws the
     /// active pane.
     func testASessionThatIsNotShownDrawsNoPane() async throws {

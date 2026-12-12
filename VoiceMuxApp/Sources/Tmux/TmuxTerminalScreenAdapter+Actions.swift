@@ -52,7 +52,6 @@ extension TmuxTerminalScreenAdapter {
             activeManagedSurface = managedSurfacesByPaneID[paneID]
             objectWillChange.send()
         }
-        session?.prepareForPaneSelection(paneID: paneID)
         controller.requestSelectPane(paneID: paneID)
         return .queued
     }
@@ -102,11 +101,6 @@ extension TmuxTerminalScreenAdapter {
         controller: TmuxSessionController
     ) {
         pendingFocusedPaneID = nil
-        if topology.activeWindowID != targetWindow.id,
-           let targetPaneID = targetWindow.activePaneID {
-            session?.prepareForPaneSelection(paneID: targetPaneID)
-        }
-
         controller.requestSelectWindow(
             windowID: targetWindow.id,
             preferredPaneID: targetWindow.activePaneID

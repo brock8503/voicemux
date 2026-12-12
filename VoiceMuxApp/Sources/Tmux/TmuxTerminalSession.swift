@@ -52,7 +52,6 @@ final class TmuxTerminalSession: ObservableObject {
     /// Previews are captured one at a time: the generation tells a capture it was ended, and the
     /// awaited pane is the one whose frame it waits for.
     /// The picker preview capture running, by generation, and the pane whose frame it waits for.
-    var pickerPreviewCapture: (generation: Int, awaitedPaneID: TmuxPaneID?) = (0, nil)
     private var pendingTerminalsByPaneID: [
         TmuxPaneID: TmuxSessionController.RetainedPaneTerminal
     ] = [:]
@@ -869,13 +868,6 @@ final class TmuxTerminalSession: ObservableObject {
     }
 
     // MARK: Composite presentation
-
-    /// Before a pane's window is shown: a picker frame still pending must not complete into the
-    /// window's presentation.
-    func prepareForPaneSelection(paneID: TmuxPaneID) {
-        guard !isShutDown else { return }
-        cancelPickerPreview()
-    }
 
     private func reconcilePresentationActivity() {
         let activeWindow: TmuxSessionController.WindowInfo? = {
