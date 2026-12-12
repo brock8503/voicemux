@@ -120,51 +120,6 @@ extension SimulatedTmuxServer {
         var straddleInterval: Duration = .milliseconds(250)
 
         init() {}
-
-        /// The redraws `list` names, an item each; items it does not know, or without the value they need, are
-        /// left out.
-        init(list: String, reprintMilliseconds: Int? = nil) {
-            for item in list.split(separator: ",") {
-                let parts = item.split(separator: "=", maxSplits: 1).map { $0.trimmingCharacters(in: .whitespaces) }
-                let value = parts.count > 1 ? Double(parts[1]).flatMap { $0 > 0 ? $0 : nil } : nil
-                switch parts.first {
-                case "reprint_on_resize": reprintsOnResize = true
-                case "clear_3j_after": clearAfter = value.map { .seconds($0) }
-                case "straddle_live": straddleRows = value.map { Int($0) }
-                case "sync_block": syncBlock = value.map { .milliseconds($0) }
-                case "spinner_fps": spinnerFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil }
-                case "spinner_sync": spinnerSync = true
-                case "alternate_after": alternateAfter = value.map { .seconds($0) }
-                case "alternate_exit_after": alternateExitAfter = value.map { .seconds($0) }
-                case "wide_client_after": wideClientAfter = value.map { .seconds($0) }
-                case "ink_live": inkRows = value.map { max(Int($0), 5) }
-                case "ink_hidden_cursor": inkHidesCursor = true
-                case "ink_fps": inkFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? inkFPS
-                case "ink_stream": inkStream = value ?? inkStream
-                case "alt": altProgram = parts.count > 1 ? AlternateProgram(rawValue: parts[1]) : nil
-                case "alt_chunks":
-                    let fields = parts.count > 1 ? parts[1].split(separator: ":") : []
-                    let chunk = fields.prefix(2).compactMap { Int($0) }
-                    altChunks = chunk.count == 2 && chunk[0] > 1 && chunk[1] >= 0
-                        ? AltChunks(
-                            count: chunk[0], gap: .milliseconds(chunk[1]), footerFirst: fields.dropFirst(2).first == "footer"
-                        ) : nil
-                case "alt_fps": altFPS = value.map { Int($0) }.flatMap { $0 > 0 ? $0 : nil } ?? altFPS
-                case "alt_toggle": altToggle = value
-                case "appends": appendRate = value
-                case "long_line": longLineRate = value
-                case "region_clear": regionClearEvery = value.map { .seconds($0) }
-                case "sync": syncFrames = true
-                case "pause_every": pauseEvery = value.map { .seconds($0) }
-                case "client_pause": clientPause = true
-                case "recapture_delay": recaptureDelay = value.map { .milliseconds($0) }
-                case "rulers": rulerDelay = value.map { .milliseconds($0) }
-                case "ink_box": inkBoxDelay = value.map { .milliseconds($0) }
-                default: break
-                }
-            }
-            if let reprintMilliseconds, reprintMilliseconds > 0 { reprintPacing = .milliseconds(reprintMilliseconds) }
-        }
     }
 }
 #endif
