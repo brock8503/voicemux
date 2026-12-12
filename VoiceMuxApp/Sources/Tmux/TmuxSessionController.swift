@@ -133,6 +133,8 @@ final class TmuxSessionController: @unchecked Sendable {
     var kittyCacheScope: KittyImageCacheScope?
     /// Where the fed stream stands, so a kept upload goes in only between tmux's own lines.
     var lineFraming = TmuxControlLineFraming()
+    /// The sizes of each pane's hydration replies and of its output around them, for the log.
+    var hydrationReplies = TmuxHydrationReplyMeter()
     /// Kept uploads read back for panes that show them missing, waiting for a line's start outside a reply.
     var pendingKittyRestores: [PendingKittyRestore] = []
 

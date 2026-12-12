@@ -105,6 +105,7 @@ extension TmuxSessionController {
             DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
         }
         lineFraming.scan(data)
+        logHydrationReplies(in: data)
     }
 
     /// Feeds the chunk to the client, then tells main where the run of topologies it brought ends.
@@ -180,6 +181,7 @@ extension TmuxSessionController {
             handleClientFailure(consumeResult)
             return 0
         }
+        hydrationReplies.noteOutbound(owned)
         outboundSink(owned)
         return owned.count
     }
