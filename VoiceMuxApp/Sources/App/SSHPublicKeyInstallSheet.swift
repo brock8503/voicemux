@@ -47,7 +47,9 @@ struct SSHPublicKeyInstallSheet: View {
             Section {
                 phaseContent
             }
+            .homeListRowSurface()
         }
+        .libraryHomeGroupedScrollBackground()
         .navigationTitle("Install on Server")
         .navigationBarTitleDisplayMode(.inline)
         .onAppear {
@@ -98,7 +100,7 @@ struct SSHPublicKeyInstallSheet: View {
         case .passwordRequired:
             VStack(alignment: .leading, spacing: 12) {
                 Text("Enter the server password once to install this public key.")
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
 
                 SecureField("Server password", text: $coordinator.password)
                     .textContentType(.password)

@@ -89,7 +89,7 @@ struct TmuxPluginSetupContent: View {
         if step.phase == .checking {
             HStack(spacing: 10) {
                 ProgressView()
-                Text("Checking \(step.serverName)…").foregroundStyle(.secondary)
+                Text("Checking \(step.serverName)…").foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("setup.tmuxPlugin.status")
@@ -123,7 +123,7 @@ struct TmuxPluginSetupContent: View {
             VStack(alignment: .leading, spacing: 10) {
                 Text(changeSentence(change))
                     .font(VoiceMuxFont.font(.body))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 codeBox {
                     ForEach(Array(change.addedLines.enumerated()), id: \.offset) { _, line in
                         HStack(alignment: .firstTextBaseline, spacing: 6) {
@@ -132,7 +132,7 @@ struct TmuxPluginSetupContent: View {
                         }
                     }
                     if let context = change.contextLine {
-                        Text("  \(context)").foregroundStyle(.secondary)
+                        Text("  \(context)").foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     }
                     ForEach(Array(change.commands.enumerated()), id: \.offset) { _, command in
                         Text(command)
@@ -143,7 +143,7 @@ struct TmuxPluginSetupContent: View {
                 if section == .full, change.method == .tpm {
                     Text("No TPM? It clones the plugin and adds a run-shell line instead, shown here before anything is written.")
                         .font(VoiceMuxFont.font(.footnote))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
             }
         } else if case .ready(.cannot(.configTooLarge)) = step.phase {

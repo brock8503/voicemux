@@ -68,7 +68,7 @@ struct SetupDonePage: View {
             .background(VoiceMuxAppPalette.homeRowSurface, in: RoundedRectangle(cornerRadius: 14, style: .continuous))
             Text("Run this again any time from the top of Settings. Each section there has its own short setup too.")
                 .font(VoiceMuxFont.font(.footnote))
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         }
     }
 }

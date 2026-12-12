@@ -54,9 +54,7 @@ struct SetupPreviewGallery: View {
 
     private func section(_ title: String, @ViewBuilder content: () -> some View) -> some View {
         VStack(alignment: .leading, spacing: 6) {
-            Text(title.uppercased())
-                .font(VoiceMuxFont.caption)
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            VoiceMuxSectionHeader(title)
             content()
         }
     }

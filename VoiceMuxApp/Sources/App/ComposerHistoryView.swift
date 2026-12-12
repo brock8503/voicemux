@@ -48,6 +48,7 @@ struct ComposerHistoryView: View {
                 .homeListRowSurface()
             }
         }
+        .libraryHomeGroupedScrollBackground()
         .navigationTitle("Composer History")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog("Clear all composer history?", isPresented: $isConfirmingClear, titleVisibility: .visible) {

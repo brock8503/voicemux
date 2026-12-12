@@ -76,7 +76,7 @@ struct ChangelogView: View {
                     if build.notes.isEmpty {
                         Text("No changes to the app.")
                             .font(VoiceMuxFont.subheadline)
-                            .foregroundStyle(.secondary)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     }
                     ForEach(Array(build.notes.enumerated()), id: \.offset) { _, note in
                         ChangelogNoteRow(note: note)
@@ -135,7 +135,7 @@ private struct ChangelogNoteRow: View {
     var body: some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text("•")
-                .foregroundStyle(.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .accessibilityHidden(true)
             Text(note)
                 .font(VoiceMuxFont.subheadline)

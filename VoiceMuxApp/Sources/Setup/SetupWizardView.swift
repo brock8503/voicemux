@@ -175,7 +175,7 @@ struct SetupPageHeading: View {
             if let subtitle {
                 Text(subtitle)
                     .font(VoiceMuxFont.font(.body))
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)

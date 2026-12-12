@@ -453,14 +453,14 @@ private struct ShortcutSettingsRow: View {
         HStack(spacing: 12) {
             Text(shortcut.title)
                 .font(GhosttyShortcutTypography.shortcutCommandFull)
-                .foregroundStyle(shortcut.isHidden ? GhosttySheetPalette.secondary : GhosttySheetPalette.primary)
+                .foregroundStyle(VoiceMuxAppPalette.secondary(when: shortcut.isHidden))
                 .lineLimit(1)
                 .minimumScaleFactor(0.72)
 
             if let hint = shortcut.hint, !hint.isEmpty {
                 Text(hint)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(GhosttySheetPalette.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .lineLimit(1)
             }
 
@@ -474,7 +474,7 @@ private struct ShortcutSettingsRow: View {
 
             if shortcut.isHidden {
                 Image(systemName: "eye.slash")
-                    .foregroundStyle(GhosttySheetPalette.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .accessibilityLabel("Hidden")
             }
         }
@@ -501,7 +501,7 @@ private struct ShortcutCollectionSettingsRow: View {
                     .foregroundStyle(GhosttySheetPalette.primary)
                 Text(summary)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(GhosttySheetPalette.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
 
             Spacer()
@@ -509,7 +509,7 @@ private struct ShortcutCollectionSettingsRow: View {
             if favoriteCount > 0 {
                 Label("\(favoriteCount)", systemImage: "star.fill")
                     .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                    .foregroundStyle(GhosttySheetPalette.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .labelStyle(.titleAndIcon)
             }
         }
@@ -717,7 +717,7 @@ private struct ShortcutCollectionEditorIconSummaryRow: View {
 
                 Text(detailText)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(isValid ? AnyShapeStyle(Color.secondary) : AnyShapeStyle(ErrorSeverity.error.text))
+                    .foregroundStyle(VoiceMuxAppPalette.secondary(when: isValid, else: ErrorSeverity.error.text))
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
             }
@@ -740,7 +740,7 @@ private struct ShortcutCollectionIconSuggestionButton: View {
             action()
         } label: {
             ShortcutCollectionIconView(icon: icon)
-                .foregroundStyle(isSelected ? VoiceMuxAccent.fill : GhosttySheetPalette.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.secondary(when: !isSelected, else: VoiceMuxAccent.fill))
                 .frame(width: 32, height: 38)
                 .contentShape(Rectangle())
         }
@@ -929,7 +929,7 @@ struct ShortcutEditorSheet: View {
                     Text(collection.title).tag(collection.id)
                 }
             }
-            .tint(GhosttySheetPalette.secondary)
+            .tint(.secondary)
         }
     }
 
@@ -962,7 +962,7 @@ struct ShortcutEditorSheet: View {
                         Text(key.displayTitle).tag(key)
                     }
                 }
-                .tint(GhosttySheetPalette.secondary)
+                .tint(.secondary)
             }
             ShortcutEditorDivider()
             ShortcutEditorToggleRow("Ctrl", isOn: modifierBinding(.control))
@@ -1068,7 +1068,7 @@ private struct ShortcutEditorSection<Content: View>: View {
         VStack(alignment: .leading, spacing: 10) {
             Text(title)
                 .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
-                .foregroundStyle(GhosttySheetPalette.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .padding(.horizontal, 18)
 
             VStack(spacing: 0) {
@@ -1125,7 +1125,7 @@ private struct ShortcutEditorValueRow<Accessory: View>: View {
             Spacer(minLength: 12)
 
             accessory
-                .foregroundStyle(GhosttySheetPalette.secondary)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         }
         .font(VoiceMuxFont.body)
         .padding(.horizontal, 18)
@@ -1144,7 +1144,7 @@ private struct ShortcutEditorModePicker: View {
                 } label: {
                     Text(mode.title)
                         .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                        .foregroundStyle(selection == mode ? GhosttySheetPalette.primary : GhosttySheetPalette.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.secondary(when: selection != mode))
                         .frame(maxWidth: .infinity, minHeight: 32)
                         .background(
                             selection == mode

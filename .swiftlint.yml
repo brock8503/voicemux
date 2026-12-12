@@ -38,3 +38,41 @@ function_parameter_count:
 nesting:
   type_level: 1
   function_level: 2
+
+# Settings, the server forms, the shortcut editors and the setup wizard share
+# one page background, one section header and one secondary ink (the controls
+# audit's P1 and P2). Surfaces drawn over the terminal or in the agent keep the
+# system's secondary ink by design.
+custom_rules:
+  settings_secondary_ink:
+    name: "Settings secondary ink"
+    message: "Use VoiceMuxAppPalette.sectionHeader (or .secondary(when:)) for secondary text outside the terminal"
+    regex: 'foregroundStyle\(\.secondary\)|GhosttySheetPalette\.secondary\b'
+    included: 'VoiceMuxApp/Sources/.*\.swift'
+    excluded:
+      - 'Agent/Debug/AgentWidgetReferenceOverlay\.swift'
+      - 'Agent/UI/AgentTranscriptView\.swift'
+      - 'App/TerminalNavigationMenu\.swift'
+      - 'Ghostty/GhosttyAttachmentImageMarkupEditor\.swift'
+      - 'Ghostty/GhosttyAttachmentPreviewSheet\.swift'
+      - 'Ghostty/GhosttyAttachmentPreviewStyle\.swift'
+      - 'Ghostty/GhosttyKeyboardChrome\.swift'
+      - 'Ghostty/GhosttySurfaceStatusOverlay\.swift'
+      - 'Ghostty/GhosttyTerminalImagePreview\.swift'
+      - 'Preview/TerminalPreviewDrawer\.swift'
+      - 'Preview/TerminalPreviewView\.swift'
+      - 'Preview/TerminalPreviewWebView\.swift'
+    severity: error
+  setup_uppercase_header:
+    name: "Setup uppercase header"
+    message: "Use VoiceMuxSectionHeader, not an uppercased Text"
+    regex: 'Text\(.*\.uppercased\(\)\)'
+    included: 'VoiceMuxApp/Sources/Setup/.*\.swift'
+    severity: error
+  form_page_background:
+    name: "Form page background"
+    message: "A Form page takes libraryHomeGroupedScrollBackground()"
+    regex: '(?s)\A(?!.*(?:libraryHomeGroupedScrollBackground|voicemuxAppGroupedScrollBackground)\(\)).*?\b(Form \{)'
+    capture_group: 1
+    included: 'VoiceMuxApp/Sources/.*\.swift'
+    severity: error

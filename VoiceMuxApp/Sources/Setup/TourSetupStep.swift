@@ -143,7 +143,7 @@ private struct TourCardView: View {
                     .font(VoiceMuxFont.headline)
                 Text(card.body)
                     .font(VoiceMuxFont.subheadline)
-                    .foregroundStyle(.secondary)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -390,7 +390,7 @@ private struct TourAgentDotsDemo: View {
         HStack {
             VStack(alignment: .leading, spacing: 2) {
                 Text(title).font(VoiceMuxFont.body)
-                Text(panes).font(VoiceMuxFont.footnote).foregroundStyle(.secondary)
+                Text(panes).font(VoiceMuxFont.footnote).foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             Spacer()
             if let dots {

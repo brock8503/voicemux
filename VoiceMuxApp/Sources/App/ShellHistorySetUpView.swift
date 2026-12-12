@@ -43,6 +43,7 @@ struct ShellHistorySetUpView: View {
                 .homeListRowSurface()
             }
         }
+        .libraryHomeGroupedScrollBackground()
         .navigationTitle(Self.title)
         .navigationBarTitleDisplayMode(.inline)
     }

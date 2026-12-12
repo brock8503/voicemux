@@ -15,7 +15,7 @@ struct SetupRunAgainRow: View {
                         .font(VoiceMuxFont.headline)
                     Text("Server, voice, look, plugin")
                         .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
                 Spacer(minLength: 0)
                 SetupRowChevron()
