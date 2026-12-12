@@ -49,12 +49,13 @@ final class ComposerEmptyEnterTests: XCTestCase {
     }
 
     func testAnEnterThePaneRefusesSaysSo() async {
-        let composer = GhosttyComposerModel(history: ComposerHistoryRecorder())
+        let toasts = VoiceMuxToastQueue(announce: { _ in })
+        let composer = GhosttyComposerModel(history: ComposerHistoryRecorder(), toasts: toasts)
         let pane = Pane()
         pane.acceptsEnter = false
         composer.submit(to: destination(pane))
         await waitUntilSent(composer)
-        XCTAssertEqual(composer.statusMessage, "Couldn’t send Enter.")
+        XCTAssertEqual(toasts.current?.message, "Couldn’t send Enter.")
     }
 
     func testADraftStillGoesWithItsOwnEnter() async {

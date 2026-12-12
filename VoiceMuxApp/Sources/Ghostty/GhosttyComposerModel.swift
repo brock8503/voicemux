@@ -115,7 +115,10 @@ final class GhosttyComposerModel: ObservableObject {
     private var photosNamed = 0
     /// The same for videos, which are numbered apart from photos.
     private var videosNamed = 0
+    /// An attachment that isn't ready, under the draft; a failed send or dictation is a toast (`toasts`).
     @Published var statusMessage: String?
+    let toasts: VoiceMuxToastQueue
+    var dictationFailure: String?
     @Published private(set) var isSubmitting = false
     @Published private var attachmentTransferState: AttachmentTransferState?
 
@@ -135,10 +138,12 @@ final class GhosttyComposerModel: ObservableObject {
     init(
         dictationController: GhosttyComposerDictationController =
             GhosttyComposerDictationController.makeDefault(),
-        history: (any ComposerHistoryRecording)? = ComposerHistoryStore.shared
+        history: (any ComposerHistoryRecording)? = ComposerHistoryStore.shared,
+        toasts: VoiceMuxToastQueue = .shared
     ) {
         self.dictationController = dictationController
         self.history = history
+        self.toasts = toasts
         dictationObservation = dictationController.objectWillChange.sink { [weak self] _ in
             self?.objectWillChange.send()
         }
@@ -241,16 +246,14 @@ final class GhosttyComposerModel: ObservableObject {
 
     func startDictation() {
         guard !isDictationBlocked, dictationController.phase == .idle else { return }
-        statusMessage = nil
+        dictationFailure.map(toasts.dismiss(ifShowing:))
         dictationController.start(
             draft: draft,
             onTranscript: { [weak self] transcript in
                 self?.draft = transcript
                 self?.usedDictation = true
             },
-            onFailure: { [weak self] message in
-                self?.statusMessage = message
-            }
+            onFailure: { [weak self] in self?.dictationFailed($0) }
         )
     }
 
@@ -515,7 +518,7 @@ final class GhosttyComposerModel: ObservableObject {
             self.submissionTask = nil
             if !sent {
                 VoiceMuxLog.error(.terminal, "composer.emptyEnterFailed", error: ComposerEnterError.notSent)
-                self.statusMessage = "Couldn’t send Enter."
+                self.toasts.post(.error, "Couldn’t send Enter.")
             }
         }
     }
@@ -623,7 +626,8 @@ final class GhosttyComposerModel: ObservableObject {
         attachmentTransferState = nil
         submissionTask = nil
         isSubmitting = false
-        statusMessage = status
+        statusMessage = nil
+        if let status { toasts.post(.error, status) }
     }
 
     private func finishDelivery(
@@ -651,15 +655,11 @@ final class GhosttyComposerModel: ObservableObject {
         case .notStarted:
             break
         case .pasteRejected:
-            statusMessage = "Couldn’t send. Message kept."
+            toasts.post(.error, "Couldn’t send. Message kept.")
         case .submitted:
             statusMessage = nil
         case .pastedAwaitingSubmit:
-            if let label = destination.destinationLabel {
-                statusMessage = "Couldn’t finish sending. Check “\(label)”."
-            } else {
-                statusMessage = "Couldn’t finish sending. Check the terminal."
-            }
+            couldNotFinishSending(to: destination.destinationLabel)
         }
     }
 

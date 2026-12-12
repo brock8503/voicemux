@@ -95,6 +95,14 @@ final class VoiceMuxToastQueueTests: XCTestCase {
         XCTAssertTrue(went, "a confirmation outlived 2 s")
     }
 
+    func testDismissIfShowingLeavesAnotherToast() {
+        queue.post(.error, "Couldn’t split the pane")
+        queue.dismiss(ifShowing: "No speech detected. Try again.")
+        XCTAssertNotNil(queue.current)
+        queue.dismiss(ifShowing: "Couldn’t split the pane")
+        XCTAssertNil(queue.current)
+    }
+
     func testDismissTakesItAwayAtOnce() {
         queue.post(.error, "Couldn’t split the pane")
         queue.dismiss()

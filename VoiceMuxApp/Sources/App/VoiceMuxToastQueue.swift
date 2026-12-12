@@ -89,6 +89,11 @@ final class VoiceMuxToastQueue {
         startDismissTimer()
     }
 
+    /// Takes `message`'s toast away, if it is the one showing: what it said is out of date.
+    func dismiss(ifShowing message: String) {
+        if current?.message == message { dismiss() }
+    }
+
     func dismiss() {
         dismissTimer?.cancel()
         burstTimer?.cancel()

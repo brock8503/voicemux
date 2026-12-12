@@ -177,7 +177,7 @@ final class GhosttyComposerSubmissionControllerTests: XCTestCase {
 
     @MainActor
     func testRejectedPastePreservesComposerContentAndNeverSendsEnter() async {
-        let composer = GhosttyComposerModel()
+        let toasts = VoiceMuxToastQueue(announce: { _ in }), composer = GhosttyComposerModel(toasts: toasts)
         composer.draft = "Keep this"
         var enterCount = 0
         let destination = GhosttyComposerSubmissionDestination(
@@ -200,12 +200,12 @@ final class GhosttyComposerSubmissionControllerTests: XCTestCase {
 
         XCTAssertEqual(enterCount, 0)
         XCTAssertEqual(composer.draft, "Keep this")
-        XCTAssertEqual(composer.statusMessage, "Couldn’t send. Message kept.")
+        XCTAssertEqual(toasts.current?.message, "Couldn’t send. Message kept.")
     }
 
     @MainActor
     func testUnconfirmedEnterNamesDestinationInStatus() async {
-        let composer = GhosttyComposerModel()
+        let toasts = VoiceMuxToastQueue(announce: { _ in }), composer = GhosttyComposerModel(toasts: toasts)
         composer.draft = "Run the tests"
         let destination = GhosttyComposerSubmissionDestination(
             workspaceID: UUID(),
@@ -223,10 +223,8 @@ final class GhosttyComposerSubmissionControllerTests: XCTestCase {
         await waitUntil { !composer.isSubmitting }
 
         XCTAssertEqual(composer.draft, "")
-        XCTAssertEqual(
-            composer.statusMessage,
-            "Couldn’t finish sending. Check “mini: claude”."
-        )
+        XCTAssertEqual(toasts.current?.message, "Couldn’t finish sending. Check “mini: claude”.")
+        XCTAssertEqual(toasts.current?.severity, .warning)
     }
 
     func testDestinationLabelJoinsClampsAndFallsBack() {

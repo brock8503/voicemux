@@ -228,7 +228,7 @@ extension GhosttySurfaceScreen {
         let interaction = model.terminalInteractionProjection
         guard isTerminalConnectedForInput,
               let surfaceID = interaction.selectedActiveLeafID else {
-            composer.statusMessage = "Couldn’t send. Message kept."
+            VoiceMuxToastQueue.shared.post(.error, "Couldn’t send. Message kept.")
             return
         }
 
