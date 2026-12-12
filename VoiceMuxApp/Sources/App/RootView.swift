@@ -24,7 +24,7 @@ struct RootView: View {
         case .success(let dependencies):
             VoiceMuxRootContentView(dependencies: dependencies)
         case .failure(let error):
-            FailureView(message: String(describing: error))
+            VoiceMuxFailurePanel(details: String(describing: error), onBackToHome: nil)
         }
     }
 }
@@ -65,7 +65,7 @@ private struct VoiceMuxRootContentView: View {
                 )
 
             case .failed(let message):
-                FailureView(message: message)
+                VoiceMuxFailurePanel(details: message) { Task { await model.showLibrary() } }
             }
         }
         // Shake to report attaches the same session lines Export Logs does.
@@ -117,21 +117,6 @@ private struct VoiceMuxRootContentView: View {
         case .finished(let requestID):
             tailscaleSSHCheckRequests.removeAll { $0.id == requestID }
         }
-    }
-}
-
-private struct FailureView: View {
-    let message: String
-
-    var body: some View {
-        VStack(spacing: 12) {
-            Text("VoiceMux failed")
-                .font(VoiceMuxFont.headline)
-            Text(message)
-                .font(VoiceMuxFont.footnote)
-                .multilineTextAlignment(.center)
-        }
-        .padding()
     }
 }
 
