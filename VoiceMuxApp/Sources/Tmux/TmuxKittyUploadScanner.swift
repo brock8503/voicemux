@@ -134,49 +134,50 @@ struct TmuxKittyUploadScanner {
         var state = panes.removeValue(forKey: pane) ?? PaneState()
         var index = payloadStart
         if state.passthrough == nil, state.partialEscape.isEmpty {
-            // Most output holds no passthrough: look for its start, escaped, before reading a byte.
-            let searched = state.carry + line[payloadStart..<payloadEnd]
-            guard let found = Self.firstIndex(of: Self.escapedStart, in: searched) else {
-                state.carry = Array(searched.suffix(Self.escapedStart.count - 1))
+            guard let start = firstPassthrough(in: payloadStart..<payloadEnd, state: &state) else {
                 if state.upload != nil || !state.carry.isEmpty { panes[pane] = state }
                 return
             }
-            let fromLine = found - state.carry.count
-            index = payloadStart + max(fromLine, 0)
-            if fromLine < 0 {
-                // The start began in the carry: it is whole once this line's part is read.
-                state.passthrough = []
-                index = payloadStart + fromLine + Self.escapedStart.count
-            } else {
-                state.passthrough = []
-                index += Self.escapedStart.count
-            }
-            state.carry = []
+            index = start
         }
         while index < payloadEnd {
-            var byte = line[index]
+            let escaped = line[index]
             index += 1
-            if !state.partialEscape.isEmpty || byte == Self.backslash {
-                state.partialEscape.append(byte)
-                guard state.partialEscape.count == 4 else { continue }
-                let digits = state.partialEscape.dropFirst().map { Int($0) - Int(UInt8(ascii: "0")) }
-                state.partialEscape = []
-                guard digits.allSatisfy({ (0...7).contains($0) }) else { continue }
-                byte = UInt8(truncatingIfNeeded: digits[0] * 64 + digits[1] * 8 + digits[2])
-            }
+            guard let byte = Self.unescaped(escaped, partial: &state.partialEscape) else { continue }
             read(byte, into: &state, pane: pane, events: &events)
             if state.passthrough == nil, index < payloadEnd {
                 // Back outside a passthrough: find the next start the fast way.
-                let rest = line[index..<payloadEnd]
-                guard let found = Self.firstIndex(of: Self.escapedStart, in: Array(rest)) else {
-                    state.carry = Array(rest.suffix(Self.escapedStart.count - 1))
-                    break
-                }
-                state.passthrough = []
-                index += found + Self.escapedStart.count
+                guard let start = nextPassthrough(in: index..<payloadEnd, state: &state) else { break }
+                index = start
             }
         }
         panes[pane] = state
+    }
+
+    /// Where the first passthrough in `payload` begins, after its start, which may have begun in the last line's
+    /// carry; nil with none, the carry then holding the payload's end. Most output holds no passthrough: its start
+    /// is looked for, escaped, before a byte is read.
+    private func firstPassthrough(in payload: Range<Int>, state: inout PaneState) -> Int? {
+        let searched = state.carry + line[payload]
+        guard let found = Self.firstIndex(of: Self.escapedStart, in: searched) else {
+            state.carry = Array(searched.suffix(Self.escapedStart.count - 1))
+            return nil
+        }
+        // A start that began in the carry is whole once this line's part is read.
+        let fromLine = found - state.carry.count
+        state.passthrough = []
+        state.carry = []
+        return payload.lowerBound + fromLine + Self.escapedStart.count
+    }
+
+    /// Where the next passthrough in `rest` begins, after its start; nil with none, the carry then holding its end.
+    private func nextPassthrough(in rest: Range<Int>, state: inout PaneState) -> Int? {
+        guard let found = Self.firstIndex(of: Self.escapedStart, in: Array(line[rest])) else {
+            state.carry = Array(line[rest].suffix(Self.escapedStart.count - 1))
+            return nil
+        }
+        state.passthrough = []
+        return rest.lowerBound + found + Self.escapedStart.count
     }
 
     /// One byte of a passthrough, unescaped.
@@ -215,37 +216,19 @@ struct TmuxKittyUploadScanner {
         let keys = Self.keys(body[body.startIndex..<keysEnd])
         let passthrough = Data(Self.start + Self.doublingEscapes(command) + [Self.esc, Self.backslash])
 
-        if var upload = state.upload, keys["a"] == nil, keys["i"] == nil, keys["I"] == nil {
+        if let upload = state.upload, keys["a"] == nil, keys["i"] == nil, keys["I"] == nil {
             // The next chunk of the upload under way: only `m` (and `q`) come with it.
-            upload.passthroughs.append(passthrough)
-            upload.bytes += passthrough.count
-            if upload.bytes > Self.uploadLimit {
-                state.upload = nil
-                return
-            }
-            if keys["m"] == "1" {
-                state.upload = upload
-            } else {
-                state.upload = nil
-                if upload.keeps {
-                    events.append(.upload(pane, imageID: upload.imageID, passthroughs: upload.passthroughs))
-                }
-            }
+            let more = keys["m"] == "1"
+            state.upload = Self.continued(upload, with: passthrough, more: more, pane: pane, events: &events)
             return
         }
         state.upload = nil
-        let action = keys["a"] ?? "t"
         let imageID = keys["i"].flatMap { UInt32($0) } ?? 0
-        switch action {
+        switch keys["a"] ?? "t" {
         case "t", "T":
-            let keeps = imageID > 0 && keys["I"] == nil && (keys["t"] ?? "d") == "d"
-                && (action == "t" || keys["U"] == "1")
-            let upload = Upload(imageID: imageID, keeps: keeps, passthroughs: [passthrough], bytes: passthrough.count)
-            if keys["m"] == "1" {
-                state.upload = upload
-            } else if keeps {
-                events.append(.upload(pane, imageID: imageID, passthroughs: upload.passthroughs))
-            }
+            state.upload = Self.started(
+                keys: keys, imageID: imageID, passthrough: passthrough, pane: pane, events: &events
+            )
         case "d":
             // Only the upper case deletes free the picture; the lower case ones take its placements away and keep
             // it for the program to place again, so the kept copy stays too.
@@ -331,5 +314,48 @@ struct TmuxKittyUploadScanner {
             }
         }
         return escaped
+    }
+}
+
+// The steps of reading a line and finishing a command that need no scanner state.
+extension TmuxKittyUploadScanner {
+    /// The byte tmux's `%output` escaping stands for, from `escaped` and the octal escape it may be part of:
+    /// nil while an escape is unfinished, or when one isn't octal and is skipped.
+    private static func unescaped(_ escaped: UInt8, partial: inout [UInt8]) -> UInt8? {
+        guard !partial.isEmpty || escaped == backslash else { return escaped }
+        partial.append(escaped)
+        guard partial.count == 4 else { return nil }
+        let digits = partial.dropFirst().map { Int($0) - Int(UInt8(ascii: "0")) }
+        partial = []
+        guard digits.allSatisfy({ (0...7).contains($0) }) else { return nil }
+        return UInt8(truncatingIfNeeded: digits[0] * 64 + digits[1] * 8 + digits[2])
+    }
+
+    /// `upload` with its next chunk, `passthrough`: still coming while there is `more`, else passed on if kept; nil
+    /// once it ends or passes the limit.
+    private static func continued(
+        _ upload: Upload, with passthrough: Data, more: Bool, pane: TmuxPaneID, events: inout [Event]
+    ) -> Upload? {
+        var upload = upload
+        upload.passthroughs.append(passthrough)
+        upload.bytes += passthrough.count
+        guard upload.bytes <= uploadLimit else { return nil }
+        if more { return upload }
+        if upload.keeps { events.append(.upload(pane, imageID: upload.imageID, passthroughs: upload.passthroughs)) }
+        return nil
+    }
+
+    /// The upload a transmit (`a=t` or `a=T`) begins: kept when replaying it can't draw or read files. Passed on at
+    /// once when whole; returned while its chunks are still coming.
+    private static func started(
+        keys: [String: String], imageID: UInt32, passthrough: Data, pane: TmuxPaneID, events: inout [Event]
+    ) -> Upload? {
+        let action = keys["a"] ?? "t"
+        let keeps = imageID > 0 && keys["I"] == nil && (keys["t"] ?? "d") == "d"
+            && (action == "t" || keys["U"] == "1")
+        let upload = Upload(imageID: imageID, keeps: keeps, passthroughs: [passthrough], bytes: passthrough.count)
+        if keys["m"] == "1" { return upload }
+        if keeps { events.append(.upload(pane, imageID: imageID, passthroughs: upload.passthroughs)) }
+        return nil
     }
 }
