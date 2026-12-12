@@ -104,10 +104,8 @@ struct AgentVoiceView: View {
                 onShowSessions: { openMenu(from: .session) }
             )
             // Never on screen together with the terminal's own row: this one fades out as the sheet is dragged
-            // down, before that one fades in (`AgentSheetChromeFade`).
-            .opacity(opacity)
-            .allowsHitTesting(opacity > 0)
-            .accessibilityHidden(opacity == 0)
+            // down, before that one fades in (`AgentSheetChromeFade`), with the agent's outline on its windows button.
+            .modifier(AgentVoiceLocationRowChrome(opacity: opacity, windowOutline: locationBridge.windowOutline))
         } else {
             Text(Self.contextLine(context))
                 .font(VoiceMuxFont.font(.footnote))

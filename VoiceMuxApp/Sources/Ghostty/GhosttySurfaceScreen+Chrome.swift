@@ -165,6 +165,12 @@ extension GhosttySurfaceScreen {
         return regions
     }
 
+    /// The outlines the shown highlights draw, wherever their targets are (`AgentOutline.onTerminal` picks the
+    /// terminal's, and the voice screen takes the windows button's).
+    var shownAgentOutlines: [AgentOutline] {
+        AgentOutline.outlines(for: shownAgentHighlights, regions: shownAgentHighlightRegions)
+    }
+
     /// The surface of each pane on screen a shown highlight targets, by tmux pane id.
     var shownAgentHighlightPanes: [String: UUID] {
         var panes: [String: UUID] = [:]

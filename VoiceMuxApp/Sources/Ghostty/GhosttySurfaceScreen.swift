@@ -229,6 +229,7 @@ extension GhosttySurfaceScreen {
         }
         .onChange(of: isSelected, initial: true) { publishLocation() }
         .onChange(of: navigationLocation) { publishLocation() }
+        .onChange(of: AgentOutline.windowTab(in: shownAgentOutlines)) { publishLocation() }
         .onDisappear { locationBridge?.withdraw(owner: presentation.workspaceID) }
     }
 
@@ -305,7 +306,7 @@ extension GhosttySurfaceScreen {
         let renderedKeyboardMode = layout.renderedKeyboardMode
         content
             .modifier(GhosttyAgentHighlightLayers(
-                outlines: AgentOutline.outlines(for: shownAgentHighlights, regions: shownAgentHighlightRegions),
+                outlines: AgentOutline.onTerminal(shownAgentOutlines, topRowOpacity: topChromeOpacity),
                 typingPanes: shownAgentTypingPanes
             ))
             .onPreferenceChange(GhosttyRenderedBottomChromeHeightPreferenceKey.self) { renderedHeight in

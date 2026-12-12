@@ -34,7 +34,8 @@ extension GhosttySurfaceScreen {
                         onTextInputChange: { isNavigationTextInputPresented = $0 }
                     ))
                 }
-            )
+            ),
+            windowOutline: AgentOutline.windowTab(in: shownAgentOutlines)
         ) { part in
             openNavigationMenu(from: part)
         }

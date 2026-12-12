@@ -1,0 +1,7 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"toolCall","id":"t1","name":"close_window","arguments":{"window":"logs"}},
+    {"type":"agent","text":"I need your OK to close the logs window.","final":true}
+  ]}
+]}

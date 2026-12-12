@@ -24,6 +24,9 @@ import SwiftUI
     private(set) var opensPanes = false
     /// What the screen's backend calls a window, for the menu's hints.
     private(set) var topLevelNoun = GhosttyTopLevelNoun.window
+    /// The agent's outline on the screen's windows button, which the voice screen draws on its copy of the
+    /// button while it hides the screen's own (`AgentOutline.windowTab(in:)`); nil without one.
+    private(set) var windowOutline: AgentOutline?
     @ObservationIgnored private var openMenuAction: OpenMenu?
     /// The screen's menu, to show in the agent's sheet; nil without a screen.
     @ObservationIgnored private(set) var menu: Menu?
@@ -32,13 +35,15 @@ import SwiftUI
 
     var canOpenMenu: Bool { openMenuAction != nil }
 
-    /// The screen `owner` is shown at `location`, and opens its menu with `openMenu`.
+    /// The screen `owner` is shown at `location`, with the agent's `windowOutline` on its windows button, and
+    /// opens its menu with `openMenu`.
     func publish(
         owner: AnyHashable,
         location: TerminalLocationTitle,
         opensPanes: Bool,
         topLevelNoun: GhosttyTopLevelNoun = .window,
         menu: Menu? = nil,
+        windowOutline: AgentOutline? = nil,
         openMenu: @escaping OpenMenu
     ) {
         self.owner = owner
@@ -46,6 +51,7 @@ import SwiftUI
         if self.location != location { self.location = location }
         if self.opensPanes != opensPanes { self.opensPanes = opensPanes }
         if self.topLevelNoun != topLevelNoun { self.topLevelNoun = topLevelNoun }
+        if self.windowOutline != windowOutline { self.windowOutline = windowOutline }
         openMenuAction = openMenu
     }
 
@@ -55,6 +61,7 @@ import SwiftUI
         self.owner = nil
         location = nil
         opensPanes = false
+        windowOutline = nil
         openMenuAction = nil
         menu = nil
     }

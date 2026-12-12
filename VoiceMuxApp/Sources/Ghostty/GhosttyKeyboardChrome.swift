@@ -1194,7 +1194,7 @@ struct GhosttyLocationTitleBar: View {
 
     /// What the agent's highlights call the tab of the window on screen.
     @Environment(\.agentShownWindowKey) private var agentShownWindowKey
-    /// Whether this is the terminal's own row, whose menu button the agent's highlights anchor to.
+    /// Whether the agent's highlights anchor to this row's menu button: the terminal's own row, or the voice screen's.
     @Environment(\.ghosttyLocationTitleMarksAgentAnchors) private var marksAgentAnchors
     /// The row's width, measured, for fitting the location title.
     @State private var topRowWidth: CGFloat = 0
@@ -1385,8 +1385,8 @@ struct GhosttyLocationTitleBar: View {
     }
 }
 
-/// The terminal's own navigation button is where the agent's highlights point at windows; a copy of it elsewhere
-/// (the agent's voice screen) isn't.
+/// Where the agent's highlights point at windows: the terminal's own navigation button, and the voice screen's copy
+/// while it hides the terminal's (`AgentOutline.onTerminal`), each outlined over its own screen.
 private struct GhosttyNavigationAgentAnchors: ViewModifier {
     let isMarked: Bool
     let shownWindowKey: String?
@@ -1409,7 +1409,7 @@ private struct GhosttyLocationTitleMarksAgentAnchorsKey: EnvironmentKey {
 }
 
 extension EnvironmentValues {
-    /// Whether a `GhosttyLocationTitleBar` is the terminal's own, whose menu button the agent's highlights anchor to.
+    /// Whether the agent's highlights anchor to this bar's menu button (`GhosttyNavigationAgentAnchors`).
     var ghosttyLocationTitleMarksAgentAnchors: Bool {
         get { self[GhosttyLocationTitleMarksAgentAnchorsKey.self] }
         set { self[GhosttyLocationTitleMarksAgentAnchorsKey.self] = newValue }
