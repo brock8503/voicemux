@@ -81,15 +81,7 @@ enum TerminalPreviewRemoteFileReader {
         maximumByteCount: UInt64,
         onChunk: ChunkHandler
     ) async throws -> UInt64? {
-        let chunkLength = UInt64(readLength)
-        var reads = stride(from: UInt64(0), to: size, by: Int(chunkLength)).map { offset in
-            (offset: offset, length: Int(min(chunkLength, size - offset)))
-        }
-        reads.append((
-            offset: size,
-            length: sequentialReadLength(at: size, maximumByteCount: maximumByteCount)
-        ))
-
+        let reads = windowReads(size: size, maximumByteCount: maximumByteCount)
         let endIndex = reads.count - 1
         return try await withThrowingTaskGroup(of: (index: Int, data: Data).self) { group in
             var issued = 0
@@ -122,16 +114,13 @@ enum TerminalPreviewRemoteFileReader {
                 }
 
                 if read.offset == size {
-                    // An end found while reads ahead of it were out may predate growth: one more read confirms it.
-                    guard !data.isEmpty else { return endCameBackEarly ? size : nil }
-                    // The file grew since its size was read.
-                    guard UInt64(data.count) <= maximumByteCount - size else {
-                        throw TerminalPreviewFileError.tooLarge(
-                            maximumByteCount: maximumByteCount
-                        )
-                    }
-                    try await onChunk(data)
-                    return size + UInt64(data.count)
+                    return try await finishAtKnownSize(
+                        data,
+                        size: size,
+                        maximumByteCount: maximumByteCount,
+                        endCameBackEarly: endCameBackEarly,
+                        onChunk: onChunk
+                    )
                 }
                 if !data.isEmpty {
                     try await onChunk(data)
@@ -144,6 +133,40 @@ enum TerminalPreviewRemoteFileReader {
             }
             preconditionFailure("the read at the known size ends the window")
         }
+    }
+
+    /// Reads of `readLength` up to `size`, then one at `size` that finds the end or growth.
+    private static func windowReads(size: UInt64, maximumByteCount: UInt64) -> [(offset: UInt64, length: Int)] {
+        let chunkLength = UInt64(readLength)
+        var reads = stride(from: UInt64(0), to: size, by: Int(chunkLength)).map { offset in
+            (offset: offset, length: Int(min(chunkLength, size - offset)))
+        }
+        reads.append((
+            offset: size,
+            length: sequentialReadLength(at: size, maximumByteCount: maximumByteCount)
+        ))
+        return reads
+    }
+
+    /// Handles the read at the file's known size; returns the offset to read on from, or nil when the file
+    /// ended there.
+    private static func finishAtKnownSize(
+        _ data: Data,
+        size: UInt64,
+        maximumByteCount: UInt64,
+        endCameBackEarly: Bool,
+        onChunk: ChunkHandler
+    ) async throws -> UInt64? {
+        // An end found while reads ahead of it were out may predate growth: one more read confirms it.
+        guard !data.isEmpty else { return endCameBackEarly ? size : nil }
+        // The file grew since its size was read.
+        guard UInt64(data.count) <= maximumByteCount - size else {
+            throw TerminalPreviewFileError.tooLarge(
+                maximumByteCount: maximumByteCount
+            )
+        }
+        try await onChunk(data)
+        return size + UInt64(data.count)
     }
 
     private static func readSequentially(
@@ -242,28 +265,12 @@ where Provider: VoiceMuxSFTPClientProvider,
                     throw CocoaError(.fileWriteUnknown)
                 }
 
-                let handle = try FileHandle(forWritingTo: fileURL)
-                let plainTextProbe: ExtensionlessPlainTextProbe?
-                do {
-                    let probe = LockedPlainTextProbe(enabled: probePlainText)
-                    _ = try await TerminalPreviewRemoteFileReader.stream(
-                        client: client,
-                        remotePath: remotePath,
-                        maximumByteCount: maximumByteCount
-                    ) { data in
-                        probe.consume(data)
-                        try handle.write(contentsOf: data)
-                    }
-                    plainTextProbe = probe.value
-                    try handle.close()
-                } catch {
-                    do {
-                        try handle.close()
-                    } catch {
-                        VoiceMuxLog.closeFailed(.terminal, "preview.partialCloseFailed", error: error)
-                    }
-                    throw error
-                }
+                let plainTextProbe = try await download(
+                    remotePath,
+                    client: client,
+                    to: fileURL,
+                    probePlainText: probePlainText
+                )
 
                 let previewURL: URL
                 if plainTextProbe?.isPlainText == true {
@@ -290,88 +297,44 @@ where Provider: VoiceMuxSFTPClientProvider,
         }
     }
 
+    /// Streams `remotePath` into the empty file at `fileURL`; returns the plain-text probe when it ran.
+    private func download(
+        _ remotePath: String,
+        client: Provider.Client,
+        to fileURL: URL,
+        probePlainText: Bool
+    ) async throws -> ExtensionlessPlainTextProbe? {
+        let handle = try FileHandle(forWritingTo: fileURL)
+        let plainTextProbe: ExtensionlessPlainTextProbe?
+        do {
+            let probe = LockedPlainTextProbe(enabled: probePlainText)
+            _ = try await TerminalPreviewRemoteFileReader.stream(
+                client: client,
+                remotePath: remotePath,
+                maximumByteCount: maximumByteCount
+            ) { data in
+                probe.consume(data)
+                try handle.write(contentsOf: data)
+            }
+            plainTextProbe = probe.value
+            try handle.close()
+        } catch {
+            do {
+                try handle.close()
+            } catch {
+                VoiceMuxLog.closeFailed(.terminal, "preview.partialCloseFailed", error: error)
+            }
+            throw error
+        }
+        return plainTextProbe
+    }
+
     private static func localFilename(for remotePath: String) -> String {
         let component = URL(fileURLWithPath: remotePath).lastPathComponent
         guard !component.isEmpty, component != ".", component != ".." else {
             return "Preview"
         }
         return component
-    }
-}
-
-private final class LockedPlainTextProbe: @unchecked Sendable {
-    private let lock = NSLock()
-    private var probe: ExtensionlessPlainTextProbe?
-
-    init(enabled: Bool) {
-        self.probe = enabled ? ExtensionlessPlainTextProbe() : nil
-    }
-
-    func consume(_ data: Data) {
-        lock.withLock { probe?.consume(data) }
-    }
-
-    var value: ExtensionlessPlainTextProbe? {
-        lock.withLock { probe }
-    }
-}
-
-private struct ExtensionlessPlainTextProbe: Sendable {
-    private var continuationByteCount = 0
-    private var nextContinuationRange: ClosedRange<UInt8> = 0x80...0xBF
-    private var valid = true
-
-    var isPlainText: Bool {
-        valid && continuationByteCount == 0
-    }
-
-    mutating func consume(_ data: Data) {
-        guard valid else { return }
-
-        for byte in data {
-            if continuationByteCount > 0 {
-                guard nextContinuationRange.contains(byte) else {
-                    valid = false
-                    return
-                }
-                continuationByteCount -= 1
-                nextContinuationRange = 0x80...0xBF
-                continue
-            }
-
-            switch byte {
-            case 0x00...0x08, 0x0B, 0x0E...0x1F, 0x7F:
-                valid = false
-                return
-            case 0x00...0x7F:
-                continue
-            case 0xC2...0xDF:
-                beginSequence(continuationBytes: 1)
-            case 0xE0:
-                beginSequence(continuationBytes: 2, firstByteRange: 0xA0...0xBF)
-            case 0xE1...0xEC, 0xEE...0xEF:
-                beginSequence(continuationBytes: 2)
-            case 0xED:
-                beginSequence(continuationBytes: 2, firstByteRange: 0x80...0x9F)
-            case 0xF0:
-                beginSequence(continuationBytes: 3, firstByteRange: 0x90...0xBF)
-            case 0xF1...0xF3:
-                beginSequence(continuationBytes: 3)
-            case 0xF4:
-                beginSequence(continuationBytes: 3, firstByteRange: 0x80...0x8F)
-            default:
-                valid = false
-                return
-            }
-        }
-    }
-
-    private mutating func beginSequence(
-        continuationBytes: Int,
-        firstByteRange: ClosedRange<UInt8> = 0x80...0xBF
-    ) {
-        continuationByteCount = continuationBytes
-        nextContinuationRange = firstByteRange
     }
 }
 
