@@ -94,7 +94,9 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         let line = element("setup.voice.syncPlan.line")
         XCTAssertFalse(line.exists, "the plan lists its tools before Show Tools")
         // By its title: an identifier on the disclosure would pass to the lines inside it.
-        app.buttons["Show Tools"].tap()
+        let showTools = app.buttons["Show Tools"]
+        reveal(showTools)
+        showTools.tap()
         reveal(line)
         XCTAssertTrue(line.label.hasPrefix("Create"), "the plan doesn't list what it creates: \(line.label)")
         reveal(apply)

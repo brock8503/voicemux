@@ -4,9 +4,10 @@ import UIKit
 
 /// Step 2, Voice: from no ElevenLabs account to a working voice agent with VoiceMux's tools. The full wizard shows
 /// it as one checklist page; the Voice group's focused wizard as three pages. Both save the Agent ID (and a private
-/// agent's token endpoint and app secret) as Settings does. The ElevenLabs API key is used once, to sync the tools,
-/// and kept nowhere: not in a store, not in a log, and not in memory once the sync ends, the app goes to the
-/// background or the pages go away.
+/// agent's token endpoint and app secret) as Settings does. The ElevenLabs API key syncs the tools: one kept on this
+/// iPhone (Settings' Save Key, or this step's Remember this key) when nothing is typed, otherwise the typed one. A
+/// typed key is kept only when Remember this key is on and the sync it gave succeeded; otherwise it is in no store
+/// and no log, and not in memory once the sync ends, the app goes to the background or the pages go away.
 @Observable @MainActor final class VoiceSetupStep: SetupStep, SetupStepEnding {
     /// What the step reads and writes outside itself; tests and UI tests swap these.
     struct Dependencies {
@@ -17,6 +18,8 @@ import UIKit
         var pasteboard: @MainActor () -> any VoiceSetupPasteboard
         /// Whether the app runs the full-control tools; the sync sends the catalog that matches.
         var fullControl: Bool
+        /// Where a remembered key is kept, the same one Settings shows.
+        var keyStore: any ElevenLabsKeyStore = InMemoryElevenLabsKeyStore()
     }
 
     enum SyncState: Equatable {
@@ -43,8 +46,12 @@ import UIKit
     var appSecretText = ""
     /// Private agent: the token endpoint and app secret count only while it is on.
     var showsPrivateAgent = false
-    /// Used once by the sync. Never stored.
+    /// Typed in this run, for the sync. Kept only by Remember this key, once the sync succeeds.
     var apiKey = ""
+    /// Keep the typed key on this iPhone once the sync it gives succeeds. Off unless the user turns it on.
+    var remembersKey = false
+    /// A key is kept on this iPhone: the sync uses it when none is typed.
+    private(set) var hasSavedKey = false
     private(set) var syncState = SyncState.idle
     private(set) var isSaving = false
     private(set) var saveError: String?
@@ -57,6 +64,7 @@ import UIKit
 
     init(dependencies: Dependencies) {
         self.dependencies = dependencies
+        Task { await refreshSavedKey() }
         if let stored = dependencies.configuration() {
             agentIDText = stored.agentID
             tokenEndpointText = stored.tokenEndpoint?.absoluteString ?? ""
@@ -153,8 +161,28 @@ import UIKit
 
     // MARK: The tools
 
+    /// A key to sync with: one typed, or one kept.
+    var hasKey: Bool { !apiKey.isEmpty || hasSavedKey }
+
     var canPlanSync: Bool {
-        agentID != nil && !apiKey.isEmpty && syncState != .planning && !isApplying
+        agentID != nil && hasKey && syncState != .planning && !isApplying
+    }
+
+    /// Looks again for a kept key, as Settings may have saved or removed one.
+    func refreshSavedKey() async {
+        do {
+            hasSavedKey = try await dependencies.keyStore.apiKey() != nil
+        } catch {
+            hasSavedKey = false
+            VoiceMuxLog.error(.settings, "setup.voice.key.readFailed", error: error)
+        }
+    }
+
+    /// The typed key, or else the kept one.
+    private func syncKey(typed: String) async throws -> String {
+        if !typed.isEmpty { return typed }
+        guard let kept = try await dependencies.keyStore.apiKey() else { throw ElevenLabsKeyStoreError.emptyKey }
+        return kept
     }
 
     private var isApplying: Bool {
@@ -165,10 +193,11 @@ import UIKit
     /// Reads the agent and the workspace and shows what the sync would do. Writes nothing.
     func planSync() {
         guard canPlanSync, let agentID else { return }
-        let key = apiKey
+        let typed = apiKey
         syncState = .planning
         Task {
             do {
+                let key = try await syncKey(typed: typed)
                 let plan = try await dependencies.makeSync(fullControl).plan(agentID: agentID, apiKey: key)
                 guard syncState == .planning else { return }
                 syncState = .planned(plan)
@@ -179,24 +208,41 @@ import UIKit
         }
     }
 
-    /// Writes the plan on screen, then forgets the key.
+    /// Writes the plan on screen, then keeps the typed key if asked to, and forgets it.
     func applySync() {
-        guard case .planned(let plan) = syncState, let agentID, !apiKey.isEmpty else { return }
-        let key = apiKey
+        guard case .planned(let plan) = syncState, let agentID, hasKey else { return }
+        let typed = apiKey
         syncState = .applying(plan)
         Task {
             do {
+                let key = try await syncKey(typed: typed)
                 let report = try await dependencies.makeSync(fullControl).apply(plan, agentID: agentID, apiKey: key)
                 syncState = .synced(report)
                 didSync = true
                 apiKey = ""
+                let kept = await keepTypedKey(typed)
                 VoiceMuxLog.info(.settings, "setup.voice.sync", [
                     "outcome": "synced", "created": report.created, "updated": report.updated,
                     "attached": report.attached, "detached": report.detached,
+                    "key": typed.isEmpty ? "saved" : kept ? "remembered" : "typed"
                 ])
             } catch {
                 fail(error)
             }
+        }
+    }
+
+    /// Keeps a typed key when Remember this key is on. A key that can't be kept is still used, not kept.
+    private func keepTypedKey(_ typed: String) async -> Bool {
+        guard remembersKey, !typed.isEmpty else { return false }
+        do {
+            try await dependencies.keyStore.saveAPIKey(typed)
+            hasSavedKey = true
+            remembersKey = false
+            return true
+        } catch {
+            VoiceMuxLog.error(.settings, "setup.voice.key.saveFailed", error: error)
+            return false
         }
     }
 
@@ -267,7 +313,8 @@ extension VoiceSetupStep.Dependencies {
             makeSync: { fullControl in try ElevenLabsToolSync(fullControl: fullControl) },
             makeCall: { VoiceSetupCall(agent: model.agent) },
             pasteboard: { UIPasteboard.general },
-            fullControl: AgentApprovalPolicy().fullControlEnabled
+            fullControl: AgentApprovalPolicy().fullControlEnabled,
+            keyStore: ElevenLabsAccess.shared.keyStore
         )
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
         VoiceSetupUITestFakes.apply(to: &dependencies, environment: context.environment)

@@ -13,17 +13,24 @@ struct VoiceSyncSections: View {
         Section {
             VoiceSetupLink("Get an API Key", VoiceSetupPages.apiKeysURL, id: "apiKeys")
             ConnectionTextInputRow(
-                title: "API Key", placeholder: "API key", text: $step.apiKey, focus: focus, field: .apiKey,
+                title: "API Key", placeholder: step.hasSavedKey ? "Saved on this iPhone" : "API key",
+                text: $step.apiKey, focus: focus, field: .apiKey,
                 validationMessage: nil, submitLabel: .done, isSecure: true,
-                note: .init(text: Self.keyNote),
+                note: .init(text: Self.keyNote(hasSavedKey: step.hasSavedKey)),
                 accessibilityIdentifier: "setup.voice.apiKey", onSubmit: {}
             )
+            if !step.hasSavedKey {
+                Toggle(Self.rememberTitle, isOn: $step.remembersKey)
+                    .font(VoiceMuxFont.body)
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("setup.voice.rememberKey")
+            }
             switch step.syncState {
             case .planned, .applying:
                 EmptyView()
             default:
                 VoiceRowAction(
-                    Self.syncTitle(hasKey: !step.apiKey.isEmpty), isBusy: step.syncState == .planning,
+                    Self.syncTitle(hasKey: step.hasKey), isBusy: step.syncState == .planning,
                     id: "setup.voice.sync"
                 ) {
                     step.planSync()
@@ -49,6 +56,8 @@ struct VoiceSyncSections: View {
             }
         }
         .homeListRowSurface()
+        // Settings may have saved or removed a key since the step was made.
+        .task { await step.refreshSavedKey() }
 
         planSection
     }
@@ -68,9 +77,14 @@ struct VoiceSyncSections: View {
     static let toolsNote = "Adds VoiceMux's tools (read a pane, type, switch sessions…) to your agent in ElevenLabs, "
         + "with an API key that has Agents write access. Without them the agent can talk, but can't see or touch "
         + "your terminal."
-    /// Under the key field, where the switch to remember the key goes.
-    static let keyNote = "Used to give the agent VoiceMux's tools. Kept on this iPhone only if you turn on "
-        + "Remember this key."
+    /// Under the key field: what the key is for and whether it is kept, or, with one kept, that it is used.
+    static func keyNote(hasSavedKey: Bool) -> String {
+        hasSavedKey
+            ? "Using the key saved on this iPhone."
+            : "Used to give the agent VoiceMux's tools. Kept on this iPhone only if you turn on Remember this key."
+    }
+
+    static let rememberTitle = "Remember this key"
 
     static func fullControlNote(isOn: Bool) -> String {
         isOn

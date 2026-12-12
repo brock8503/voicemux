@@ -9,6 +9,14 @@ final class VoiceSetupToolsCopyTests: XCTestCase {
         XCTAssertEqual(VoiceSyncSections.syncTitle(hasKey: true), "Add VoiceMux's Tools")
     }
 
+    func testTheKeyNoteSaysWhetherTheKeyIsKept() {
+        XCTAssertEqual(
+            VoiceSyncSections.keyNote(hasSavedKey: false),
+            "Used to give the agent VoiceMux's tools. Kept on this iPhone only if you turn on Remember this key."
+        )
+        XCTAssertEqual(VoiceSyncSections.keyNote(hasSavedKey: true), "Using the key saved on this iPhone.")
+    }
+
     func testFullControlSaysWhetherTheTmuxToolGoes() {
         XCTAssertTrue(VoiceSyncSections.fullControlNote(isOn: false).contains("left out"))
         XCTAssertTrue(VoiceSyncSections.fullControlNote(isOn: true).contains("goes too"))
