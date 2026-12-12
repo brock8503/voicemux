@@ -18,7 +18,7 @@ struct SetupRunAgainRow: View {
                         .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 }
                 Spacer(minLength: 0)
-                SetupRowChevron()
+                RowChevron()
             }
             .contentShape(Rectangle())
         }
@@ -60,7 +60,7 @@ struct SetupGroupRow: View {
                         .background(VoiceMuxAccent.selectedFill, in: Capsule())
                 }
                 Spacer(minLength: 0)
-                SetupRowChevron()
+                RowChevron()
             }
             .contentShape(Rectangle())
         }
@@ -69,14 +69,5 @@ struct SetupGroupRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityValue(badge ?? "")
         .accessibilityIdentifier("settings.setup.\(focus.rawValue)")
-    }
-}
-
-private struct SetupRowChevron: View {
-    var body: some View {
-        Image(systemName: "chevron.forward")
-            .font(.system(.footnote, weight: .semibold))
-            .foregroundStyle(.tertiary)
-            .accessibilityHidden(true)
     }
 }

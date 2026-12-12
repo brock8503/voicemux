@@ -285,7 +285,7 @@ private struct AvailableServerSessionRow: View {
 
             Spacer(minLength: 8)
 
-            LibraryRowChevron()
+            RowChevron()
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)

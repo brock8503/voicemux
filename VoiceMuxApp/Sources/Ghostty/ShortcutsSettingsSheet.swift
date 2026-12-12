@@ -402,9 +402,7 @@ private struct ShortcutSettingsEditableRow: View {
         }
         .swipeActions(edge: .leading, allowsFullSwipe: true) {
             if !isEditing {
-                Button {
-                    toggleFavorite()
-                } label: {
+                Button(action: toggleFavorite) {
                     Label(isFavorite ? "Unfavorite" : "Favorite", systemImage: "star")
                 }
                 .tint(.yellow)
@@ -466,6 +464,8 @@ private struct ShortcutSettingsRow: View {
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .accessibilityLabel("Hidden")
             }
+
+            RowChevron()
         }
     }
 }

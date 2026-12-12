@@ -39,7 +39,7 @@ struct ActiveSessionLibraryRow: View {
                 TerminalRuntimeStateIndicator(state: session.runtimeState)
             }
 
-            LibraryRowChevron()
+            RowChevron()
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -116,7 +116,7 @@ struct SessionLibraryRow: View {
                     .fixedSize()
             }
 
-            LibraryRowChevron()
+            RowChevron()
         }
         .padding(.vertical, 2)
         .frame(maxWidth: .infinity, alignment: .leading)

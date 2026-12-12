@@ -164,15 +164,3 @@ private struct LibraryEmptyAddServerButton: View {
         .accessibilityIdentifier("library.empty.add-server")
     }
 }
-
-/// The chevron at the trailing end of a row a tap opens, drawn as a list's `NavigationLink` draws its own, so a
-/// Button row and a link row side by side look alike.
-struct LibraryRowChevron: View {
-    var body: some View {
-        Image(systemName: "chevron.forward")
-            .font(.system(.body, weight: .semibold))
-            .imageScale(.small)
-            .foregroundStyle(.tertiary)
-            .accessibilityHidden(true)
-    }
-}
