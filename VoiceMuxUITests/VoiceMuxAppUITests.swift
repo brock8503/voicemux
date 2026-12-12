@@ -7327,20 +7327,19 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return menuItem
     }
 
-    /// Pastes into the empty composer through the app's own Paste action and
-    /// returns the draft. The test runner can't check a copy by reading the
-    /// pasteboard: iOS denies its read of an item VoiceMux wrote (PBErrorDomain
-    /// 13) without offering an Allow Paste prompt.
+    /// Pastes into the composer, failing if it isn't empty, through the app's own Paste action and returns the draft.
+    /// The test runner can't check a copy by reading the pasteboard: iOS denies its read of an item VoiceMux wrote
+    /// (PBErrorDomain 13) without offering an Allow Paste prompt.
     private func pasteIntoEmptyComposer(timeout: TimeInterval = 5) -> String? {
         let field = app.textViews["terminal.composer.field"]
         if !field.exists {
-            let composerToggle = app.buttons["terminal.composer.toggle"]
-            XCTAssertTrue(composerToggle.waitForExistence(timeout: 10))
-            composerToggle.tap()
+            XCTAssertTrue(app.buttons["terminal.composer.toggle"].waitForExistence(timeout: 10))
+            app.buttons["terminal.composer.toggle"].tap()
         }
         XCTAssertTrue(field.waitForExistence(timeout: 5))
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(field.value as? String ?? "", "", "the composer wasn't empty before the paste")
         field.press(forDuration: 0.8)
         waitForSelectionMenuItem("Paste", timeout: timeout).tap()
 
