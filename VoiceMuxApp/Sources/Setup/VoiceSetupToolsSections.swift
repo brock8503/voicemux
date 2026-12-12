@@ -1,0 +1,174 @@
+import SwiftUI
+
+/// The API key, used once to give the agent VoiceMux's tools, and then the plan to apply.
+struct VoiceSyncSections: View {
+    @Bindable var step: VoiceSetupStep
+    let focus: FocusState<VoiceField?>.Binding
+    let number: Int
+    let rowID: Int
+
+    var body: some View {
+        Section {
+            VoiceSetupLink("Get an API Key", VoiceSetupPages.apiKeysURL, id: "apiKeys")
+            ConnectionTextInputRow(
+                title: "API Key", placeholder: "API key", text: $step.apiKey, focus: focus, field: .apiKey,
+                validationMessage: nil, submitLabel: .done, isSecure: true,
+                accessibilityIdentifier: "setup.voice.apiKey", onSubmit: {}
+            )
+            switch step.syncState {
+            case .planned, .applying:
+                EmptyView()
+            default:
+                VoiceRowAction(
+                    "Give the Agent Its Tools", isBusy: step.syncState == .planning, id: "setup.voice.sync"
+                ) {
+                    step.planSync()
+                }
+                .disabled(!step.canPlanSync)
+            }
+        } header: {
+            VoiceStepHeader(number: number, title: "Give the agent its tools", done: step.isRowDone(4), rowID: rowID)
+        } footer: {
+            VStack(alignment: .leading, spacing: 6) {
+                VoiceSetupNote(
+                    "An API key, used once to give the agent VoiceMux's tools; not kept. "
+                        + (step.fullControl
+                            ? "Full control is on, so the tmux tool goes too."
+                            : "Full control is off. It would add a tmux tool that can run any tmux command.")
+                )
+                .accessibilityIdentifier("setup.voice.fullControl")
+                if let result = Self.result(step.syncState) {
+                    Group {
+                        if Self.isFailure(step.syncState) { VoiceSetupError(result) } else { VoiceSetupNote(result) }
+                    }
+                    .accessibilityIdentifier("setup.voice.syncResult")
+                }
+            }
+        }
+        .homeListRowSurface()
+
+        switch step.syncState {
+        case .planned(let plan):
+            VoiceSyncPlanSection(step: step, plan: plan, isApplying: false)
+        case .applying(let plan):
+            VoiceSyncPlanSection(step: step, plan: plan, isApplying: true)
+        default:
+            EmptyView()
+        }
+    }
+
+    static func result(_ state: VoiceSetupStep.SyncState) -> String? {
+        switch state {
+        case .synced(let report):
+            let parts = [
+                (report.created, "created"), (report.updated, "updated"),
+                (report.attached, "attached"), (report.detached, "detached"),
+            ].filter { $0.0 > 0 }.map { "\($0.0) \($0.1)" }
+            return parts.isEmpty
+                ? "The agent's tools were already up to date."
+                : "The agent has its tools: " + parts.joined(separator: ", ") + "."
+        case .failed(let message):
+            return message
+        case .idle, .planning, .planned, .applying:
+            return nil
+        }
+    }
+
+    static func isFailure(_ state: VoiceSetupStep.SyncState) -> Bool {
+        if case .failed = state { return true }
+        return false
+    }
+}
+
+/// What the sync will write, by tool name, before anything is: condition (a) of the Voice plan's approval.
+struct VoiceSyncPlanSection: View {
+    let step: VoiceSetupStep
+    let plan: ElevenLabsToolSync.Plan
+    let isApplying: Bool
+
+    var body: some View {
+        Section {
+            Text("For the agent “\(plan.agentName ?? "unnamed")”:")
+                .font(VoiceMuxFont.font(.body, weight: .semibold))
+                .accessibilityIdentifier("setup.voice.syncPlan")
+            if plan.isInSync {
+                Text("Its tools are already up to date. Nothing will change.")
+                    .font(VoiceMuxFont.body)
+            }
+            ForEach(Self.lines(plan), id: \.0) { title, names in
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(title)
+                        .font(VoiceMuxFont.font(.footnote, weight: .semibold))
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    Text(names.joined(separator: ", "))
+                        .font(.system(.footnote, design: .monospaced))
+                }
+                .accessibilityElement(children: .combine)
+                .accessibilityIdentifier("setup.voice.syncPlan.line")
+            }
+            VoiceRowAction("Apply", isBusy: isApplying, id: "setup.voice.applySync") { step.applySync() }
+                .fontWeight(.semibold)
+                .disabled(isApplying)
+            VoiceRowAction("Cancel", id: "setup.voice.cancelSync") { step.cancelSync() }
+                .disabled(isApplying)
+        } header: {
+            VoiceMuxSectionHeader("Changes")
+        } footer: {
+            VoiceSetupNote("Nothing is written until you apply.")
+        }
+        .homeListRowSurface()
+    }
+
+    static func lines(_ plan: ElevenLabsToolSync.Plan) -> [(String, [String])] {
+        [
+            ("Create", plan.create),
+            ("Update", plan.update),
+            ("Adopt: in your workspace, overwritten and attached", plan.adopt),
+            ("Attach: in your workspace, as they are", plan.attach),
+            ("Detach: no longer VoiceMux's; kept in your workspace", plan.detach),
+            ("Remove old copies stored on the agent", plan.dropInline),
+        ].filter { !$0.1.isEmpty }
+    }
+}
+
+struct VoiceCallSection: View {
+    let step: VoiceSetupStep
+    let call: VoiceSetupCall
+    let number: Int
+    let rowID: Int
+
+    var body: some View {
+        Section {
+            if call.isOnCall {
+                Button("Hang Up", role: .destructive) { call.hangUp() }
+                    .font(VoiceMuxFont.body)
+                    .accessibilityIdentifier("setup.voice.hangUp")
+            } else {
+                VoiceRowAction("Call", id: "setup.voice.call") { step.startCall() }
+                    .disabled(!step.canSave)
+            }
+        } header: {
+            VoiceStepHeader(number: number, title: "Say hello: a test call", done: step.isRowDone(5), rowID: rowID)
+        } footer: {
+            if let status = Self.status(call) {
+                if case .failed = call.state, !call.heard {
+                    VoiceSetupError(status).accessibilityIdentifier("setup.voice.callStatus")
+                } else {
+                    VoiceSetupNote(status).accessibilityIdentifier("setup.voice.callStatus")
+                }
+            }
+        }
+        .homeListRowSurface()
+    }
+
+    static func status(_ call: VoiceSetupCall) -> String? {
+        if call.heard { return "Heard: the agent answered" }
+        switch call.state {
+        case .idle: return nil
+        case .connecting: return "Connecting…"
+        case .live: return "Live: say hello"
+        case .failed(let message): return message
+        case .ended: return "Ended before the agent spoke"
+        }
+    }
+}
