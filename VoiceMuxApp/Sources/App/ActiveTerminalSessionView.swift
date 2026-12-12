@@ -73,6 +73,7 @@ struct ActiveTerminalSessionView: View {
                 screen(model.terminalScreenAdapter)
             }
         }
+        .onAppear(perform: registerPreviewOpener)
         .sheet(isPresented: previewSheetBinding) {
             TerminalPreviewView(
                 session: previewSession,
@@ -116,6 +117,24 @@ struct ActiveTerminalSessionView: View {
             onReconnectedScreenDrawn: onReconnectedScreenDrawn,
             onTextPinch: onTextPinch
         )
+    }
+
+    /// The voice agent's `open_link` opens this drawer as a tap does. The model is held weakly, so the registry
+    /// doesn't keep a closed terminal.
+    private func registerPreviewOpener() {
+        switch entry.runtime {
+        case .tmux(let model):
+            TerminalPreviewOpeners.register({ [previewSession, weak model] surfaceID, candidate in
+                guard let model, previewSession.canOpenPreview else { return false }
+                previewSession.open(
+                    candidate,
+                    resolvingPathWith: TerminalRuntime.tmux(model).terminalPreviewPathResolver(
+                        for: candidate, from: surfaceID
+                    )
+                )
+                return true
+            }, for: model)
+        }
     }
 
     /// A preview resolves a relative path in the directory of the pane it was printed in.

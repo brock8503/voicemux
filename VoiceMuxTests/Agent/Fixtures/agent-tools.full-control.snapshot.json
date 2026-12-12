@@ -519,6 +519,42 @@
     "type" : "client"
   },
   {
+    "description" : "Lists the links in the focused pane's recent output: web addresses, local addresses such as localhost:3000, and file paths, newest first, numbered from 1 (at most 20). Use before open_link when unsure which link the user means.",
+    "expects_response" : true,
+    "name" : "list_links",
+    "parameters" : {
+      "properties" : {
+        "pane" : {
+          "description" : "Pane id such as %3. Defaults to the focused pane.",
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Opens a link from the focused pane's output in the preview drawer, as the user's tap on it would; never Safari. link is a number from list_links or text that's part of the link; with no link, opens the newest one. Call list_links when unsure which. You drop to the pill so the preview shows.",
+    "expects_response" : true,
+    "name" : "open_link",
+    "parameters" : {
+      "properties" : {
+        "link" : {
+          "description" : "A number from list_links, or text that's part of the link.",
+          "type" : "string"
+        },
+        "pane" : {
+          "description" : "Pane id such as %3. Defaults to the focused pane.",
+          "type" : "string"
+        }
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
     "description" : "Searches what the user and you said and did in earlier conversations on this phone over the last 7 days (secrets scrubbed) for keywords; returns the best matches, each with when, the server and session, who spoke or which tool ran, and the words. Use when the user refers to something from before (\"like yesterday\", \"that deploy\", \"what did we change in the api\") that the memory at the start of this conversation doesn't cover.",
     "expects_response" : true,
     "name" : "recall_history",

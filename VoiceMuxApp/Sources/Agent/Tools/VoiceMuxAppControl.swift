@@ -47,7 +47,7 @@ import GhosttyKit
         "The connection dropped while the command was running. It keeps running in tmux: read the pane once the session reconnects."
     )
 
-    private weak var model: VoiceMuxRootModel?
+    weak var model: VoiceMuxRootModel?
     private let waiting: Waiting
     private let loadShortcuts: @MainActor () async throws -> [Shortcut]
     /// The time open_session's waits are measured by; tests move it on.
@@ -351,7 +351,7 @@ import GhosttyKit
 
     /// The last `lines` lines of `paneID`, read from `session` itself. `whileRunning` says a command
     /// is running there, so a session that went away is reported as closing under it.
-    private func capture(
+    func capture(
         _ paneID: TmuxPaneID,
         lines: Int,
         in session: TmuxTerminalSession,

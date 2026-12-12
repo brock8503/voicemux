@@ -8,19 +8,20 @@ final class VoiceMuxToolCatalogTests: XCTestCase {
         "open_session": .navigate, "switch_session": .navigate, "focus_window": .navigate,
         "focus_pane": .navigate, "zoom_pane": .navigate, "go_home": .navigate,
         "set_agent_view": .navigate, "end_conversation": .navigate, "scroll_terminal": .navigate,
+        "list_links": .navigate, "open_link": .navigate,
         "type_text": .act, "send_keys": .act, "run_command": .act, "new_window": .act,
         "split_pane": .act, "rename_window": .act, "run_shortcut": .act, "update_settings": .act,
         "close_pane": .destructive, "close_window": .destructive, "kill_session": .destructive,
         "disconnect": .destructive, "tmux": .destructive,
     ]
 
-    func testCatalogHasExactly28ToolsWithFullControl() {
-        XCTAssertEqual(VoiceMuxToolCatalog.all(fullControl: true).count, 28)
+    func testCatalogHasExactly30ToolsWithFullControl() {
+        XCTAssertEqual(VoiceMuxToolCatalog.all(fullControl: true).count, 30)
     }
 
     func testTmuxToolHiddenWithoutFullControl() {
         let names = VoiceMuxToolCatalog.all(fullControl: false).map(\.name)
-        XCTAssertEqual(names.count, 27)
+        XCTAssertEqual(names.count, 29)
         XCTAssertFalse(names.contains("tmux"))
     }
 
@@ -151,7 +152,7 @@ final class VoiceMuxToolCatalogTests: XCTestCase {
         XCTAssertEqual(Set(tools.filter(\.needsTerminal).map(\.name)), [
             "switch_session", "read_pane", "focus_window", "focus_pane", "zoom_pane", "type_text", "send_keys",
             "run_command", "new_window", "split_pane", "rename_window", "run_shortcut", "close_pane",
-            "close_window", "tmux", "scroll_terminal"
+            "close_window", "tmux", "scroll_terminal", "list_links", "open_link"
         ])
     }
 

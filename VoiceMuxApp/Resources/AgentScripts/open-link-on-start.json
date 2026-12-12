@@ -1,0 +1,11 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"delay","ms":2500},
+    {"type":"agent","text":"Here's our conversation.","final":true},
+    {"type":"toolCall","id":"view-half","name":"set_agent_view","arguments":{"view":"half"}},
+    {"type":"delay","ms":3000},
+    {"type":"agent","text":"Opening the newest link.","final":true},
+    {"type":"toolCall","id":"open-newest","name":"open_link","arguments":{}}
+  ]}
+]}
