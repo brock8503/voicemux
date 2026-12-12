@@ -6322,6 +6322,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         var lastScreenshot: XCUIScreenshot?
         var lastStats: (distinctColors: Int, nonBackgroundPixels: Int)?
         var lastDifference: Int?
+        var comparedWith: XCUIScreenshot?
 
         while Date() < deadline {
             let screenshot = XCUIScreen.main.screenshot()
@@ -6335,6 +6336,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
             if let previous {
                 lastDifference = liveTerminalPixelDifference(before: previous, after: screenshot)
+                comparedWith = previous
             }
 
             if
@@ -6355,10 +6357,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         if let lastScreenshot {
-            let attachment = XCTAttachment(screenshot: lastScreenshot)
-            attachment.name = attachmentName
-            attachment.lifetime = .keepAlways
-            add(attachment)
+            LiveTerminalSettleFailure.attachments(previous: comparedWith, last: lastScreenshot, name: attachmentName)
+                .forEach(add)
         }
 
         let statsSummary = lastStats.map {
