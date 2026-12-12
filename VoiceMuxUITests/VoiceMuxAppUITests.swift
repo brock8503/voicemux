@@ -2655,13 +2655,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalInputReady(timeout: 10)
         let title = app.buttons["terminal.navigation.title"]
         XCTAssertTrue(title.waitForExistence(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
         // From the screen's top edge to the top bar's bottom: only rows above tmux's grid draw there.
         let bars = CGRect(x: app.frame.minX, y: app.frame.minY, width: app.frame.width,
                           height: max(1, title.frame.maxY + 4 - app.frame.minY))
         // The three rows just below the top bar, where tmux's first rows belong.
         let firstRows = CGRect(x: app.frame.minX, y: title.frame.maxY + 6, width: app.frame.width, height: 60)
-        let fresh = XCUIScreen.main.screenshot()
+        let fresh = screenshot(whenDrawnIn: firstRows, appFrame: app.frame, timeout: 15) // a login shell can be slow
         attach(fresh, named: "after-fresh-session")
         let freshRows = try XCTUnwrap(stripPixelStats(fresh, firstRows))
         XCTAssertGreaterThan(freshRows.distinctColors, 10, "A fresh prompt should be in view below the top bar. \(freshRows)")
@@ -2669,7 +2668,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
         continuePastKeyboardTutorial()
-        sendTerminalCommand("seq -f 'TOPHIST%06g' 1 300; clear; echo TOPROW-1; echo TOPROW-2")
+        let history = "seq 1 300 | awk '{ printf \"%s TOPHIST%06d\\n\", substr(\"" + String(repeating: "#", count: 31)
+            + "\", 1, $1 * 7 % 31 + 1), $1 }'"
+        sendTerminalCommand("\(history); clear; echo TOPROW-1; echo TOPROW-2")
         recordLiveTmuxPaneCaptureExpectation(sessionName: sessionName, paneIndex: 1, marker: "TOPROW-2")
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         if isSoftwareKeyboardOnScreen(app.keyboards.firstMatch) { app.buttons["terminal.keyboard"].tap() }
@@ -2678,7 +2679,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let cleared = XCUIScreen.main.screenshot()
         attach(cleared, named: "after-clear")
         let clearedRows = try XCTUnwrap(stripPixelStats(cleared, firstRows))
-        let clearedBars = try XCTUnwrap(stripPixelStats(cleared, bars))
         XCTAssertGreaterThan(clearedRows.distinctColors, 10, "Cleared rows should be in view below the top bar. \(clearedRows)")
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
@@ -2687,12 +2687,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         let scrolled = XCUIScreen.main.screenshot()
         attach(scrolled, named: "after-scrolled")
-        let scrolledBars = try XCTUnwrap(stripPixelStats(scrolled, bars))
-        // The bars and the edge fade tint the strip either way; history text adds its many anti-aliased shades.
-        XCTAssertGreaterThan(
-            scrolledBars.nonBackgroundPixels, clearedBars.nonBackgroundPixels,
-            "Scrolled-back history should draw under the top bar. cleared=\(clearedBars) scrolled=\(scrolledBars)"
-        )
+        // History draws under the bars at rest too, so scrolled back the rows there change; each row's run of # makes
+        // that most of their text, whatever colours the server paints. Only the clock changes otherwise.
+        let moved = try XCTUnwrap(changedShare(from: cleared, to: scrolled, in: bars, appFrame: app.frame))
+        print("TOPOVERSCAN changed share under the bars: \(moved)")
+        XCTAssertGreaterThan(moved, 0.02, "Scrolled-back history should draw under the top bar: \(moved) of it changed")
     }
 
     private func attach(_ screenshot: XCUIScreenshot, named name: String) {
