@@ -6,6 +6,8 @@ struct VoiceSyncSections: View {
     let focus: FocusState<VoiceField?>.Binding
     let number: Int
     let rowID: Int
+    /// Says so in its header, on the checklist, where Continue doesn't wait for it.
+    var isOptional = false
 
     var body: some View {
         Section {
@@ -27,7 +29,10 @@ struct VoiceSyncSections: View {
                 .disabled(!step.canPlanSync)
             }
         } header: {
-            VoiceStepHeader(number: number, title: "Give the agent its tools", done: step.isRowDone(4), rowID: rowID)
+            VoiceStepHeader(
+                number: number, title: "Give the agent its tools" + (isOptional ? " · Optional" : ""),
+                done: step.isRowDone(4), rowID: rowID
+            )
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
                 VoiceSetupNote(

@@ -95,8 +95,9 @@ private struct VoiceChecklistPage: View {
                 ),
                 returnGoesToKey: true
             )
-            VoiceSyncSections(step: step, focus: $focused, number: 4, rowID: 4)
-            VoiceCallSection(step: step, call: step.call, number: 5, rowID: 5)
+            // The call first: it needs no API key, and shows the agent works before the key is asked for.
+            VoiceCallSection(step: step, call: step.call, number: 4, rowID: 5)
+            VoiceSyncSections(step: step, focus: $focused, number: 5, rowID: 4, isOptional: true)
         }
     }
 }
@@ -160,11 +161,11 @@ private struct VoiceToolsPage: View {
     var body: some View {
         VoiceSetupForm(
             systemImage: "wrench.and.screwdriver",
-            title: "Give it its tools, then say hello",
+            title: "Say hello, then add its tools",
             subtitle: "Both are optional, and you can come back to them from Settings."
         ) {
-            VoiceSyncSections(step: step, focus: $focused, number: 1, rowID: 4)
-            VoiceCallSection(step: step, call: step.call, number: 2, rowID: 5)
+            VoiceCallSection(step: step, call: step.call, number: 1, rowID: 5)
+            VoiceSyncSections(step: step, focus: $focused, number: 2, rowID: 4)
         }
     }
 }

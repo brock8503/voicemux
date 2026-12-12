@@ -80,9 +80,13 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         assertRow(3, "done")
 
         typeKey()
-        app.buttons["setup.voice.sync"].tap()
+        let sync = app.buttons["setup.voice.sync"]
+        reveal(sync)
+        sync.tap()
+        // The plan comes in below the page's bottom edge, where the Form makes no rows until it is scrolled to.
         let apply = app.buttons["setup.voice.applySync"]
-        XCTAssertTrue(apply.waitForExistence(timeout: 5), "no plan to apply")
+        _ = apply.waitForExistence(timeout: 2)
+        reveal(apply)
         let named = element("setup.voice.syncPlan").label
         XCTAssertEqual(named, "For the agent “VoiceMux”:", "the plan doesn't name the agent")
         let line = element("setup.voice.syncPlan.line")
