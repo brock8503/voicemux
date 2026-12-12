@@ -6131,8 +6131,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         if let tmuxExecutablePath = configuration.tmuxExecutablePath {
             app.launchEnvironment["VOICEMUX_DEBUG_TMUX_EXECUTABLE_PATH"] = tmuxExecutablePath
         }
-        // XCTest records the launch environment in the result bundle, so the
-        // app reads the password or private key from the file itself.
+        // XCTest records the launch environment, so the app reads the password or private key from the file itself.
         app.launchEnvironment["VOICEMUX_DEBUG_CREDENTIALS_FILE"] = configurationPath
         app.launchEnvironment["VOICEMUX_DEBUG_TMUX_SESSION"] = sessionName
         app.launchEnvironment["VOICEMUX_DEBUG_EPHEMERAL_STORAGE"] = "1"
@@ -6144,6 +6143,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             app.launchEnvironment["GHOSTTY_TRACE_SURFACE_INIT"] = "1"
         }
         forwardTraceEnvironment()
+        app.launchArguments += LiveSSHLaunch.skipsFirstRun
         launchedLiveSSHApp = true
         app.launch()
     }
