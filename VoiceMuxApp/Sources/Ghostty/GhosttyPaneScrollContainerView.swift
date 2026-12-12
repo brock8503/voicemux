@@ -903,15 +903,17 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private let contentView = UIView()
     private let rendererRecoveryImageView = UIImageView()
     /// The pane's last good frame, over its terminal while a full redraw settles. Drawn at its own size from the
-    /// top left, so a frame from before a resize keeps its glyphs' size.
-    private let redrawSettleImageView = UIImageView()
+    /// top left, so a frame from before a resize keeps its glyphs' size; a resize's, placed in it (`placeHeldPicture`).
+    let redrawSettleImageView = UIImageView()
+    let redrawSettlePictureLayer = CALayer()
+    var heldPictureRows: GhosttyHeldPictureRows?
 
     /// The viewport borrows the one retained pane surface it currently shows.
     /// `TmuxTerminalSession` owns that surface independently of UIKit attachment.
     private var surface: GhosttyManagedSurface?
     /// A new frame of the surface is on screen, called once the pane has laid itself out for it.
     var onRendererFrame: (() -> Void)?
-    private var displayScale: CGFloat = max(UIScreen.main.scale, 1)
+    private(set) var displayScale: CGFloat = max(UIScreen.main.scale, 1)
     private var isApplyingProgrammaticUpdate = false
     private var lastAppliedScrollRoute: GhosttySurfaceScrollRoute?
     private var isUserViewportScrolling = false
@@ -923,7 +925,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// The part of the pane the keyboard, the composer or the agent's bar covers at its foot, and the pane's visible
     /// height that it covers the bottom of (`GhosttyPaneScrollGeometry.paneCover`), set by the viewport.
     private(set) var coverHeight: CGFloat = 0
-    private var coverVisibleHeight: CGFloat = 0
+    private(set) var coverVisibleHeight: CGFloat = 0
     private var coverHiddenTop: CGFloat = 0
     /// When the screen's cover last changed, for the slide's log line.
     private var coverChangedAt: TimeInterval = 0
@@ -1117,7 +1119,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard !isActiveViewportScrollInteraction else { return }
         let previousSlide = slide
         let traveled = updateGridTravel()
-        guard updateSlide() || traveled else { return }
+        guard updateSlide() || traveled else { return placeResizedHeldPictureForCover() }
         synchronizeSlide(from: previousSlide)
     }
 
@@ -1167,7 +1169,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             + "screenWidth=\(points(convert(bounds, to: nil).width));"
             + "cursorScreenBottom=\(points(cursorScreenBottom(rows?.cursorBottom)));"
             + "cursorX=\(points(cursorScreenX()));"
-            + "heldY=\(points(surface?.redrawSettleFrame == nil ? -1 : redrawSettleImageView.frame.minY))"
+            + testingHeldDescription
     }
 
     /// For UI tests: the cursor cell's left edge on the screen, through any pan or scale; -1 with no cursor shown.
@@ -1465,39 +1467,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         redrawSettleImageView.isUserInteractionEnabled = false
         redrawSettleImageView.isHidden = true
         redrawSettleImageView.accessibilityIdentifier = "terminal.redraw.settle"
+        redrawSettleImageView.layer.addSublayer(redrawSettlePictureLayer)
         addSubview(redrawSettleImageView)
-    }
-
-    /// Shows the held frame at once, and crossfades it out to the live terminal when the redraw settles; a frame a
-    /// held place's search placed is cut away instead, as a crossfade would show two scroll positions at once.
-    private func synchronizeRedrawSettle() {
-        guard let frame = surface?.redrawSettleFrame else {
-            if surface?.redrawSettleEndsWithCut == true {
-                // Only the crossfade: a slide moving the picture with the keyboard goes on.
-                redrawSettleImageView.layer.removeAnimation(forKey: "opacity")
-                redrawSettleImageView.alpha = 0
-                redrawSettleImageView.isHidden = true
-                redrawSettleImageView.image = nil
-                return
-            }
-            guard !redrawSettleImageView.isHidden, redrawSettleImageView.alpha == 1 else { return }
-            UIView.animate(
-                withDuration: surface?.redrawSettleReleaseFade ?? GhosttyRedrawSettle.releaseFade,
-                delay: 0,
-                options: [.beginFromCurrentState, .allowUserInteraction, .curveEaseOut]
-            ) {
-                self.redrawSettleImageView.alpha = 0
-            } completion: { _ in
-                guard self.redrawSettleImageView.alpha == 0 else { return }
-                self.redrawSettleImageView.isHidden = true
-                self.redrawSettleImageView.image = nil
-            }
-            return
-        }
-        redrawSettleImageView.layer.removeAnimation(forKey: "opacity")
-        redrawSettleImageView.image = UIImage(cgImage: frame, scale: displayScale, orientation: .up)
-        redrawSettleImageView.alpha = 1
-        redrawSettleImageView.isHidden = false
     }
 
     private func synchronizeRendererRecovery() {
@@ -1656,7 +1627,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// arriving (`GhosttyManagedSurface.redrawSettleFrameRise`).
     private(set) var surfaceRise: CGFloat = 0
 
-    private func pinSurfaceToVisibleBounds() {
+    func pinSurfaceToVisibleBounds() {
         guard let surface else { return }
         guard let viewportSize = GhosttyPaneScrollGeometry.displayViewportSize(for: bounds) else { return }
 
@@ -1704,7 +1675,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let held = surface.redrawSettleFrameRise.map {
             GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: viewportSize, lift: lift + $0)
         } ?? shown
-        if redrawSettleImageView.frame != held { redrawSettleImageView.frame = held }
+        placeHeldPicture(surface: surface, viewportSize: viewportSize, lift: lift, held: held)
         if rendererRecoveryImageView.frame != shown { rendererRecoveryImageView.frame = shown }
         let origin = CGPoint(x: scrollView.contentOffset.x, y: surfaceTop - lift)
         let frame = CGRect(origin: origin, size: viewportSize)
@@ -1743,7 +1714,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     // MARK: Tall grid
 
     /// The scroll view's height: the pane's, or its part above the screen's bottom edge with the tall screen.
-    private var scrollWindowHeight: CGFloat { tallWindowHeight ?? bounds.height }
+    var scrollWindowHeight: CGFloat { tallWindowHeight ?? bounds.height }
 
     /// The window the pane's place on the screen gives it now (`GhosttyPaneScrollGeometry.scrollWindowHeight`). Only
     /// the tall screen's panes run past the screen's bottom edge, so with it off the window is the pane. The flag is
@@ -1818,10 +1789,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard let surface else { return false }
         guard tallWindowHeight != nil else {
             // Back from the tall screen (a factor of 1): nothing travels. Off screen the window isn't measured, and a
-            // travel a reconnect carried in stays for it.
+            // travel a reconnect carried in stays for it, and under a held frame it stays until the hold ends.
             guard window != nil, surface.gridScroll.travelRows > 0 || surface.gridScroll.restRows != nil
             else { return false }
-            return surface.updateGridScroll { $0.stopTraveling() }
+            return surface.updateGridScroll { $0.leaveTallScreen() }
         }
         // A full-screen program's screen, until the client's rows for it arrive, is shown from its top too, from its
         // first frame.
@@ -2087,7 +2058,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     /// The rows of the frame on screen, in points; nil before the first frame or when they can't be read, which
     /// leaves the slide as it is.
-    private func currentFrameRows() -> GhosttyFrameRows? {
+    func currentFrameRows() -> GhosttyFrameRows? {
         guard let layer = observedRendererLayer, layer.contents != nil else { return nil }
         let value = layer.value(forKey: GhosttyFrameRows.layerKey)
         guard let data = value as? Data else {
