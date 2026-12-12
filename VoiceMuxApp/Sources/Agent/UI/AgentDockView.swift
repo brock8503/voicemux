@@ -141,7 +141,7 @@ struct AgentDockView: View {
 
     private func collapsedToolbar(_ summary: AgentDockSummary) -> some View {
         AgentIdleToolbar(
-            session: session,
+            session: session, isFolded: true,
             identifier: "agent.dock.collapsed", textIdentifier: "agent.dock", voiceIdentifier: "agent.dock.voice",
             onText: { activate(summary) },
             onVoice: {
