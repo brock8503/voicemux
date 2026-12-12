@@ -39,6 +39,8 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     var pausedPanes: Set<UInt64> = []
     /// The lost picture's pane has been captured once, which starts the race (`racesPictureRestore`).
     private var pictureRaceStarted = false
+    /// The held picture's pane's captures so far: its upload starts once they stop (`SimulatedTmuxServer.pictureHeld`).
+    var heldPictureCaptures = 0
     /// With `Redraw.recaptureDelay`, the lines sent so far, answered one after another, so a held capture holds the
     /// replies after it as tmux's command queue does; `answeringLine` counts them, for the last to clear it.
     private var answering: Task<Void, Never>?
@@ -104,6 +106,10 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
            let pane = server.windows.first?.panes.first, line.contains("-t %\(pane)") {
             pictureRaceStarted = true
             startPictureRace(pane: pane)
+        }
+        if server.pictureHeld != nil, !server.picturePrinted, line.contains("capture-pane"),
+           let pane = server.windows.first?.panes.first, line.contains("-t %\(pane)") {
+            startHeldPictureOnceSettled()
         }
         yield(echoes)
         // A recapture, or the client asking tmux to go on, ends a pause.
@@ -292,6 +298,13 @@ struct SimulatedTmuxServer: Sendable {
     /// seconds): until then they keep their own, or with `VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY=1` only their
     /// height, so a pane hydrates at a size other than the client's and changes it late.
     var lateClientSize: Duration?
+    /// A slow link holds the picture's last chunk this long (`VOICEMUX_UI_TEST_TMUX_PICTURE_HELD`, in seconds), which
+    /// tmux drops when the client's `pause-after` age is shorter (`startHeldPicture`).
+    var pictureHeld: Duration?
+    /// The held picture's placeholders are printed, so a capture finds them.
+    var picturePrinted = false
+    /// The age the client last asked tmux to pause a pane at (`refresh-client -f pause-after=<s>`).
+    var pauseAfter: Duration?
 
     /// The server's pid and session (`$42`, as `greeting` names it).
     static let identity = TmuxServerIdentity(serverPID: 4242, sessionID: 42, sessionCreated: 1_765_000_000)

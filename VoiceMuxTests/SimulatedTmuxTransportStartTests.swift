@@ -14,7 +14,7 @@ final class SimulatedTmuxTransportStartTests: XCTestCase {
 
     /// The transport's output from its start, each piece with how long after the start it came, until `done` holds
     /// for all of it or `limit` passes. `command`, if any, is sent once the transport has started.
-    private static func output(
+    static func output(
         of transport: SimulatedTmuxControlTransport, sending command: String? = nil, limit: Duration = .seconds(8),
         until done: @escaping (String) -> Bool
     ) async throws -> [(at: Duration, text: String)] {

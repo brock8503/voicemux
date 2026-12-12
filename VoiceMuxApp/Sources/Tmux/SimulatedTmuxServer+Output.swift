@@ -19,7 +19,7 @@ extension SimulatedTmuxServer {
         if let wrappedPath, let pane = windows.first?.panes.first {
             return "%output %\(pane) " + wrappedPathOutput(wrappedPath) + "\n"
         }
-        if let lostPictureID, let pane = windows.first?.panes.first {
+        if let lostPictureID, pictureHeld == nil, let pane = windows.first?.panes.first {
             // Three rows of twelve placeholders in the picture's colour, under a prompt line. With scrollback, that
             // many numbered lines come before it and twelve after, so the picture sits mid-screen with history above.
             let row = "\\033[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\\033[39m\\015\\012"

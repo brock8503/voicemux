@@ -45,6 +45,16 @@ extension SimulatedTmuxServer {
         return ("", pauseOrContinue(command.words))
     }
 
+    /// `refresh-client -f pause-after=<s>`: the age tmux pauses a pane at once the client's that far behind on it.
+    mutating func refreshClientFlags(_ command: Command) -> Reply? {
+        guard let flag = command.words.firstIndex(of: "-f"), flag + 1 < command.words.count else { return nil }
+        let prefix = "pause-after="
+        let value = command.words[flag + 1]
+        guard value.hasPrefix(prefix), let seconds = Int(value.dropFirst(prefix.count)) else { return nil }
+        pauseAfter = .seconds(seconds)
+        return ("", "")
+    }
+
     // MARK: Options and environment
 
     func setGlobalEnvironment(_ command: Command) -> Reply? {

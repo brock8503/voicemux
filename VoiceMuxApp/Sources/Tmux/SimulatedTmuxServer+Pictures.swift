@@ -26,16 +26,22 @@ extension SimulatedTmuxServer {
     }
 
     /// Picture `id`'s upload in two chunks, each its own passthrough as `kitty-img` sends them, escaped for
-    /// `%output`: between them the pane is mid-upload.
-    static func pictureUploadInTwo(id: UInt8) -> (first: String, last: String) {
+    /// `%output`: between them the pane is mid-upload. `placed`, it's 12 cells by 3, as `pictureUpload`'s is.
+    static func pictureUploadInTwo(id: UInt8, placed: Bool = false) -> (first: String, last: String) {
         let half = picturePNG.count / 8 * 4
         func passthrough(_ command: String) -> String {
             controlEscaped("\u{1b}Ptmux;\u{1b}\u{1b}_G" + command + "\u{1b}\u{1b}\\\u{1b}\\")
         }
         return (
-            passthrough("a=T,U=1,q=2,f=100,i=\(id),m=1;" + picturePNG.prefix(half)),
+            passthrough("a=T,U=1,q=2,f=100,i=\(id)\(placed ? ",c=12,r=3" : ""),m=1;" + picturePNG.prefix(half)),
             passthrough("m=0;" + picturePNG.dropFirst(half))
         )
+    }
+
+    /// Picture `id`'s three rows of twelve placeholders, in its colour, escaped for `%output`.
+    static func picturePlaceholderRows(id: UInt8) -> String {
+        let row = "\\033[38;5;\(id)m" + String(repeating: "\u{10EEEE}", count: 12) + "\\033[39m\\015\\012"
+        return String(repeating: row, count: 3)
     }
 
     /// `text` as tmux writes a pane's output in `%output`: control bytes and backslashes as octal escapes.

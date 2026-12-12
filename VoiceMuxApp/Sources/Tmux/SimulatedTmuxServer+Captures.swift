@@ -37,7 +37,7 @@ extension SimulatedTmuxServer {
 
     /// The pane's printed lines as rows of the windows' width, as tmux wraps them. The first pane of a server with
     /// a lost picture holds that picture's placeholder rows among them, in its colour, as `capture-pane -e` gives
-    /// them: tmux keeps the placeholder text but never the upload.
+    /// them: tmux keeps the placeholder text but never the upload. A held picture's are there once printed.
     func printedRows(of pane: UInt64) -> [String] {
         let wrapped = { (text: String) -> [String] in
             let characters = Array(text)
@@ -47,7 +47,9 @@ extension SimulatedTmuxServer {
         }
         let numbered = (1..<lineCount(of: pane) + 1).flatMap { wrapped(line($0, of: pane)) }
             + (liveRegions[pane] ?? [])
-        guard let lostPictureID, pane == windows.first?.panes.first else { return numbered }
+        guard let lostPictureID, pictureHeld == nil || picturePrinted, pane == windows.first?.panes.first else {
+            return numbered
+        }
         let picture = "\u{1b}[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\u{1b}[39m"
         return numbered + ["$ kitty-img photo.png"] + Array(repeating: picture, count: 3)
             + (1...12).flatMap { wrapped("after \($0)") }

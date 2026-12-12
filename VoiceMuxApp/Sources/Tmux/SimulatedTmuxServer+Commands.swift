@@ -45,7 +45,9 @@ extension SimulatedTmuxServer {
             { $0.listPaneTitles($1) }, { $0.listPaneMetadata($1) }, { $0.listAlternateScreens($1) },
             { $0.listPanes($1) }
         ],
-        "refresh-client": [{ $0.refreshClientSize($1) }, { $0.refreshClientPauses($1) }],
+        "refresh-client": [
+            { $0.refreshClientSize($1) }, { $0.refreshClientPauses($1) }, { $0.refreshClientFlags($1) }
+        ],
         "capture-pane": [{ $0.captureRulers($1) }, { $0.capturePane($1) }],
         "new-window": [{ $0.newNamedWindow($1) }],
         "select-window": [{ $0.selectTargetWindow($1) }],

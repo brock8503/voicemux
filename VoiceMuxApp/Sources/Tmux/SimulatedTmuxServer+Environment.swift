@@ -78,6 +78,7 @@ extension SimulatedTmuxServer {
             uploadsPicture = true
             uploadsTallPicture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_TALL"] == "1"
             interleavesPictureFrame = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_INTERLEAVED"] == "1"
+            pictureHeld = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_HELD"].flatMap(Double.init).map { .seconds($0) }
         }
     }
 
