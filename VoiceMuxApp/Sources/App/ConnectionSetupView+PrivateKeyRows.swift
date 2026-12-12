@@ -101,7 +101,7 @@ extension ConnectionSetupView {
                     PrivateKeyActionOutcome(
                         message: message,
                         systemImage: "checkmark",
-                        style: AnyShapeStyle(.secondary),
+                        style: AnyShapeStyle(VoiceMuxAppPalette.sectionHeader),
                         accessibilityIdentifier: "connection.private-key.copy-status"
                     )
                 }
@@ -272,7 +272,7 @@ extension ConnectionSetupView {
                 HStack(spacing: 12) {
                     Image(systemName: systemImage)
                         .font(VoiceMuxFont.font(.body, weight: .semibold))
-                        .foregroundStyle(isDestructive ? Color.red : Color.secondary)
+                        .foregroundStyle(VoiceMuxAppPalette.secondary(when: !isDestructive, else: Color.red))
                         .frame(width: 22)
 
                     Text(title)

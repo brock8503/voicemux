@@ -51,7 +51,7 @@ struct SetupDonePage: View {
                     HStack(spacing: 12) {
                         Image(systemName: row.isDone ? "checkmark.circle.fill" : "minus.circle.fill")
                             .font(.system(size: 22))
-                            .foregroundStyle(row.isDone ? AnyShapeStyle(.green) : AnyShapeStyle(.secondary))
+                            .foregroundStyle(VoiceMuxAppPalette.secondary(when: !row.isDone, else: Color.green))
                             .accessibilityHidden(true)
                         Text(row.text)
                             .font(VoiceMuxFont.font(.body))

@@ -216,7 +216,7 @@ private struct TourComposerDemo: View {
             HStack(spacing: 8) {
                 Text(draft.isEmpty ? "Message" : draft)
                     .font(VoiceMuxFont.subheadline)
-                    .foregroundStyle(draft.isEmpty ? AnyShapeStyle(.secondary) : AnyShapeStyle(.primary))
+                    .foregroundStyle(VoiceMuxAppPalette.secondary(when: draft.isEmpty, else: Color.primary))
                     .lineLimit(1)
                     .frame(maxWidth: .infinity, alignment: .leading)
                 Button(action: send) {

@@ -224,7 +224,7 @@ private struct TmuxInputItemRow: View {
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                 .padding(.horizontal, 6)
                 .padding(.vertical, 2)
-                .overlay(Capsule().stroke(Color.secondary.opacity(0.5), lineWidth: 1))
+                .overlay(Capsule().stroke(VoiceMuxAppPalette.sectionHeader.opacity(0.5), lineWidth: 1))
         }
         .accessibilityElement(children: .combine)
     }

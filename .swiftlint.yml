@@ -47,7 +47,7 @@ custom_rules:
   settings_secondary_ink:
     name: "Settings secondary ink"
     message: "Use VoiceMuxAppPalette.sectionHeader (or .secondary(when:)) for secondary text outside the terminal"
-    regex: 'foregroundStyle\(\.secondary\)|GhosttySheetPalette\.secondary\b'
+    regex: 'foregroundStyle\(\.secondary\)|GhosttySheetPalette\.secondary\b|Color\.secondary\b|AnyShapeStyle\(\.secondary\)'
     included: 'VoiceMuxApp/Sources/.*\.swift'
     excluded:
       - 'Agent/Debug/AgentWidgetReferenceOverlay\.swift'
@@ -57,8 +57,11 @@ custom_rules:
       - 'Ghostty/GhosttyAttachmentPreviewSheet\.swift'
       - 'Ghostty/GhosttyAttachmentPreviewStyle\.swift'
       - 'Ghostty/GhosttyKeyboardChrome\.swift'
+      - 'Ghostty/GhosttyScrollToBottomButton\.swift'
       - 'Ghostty/GhosttySurfaceStatusOverlay\.swift'
       - 'Ghostty/GhosttyTerminalImagePreview\.swift'
+      - 'Ghostty/ShortcutPalette\.swift'
+      - 'Ghostty/TerminalSelectionSheetStyle\.swift'
       - 'Preview/TerminalPreviewDrawer\.swift'
       - 'Preview/TerminalPreviewView\.swift'
       - 'Preview/TerminalPreviewWebView\.swift'

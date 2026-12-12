@@ -112,7 +112,7 @@ struct ConnectionActionRowLabel: View {
     let outcome: ConnectionActionOutcome?
 
     var body: some View {
-        let style = outcome?.style ?? AnyShapeStyle(.secondary)
+        let style = outcome?.style ?? AnyShapeStyle(VoiceMuxAppPalette.sectionHeader)
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: outcome?.systemImage ?? systemImage)
                 .font(VoiceMuxFont.font(.body, weight: .semibold))
