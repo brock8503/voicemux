@@ -96,20 +96,13 @@ extension ConnectionLibraryView {
         }
     }
 
-    func serversSection(
-        sessionProjection: SessionSwitcherProjection
-    ) -> some View {
+    var serversSection: some View {
         Section {
             ForEach(snapshot.servers) { server in
                 let workspaces = visibleWorkspaces(for: server.id)
                 let latest = workspaces.first
 
-                NavigationLink {
-                    serverDetail(
-                        for: server,
-                        availableSessions: sessionProjection.availableSessions(on: server.id)
-                    )
-                } label: {
+                NavigationLink(value: HomeRoute.server(server.id)) {
                     ServerLibraryRow(
                         server: server,
                         sessionCount: SessionReconciliation.awaitsFirstList(on: server.id, discoveries: discoveries)

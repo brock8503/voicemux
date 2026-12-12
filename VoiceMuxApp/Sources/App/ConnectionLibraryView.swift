@@ -93,7 +93,7 @@ struct ConnectionLibraryView: View {
                     Group {
                         activeSessionsSection
                         recentSessionsSection
-                        serversSection(sessionProjection: sessionProjection)
+                        serversSection
                     }
                     .listSectionSeparator(.hidden, edges: .top)
                 }
@@ -127,12 +127,7 @@ struct ConnectionLibraryView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
             ToolbarItem(placement: .topBarLeading) {
-                NavigationLink {
-                    TerminalSettingsView(
-                        model: settingsModel,
-                        shortcutStore: shortcutStore
-                    )
-                } label: {
+                NavigationLink(value: HomeRoute.settings) {
                     Image(systemName: "gearshape")
                 }
                 .accessibilityLabel("Settings")
@@ -156,6 +151,30 @@ struct ConnectionLibraryView: View {
                 )
             }
         }
+        // Built when pushed, not with every row and the toolbar on each Home build: a page built inline reads the
+        // root model as Home's body runs, so Home ran again whenever what Settings reads changed.
+        .navigationDestination(for: HomeRoute.self) { route in
+            switch route {
+            case .server(let serverID):
+                if let server = snapshot.server(id: serverID) {
+                    serverDetail(
+                        for: server,
+                        availableSessions: sessionProjection.availableSessions(on: server.id)
+                    )
+                }
+            case .settings:
+                TerminalSettingsView(
+                    model: settingsModel,
+                    shortcutStore: shortcutStore
+                )
+            }
+        }
+    }
+
+    /// Where Home's server rows and Settings button go.
+    enum HomeRoute: Hashable {
+        case server(SavedServer.ID)
+        case settings
     }
 
     private var presentedServerIsActive: Binding<Bool> {
