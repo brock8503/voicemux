@@ -80,6 +80,9 @@ private struct TerminalThemePreviewSurface: View {
             case .ready(let content):
                 TerminalThemePreviewContentView(content: content)
                     .id(ObjectIdentifier(content))
+                    .accessibilityElement(children: .ignore)
+                    .accessibilityLabel("Terminal preview")
+                    .accessibilityValue("\(content.viewport.columns) columns, \(content.viewport.rows) rows")
 
             case .failed:
                 Label("Preview unavailable", systemImage: "exclamationmark.triangle")

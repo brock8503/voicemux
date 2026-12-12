@@ -66,20 +66,18 @@ struct TmuxPluginSetupContent: View {
         }
     }
 
+    private var serverSelection: Binding<SavedServer.ID?> {
+        Binding(get: { step.serverID }, set: { id in if let id { step.selectServer(id) } })
+    }
+
     @ViewBuilder private var serverPicker: some View {
         if step.servers.count > 1 {
-            Menu {
+            VoiceMuxMenuPicker(title: "Server", selection: serverSelection, valueTitle: step.serverName) {
                 ForEach(step.servers) { server in
-                    Button(server.displayName) { step.selectServer(server.id) }
+                    Text(server.displayName).tag(Optional(server.id))
                 }
-            } label: {
-                HStack {
-                    Text("On \(step.serverName)")
-                    Image(systemName: "chevron.up.chevron.down").font(.footnote)
-                }
-                .font(VoiceMuxFont.font(.body, weight: .semibold))
-                .foregroundStyle(VoiceMuxAccent.fill)
             }
+            .tint(.secondary)
             .disabled(!step.canChangeServer)
             .accessibilityIdentifier("setup.tmuxPlugin.server")
         }

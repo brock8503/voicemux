@@ -107,6 +107,8 @@ final class TerminalThemePreviewContent {
     }
 
     let view: GhosttyKitSurfaceView
+    /// The grid the sample fits at the request's size and font: fewer columns as the font grows.
+    let viewport: TmuxControlViewport
 
     private let runtime: GhosttyKitRuntime
     private let producer: ghostty_terminal_producer_t
@@ -180,15 +182,14 @@ final class TerminalThemePreviewContent {
             &surfaceConfig,
             &createdSurface
         )
-        guard surfaceResult == GHOSTTY_TERMINAL_SURFACE_RESULT_OK,
-              let createdSurface
-        else {
+        guard surfaceResult == GHOSTTY_TERMINAL_SURFACE_RESULT_OK, let createdSurface else {
             ghostty_terminal_release(createdTerminal)
             ghostty_terminal_producer_free(createdProducer)
             throw CreationError.surface(surfaceResult)
         }
 
         self.runtime = runtime
+        self.viewport = viewport
         producer = createdProducer
         terminal = createdTerminal
         surface = createdSurface

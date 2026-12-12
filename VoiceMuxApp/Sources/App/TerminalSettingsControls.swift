@@ -3,30 +3,15 @@ import SwiftUI
 // Settings' terminal controls, shared with the setup wizard's pages so both draw the same rows. Each takes its
 // value and how to change it; the caller decides how a change is saved.
 
-/// The terminal theme: segmented at regular sizes; a menu at accessibility sizes, where segment labels clip. The
-/// menu is the app's own, since a menu-style Picker draws its value in the system font and tint.
+/// The terminal theme: segmented where the four names fit, else the app's menu, where segment labels would clip.
 struct TerminalThemePicker: View {
     @Binding var selection: TerminalTheme
-    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
-        if dynamicTypeSize.isAccessibilitySize {
-            VoiceMuxMenuPicker(
-                title: "Terminal theme",
-                selection: $selection,
-                valueTitle: selection.pickerTitle
-            ) {
-                options
-            }
-            .tint(.secondary)
-            .accessibilityIdentifier("settings.theme")
-        } else {
-            Picker("Terminal theme", selection: $selection) {
-                options
-            }
-            .pickerStyle(.segmented)
-            .accessibilityIdentifier("settings.theme")
+        VoiceMuxSegmentedPicker(title: "Terminal theme", selection: $selection, valueTitle: selection.pickerTitle) {
+            options
         }
+        .accessibilityIdentifier("settings.theme")
     }
 
     private var options: some View {

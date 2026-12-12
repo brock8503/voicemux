@@ -11,8 +11,6 @@ private enum ShortcutEditorPalette {
     static let sectionFill = VoiceMuxAppPalette.homeRowSurface
     static let sectionStroke = VoiceMuxAppPalette.separator
     static let separator = VoiceMuxAppPalette.separator
-    static let modeRailFill = VoiceMuxAppPalette.rowIconSurface
-    static let modeRailStroke = VoiceMuxAppPalette.separator
     static let sectionCornerRadius = GhosttyShortcutSurfacePalette.cornerRadiusLarge
 }
 
@@ -1122,38 +1120,16 @@ private struct ShortcutEditorValueRow<Accessory: View>: View {
     }
 }
 
+/// Text, Ctrl or Key: segmented, as Settings' Theme is, or a menu where the segments don't fit.
 private struct ShortcutEditorModePicker: View {
     @Binding var selection: ShortcutEditorMode
 
     var body: some View {
-        HStack(spacing: 2) {
+        VoiceMuxSegmentedPicker(title: "Action", selection: $selection, valueTitle: selection.title) {
             ForEach(ShortcutEditorMode.allCases) { mode in
-                Button {
-                    selection = mode
-                } label: {
-                    Text(mode.title)
-                        .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                        .foregroundStyle(VoiceMuxAppPalette.secondary(when: selection != mode))
-                        .frame(maxWidth: .infinity, minHeight: 32)
-                        .background(
-                            selection == mode
-                                ? GhosttyShortcutSurfacePalette.embeddedSelectedFill
-                                : Color.clear,
-                            in: Capsule()
-                        )
-                }
-                .buttonStyle(.plain)
-                .contentShape(Capsule())
-                .accessibilityAddTraits(selection == mode ? .isSelected : [])
+                Text(mode.title).tag(mode)
             }
         }
-        .padding(3)
-        .background(ShortcutEditorPalette.modeRailFill, in: Capsule())
-        .overlay {
-            Capsule()
-                .strokeBorder(ShortcutEditorPalette.modeRailStroke, lineWidth: 1)
-        }
-        .animation(.easeOut(duration: 0.14), value: selection)
     }
 }
 
