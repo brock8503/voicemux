@@ -64,6 +64,9 @@ targets:
     dependencies:
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
         embed: false
+      # iOS 26 only: weak, so the app still launches on iOS 18, where history compaction keeps turns verbatim.
+      - sdk: FoundationModels.framework
+        weak: true
       - package: Citadel
       - package: ElevenLabs
         product: ElevenLabs
