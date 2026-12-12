@@ -97,7 +97,7 @@ struct AgentDrawerView: View {
                                 font: VoiceMuxFont.font(.footnote, weight: .semibold)
                             )
                             .frame(maxWidth: .infinity, alignment: .leading)
-                            .padding(.horizontal, 16)
+                            .agentDrawerLineSurface()
                             .transition(Self.lineTransition)
                         }
                     }

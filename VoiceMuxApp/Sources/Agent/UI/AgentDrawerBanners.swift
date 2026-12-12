@@ -69,3 +69,14 @@ struct AgentMicrophoneDeniedBanner: View {
         .padding(.horizontal, 12)
     }
 }
+
+extension View {
+    /// A bare line over the drawer's transcript (the paused-for-a-call cue) on the banners' surface, so text scrolled
+    /// under the floating top bar doesn't run through it, inset from the drawer's sides as the banners are.
+    func agentDrawerLineSurface() -> some View {
+        padding(.horizontal, 10)
+            .padding(.vertical, 6)
+            .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
+            .padding(.horizontal, 12)
+    }
+}
