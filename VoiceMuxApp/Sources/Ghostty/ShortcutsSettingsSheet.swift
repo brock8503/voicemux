@@ -79,6 +79,13 @@ struct ShortcutsSettingsView: View {
                 .onMove { source, destination in
                     store.update { $0.moveCollections(from: source, to: destination) }
                 }
+                // Away while reordering, so a drag past the last row still moves it to the end.
+                if !editMode.isEditing {
+                    Button { collectionEditorRequest = .new(snapshot: store.snapshot) } label: {
+                        VoiceMuxAddRowLabel("Add Collection")
+                    }
+                    .accessibilityIdentifier("shortcuts.collections.add").shortcutSettingsListRowSurface()
+                }
             } header: {
                 VoiceMuxSectionHeader("Collections")
             }
@@ -113,15 +120,8 @@ struct ShortcutsSettingsView: View {
                 }
             }
 
-            ToolbarItemGroup(placement: .primaryAction) {
+            ToolbarItem(placement: .primaryAction) {
                 EditButton()
-
-                Button {
-                    collectionEditorRequest = .new(snapshot: store.snapshot)
-                } label: {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel("Add Collection")
             }
         }
         .environment(\.editMode, $editMode)
@@ -319,6 +319,10 @@ private struct ShortcutCollectionDetailView: View {
                         $0.moveShortcuts(in: collectionID, from: source, to: destination)
                     }
                 }
+                if !editMode.isEditing {
+                    Button(action: addShortcut) { VoiceMuxAddRowLabel("Add Shortcut") }
+                        .accessibilityIdentifier("shortcuts.shortcuts.add").shortcutSettingsListRowSurface()
+                }
             } footer: {
                 Text("Swipe to favorite, hide, or delete. Use Edit to reorder.")
                     .font(VoiceMuxFont.footnote)
@@ -351,11 +355,6 @@ private struct ShortcutCollectionDetailView: View {
         .toolbar {
             ToolbarItemGroup(placement: .primaryAction) {
                 EditButton()
-
-                Button(action: addShortcut) {
-                    Image(systemName: "plus")
-                }
-                .accessibilityLabel("Add Shortcut")
 
                 Menu {
                     Button("Rename Collection") {
@@ -420,7 +419,7 @@ private struct ShortcutSettingsEditableRow: View {
                 } label: {
                     Label(shortcut.isHidden ? "Show" : "Hide", systemImage: shortcut.isHidden ? "eye" : "eye.slash")
                 }
-                .tint(Color(uiColor: .systemIndigo))
+                .tint(VoiceMuxAccent.fill)
             }
         }
     }

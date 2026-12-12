@@ -81,6 +81,9 @@ struct ScreenshotPixels {
         return nil
     }
 
+    /// The region's fill: its most common colour, as `background` counts it. A swipe button's colour, under its glyph.
+    var mostCommonColor: [Int]? { background }
+
     /// The most common colour, red, green and blue from 0 to 255, counted in buckets of 8 a channel so one
     /// background's dithering counts as one colour.
     private var background: [Int]? {

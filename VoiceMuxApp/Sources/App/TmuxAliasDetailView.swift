@@ -145,7 +145,7 @@ struct TmuxAliasListView: View {
                 } label: {
                     Label(isHidden ? "Show" : "Hide", systemImage: isHidden ? "eye" : "eye.slash")
                 }
-                .tint(Color(uiColor: .systemIndigo))
+                .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("tmuxAliases.alias.\(alias.name).hide")
             }
         }

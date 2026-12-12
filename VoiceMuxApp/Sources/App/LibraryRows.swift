@@ -51,24 +51,41 @@ struct HomeSwipeButton: View {
     let title: String
     let systemImage: String
     var role: ButtonRole?
+    var identifier: String?
     let action: () -> Void
     @Environment(\.voicemuxAppTheme) private var theme
 
-    init(_ title: String, systemImage: String, role: ButtonRole? = nil, action: @escaping () -> Void) {
+    init(
+        _ title: String, systemImage: String, role: ButtonRole? = nil, identifier: String? = nil,
+        action: @escaping () -> Void
+    ) {
         self.title = title
         self.systemImage = systemImage
         self.role = role
+        self.identifier = identifier
         self.action = action
     }
 
+    /// A delete is the system's red, set outright: on iOS 18 the stack's accent tint would otherwise reach it.
+    /// Every other swipe is the accent.
     var body: some View {
+        if let identifier {
+            button.accessibilityIdentifier(identifier)
+        } else {
+            button
+        }
+    }
+
+    private var button: some View {
         Button(role: role, action: action) {
             Label(title, systemImage: systemImage)
                 .labelStyle(.iconOnly)
         }
-        .tint(theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill)
+        .tint(role == .destructive ? Color(uiColor: .systemRed) : accent)
         .accessibilityLabel(title)
     }
+
+    private var accent: Color { theme.map(VoiceMuxAccent.color(for:)) ?? VoiceMuxAccent.fill }
 }
 
 /// Home's row icon, as Mail's mailbox list draws one: the glyph alone, tinted with the theme's accent.

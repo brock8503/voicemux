@@ -346,14 +346,14 @@ struct SessionSwitcherView<NewSessionContent: View>: View {
         .buttonStyle(.plain)
         .sessionSwitcherListRow(accessibilityIdentifier: "terminal.sessions.active-session")
         .swipeActions(edge: .trailing, allowsFullSwipe: false) {
-            // Red, but not a destructive action: the session keeps running on its server.
+            // Not a delete, so the accent, as Home's Disconnect: the session keeps running on its server.
             Button {
                 Haptic.warning()
                 onDisconnectSession(session.id)
             } label: {
                 Label("Disconnect", systemImage: "bolt.slash")
             }
-            .tint(.red)
+            .tint(VoiceMuxAccent.fill)
             .accessibilityIdentifier("terminal.sessions.disconnect")
         }
         .accessibilityAction(named: Text("Disconnect from VoiceMux")) {

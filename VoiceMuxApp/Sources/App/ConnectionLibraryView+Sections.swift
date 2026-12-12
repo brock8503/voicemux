@@ -17,8 +17,11 @@ extension ConnectionLibraryView {
                             .accessibilityIdentifier("library.active-session.show")
                     }
                     .buttonStyle(.plain)
-                    .swipeActions(edge: .trailing) {
-                        HomeSwipeButton("Disconnect", systemImage: "xmark") {
+                    // A full swipe would disconnect: the session must be let go on purpose, with a tap.
+                    .swipeActions(edge: .trailing, allowsFullSwipe: false) {
+                        HomeSwipeButton(
+                            "Disconnect", systemImage: "xmark", identifier: "library.active-session.disconnect"
+                        ) {
                             disconnectActiveSession(session.id)
                         }
                     }

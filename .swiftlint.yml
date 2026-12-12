@@ -99,3 +99,9 @@ custom_rules:
     regex: '\b(TextField|SecureField)\('
     included: 'VoiceMuxApp/Sources/(Setup/.*|Agent/AgentSettingsSection)\.swift'
     severity: error
+  settings_swipe_tint:
+    name: "Settings swipe tint"
+    message: "A delete is Button(role: .destructive) tinted .systemRed; other swipes take VoiceMuxAccent.fill"
+    regex: '\.tint\((\.red|\.indigo|Color\.red|Color\(uiColor: \.systemIndigo\))\)'
+    included: 'VoiceMuxApp/Sources/((App|Setup)/.*|Ghostty/ShortcutsSettingsSheet)\.swift'
+    severity: error

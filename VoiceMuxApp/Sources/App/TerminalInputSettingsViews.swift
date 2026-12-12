@@ -267,12 +267,7 @@ struct DeviceInputItemsSection: View {
             NavigationLink {
                 DeviceInputItemAddView(shortcutStore: shortcutStore) { items.append($0) }
             } label: {
-                Label {
-                    Text("Add")
-                } icon: {
-                    Image(systemName: "plus")
-                        .foregroundStyle(VoiceMuxAccent.fill)
-                }
+                VoiceMuxAddRowLabel("Add")
             }
             .accessibilityIdentifier("\(identifier).add")
         } header: {
