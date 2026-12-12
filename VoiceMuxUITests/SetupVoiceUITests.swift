@@ -36,7 +36,11 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         ).firstMatch
         let buttonsTop = app.buttons["setup.primary"].frame.minY - 12
         func clear() -> Bool { target.exists && target.isHittable && target.frame.maxY <= buttonsTop }
-        for _ in 0..<12 where !clear() { page.swipeUp(velocity: .slow) }
+        // Above the page's top (a swipe went past it, or a row grew above it): back down, not further up.
+        func above() -> Bool { target.exists && target.frame.minY < page.frame.minY }
+        for _ in 0..<12 where !clear() {
+            if above() { page.swipeDown(velocity: .slow) } else { page.swipeUp(velocity: .slow) }
+        }
         XCTAssertTrue(clear(), "can't reach \(target)", file: file, line: line)
     }
 
@@ -97,6 +101,8 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         let showTools = app.buttons["Show Tools"]
         reveal(showTools)
         showTools.tap()
+        // The lines come in with the disclosure's animation; looked for before it ends, they aren't hittable yet.
+        XCTAssertTrue(line.waitForExistence(timeout: 3), "Show Tools showed no lines")
         reveal(line)
         XCTAssertTrue(line.label.hasPrefix("Create"), "the plan doesn't list what it creates: \(line.label)")
         reveal(apply)
