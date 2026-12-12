@@ -174,10 +174,12 @@ extension VoiceMuxRootModel {
             try await dependencies.settingsRepository.saveSettings(updated)
         } catch {
             VoiceMuxLog.error(.settings, "terminalSettings.saveFailed", error: error)
+            unsavedTerminalSettings = proposed
             setTerminalSettingsSaveFailed(true)
             return
         }
 
+        unsavedTerminalSettings = nil
         setTerminalSettingsSaveFailed(false)
         setTerminalSettings(updated)
         dependencies.applyHostKeyPolicy(allowInsecureRSA: updated.allowInsecureRSAHostKeys)
@@ -186,5 +188,11 @@ extension VoiceMuxRootModel {
 
     func dismissTerminalSettingsSaveFailure() {
         setTerminalSettingsSaveFailed(false)
+    }
+
+    /// Saves the settings the last save failed on, as they were.
+    func retryTerminalSettingsSave() async {
+        guard let unsaved = unsavedTerminalSettings else { return }
+        await saveDeviceTerminalSettings(unsaved)
     }
 }

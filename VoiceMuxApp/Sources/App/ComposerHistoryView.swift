@@ -6,9 +6,7 @@ import UIKit
 struct ComposerHistoryView: View {
     @ObservedObject var store: ComposerHistoryStore
     @Environment(\.composerHistoryInsert) private var insert
-    @State private var toast: String?
     @State private var isConfirmingClear = false
-    @State private var toastTask: Task<Void, Never>?
 
     static let footnote = "Kept on this iPhone only, last 500 messages. Never logged or exported."
 
@@ -55,19 +53,6 @@ struct ComposerHistoryView: View {
         .confirmationDialog("Clear all composer history?", isPresented: $isConfirmingClear, titleVisibility: .visible) {
             Button("Clear All", role: .destructive) { store.clearAll() }
         }
-        .overlay(alignment: .bottom) {
-            if let toast {
-                Text(toast)
-                    .font(VoiceMuxFont.font(.footnote, weight: .semibold))
-                    .padding(.horizontal, 16)
-                    .padding(.vertical, 8)
-                    .background(Capsule().fill(VoiceMuxAppPalette.rowSurface))
-                    .padding(.bottom, 24)
-                    .transition(.opacity)
-                    .accessibilityIdentifier("composer-history.toast")
-            }
-        }
-        .animation(.easeOut(duration: 0.2), value: toast)
     }
 
     private func row(_ entry: ComposerHistoryEntry) -> some View {
@@ -137,13 +122,7 @@ struct ComposerHistoryView: View {
     }
 
     private func show(_ message: String) {
-        toast = message
-        toastTask?.cancel()
-        toastTask = Task { @MainActor in
-            try? await Task.sleep(for: .seconds(1.5))
-            guard !Task.isCancelled else { return }
-            toast = nil
-        }
+        VoiceMuxToastQueue.shared.confirm(message)
     }
 
     struct Day {

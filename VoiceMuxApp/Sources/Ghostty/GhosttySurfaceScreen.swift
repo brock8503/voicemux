@@ -79,7 +79,6 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State var attachmentPreviewRequest: AttachmentPreviewRequest?
     @State var terminalImagePreview = GhosttyTerminalImagePreviewPresentation()
     @State var scrollToBottomTracker = GhosttyScrollToBottomTracker()
-    @State var attachmentNotice: GhosttyAttachmentNotice?
     @State var composerRevision: UInt64 = 0
 #if DEBUG
     @State var uiTestKeyboardWillHideCount = 0
@@ -182,9 +181,6 @@ extension GhosttySurfaceScreen {
             .applying { fadingTerminalEdges($0, layout: layout) }
             .overlay(alignment: .bottom) {
                 shortcutPaletteLayer()
-            }
-            .overlay(alignment: .bottom) {
-                attachmentNoticeLayer()
             }
             .overlay(alignment: .topTrailing) {
                 navigationMenuLayer()

@@ -278,15 +278,15 @@ struct VoiceMuxWorkspaceShell: View {
         .onChange(of: model.terminalSettingsSaveFailed, initial: true) { _, failed in
             if failed { drawerHolds.hold(.settingsSaveFailure) } else { drawerHolds.withdraw(.settingsSaveFailure) }
         }
-        .alert(
-            "Settings Couldn’t Be Saved",
-            isPresented: terminalSettingsSaveFailureIsPresented
-        ) {
-            Button("OK", role: .cancel) {
-                model.dismissTerminalSettingsSaveFailure()
-            }
-        } message: {
-            Text("Your previous settings are still in use. Try again.")
+        // Once the drawer is out of the way: a toast under its sheet would go unseen.
+        .onChange(of: settingsSaveFailureIsShowable) { _, showable in
+            guard showable else { return }
+            model.dismissTerminalSettingsSaveFailure()
+            VoiceMuxToastQueue.shared.post(
+                .error, "Settings weren’t saved", action: .init(title: ErrorCopy.tryAgain) {
+                    Task { await model.retryTerminalSettingsSave() }
+                }
+            )
         }
     }
 

@@ -5,14 +5,9 @@ import UIKit
 import UniformTypeIdentifiers
 
 extension VoiceMuxWorkspaceShell {
-    var terminalSettingsSaveFailureIsPresented: Binding<Bool> {
-        Binding(
-            get: { model.terminalSettingsSaveFailed && isClearOfDrawer(.settingsSaveFailure) },
-            set: { isPresented in
-                guard !isPresented else { return }
-                model.dismissTerminalSettingsSaveFailure()
-            }
-        )
+    /// A failed settings save is told once the agent's drawer isn't in the way.
+    var settingsSaveFailureIsShowable: Bool {
+        model.terminalSettingsSaveFailed && isClearOfDrawer(.settingsSaveFailure)
     }
 
     var showsConnectionSetupSheet: Bool {

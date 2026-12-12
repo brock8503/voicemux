@@ -233,7 +233,6 @@ extension GhosttySurfaceScreen {
         }
 
         attachmentPreviewRequest = nil
-        attachmentNotice = nil
         let selectedWindowName = model.windowSelectionSheetRenderProjection()
             .windows.first(where: \.isSelected)?.displayName
         composer.submit(

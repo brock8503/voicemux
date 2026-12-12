@@ -177,6 +177,8 @@ struct TerminalSettingsView: View {
                 withAnimation { proxy.scrollTo(AgentSettingsSection.scrollAnchor, anchor: UnitPoint(x: 0.5, y: 0.15)) }
             }
         }
+        // Settings is a sheet, over the app's own toast.
+        .voicemuxToast(.shared)
     }
 
     var setupContext: SetupContext {

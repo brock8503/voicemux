@@ -6,12 +6,16 @@ struct VoiceMuxToast: View {
     let item: VoiceMuxToastItem
     let onAction: () -> Void
 
+    private var edge: AnyShapeStyle {
+        item.severity.map(AnyShapeStyle.init) ?? AnyShapeStyle(VoiceMuxAppPalette.sectionHeader)
+    }
+
     var body: some View {
         let shape = Capsule(style: .continuous)
         HStack(spacing: 8) {
-            Image(systemName: item.severity.systemImage)
+            Image(systemName: item.severity?.systemImage ?? "checkmark.circle.fill")
                 .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .foregroundStyle(item.severity)
+                .foregroundStyle(item.severity.map(AnyShapeStyle.init) ?? AnyShapeStyle(VoiceMuxAccent.fill))
                 .accessibilityHidden(true)
             Text(item.text)
                 .font(VoiceMuxFont.font(.caption, weight: .medium))
@@ -32,7 +36,7 @@ struct VoiceMuxToast: View {
         .padding(.horizontal, 12)
         .padding(.vertical, 8)
         .background(shape.fill(VoiceMuxAppPalette.rowSurface))
-        .overlay(shape.strokeBorder(item.severity.opacity(VoiceMuxNotice.edgeOpacity), lineWidth: 1))
+        .overlay(shape.strokeBorder(edge.opacity(VoiceMuxNotice.edgeOpacity), lineWidth: 1))
         .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
         .padding(.horizontal, 16)
         .accessibilityElement(children: .contain)

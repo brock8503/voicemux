@@ -84,6 +84,17 @@ final class VoiceMuxToastQueueTests: XCTestCase {
         XCTAssertEqual(announced, ["Couldn’t split the pane", "Nothing was heard"])
     }
 
+    /// Something that worked, such as a copy: no severity, and gone after 2 s.
+    func testAConfirmationGoesAfterTwoSeconds() async {
+        queue.confirm("Copied")
+        XCTAssertNil(queue.current?.severity)
+        await advance(.milliseconds(1900))
+        XCTAssertEqual(queue.current?.message, "Copied")
+        await advance(.milliseconds(200))
+        let went = await waitUntil { self.queue.current == nil }
+        XCTAssertTrue(went, "a confirmation outlived 2 s")
+    }
+
     func testDismissTakesItAwayAtOnce() {
         queue.post(.error, "Couldn’t split the pane")
         queue.dismiss()

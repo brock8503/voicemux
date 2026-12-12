@@ -150,6 +150,8 @@ final class VoiceMuxRootModel {
     }
 
     private(set) var terminalSettingsSaveFailed = false
+    /// The settings the last save failed on, for Try Again.
+    @ObservationIgnored var unsavedTerminalSettings: TerminalSettings?
 
     /// Each server's `@voicemux-*` tmux options, parsed, by server ID: the cached ones until the session's first
     /// read, then the live ones. A server that opts out (`usesTmuxConfig` off) has none.

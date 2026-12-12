@@ -36,7 +36,7 @@ final class ComposerHistoryUITests: AgentUITestCase {
         XCTAssertEqual(entry.value as? String, "Sent")
         XCTAssertTrue(entry.label.contains("Agent"), "no target: \(entry.label)")
 
-        let toast = app.staticTexts["composer-history.toast"]
+        let toast = app.staticTexts["toast.text"].firstMatch
         // A long press offers what the mock shows.
         entry.press(forDuration: 1.2)
         for title in ["Copy", "Insert into Composer", "Share", "Delete"] {

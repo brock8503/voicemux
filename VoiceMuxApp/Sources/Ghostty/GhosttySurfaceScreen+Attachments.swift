@@ -19,17 +19,6 @@ extension GhosttySurfaceScreen {
         )
     }
 
-    @ViewBuilder
-    func attachmentNoticeLayer() -> some View {
-        if let attachmentNotice {
-            GhosttyAttachmentNoticeBanner(notice: attachmentNotice)
-                .padding(.horizontal, 18)
-                .padding(.bottom, 8)
-                .transition(.move(edge: .bottom).combined(with: .opacity))
-                .zIndex(3)
-        }
-    }
-
     func removePendingAttachment(_ id: GhosttyPendingAttachment.ID) {
         withAnimation(.easeOut(duration: 0.14)) {
             composer.removeAttachment(id)
@@ -62,7 +51,11 @@ extension GhosttySurfaceScreen {
         Task { @MainActor in
             // Asked here so a refusal gets an explanation; the camera would otherwise open on a black screen.
             guard await AVCaptureDevice.requestAccess(for: .video) else {
-                presentAttachmentNotice("Camera access is off. Turn it on in Settings.")
+                VoiceMuxToastQueue.shared.post(
+                    .warning, "Camera access is off", action: .init(title: "Open Settings") {
+                        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
+                    }
+                )
                 return
             }
             presentAfterDockingAgent { isAttachmentCameraPresented = true }
@@ -75,7 +68,6 @@ extension GhosttySurfaceScreen {
 
         withAnimation(.easeOut(duration: 0.16)) {
             composer.addCapturedPhoto(image, preparing: attachmentTransferServiceFactory())
-            attachmentNotice = nil
         }
     }
 
@@ -98,7 +90,6 @@ extension GhosttySurfaceScreen {
                 presentAttachmentNotice("Couldn’t add the photos.")
                 return
             }
-            attachmentNotice = nil
         }
     }
 
@@ -116,15 +107,8 @@ extension GhosttySurfaceScreen {
                         urls,
                         preparing: attachmentTransferServiceFactory()
                     )
-                    await MainActor.run {
-                        guard didAdd else {
-                            presentAttachmentNotice("Couldn’t add the file.")
-                            return
-                        }
-
-                        withAnimation(.easeOut(duration: 0.16)) {
-                            attachmentNotice = nil
-                        }
+                    if !didAdd {
+                        await MainActor.run { presentAttachmentNotice("Couldn’t add the file.") }
                     }
                 } catch {
                     await MainActor.run {
@@ -151,7 +135,6 @@ extension GhosttySurfaceScreen {
             }
             withAnimation(.easeOut(duration: 0.16)) {
                 composer.addPastedImage(image, preparing: attachmentTransferServiceFactory())
-                attachmentNotice = nil
             }
             return true
         }
@@ -167,27 +150,11 @@ extension GhosttySurfaceScreen {
     private func stagePastedFile(_ url: URL) {
         withAnimation(.easeOut(duration: 0.16)) {
             composer.addPastedFile(url, preparing: attachmentTransferServiceFactory())
-            attachmentNotice = nil
         }
     }
 
+    /// A file, photo or image that couldn't be added: a toast at the top.
     private func presentAttachmentNotice(_ message: String) {
-        let notice = GhosttyAttachmentNotice(message: message)
-        withAnimation(.easeOut(duration: 0.16)) {
-            attachmentNotice = notice
-        }
-
-        Task { @MainActor in
-            do {
-                try await Task.sleep(for: .seconds(3))
-            } catch {
-                return
-            }
-
-            guard attachmentNotice?.id == notice.id else { return }
-            withAnimation(.easeOut(duration: 0.18)) {
-                attachmentNotice = nil
-            }
-        }
+        VoiceMuxToastQueue.shared.post(.error, message)
     }
 }

@@ -1295,22 +1295,6 @@ private actor InMemoryConnectionProfileRepository: ConnectionProfileRepository {
     }
 }
 
-private actor InMemoryTerminalSettingsRepository: TerminalSettingsRepository {
-    private var settings: TerminalSettings
-
-    init(settings: TerminalSettings = .default) {
-        self.settings = settings
-    }
-
-    func loadSettings() async throws -> TerminalSettings {
-        settings
-    }
-
-    func saveSettings(_ settings: TerminalSettings) async throws {
-        self.settings = settings
-    }
-}
-
 private actor InMemoryShortcutRepository: ShortcutRepository {
     private var snapshot: ShortcutStoreSnapshot
     private let starters: [StarterShortcut]

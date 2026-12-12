@@ -2,7 +2,7 @@ import Observation
 import UIKit
 
 /// Something that just failed and may work on another try: a glyph in its severity's colour, a line, and at most
-/// one action. It goes by itself.
+/// one action. It goes by itself. A toast with no severity confirms something that worked, such as a copy.
 struct VoiceMuxToastItem: Equatable, Identifiable {
     struct Action {
         let title: String
@@ -10,7 +10,7 @@ struct VoiceMuxToastItem: Equatable, Identifiable {
     }
 
     let id: UUID
-    let severity: ErrorSeverity
+    let severity: ErrorSeverity?
     let message: String
     let action: Action?
     /// How many times this same failure was posted while it showed.
@@ -39,6 +39,7 @@ struct VoiceMuxToastItem: Equatable, Identifiable {
 final class VoiceMuxToastQueue {
     static let duration: Duration = .seconds(4)
     static let durationWithAction: Duration = .seconds(6)
+    static let confirmationDuration: Duration = .seconds(2)
     static let burstWindow: Duration = .seconds(1)
     /// The app's queue: the terminal, the composer, Settings and the sheets post here, and the root shows it.
     static let shared = VoiceMuxToastQueue()
@@ -63,7 +64,16 @@ final class VoiceMuxToastQueue {
         self.announce = announce
     }
 
+    /// Says something worked, briefly.
+    func confirm(_ message: String) {
+        show(nil, message, action: nil)
+    }
+
     func post(_ severity: ErrorSeverity, _ message: String, action: VoiceMuxToastItem.Action? = nil) {
+        show(severity, message, action: action)
+    }
+
+    private func show(_ severity: ErrorSeverity?, _ message: String, action: VoiceMuxToastItem.Action?) {
         if var shown = current, shown.message == message, shown.severity == severity {
             shown.count += 1
             current = shown
@@ -89,7 +99,11 @@ final class VoiceMuxToastQueue {
 
     private func startDismissTimer() {
         dismissTimer?.cancel()
-        let duration = current?.action == nil ? Self.duration : Self.durationWithAction
+        let duration = if current?.severity == nil {
+            Self.confirmationDuration
+        } else {
+            current?.action == nil ? Self.duration : Self.durationWithAction
+        }
         let clock = clock
         dismissTimer = Task { [weak self] in
             guard (try? await clock.sleep(for: duration)) != nil, !Task.isCancelled else { return }

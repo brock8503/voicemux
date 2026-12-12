@@ -36,4 +36,31 @@ final class ToastUITests: VoiceMuxUITestCase {
             XCTAssertTrue(toast.waitForNonExistence(timeout: 6), "the toast didn't go by itself")
         }
     }
+
+    /// A failed save is a toast over Settings with Try Again, not an alert; Try Again saves the change.
+    func testAFailedSettingsSaveIsAToastWithTryAgain() {
+        app.launchEnvironment["VOICEMUX_UI_TESTING"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_SETTINGS_SAVE_FAILS"] = "once"
+        app.launch()
+        let settings = app.buttons["library.settings"]
+        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        settings.tap()
+        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        let toggle = app.switches["settings.predict-typing"]
+        scrollSettings { toggle.exists && toggle.isHittable }
+        toggle.switches.firstMatch.tap()
+
+        let action = app.buttons["toast.action"].firstMatch
+        XCTAssertTrue(action.waitForExistence(timeout: 5), "no toast")
+        XCTAssertEqual(action.label, "Try Again")
+        XCTAssertEqual(app.staticTexts["toast.text"].firstMatch.label, "Settings weren’t saved")
+        XCTAssertFalse(app.alerts.firstMatch.exists, "an alert showed too")
+        attach("settings-save-failed")
+
+        // The store fails once: Try Again saves, and no second failure follows.
+        action.tap()
+        let toast = app.descendants(matching: .any)["toast"].firstMatch
+        XCTAssertTrue(toast.waitForNonExistence(timeout: 3), "Try Again left the toast")
+        XCTAssertFalse(toast.waitForExistence(timeout: 2), "Try Again failed too")
+    }
 }
