@@ -29,12 +29,8 @@ struct AgentDrawerView: View {
 
     private var drawerContent: some View {
         VStack(spacing: 6) {
-            HStack {
-                Spacer(minLength: 0)
-                voiceButton
-            }
-            .padding(.horizontal, TerminalSelectionSheetLayout.horizontalContentPadding - 8)
-            .padding(.top, Self.orbRowTopPadding)
+            AgentDrawerOrbRow(session: session) { voiceButton }
+                .padding(.top, Self.orbRowTopPadding)
             if let audio = startVoice?.audio {
                 // At the top, over the off-screen chip, while a call has paused the microphone.
                 AgentPausedForCallReader(audio: audio) { isPaused in

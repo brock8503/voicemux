@@ -57,6 +57,15 @@ struct AgentIdleToolbar: View {
                     touchInsets: insets[0],
                     action: onText
                 )
+                // A group slot (its key and the gap's halves), over the toolbar's compose key below; drawn over its
+                // neighbours' edges so it takes touches 44 pt across.
+                AgentStopButton(
+                    session: session, identifier: voiceIdentifier.replacingOccurrences(of: ".voice", with: ".stop"),
+                    width: buttonWidth + spacing,
+                    height: GhosttyKeyboardChromeSizing.baselineHeight
+                )
+                .contentShape(Rectangle().inset(by: min(0, (buttonWidth + spacing - 44) / 2)))
+                .zIndex(1)
                 Button { onVoice?() } label: {
                     orb
                         .frame(width: buttonWidth, height: GhosttyKeyboardChromeSizing.dockButtonHeight)

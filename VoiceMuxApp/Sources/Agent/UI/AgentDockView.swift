@@ -168,7 +168,7 @@ struct AgentDockView: View {
                 }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            orbButton
+            AgentStopBesideOrb(session: session) { orbButton }
         }
         .padding(.leading, 16)
         .frame(maxWidth: .infinity)

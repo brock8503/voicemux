@@ -692,7 +692,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             verticalTouchPadding: GhosttyKeyboardChromeSizing.controlGroupVerticalPadding,
             touchInsets: touchInsets,
             action: onOpenComposer
-        )
+        ).agentStopColumnSource(leadingInset: touchInsets.leading, keyWidth: dockButtonWidth)
     }
 
     /// The icon shows what a tap does, using iOS's own hide-keyboard symbol while the keyboard is up. The active fill
