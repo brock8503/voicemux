@@ -11,6 +11,7 @@ import Foundation
     private var channel: ScriptedEventChannel?
     private var agentItemID: String?
     private var counter = 0
+    private var historyReader = AgentHistoryReader()
 
     var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)?
     private(set) var sentTexts: [String] = []
@@ -151,8 +152,12 @@ import Foundation
             let id = agentItemID ?? nextID("agent")
             agentItemID = final ? nil : id
             yield(.transcript([.agent(id: id, text: body.replacingOccurrences(of: "{text}", with: text), isFinal: final)]))
-        case .user(let body):
-            yield(.transcript([.user(id: nextID("user"), text: body.replacingOccurrences(of: "{text}", with: text))]))
+        case .user(let body, let final):
+            // Through the reader, as the SDK's history is, each update under a new id as the SDK gives it.
+            let words = body.replacingOccurrences(of: "{text}", with: text)
+            let message = AgentHistoryMessage(id: nextID("user"), text: words, isFinal: final, eventID: counter)
+            yield(.transcript(AgentTranscriptMapper.map(
+                historyReader.entries(from: [.user(message)]), toolStatuses: [:], toolSummaries: [:])))
         case .toolCall(let id, let name, let arguments):
             await settle()
             let call = AgentToolCall(id: id, name: name, arguments: arguments.jsonData, expectsResponse: true)

@@ -1,0 +1,10 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","emit":[
+    {"type":"user","text":"restart","final":false},
+    {"type":"delay","ms":1500},
+    {"type":"user","text":"restart the server","final":false},
+    {"type":"delay","ms":1500},
+    {"type":"user","text":"restart the server and check it"}
+  ]}
+]}

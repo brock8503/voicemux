@@ -23,6 +23,7 @@ final class AgentScriptEmissionCodingTests: XCTestCase {
             (#"{"type":"agent","text":"hi"}"#, .agent(text: "hi", final: true)),
             (#"{"type":"agent","text":"hi","final":false}"#, .agent(text: "hi", final: false)),
             (#"{"type":"user","text":"yo"}"#, .user(text: "yo")),
+            (#"{"type":"user","text":"yo","final":false}"#, .user(text: "yo", final: false)),
             (#"{"type":"toolCall","id":"t1","name":"read_pane"}"#,
              .toolCall(id: "t1", name: "read_pane", arguments: .object([:]))),
             (#"{"type":"toolCall","id":"t1","name":"read_pane","arguments":{"pane":"%1"}}"#,

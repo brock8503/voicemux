@@ -39,6 +39,7 @@ import Foundation
     private var continuation: AsyncStream<AgentTransportEvent>.Continuation?
 
     private var history: [AgentHistoryEntry] = []
+    private var historyReader = AgentHistoryReader()
     private var toolStatuses: [String: AgentToolStatus] = [:]
     private var toolSummaries: [String: String] = [:]
     private var toolExpectsResponse: [String: Bool] = [:]
@@ -266,7 +267,7 @@ import Foundation
         client.$chatHistory.sink { [weak self] items in
             MainActor.assumeIsolated {
                 guard let self else { return }
-                self.history = Self.historyEntries(from: items)
+                self.history = self.historyReader.entries(from: items.compactMap(Self.historyItem))
                 self.emitTranscript()
             }
         }.store(in: &subscriptions)
@@ -275,25 +276,15 @@ import Foundation
         }.store(in: &subscriptions)
     }
 
-    /// Glue over the SDK's `Message`, whose initializer is internal, so it is not unit-tested.
-    /// Typed user messages (no event ID) are already in the session's transcript as local
-    /// items, and a tentative user transcript gets a new ID on every update, so both are skipped.
-    private static func historyEntries(from items: [any ChatHistoryItem]) -> [AgentHistoryEntry] {
-        items.compactMap { item in
-            if let message = item.message {
-                switch message.role {
-                case .user:
-                    guard message.isFinal, message.eventId != nil else { return nil }
-                    return AgentHistoryEntry(id: message.id, kind: .user(message.content))
-                case .agent:
-                    return AgentHistoryEntry(id: message.id, kind: .agent(message.content, isFinal: message.isFinal))
-                }
-            }
-            if let call = item.toolCall {
-                return AgentHistoryEntry(id: call.id, kind: .tool(callID: call.toolCallId, name: call.toolName))
-            }
-            return nil
+    /// Glue over the SDK's history items, whose initializers are internal, so it is not unit-tested;
+    /// `AgentHistoryReader` reads them.
+    private static func historyItem(_ item: any ChatHistoryItem) -> AgentHistoryItem? {
+        if let message = item.message {
+            let read = AgentHistoryMessage(
+                id: message.id, text: message.content, isFinal: message.isFinal, eventID: message.eventId)
+            return message.role == .user ? .user(read) : .agent(read)
         }
+        return item.toolCall.map { .tool(id: $0.id, callID: $0.toolCallId, name: $0.toolName) }
     }
 
     private func emitTranscript() {

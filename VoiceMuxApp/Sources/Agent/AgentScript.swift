@@ -26,7 +26,8 @@ struct AgentScript: Codable, Equatable, Sendable {
         case phase(AgentPhase)
         case activity(AgentActivity)
         case agent(text: String, final: Bool)
-        case user(text: String)
+        /// What the user said; a non-final one is a tentative transcript, which the next user line replaces.
+        case user(text: String, final: Bool = true)
         case toolCall(id: String, name: String, arguments: JSONValue)
         case audioLevel(Float)
         /// An MCP call the host server holds for approval, as the ElevenLabs transport reports one.
@@ -102,7 +103,9 @@ extension AgentScript.Emission: Codable {
         case "agent":
             self = .agent(text: try c.decode(String.self, forKey: .text), final: try c.decodeIfPresent(Bool.self, forKey: .final) ?? true)
         case "user":
-            self = .user(text: try c.decode(String.self, forKey: .text))
+            self = .user(
+                text: try c.decode(String.self, forKey: .text),
+                final: try c.decodeIfPresent(Bool.self, forKey: .final) ?? true)
         case "toolCall":
             self = .toolCall(
                 id: try c.decode(String.self, forKey: .id),
@@ -176,9 +179,10 @@ extension AgentScript.Emission: Codable {
             try c.encode("agent", forKey: .type)
             try c.encode(text, forKey: .text)
             try c.encode(final, forKey: .final)
-        case .user(let text):
+        case .user(let text, let final):
             try c.encode("user", forKey: .type)
             try c.encode(text, forKey: .text)
+            try c.encode(final, forKey: .final)
         case .toolCall(let id, let name, let arguments):
             try c.encode("toolCall", forKey: .type)
             try c.encode(id, forKey: .id)
