@@ -1,0 +1,17 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"delay","ms":2500},
+    {"type":"agent","text":"Here's our conversation.","final":true},
+    {"type":"toolCall","id":"view-half","name":"set_agent_view","arguments":{"view":"half"}},
+    {"type":"delay","ms":3000},
+    {"type":"agent","text":"And here's your whole screen.","final":true},
+    {"type":"toolCall","id":"view-pill","name":"set_agent_view","arguments":{"view":"pill"}},
+    {"type":"delay","ms":3000},
+    {"type":"agent","text":"Goodbye for now.","final":true},
+    {"type":"toolCall","id":"end","name":"end_conversation","arguments":{}},
+    {"type":"activity","activity":"speaking"},
+    {"type":"delay","ms":1200},
+    {"type":"activity","activity":"listening"}
+  ]}
+]}

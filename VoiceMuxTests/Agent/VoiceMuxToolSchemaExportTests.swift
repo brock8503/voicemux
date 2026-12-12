@@ -46,9 +46,9 @@ final class VoiceMuxToolSchemaExportTests: XCTestCase {
 
     func testFullControlExportHasTmuxTool() throws {
         let list = try entries(fullControl: true)
-        XCTAssertEqual(list.count, 25)
+        XCTAssertEqual(list.count, 27)
         XCTAssertTrue(list.contains { $0["name"] as? String == "tmux" })
-        XCTAssertEqual(try entries(fullControl: false).count, 24)
+        XCTAssertEqual(try entries(fullControl: false).count, 26)
     }
 
     func testEntryShapeAndTimeouts() throws {
@@ -71,7 +71,7 @@ final class VoiceMuxToolSchemaExportTests: XCTestCase {
         let names = try JSONDecoder().decode([String].self, from: fixture("agent-tools.names.json"))
         XCTAssertEqual(names, names.sorted())
         XCTAssertEqual(Set(names), Set(VoiceMuxToolCatalog.all(fullControl: true).map(\.name)))
-        XCTAssertEqual(names.count, 25)
+        XCTAssertEqual(names.count, 27)
     }
 
     func testRunCommandHasLongTimeout() throws {

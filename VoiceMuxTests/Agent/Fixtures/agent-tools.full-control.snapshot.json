@@ -507,5 +507,41 @@
     },
     "response_timeout_secs" : 20,
     "type" : "client"
+  },
+  {
+    "description" : "Shows you as the small pill so the user sees their whole terminal (pill), or as the half drawer so they can read the conversation (half); the conversation goes on either way. Returns ok and the view. Use pill when the user wants to see the screen, half when they want to read what you said.",
+    "expects_response" : true,
+    "name" : "set_agent_view",
+    "parameters" : {
+      "properties" : {
+        "view" : {
+          "description" : "pill or half.",
+          "enum" : [
+            "pill",
+            "half"
+          ],
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "view"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Ends this conversation, as the user's X does, once you finish speaking. Returns ok. Use when the user says goodbye or asks you to stop. Say a short goodbye first.",
+    "expects_response" : true,
+    "name" : "end_conversation",
+    "parameters" : {
+      "properties" : {
+
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
   }
 ]

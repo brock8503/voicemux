@@ -525,13 +525,23 @@ extension AgentSession {
             status: .running)))
         let started = conversation
         let reply: AgentToolReply
-        if call.name == AgentHistoryRecall.name, let history {
-            reply = history.recall(call.arguments)
+        if let answer = sessionTools[call.name] {
+            reply = answer(call)
         } else {
             reply = await toolHandler?(call) ?? .failure(message: "Tools are unavailable.", userRejected: false)
         }
         if let id = recordID(ofCall: call.id, from: started) { setStatus(id, reply.toolStatus) }
         return reply
+    }
+
+    /// The tools the session answers itself, by name: they act on the conversation, not the terminal.
+    private var sessionTools: [String: @MainActor (AgentToolCall) -> AgentToolReply] {
+        var tools: [String: @MainActor (AgentToolCall) -> AgentToolReply] = [
+            AgentViewTools.setViewName: { [unowned self] in setAgentView($0) },
+            AgentViewTools.endName: { [unowned self] _ in endAfterGoodbye() }
+        ]
+        if let history { tools[AgentHistoryRecall.name] = { history.recall($0.arguments) } }
+        return tools
     }
 
     /// A new conversation's transcript, empty, noted for history where the screen is now.
