@@ -25,7 +25,7 @@ struct ElevenLabsToolSync: Sendable {
         func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse)
     }
 
-    /// What a sync was doing when it failed. The page and the log say which.
+    /// What a sync, or the agent editor, was doing when it failed. The page and the log say which.
     enum Step: String, Sendable, Equatable {
         case readAgent = "read_agent"
         case listTools = "list_tools"
@@ -33,6 +33,9 @@ struct ElevenLabsToolSync: Sendable {
         case updateTool = "update_tool"
         case attachTools = "attach_tools"
         case dropInlineCopies = "drop_inline_copies"
+        case checkAgent = "check_agent"
+        case saveAgent = "save_agent"
+        case restoreTools = "restore_tools"
 
         var phrase: String {
             switch self {
@@ -42,6 +45,9 @@ struct ElevenLabsToolSync: Sendable {
             case .updateTool: return "Updating a tool"
             case .attachTools: return "Attaching the tools to the agent"
             case .dropInlineCopies: return "Removing the agent's old tool copies"
+            case .checkAgent: return "Checking the agent for changes"
+            case .saveAgent: return "Saving the agent"
+            case .restoreTools: return "Putting back the agent's tools"
             }
         }
     }
@@ -288,44 +294,13 @@ struct ElevenLabsToolSync: Sendable {
     }
 
     private func request(
-        _ step: Step,
-        _ method: String,
-        _ path: String,
-        _ apiKey: String,
-        body: JSONValue? = nil
+        _ step: Step, _ method: String, _ path: String, _ apiKey: String, body: JSONValue? = nil
     ) async throws -> Data {
-        guard let url = URL(string: path, relativeTo: Self.apiBase)?.absoluteURL, url.host == Self.apiBase.host else {
-            throw Failure.unreadable(step)
-        }
-        var request = URLRequest(url: url, cachePolicy: .reloadIgnoringLocalAndRemoteCacheData, timeoutInterval: 30)
-        request.httpMethod = method
-        request.setValue(apiKey, forHTTPHeaderField: "xi-api-key")
-        request.setValue("application/json", forHTTPHeaderField: "Accept")
-        if let body {
-            request.setValue("application/json", forHTTPHeaderField: "Content-Type")
-            request.httpBody = body.jsonData
-        }
-        let data: Data
-        let response: HTTPURLResponse
-        do {
-            (data, response) = try await http.send(request)
-        } catch let error as URLError {
-            throw Failure.network(step, error.code)
-        } catch let failure as Failure {
-            throw failure
-        } catch {
-            throw Failure.network(step, .unknown)
-        }
-        guard (200..<300).contains(response.statusCode) else { throw Failure.http(step, status: response.statusCode) }
-        return data
+        try await ElevenLabsAPI(http: http).send(step, method, path, apiKey, body: body)
     }
 
     private func object(_ step: Step, _ data: Data) throws -> [String: JSONValue] {
-        guard !data.isEmpty else { return [:] }
-        guard case .object(let object) = try? JSONDecoder().decode(JSONValue.self, from: data) else {
-            throw Failure.unreadable(step)
-        }
-        return object
+        try ElevenLabsAPI.object(step, data)
     }
 
     private func isCatalogClient(_ config: [String: JSONValue]) -> Bool {
