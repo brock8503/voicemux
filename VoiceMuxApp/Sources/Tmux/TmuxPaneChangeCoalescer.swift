@@ -31,8 +31,9 @@ final class TmuxPaneChangeCoalescer: @unchecked Sendable {
     /// Panes main holds a redraw over (`TmuxSessionController.notePaneHoldsRedraw`): their changes go to main even
     /// when they aren't the active pane.
     private var heldPanes: Set<TmuxPaneID> = []
-    /// When each pane that isn't active last changed with its change dropped, for `heldCatchUp`: one store a change.
-    private var droppedAt: [TmuxPaneID: DispatchTime] = [:]
+    /// Each pane that isn't active: when its change was last dropped, and how many were dropped within `heldCatchUp`
+    /// of the one before, for the hold's catch-up. One store a change.
+    private var dropped: [TmuxPaneID: (at: DispatchTime, count: Int)] = [:]
     private var lastHop: DispatchTime?
     private var cancelPending: (() -> Void)?
     private var isStopped = false
@@ -64,16 +65,23 @@ final class TmuxPaneChangeCoalescer: @unchecked Sendable {
     }
 
     /// Whether main holds a redraw over `paneID`, so its changes go to main though it isn't the active pane.
-    /// A change dropped for it within `heldCatchUp` goes to main now, so the hold counts a reprint already taken.
+    /// Changes dropped for it within `heldCatchUp` go to main now, so the hold counts a reprint already taken: two at
+    /// most, one after the other, as a tmux-size hold takes its first change as the pane taking the size (its
+    /// recapture, `GhosttyManagedSurface.awaitsResizeChange`) and only the next as output.
     func setHoldsRedraw(_ paneID: TmuxPaneID, _ holds: Bool) {
         guard holds else {
             heldPanes.remove(paneID)
             return
         }
         heldPanes.insert(paneID)
-        guard let dropped = droppedAt.removeValue(forKey: paneID) else { return }
-        let age = scheduler.now().uptimeNanoseconds &- dropped.uptimeNanoseconds
-        if Double(age) <= Self.heldCatchUp / .nanoseconds(1) { paneChanged(paneID) }
+        guard !isStopped, let last = dropped.removeValue(forKey: paneID), isRecent(last.at) else { return }
+        let deliver = deliver
+        let count = min(last.count, 2)
+        scheduler.main { for _ in 0..<count { deliver(paneID) } }
+    }
+
+    private func isRecent(_ instant: DispatchTime) -> Bool {
+        Double(scheduler.now().uptimeNanoseconds &- instant.uptimeNanoseconds) <= Self.heldCatchUp / .nanoseconds(1)
     }
 
     /// `paneID`'s terminal changed. A pane that isn't tmux's active one goes to main only while main holds a redraw
@@ -81,7 +89,8 @@ final class TmuxPaneChangeCoalescer: @unchecked Sendable {
     func paneChanged(_ paneID: TmuxPaneID, isActive: Bool = true) {
         guard !isStopped else { return }
         guard isActive || heldPanes.contains(paneID) else {
-            droppedAt[paneID] = scheduler.now()
+            let count = dropped[paneID].map { isRecent($0.at) ? $0.count + 1 : 1 } ?? 1
+            dropped[paneID] = (scheduler.now(), count)
             return
         }
         stats.changes += 1
@@ -107,7 +116,7 @@ final class TmuxPaneChangeCoalescer: @unchecked Sendable {
         dirty.removeAll()
         dirtySet.removeAll()
         heldPanes.removeAll()
-        droppedAt.removeAll()
+        dropped.removeAll()
     }
 
     private func hop() {

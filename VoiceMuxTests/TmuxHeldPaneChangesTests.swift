@@ -8,7 +8,7 @@ import XCTest
 /// sends nothing new, however much it streams.
 final class TmuxHeldPaneChangesTests: TmuxControllerTestCase {
     /// A split of panes 0 (active) and 1.
-    private static let splitWindow = windowRecord(
+    static let splitWindow = windowRecord(
         id: 0,
         active: true,
         paneID: 0,
@@ -73,6 +73,43 @@ final class TmuxHeldPaneChangesTests: TmuxControllerTestCase {
         controller.pump(Data("%output %0 marker\n".utf8))
         try await waitUntil("the active pane's change didn't reach main") { changes.panes.contains(0) }
         XCTAssertFalse(changes.panes.contains(1), "a change older than the catch-up reached main with the hold's word")
+
+        await shutDown(controller)
+    }
+}
+
+extension TmuxHeldPaneChangesTests {
+    /// A tmux-size hold takes its first change as the pane taking the size (the recapture after the layout change,
+    /// `awaitsResizeChange`), and only the next as output. When the recapture and the whole reprint were taken before
+    /// the hold's word, one change would fill that slot and the hold would end `no_output`; two reach main, so the
+    /// second counts as the reprint (the surface's side: `testAClientSizeSentHoldsTheFocusedPaneFromTheSend`). A single
+    /// dropped change, the recapture alone, reaches main once, so the reprint still to come counts.
+    func testAHoldsWordReplaysTheResizeSlotAndTheReprintTakenBeforeIt() async throws {
+        let changes = PaneChangeRecorder()
+        let harness = try await readyController(
+            listWindowsBody: Self.splitWindow, expectedPaneCount: 2, callbacks: changes.callbacks
+        )
+        let controller = harness.controller
+
+        controller.pump(Data("%output %1 recaptured\n".utf8))
+        await drain(controller)
+        controller.pump(Data("%output %1 \\033[2J\\033[Hreprint\n".utf8))
+        await drain(controller)
+        controller.notePaneHoldsRedraw(1, true)
+        try await waitUntil("the resize's change and the reprint's didn't both reach main") {
+            changes.panes.filter { $0 == 1 }.count == 2
+        }
+
+        controller.notePaneHoldsRedraw(1, false)
+        try await Task.sleep(for: TmuxPaneChangeCoalescer.heldCatchUp + .milliseconds(100))
+        changes.reset()
+        controller.pump(Data("%output %1 recaptured again\n".utf8))
+        await drain(controller)
+        controller.notePaneHoldsRedraw(1, true)
+        controller.pump(Data("%output %0 marker\n".utf8))
+        try await waitUntil("the active pane's change didn't reach main") { changes.panes.contains(0) }
+        try await Task.sleep(for: .milliseconds(100))
+        XCTAssertEqual(changes.panes.filter { $0 == 1 }.count, 1, "a single dropped change reached main more than once")
 
         await shutDown(controller)
     }
