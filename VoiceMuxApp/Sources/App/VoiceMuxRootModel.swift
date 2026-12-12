@@ -381,7 +381,7 @@ final class VoiceMuxRootModel {
         let agent = AgentSession(
             transportFactory: { try agentSource.makeTransport() },
             contextProvider: { agentSource.dynamicVariables() },
-            composerHistory: ComposerHistoryStore.shared
+            composerHistory: ComposerHistoryStore.shared, history: .keeping(dependencies.agentHistory)
         )
         self.agent = agent
         self.composer = composer

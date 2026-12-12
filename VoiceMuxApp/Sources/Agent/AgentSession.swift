@@ -35,6 +35,7 @@ import Foundation
                     for id in pendingHistoryIDs { composerHistory?.setOutcome(isMissingAgent ? .rejected : .failed, for: id) }
                     pendingHistoryIDs = []
                 }
+                history?.record(transcript, noted: &historyRecording)
                 hideAfterEnding()
             case .live:
                 if pendingSend != nil { Task { await sendPending() } }
@@ -66,6 +67,9 @@ import Foundation
     private var pendingHistoryIDs: [UUID] = []
     /// Where the drawer's messages are kept before their send (`ComposerHistoryStore`); nil keeps none.
     private let composerHistory: (any ComposerHistoryRecording)?
+    /// The memory of earlier conversations; nil keeps and tells none.
+    private let history: AgentHistoryKeeper?
+    private var historyRecording = AgentHistoryRecording()
     /// How the agent is on screen. A new conversation always starts docked. An ended or failed one hides
     /// after `endedLineDuration`, but only from the dock: the timer never closes `.expanded` or `.voice`, and
     /// coming back to the dock after the end starts the timer again.
@@ -137,9 +141,11 @@ import Foundation
         contextProvider: @escaping @MainActor () -> [String: String],
         sleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) },
         connectTimeoutSleep: @escaping @MainActor (Duration) async -> Void = { try? await Task.sleep(for: $0) },
-        composerHistory: (any ComposerHistoryRecording)? = nil
+        composerHistory: (any ComposerHistoryRecording)? = nil,
+        history: AgentHistoryKeeper? = nil
     ) {
         self.composerHistory = composerHistory
+        self.history = history
         self.transportFactory = transportFactory
         self.contextProvider = contextProvider
         self.sleep = sleep
@@ -184,10 +190,7 @@ import Foundation
         if carriesOn {
             carryOverTranscript()
         } else {
-            transcript = []
-            carriedToolIDs = [:]
-            composerDraft = ""
-            carriedContext = nil
+            startFreshTranscript()
         }
         transcriptConversation = conversation
         mcpRecordIDs = []
@@ -429,6 +432,7 @@ import Foundation
         ).joined(separator: "\n")
         guard !transcript.isEmpty else { return }
         let prefix = "earlier-\(conversation)-"
+        historyRecording.carried(prefix: prefix)
         carriedToolIDs = carriedToolIDs.mapValues { ids in ids.mapValues { prefix + $0 } }
         var carried: [String: String] = [:]
         for case .tool(let record) in transcript { carried[record.id] = prefix + record.id }
@@ -462,6 +466,7 @@ import Foundation
         guard transport === source else {
             return .failure(message: Self.endedMessage, userRejected: false)
         }
+        historyRecording.called(call.id, arguments: call.arguments)
         upsert(.tool(AgentToolRecord(
             id: call.id,
             name: call.name,
@@ -489,6 +494,7 @@ import Foundation
     }
 
     private func upsert(_ item: AgentTranscriptItem) {
+        historyRecording.arrived(item.id)
         if let index = transcript.firstIndex(where: { $0.id == item.id }) {
             transcript[index] = item
         } else {
@@ -509,6 +515,7 @@ import Foundation
             let request = AgentApprovalRequest.hostServer(
                 approval, conversation: conversation, serverName: hostServerName?().flatMap(AgentConfiguration.hostServerName))
             mcpRecordIDs.insert(request.id)
+            historyRecording.called(request.id, arguments: approval.call.arguments)
             upsert(.tool(AgentToolRecord(
                 id: request.id,
                 name: approval.call.name,
@@ -520,8 +527,17 @@ import Foundation
 }
 
 extension AgentSession {
-    /// Tells a conversation that just went live how to talk (`AgentStyleInstruction`), then of the text
-    /// conversation it carries on, before any other update.
+    /// A new conversation's transcript, empty, noted for history where the screen is now.
+    fileprivate func startFreshTranscript() {
+        transcript = []
+        carriedToolIDs = [:]
+        composerDraft = ""
+        carriedContext = nil
+        historyRecording.begin(context: contextProvider())
+    }
+
+    /// Tells a conversation that just went live how to talk (`AgentStyleInstruction`), then what it remembers
+    /// of earlier ones, then of the text conversation it carries on, before any other update.
     fileprivate func sendOpeningContext() {
         let carried = carriedContext
         carriedContext = nil
@@ -534,6 +550,7 @@ extension AgentSession {
             } catch {
                 VoiceMuxLog.error(.agent, "context.styleFailed", error: error)
             }
+            if self.conversation == liveConversation { await self.history?.tell(transport) }
             guard let carried, self.conversation == liveConversation, self.phase == .live else { return }
             try? await transport.updateContext(carried)
         })
