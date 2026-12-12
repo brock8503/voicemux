@@ -44,6 +44,38 @@ final class TmuxHeldPaneChangesTests: TmuxControllerTestCase {
 
         await shutDown(controller)
     }
+
+    /// tmux sends a pane's reprint right behind the layout change or the clear that starts its hold, often in the same
+    /// read, and the writer queue takes it before main's word that the pane holds arrives. A change the queue dropped
+    /// for that pane within `heldCatchUp` reaches main as soon as the hold's word does, so the hold counts the reprint;
+    /// an older one doesn't.
+    func testAReprintTheQueueTookBeforeTheHoldsWordStillReachesMain() async throws {
+        let changes = PaneChangeRecorder()
+        let harness = try await readyController(
+            listWindowsBody: Self.splitWindow, expectedPaneCount: 2, callbacks: changes.callbacks
+        )
+        let controller = harness.controller
+
+        controller.pump(Data("%output %1 \\033[2J\\033[Hreprint\n".utf8))
+        await drain(controller)
+        XCTAssertFalse(changes.panes.contains(1), "an unheld pane that isn't active sent main its changes")
+        controller.notePaneHoldsRedraw(1, true)
+        try await waitUntil("a reprint taken just before the hold's word didn't reach main") {
+            changes.panes.contains(1)
+        }
+
+        controller.notePaneHoldsRedraw(1, false)
+        controller.pump(Data("%output %1 old\n".utf8))
+        await drain(controller)
+        try await Task.sleep(for: TmuxPaneChangeCoalescer.heldCatchUp + .milliseconds(100))
+        changes.reset()
+        controller.notePaneHoldsRedraw(1, true)
+        controller.pump(Data("%output %0 marker\n".utf8))
+        try await waitUntil("the active pane's change didn't reach main") { changes.panes.contains(0) }
+        XCTAssertFalse(changes.panes.contains(1), "a change older than the catch-up reached main with the hold's word")
+
+        await shutDown(controller)
+    }
 }
 
 /// The panes whose changes reached main, in order.
