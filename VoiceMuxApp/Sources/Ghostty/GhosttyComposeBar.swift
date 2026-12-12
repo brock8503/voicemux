@@ -1011,7 +1011,7 @@ struct GhosttyComposeBar: View {
     private var dictationButton: some View {
         Button {
             Haptic.chromeControlPress()
-            onStartDictation()
+            GhosttyDictationAudioSession.shared.tapped(then: onStartDictation)
         } label: {
             Image(systemName: "mic")
                 .font(.system(size: 20, weight: .regular))
@@ -1019,7 +1019,7 @@ struct GhosttyComposeBar: View {
                 .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
                 .frame(width: Self.controlSide, height: Self.controlSide)
         }
-        .buttonStyle(GhosttyComposerPressButtonStyle())
+        .buttonStyle(GhosttyDictationPressButtonStyle())
         .disabled(!allowsDictation)
         .opacity(allowsDictation ? 1 : 0.38)
         .accessibilityLabel("Start dictation")
@@ -1066,7 +1066,7 @@ struct GhosttyComposeBar: View {
     }
 }
 
-private struct GhosttyComposerPressButtonStyle: ButtonStyle {
+struct GhosttyComposerPressButtonStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .overlay {

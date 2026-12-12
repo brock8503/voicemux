@@ -244,11 +244,9 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
         lock.unlock()
 
         let startedAt = GhosttyRuntimeTrace.nowNanos()
-        var step = "audioSession.configure"
+        var step = "audioSession.activate"
         do {
-            try configureAudioSession()
-            step = "audioSession.activate"
-            try AVAudioSession.sharedInstance().setActive(true)
+            try GhosttyDictationAudioSession.shared.acquireForCapture()
             isAudioSessionActive = true
             let session = AVAudioSession.sharedInstance()
             VoiceMuxLog.info(.dictation, "capture.step", [
@@ -553,17 +551,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
 
         if isAudioSessionActive {
             isAudioSessionActive = false
-            do {
-                try AVAudioSession.sharedInstance().setActive(
-                    false,
-                    options: .notifyOthersOnDeactivation
-                )
-            } catch {
-                GhosttyRuntimeTrace.perf(
-                    "composer.dictation.capture audio_session_deactivate_failed "
-                        + "error=\(String(describing: error))"
-                )
-            }
+            GhosttyDictationAudioSession.shared.releaseForCapture()
         }
 
         lock.lock()
@@ -571,14 +559,6 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
         onStarted = nil
         onFailure = nil
         lock.unlock()
-    }
-
-    private func configureAudioSession() throws {
-        try AVAudioSession.sharedInstance().setCategory(
-            .record,
-            mode: .measurement,
-            options: [.allowBluetoothHFP]
-        )
     }
 
     private func metricLabel(_ value: Double?) -> String {
