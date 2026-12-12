@@ -223,15 +223,6 @@ struct GhosttyRedrawSettle {
     /// When the current hold began; nil when none is held.
     var holdStart: ContinuousClock.Instant? { start }
 
-    /// When the freeze a block caused began, counting the hold's frame, shown from the hold's start, and the render
-    /// hold, from the block's begin: the earlier of the two.
-    static func freezeBegan(
-        holdStart: ContinuousClock.Instant?,
-        blockBegan: ContinuousClock.Instant
-    ) -> ContinuousClock.Instant {
-        min(holdStart ?? blockBegan, blockBegan)
-    }
-
     /// What the current hold is for; nil when none is held.
     var holdCause: Cause? { start == nil ? nil : cause }
 
@@ -265,59 +256,6 @@ struct GhosttyRedrawSettle {
 
     /// When the hold ends once the pane's recapture is in: `placeDelay` after tmux continued it.
     private var recaptureEnd: ContinuousClock.Instant? { recapturedAt.map { $0 + Self.placeDelay } }
-
-    private var deadlineIgnoringRecapture: ContinuousClock.Instant? {
-        guard let start, let lastActivity, let capsFrom else { return nil }
-        guard waitsForReprint else {
-            if let placeBy { return placedAt.map { $0 + Self.placeDelay } ?? placeBy }
-            if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
-            if awaitsSwitchSize { return sizedAt.map { $0 + Self.placeDelay } ?? start + Self.switchOutputWait }
-            let quiet = min(lastActivity + Self.quietWindow, start + Self.shortCap)
-            return sizedAt.map { min(quiet, $0 + Self.placeDelay) } ?? quiet
-        }
-        if awaitsLayout {
-            let layoutBy = (layoutAwaitedSince ?? capsFrom) + Self.layoutWait
-            return min(layoutBy, capsFrom + Self.cap)
-        }
-        if isArmed { return min(lastActivity + outputWait, capsFrom + Self.cap) }
-        if let repaint = repaintEnd { return min(repaint, capsFrom + Self.cap) }
-        let synced = syncedAt.map { $0 + Self.placeDelay }
-        // Caps a render hold's timeout moved end at `cap` from it: the frame has already been up for the timeout.
-        guard !capsMoved else {
-            let end = min(lastActivity + Self.quietWindow, capsFrom + Self.cap)
-            return synced.map { min(end, $0) } ?? end
-        }
-        var end = min(lastActivity + Self.quietWindow, capsFrom + Self.burstCap)
-        if recentOutputs.count == Self.burstOutputs, let oldest = recentOutputs.first {
-            end = min(end, max(capsFrom + Self.cap, oldest + Self.burstWindow))
-        } else {
-            end = min(end, capsFrom + Self.cap)
-        }
-        return synced.map { min(end, $0) } ?? end
-    }
-
-    /// When a full-screen program's repaint ends: once drawn to the bottom, a `repaintGap` after its last output
-    /// since, or `repaintLimit` after; before that, an `unfinishedRepaintGap` after its last output since its clear,
-    /// or `unfinishedRepaintLimit` after the clear. Nil until the clear.
-    private var repaintEnd: ContinuousClock.Instant? {
-        guard let repaintedAt, let lastActivity else { return nil }
-        if let repaintDrawnAt {
-            return min(max(lastActivity, repaintDrawnAt) + Self.repaintGap, repaintDrawnAt + Self.repaintLimit)
-        }
-        return min(
-            max(lastActivity, repaintedAt) + Self.unfinishedRepaintGap, repaintedAt + Self.unfinishedRepaintLimit
-        )
-    }
-
-    /// Whether a clear found at `scannedAt`, on the controller's queue, reached main at `now` soon enough that the
-    /// frame on screen is still from before it.
-    static func isClearHopOnTime(
-        scannedAt: ContinuousClock.Instant,
-        at now: ContinuousClock.Instant,
-        limit: Duration = clearHopLimit
-    ) -> Bool {
-        now - scannedAt <= limit
-    }
 
     /// Holds from a resize or a pane switch. True when this starts a hold, so its frame should be taken; a
     /// resize during a hold keeps the frame and start it has, and waits for quiet again, and for another reprint.
@@ -620,6 +558,71 @@ struct GhosttyRedrawSettle {
     }
 }
 
+/// The hold's deadlines and the clocks they read, apart from the hold's state.
+extension GhosttyRedrawSettle {
+    /// When the freeze a block caused began, counting the hold's frame, shown from the hold's start, and the render
+    /// hold, from the block's begin: the earlier of the two.
+    static func freezeBegan(
+        holdStart: ContinuousClock.Instant?,
+        blockBegan: ContinuousClock.Instant
+    ) -> ContinuousClock.Instant {
+        min(holdStart ?? blockBegan, blockBegan)
+    }
+
+    private var deadlineIgnoringRecapture: ContinuousClock.Instant? {
+        guard let start, let lastActivity, let capsFrom else { return nil }
+        guard waitsForReprint else {
+            if let placeBy { return placedAt.map { $0 + Self.placeDelay } ?? placeBy }
+            if let placedAt { return min(placedAt + Self.placeDelay, start + Self.shortCap) }
+            if awaitsSwitchSize { return sizedAt.map { $0 + Self.placeDelay } ?? start + Self.switchOutputWait }
+            let quiet = min(lastActivity + Self.quietWindow, start + Self.shortCap)
+            return sizedAt.map { min(quiet, $0 + Self.placeDelay) } ?? quiet
+        }
+        if awaitsLayout {
+            let layoutBy = (layoutAwaitedSince ?? capsFrom) + Self.layoutWait
+            return min(layoutBy, capsFrom + Self.cap)
+        }
+        if isArmed { return min(lastActivity + outputWait, capsFrom + Self.cap) }
+        if let repaint = repaintEnd { return min(repaint, capsFrom + Self.cap) }
+        let synced = syncedAt.map { $0 + Self.placeDelay }
+        // Caps a render hold's timeout moved end at `cap` from it: the frame has already been up for the timeout.
+        guard !capsMoved else {
+            let end = min(lastActivity + Self.quietWindow, capsFrom + Self.cap)
+            return synced.map { min(end, $0) } ?? end
+        }
+        var end = min(lastActivity + Self.quietWindow, capsFrom + Self.burstCap)
+        if recentOutputs.count == Self.burstOutputs, let oldest = recentOutputs.first {
+            end = min(end, max(capsFrom + Self.cap, oldest + Self.burstWindow))
+        } else {
+            end = min(end, capsFrom + Self.cap)
+        }
+        return synced.map { min(end, $0) } ?? end
+    }
+
+    /// When a full-screen program's repaint ends: once drawn to the bottom, a `repaintGap` after its last output
+    /// since, or `repaintLimit` after; before that, an `unfinishedRepaintGap` after its last output since its clear,
+    /// or `unfinishedRepaintLimit` after the clear. Nil until the clear.
+    private var repaintEnd: ContinuousClock.Instant? {
+        guard let repaintedAt, let lastActivity else { return nil }
+        if let repaintDrawnAt {
+            return min(max(lastActivity, repaintDrawnAt) + Self.repaintGap, repaintDrawnAt + Self.repaintLimit)
+        }
+        return min(
+            max(lastActivity, repaintedAt) + Self.unfinishedRepaintGap, repaintedAt + Self.unfinishedRepaintLimit
+        )
+    }
+
+    /// Whether a clear found at `scannedAt`, on the controller's queue, reached main at `now` soon enough that the
+    /// frame on screen is still from before it.
+    static func isClearHopOnTime(
+        scannedAt: ContinuousClock.Instant,
+        at now: ContinuousClock.Instant,
+        limit: Duration = clearHopLimit
+    ) -> Bool {
+        now - scannedAt <= limit
+    }
+}
+
 #if DEBUG
 /// For the redraw tests (DEBUG, under UI testing): how far the top row a scrolled-up pane showed moved across a
 /// full clear and the reprint after it, which a later phase holds to 0 (`redraw.position`).
@@ -710,48 +713,3 @@ struct GhosttyRedrawPositionProbe {
     }
 }
 #endif
-
-/// Whether a pane's program reprints its screen when tmux gives the pane a new size, so a switch to the pane waits
-/// for that reprint (`GhosttyRedrawSettle.awaitsSwitchReprint`). A full-screen program redraws for the size; a shell
-/// at its prompt, or any program on the primary screen that only prints lines, doesn't, and Ghostty rewraps the
-/// pane's rows itself, so the switch shows the pane as soon as the size reaches it. Waiting for a reprint that never
-/// comes held a shell pane for a second (`switchOutputWait`) on a phone.
-///
-/// A pane on its alternate screen waits. Otherwise a shell (`AgentApprovalPolicy.isShell`) doesn't; any other
-/// program waits unless a hold over an earlier size saw it not reprint, and the pane forgets what it saw when its
-/// program changes. pi and Claude Code (Ink) reprint on the primary screen, so they wait from their first switch.
-struct GhosttySwitchReprintPolicy: Equatable {
-    /// The pane's foreground program, as tmux names it (`#{pane_current_command}`); nil until known.
-    private(set) var program: String?
-    /// Whether the program reprinted for the last size a hold waited over; nil until a hold saw one.
-    private(set) var reprints: Bool?
-
-    /// The pane's program is `name`: a new one forgets whether the old one reprinted.
-    mutating func noteProgram(_ name: String?) {
-        guard name != program else { return }
-        program = name
-        reprints = nil
-    }
-
-    /// A hold over the pane ended: one that waited for a reprint at tmux's new size tells whether the program
-    /// reprints. Output tells that it does; the wait running out with none, that it doesn't, but only over a size that
-    /// `changedWidth`: Claude Code (Ink) draws nothing for a new height alone, and a switch, which widens the pane, would
-    /// then never wait for its reprint. Nor during a hold over a pane tmux paused: the client's recapture can hold the
-    /// reprint, which then never comes as output (Claude Code's, on a phone, behind a recapture of 1 s). A hold the
-    /// user's input or the app leaving the foreground ended tells nothing.
-    mutating func noteHoldEnded(_ summary: GhosttyRedrawSettle.Summary, changedWidth: Bool) {
-        guard summary.awaitedResizeReprint else { return }
-        if summary.firstOutput != nil {
-            reprints = true
-        } else if summary.ending == .noOutput, changedWidth, !summary.recaptured {
-            reprints = false
-        }
-    }
-
-    /// Whether a switch to the pane waits for its program to reprint at the size tmux gave it for the switch.
-    func awaitsReprint(isOnAlternateScreen: Bool) -> Bool {
-        if isOnAlternateScreen { return true }
-        if AgentApprovalPolicy.isShell(program) { return false }
-        return reprints ?? true
-    }
-}
