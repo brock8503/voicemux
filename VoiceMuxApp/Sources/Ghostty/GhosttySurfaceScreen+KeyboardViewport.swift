@@ -23,23 +23,8 @@ extension GhosttySurfaceScreen {
     }
 
     func updateKeyboardVisibility(with notification: Notification) {
-        let frameEnd = (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?
-            .cgRectValue
-            ?? CGRect(
-                x: 0,
-                y: UIScreen.main.bounds.maxY,
-                width: UIScreen.main.bounds.width,
-                height: 0
-            )
-
-        let projection = GhosttyKeyboardVisibilityProjection(
-            frameEnd: frameEnd,
-            screenBounds: UIScreen.main.bounds,
-            animationDuration: (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?
-                .doubleValue,
-            keyboardMode: inputCoordinator.keyboardMode,
-            isDismissSystemKeyboardRequested: inputCoordinator.isDismissSystemKeyboardRequested
-        )
+        let frameEnd = Self.keyboardFrameEnd(of: notification)
+        let projection = keyboardVisibilityProjection(for: notification, frameEnd: frameEnd)
         GhosttyRuntimeTrace.flowEventIfActive(
             "terminal.input",
             event: "ui.keyboard.notification",
@@ -50,57 +35,92 @@ extension GhosttySurfaceScreen {
                 "beginTransition": "\(projection.shouldBeginViewportTransition)",
             ]
         )
-        // UIKit also posts these with the keyboard where it already rests, for one many times a second while a menu
-        // is open. Such a notification changes nothing; acting on it would redraw the screen, and with a menu open
-        // the redraw makes UIKit post again.
-        if projection.isVisible,
-           projection.overlapHeight == softwareKeyboardOverlapHeight,
-           !terminalViewportCoordinator.isKeyboardTransitionActive,
-           !isAwaitingSystemKeyboardPresentation {
-            var updatedCoordinator = inputCoordinator
-            updatedCoordinator.updateSoftwareKeyboardVisibility(
-                true,
-                isInputCovered: isTerminalInputCovered
-                    || isExternalTextInputEditing
-                    || isFeedbackReportPresented
-            )
-            if updatedCoordinator == inputCoordinator {
-                GhosttyRuntimeTrace.perf("kbd.visibility unchanged overlap=\(projection.overlapHeight)")
-                return
-            }
-        }
+        guard !isKeyboardAtRest(projection) else { return }
         GhosttyRuntimeTrace.perf(
             "kbd.visibility visible=\(projection.isVisible) overlap=\(projection.overlapHeight) duration_ms=\(String(format: "%.3f", projection.animationDuration * 1000)) fallback_ms=\(String(format: "%.3f", projection.fallbackDelay * 1000)) beginTransition=\(projection.shouldBeginViewportTransition) awaitingSystem=\(isAwaitingSystemKeyboardPresentation) frame=\(Int(frameEnd.origin.x)),\(Int(frameEnd.origin.y)),\(Int(frameEnd.width)),\(Int(frameEnd.height))"
         )
 
         performKeyboardChromeStateChange {
-            if let request = projection.transitionRequest {
-                beginKeyboardViewportTransition(request)
-            } else {
-                GhosttyRuntimeTrace.perf(
-                    "kbd.visibility skipTransition target=\(projection.transitionTarget.traceLabel) mode=\(inputCoordinator.keyboardMode.traceLabel) awaitingSystem=\(isAwaitingSystemKeyboardPresentation)"
-                )
-            }
-
-            if softwareKeyboardOverlapHeight != projection.overlapHeight {
-                softwareKeyboardOverlapHeight = projection.overlapHeight
-            }
-            if projection.overlapHeight > 0, lastSoftwareKeyboardOverlapHeight != projection.overlapHeight {
-                lastSoftwareKeyboardOverlapHeight = projection.overlapHeight
-            }
-            keyboardViewportTransitionCoordinator.observeKeyboardVisibility(isVisible: projection.isVisible)
-
-            var updatedCoordinator = inputCoordinator
-            updatedCoordinator.updateSoftwareKeyboardVisibility(
-                projection.isVisible,
-                isInputCovered: isTerminalInputCovered
-                    || isExternalTextInputEditing
-                    || isFeedbackReportPresented
-            )
-            if updatedCoordinator != inputCoordinator {
-                inputCoordinator = updatedCoordinator
-            }
+            applyKeyboardVisibility(projection)
         }
+    }
+
+    /// Where the keyboard ends up, from `notification`: off the screen's bottom edge when it doesn't say.
+    private static func keyboardFrameEnd(of notification: Notification) -> CGRect {
+        (notification.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? NSValue)?
+            .cgRectValue
+            ?? CGRect(
+                x: 0,
+                y: UIScreen.main.bounds.maxY,
+                width: UIScreen.main.bounds.width,
+                height: 0
+            )
+    }
+
+    private func keyboardVisibilityProjection(
+        for notification: Notification,
+        frameEnd: CGRect
+    ) -> GhosttyKeyboardVisibilityProjection {
+        GhosttyKeyboardVisibilityProjection(
+            frameEnd: frameEnd,
+            screenBounds: UIScreen.main.bounds,
+            animationDuration: (notification.userInfo?[UIResponder.keyboardAnimationDurationUserInfoKey] as? NSNumber)?
+                .doubleValue,
+            keyboardMode: inputCoordinator.keyboardMode,
+            isDismissSystemKeyboardRequested: inputCoordinator.isDismissSystemKeyboardRequested
+        )
+    }
+
+    /// UIKit also posts these with the keyboard where it already rests, for one many times a second while a menu
+    /// is open. Such a notification changes nothing; acting on it would redraw the screen, and with a menu open
+    /// the redraw makes UIKit post again.
+    private func isKeyboardAtRest(_ projection: GhosttyKeyboardVisibilityProjection) -> Bool {
+        guard projection.isVisible,
+              projection.overlapHeight == softwareKeyboardOverlapHeight,
+              !terminalViewportCoordinator.isKeyboardTransitionActive,
+              !isAwaitingSystemKeyboardPresentation else { return false }
+        var updatedCoordinator = inputCoordinator
+        updatedCoordinator.updateSoftwareKeyboardVisibility(true, isInputCovered: isKeyboardInputCovered)
+        guard updatedCoordinator == inputCoordinator else { return false }
+        GhosttyRuntimeTrace.perf("kbd.visibility unchanged overlap=\(projection.overlapHeight)")
+        return true
+    }
+
+    /// The keyboard's new place: the viewport's transition toward it, its overlap, and the input coordinator.
+    private func applyKeyboardVisibility(_ projection: GhosttyKeyboardVisibilityProjection) {
+        if let request = projection.transitionRequest {
+            beginKeyboardViewportTransition(request)
+        } else {
+            GhosttyRuntimeTrace.perf(
+                "kbd.visibility skipTransition target=\(projection.transitionTarget.traceLabel) "
+                    + "mode=\(inputCoordinator.keyboardMode.traceLabel) "
+                    + "awaitingSystem=\(isAwaitingSystemKeyboardPresentation)"
+            )
+        }
+
+        if softwareKeyboardOverlapHeight != projection.overlapHeight {
+            softwareKeyboardOverlapHeight = projection.overlapHeight
+        }
+        if projection.overlapHeight > 0, lastSoftwareKeyboardOverlapHeight != projection.overlapHeight {
+            lastSoftwareKeyboardOverlapHeight = projection.overlapHeight
+        }
+        keyboardViewportTransitionCoordinator.observeKeyboardVisibility(isVisible: projection.isVisible)
+
+        var updatedCoordinator = inputCoordinator
+        updatedCoordinator.updateSoftwareKeyboardVisibility(
+            projection.isVisible,
+            isInputCovered: isKeyboardInputCovered
+        )
+        if updatedCoordinator != inputCoordinator {
+            inputCoordinator = updatedCoordinator
+        }
+    }
+
+    /// Whether something over the terminal takes its input, so the keyboard isn't the terminal's.
+    private var isKeyboardInputCovered: Bool {
+        isTerminalInputCovered
+            || isExternalTextInputEditing
+            || isFeedbackReportPresented
     }
 
     func updateTerminalViewportLiveSize(

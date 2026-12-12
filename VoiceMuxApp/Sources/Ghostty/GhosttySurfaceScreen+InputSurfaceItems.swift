@@ -16,37 +16,12 @@ extension GhosttySurfaceScreen {
                 ShortcutPalette(
                     store: shortcutStore,
                     executeShortcut: executeShortcut,
-                    onAddShortcut: {
-                        isShortcutPalettePresented = false
-                        guard let defaultCollection = shortcutStore.snapshot.defaultShortcutCollectionID else {
-                            presentAfterDockingAgent { isShortcutsSettingsPresented = true }
-                            return
-                        }
-                        presentAfterDockingAgent {
-                            shortcutEditorRequest = .new(
-                                defaultCollection: defaultCollection,
-                                favoriteOnSave: true,
-                                snapshot: shortcutStore.snapshot
-                            )
-                        }
-                    },
-                    onEditShortcut: {
-                        isShortcutPalettePresented = false
-                        let shortcut = $0
-                        presentAfterDockingAgent {
-                            shortcutEditorRequest = .edit(shortcut, snapshot: shortcutStore.snapshot)
-                        }
-                    },
-                    onOpenSettings: {
-                        isShortcutPalettePresented = false
-                        presentAfterDockingAgent { isShortcutsSettingsPresented = true }
-                    },
+                    onAddShortcut: addShortcutFromPalette,
+                    onEditShortcut: editShortcutFromPalette,
+                    onOpenSettings: openShortcutSettingsFromPalette,
                     tmux: presentation.tmuxConfig,
                     runAlias: { runAlias($0) },
-                    showAliasDetail: { alias in
-                        isShortcutPalettePresented = false
-                        presentAfterDockingAgent { aliasDetailRequest = TmuxAliasDetailRequest(alias: alias) }
-                    },
+                    showAliasDetail: showAliasDetailFromPalette,
                     shellHistory: shellHistory.map { source in
                         (source, { pickShellHistoryCommand($0, source: source) })
                     }
@@ -58,6 +33,39 @@ extension GhosttySurfaceScreen {
             // button touched.
             .transition(.scale(scale: 0.6, anchor: .bottomLeading).combined(with: .opacity))
         }
+    }
+
+    /// The palette's Add: a new shortcut in the default collection, kept as a favorite, or Settings without one.
+    private func addShortcutFromPalette() {
+        isShortcutPalettePresented = false
+        guard let defaultCollection = shortcutStore.snapshot.defaultShortcutCollectionID else {
+            presentAfterDockingAgent { isShortcutsSettingsPresented = true }
+            return
+        }
+        presentAfterDockingAgent {
+            shortcutEditorRequest = .new(
+                defaultCollection: defaultCollection,
+                favoriteOnSave: true,
+                snapshot: shortcutStore.snapshot
+            )
+        }
+    }
+
+    private func editShortcutFromPalette(_ shortcut: Shortcut) {
+        isShortcutPalettePresented = false
+        presentAfterDockingAgent {
+            shortcutEditorRequest = .edit(shortcut, snapshot: shortcutStore.snapshot)
+        }
+    }
+
+    private func openShortcutSettingsFromPalette() {
+        isShortcutPalettePresented = false
+        presentAfterDockingAgent { isShortcutsSettingsPresented = true }
+    }
+
+    private func showAliasDetailFromPalette(_ alias: TmuxAlias) {
+        isShortcutPalettePresented = false
+        presentAfterDockingAgent { aliasDetailRequest = TmuxAliasDetailRequest(alias: alias) }
     }
 
     func showShortcutPalette() {
