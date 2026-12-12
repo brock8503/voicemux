@@ -9,7 +9,6 @@ struct GhosttyAttachmentPreviewSheet: View {
     @Environment(\.dismiss) private var dismiss
     @State private var selectedAttachmentID: UUID?
     @State private var markupRequest: GhosttyAttachmentMarkupRequest?
-    @State private var markupFailureMessage: String?
     @State private var detent: PresentationDetent = .medium
     /// What the share sheet hands on, built when Share is tapped: a picture is decoded then, not on every redraw.
     @State private var sharing: SharedItems?
@@ -97,16 +96,6 @@ struct GhosttyAttachmentPreviewSheet: View {
         .onChange(of: markupRequest != nil) { _, isMarkingUp in
             if isMarkingUp { detent = .large }
         }
-        .alert(
-            "Markup Unavailable",
-            isPresented: markupFailureAlertBinding,
-            actions: {
-                Button("OK", role: .cancel) {}
-            },
-            message: {
-                Text(markupFailureMessage ?? "Markup could not be opened.")
-            }
-        )
         .sheet(item: $sharing) { sharing in
             GhosttyTerminalImageShareSheet(items: sharing.items)
                 .presentationDetents([.medium, .large])
@@ -451,16 +440,6 @@ struct GhosttyAttachmentPreviewSheet: View {
         attachments[index] = attachments[index].updatingText(text)
     }
 
-    private var markupFailureAlertBinding: Binding<Bool> {
-        Binding {
-            markupFailureMessage != nil
-        } set: { isPresented in
-            if !isPresented {
-                markupFailureMessage = nil
-            }
-        }
-    }
-
     /// The editor opens at once on the attachment's own file and reads the picture itself.
     private func beginMarkup(_ attachment: GhosttyPendingAttachment) {
         guard markupRequest == nil,
@@ -474,7 +453,6 @@ struct GhosttyAttachmentPreviewSheet: View {
         if case .imageData(let data) = attachment.previewPayload {
             preview = UIImage(data: data)
         }
-        markupFailureMessage = nil
         markupRequest = GhosttyAttachmentMarkupRequest(
             attachmentID: attachment.id,
             imageURL: imageURL,
@@ -510,7 +488,7 @@ struct GhosttyAttachmentPreviewSheet: View {
                 )
             } catch {
                 markupRequest = nil
-                markupFailureMessage = "Markup could not be saved."
+                VoiceMuxToastQueue.shared.post(.error, "Couldn’t save the markup")
             }
         }
     }

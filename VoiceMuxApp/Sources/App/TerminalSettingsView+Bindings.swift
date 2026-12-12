@@ -46,7 +46,9 @@ extension TerminalSettingsView {
             VoiceMuxLog.info(.settings, "logs.exported", ["zip": export.url.pathExtension == "zip"])
         } catch {
             VoiceMuxLog.error(.settings, "logs.exportFailed", error: error)
-            logExportFailed = true
+            VoiceMuxToastQueue.shared.post(
+                .error, "Couldn’t export the logs", action: .init(title: ErrorCopy.tryAgain) { exportLogs() }
+            )
         }
     }
 

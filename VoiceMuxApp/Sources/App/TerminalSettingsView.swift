@@ -35,7 +35,6 @@ struct TerminalSettingsView: View {
     @Environment(\.logExportSessions) var logExportSessions
     /// The exported log file the share sheet offers, nil when it's closed.
     @State var exportedLogs: ExportedLogs?
-    @State var logExportFailed = false
     @State var lastExportSummary = ""
     /// A wizard started from here: Settings presents its own, so it shows over Settings' sheet too.
     @State var setupRun: SetupRun?

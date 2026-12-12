@@ -87,9 +87,6 @@ extension TerminalSettingsView {
             VoiceMuxShareSheet(url: logs.url)
                 .ignoresSafeArea()
         }
-        .alert("Couldn't export the logs", isPresented: $logExportFailed) {
-            Button("OK", role: .cancel) {}
-        }
         .onAppear {
             settings = inspectedTerminalSettings
             PresentationLog.screen("settings")

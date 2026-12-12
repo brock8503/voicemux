@@ -19,7 +19,6 @@ struct GhosttyAttachmentImageMarkupEditor: View {
     @State private var drawing = PKDrawing()
     @State private var isRendering = false
     @State private var isConfirmingDiscard = false
-    @State private var saveFailureMessage: String?
     @StateObject private var undo = GhosttyAttachmentMarkupUndo()
 
     var body: some View {
@@ -33,16 +32,6 @@ struct GhosttyAttachmentImageMarkupEditor: View {
             .task(id: imageURL) {
                 await loadImage()
             }
-            .alert(
-                "Markup Unavailable",
-                isPresented: saveFailureAlertBinding,
-                actions: {
-                    Button("OK", role: .cancel) {}
-                },
-                message: {
-                    Text(saveFailureMessage ?? "Markup could not be saved.")
-                }
-            )
     }
 
     @ToolbarContentBuilder
@@ -187,16 +176,6 @@ struct GhosttyAttachmentImageMarkupEditor: View {
         return !isRendering && documentSize.width > 0 && documentSize.height > 0
     }
 
-    private var saveFailureAlertBinding: Binding<Bool> {
-        Binding {
-            saveFailureMessage != nil
-        } set: { isPresented in
-            if !isPresented {
-                saveFailureMessage = nil
-            }
-        }
-    }
-
     private func loadImage() async {
         phase = .loading
         let startedAt = GhosttyRuntimeTrace.nowNanos()
@@ -240,7 +219,10 @@ struct GhosttyAttachmentImageMarkupEditor: View {
                 onDone(result)
             } catch {
                 isRendering = false
-                saveFailureMessage = "Markup could not be saved."
+                // The drawing stays on the canvas, so Try Again renders it again.
+                VoiceMuxToastQueue.shared.post(
+                    .error, "Couldn’t save the markup", action: .init(title: ErrorCopy.tryAgain) { finishMarkup() }
+                )
             }
         }
     }
