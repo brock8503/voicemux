@@ -31,6 +31,9 @@ struct ConnectionSetupView: View {
     /// save the password in a secure field that is still filled when its
     /// sheet closes, and VoiceMux keeps server secrets in its own Keychain only.
     let isClosing: Bool
+    /// Why saving failed, or that a saved credential is gone: at the top, with the form kept.
+    var notice: ConnectionSetupNotice?
+    var onDismissNotice: () -> Void = {}
     let onChange: ((inout TmuxConnectionDraft) -> Void) -> Void
     let onConnect: () -> Void
     let publicKeyInstallTarget: (
@@ -80,6 +83,8 @@ struct ConnectionSetupView: View {
     var body: some View {
         ScrollViewReader { proxy in
             Form(content: {
+                if let notice { noticeSection(notice) }
+
                 if showsEditableServerFields {
                     Section {
                         textInputRow(
@@ -199,6 +204,10 @@ struct ConnectionSetupView: View {
                     .connectionSetupListRowSurface()
                 }
             })
+            .onChange(of: notice) { _, notice in
+                guard notice != nil else { return }
+                withAnimation { proxy.scrollTo(Self.noticeRowID, anchor: .top) }
+            }
             // Advanced opens below the fold, the keyboard gone: its path is brought into view.
             .onChange(of: isAdvancedShown) { _, isShown in
                 guard isShown else { return }

@@ -68,6 +68,8 @@ final class VoiceMuxRootModel {
             case hostKeyTrustRequired(SSHHostKeyTrustChallenge)
             case verificationFailed(String)
             case saveFailed
+            /// Edit Server opened because the server's saved password or key is gone.
+            case credentialMissing
         }
 
         var draft: TmuxConnectionDraft

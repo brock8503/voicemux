@@ -1013,7 +1013,8 @@ final class AgentUITests: AgentUITestCase {
         dragSheet(element("agent.drawer"), toY: 0.05)
 
         XCTAssertTrue(
-            app.staticTexts["agent.audio.banner"].waitForLabel(containing: "VoiceMux can't use the microphone", timeout: 4)
+            app.staticTexts["agent.audio.banner.title"]
+                .waitForLabel(containing: "VoiceMux can’t use the microphone", timeout: 4)
         )
         XCTAssertTrue(element("agent.drawer").exists)
         XCTAssertFalse(app.otherElements["agent.voice"].exists)
@@ -1196,7 +1197,8 @@ final class AgentUITests: AgentUITestCase {
         startVoiceFromDock()
 
         XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.audio.banner"].waitForLabel(containing: "VoiceMux can't use the microphone", timeout: 3))
+        let notice = app.staticTexts["agent.audio.banner.title"]
+        XCTAssertTrue(notice.waitForLabel(containing: "VoiceMux can’t use the microphone", timeout: 3))
         XCTAssertTrue(app.buttons["agent.audio.banner.settings"].exists)
         XCTAssertFalse(app.otherElements["agent.voice"].exists)
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: 3), "transport log: \(transportLog())")

@@ -98,16 +98,14 @@ extension SessionBackend {
     }
 }
 
-/// What a server page says when it has nothing to list, or couldn't list: a glyph, one line, and the one action
-/// that fixes it.
+/// What a server page says when it has nothing to list: a glyph, one line, and the one action that starts something.
+/// A server that couldn't be listed shows a `VoiceMuxNotice` instead.
 struct ServerStateRow: View {
     let systemImage: String
     let message: String
     let messageIdentifier: String
     let actionTitle: String
     let actionIdentifier: String
-    /// Colours the glyph when the row reports a problem; nil for a plain state such as no sessions.
-    var severity: ErrorSeverity?
     let action: () -> Void
 
     var body: some View {
@@ -115,9 +113,7 @@ struct ServerStateRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: systemImage)
                     .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
-                    .foregroundStyle(
-                        severity.map(AnyShapeStyle.init) ?? AnyShapeStyle(VoiceMuxAppPalette.sectionHeader)
-                    )
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .accessibilityHidden(true)
                 Text(message)
                     .font(VoiceMuxFont.subheadline)

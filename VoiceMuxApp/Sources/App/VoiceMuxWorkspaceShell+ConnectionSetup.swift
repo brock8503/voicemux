@@ -90,17 +90,15 @@ extension VoiceMuxWorkspaceShell {
                 }
             }
             .voicemuxSheetPresentationBackground()
+            // Only the host key is a question; the form's other issues show as its Notice.
             .alert(
-                setupSubmissionIssueTitle(setup.submissionIssue),
-                isPresented: setupSubmissionIssueIsPresented(setup.submissionIssue),
-                presenting: setup.submissionIssue
-            ) { issue in
-                setupSubmissionIssueActions(
-                    issue,
-                    setupSessionID: model.setupSessionID
-                )
-            } message: { issue in
-                Text(setupSubmissionIssueMessage(issue))
+                setupHostKeyChallenge(setup.submissionIssue).map { ErrorCopy.HostKey($0).title } ?? "",
+                isPresented: setupHostKeyIsPresented(setup.submissionIssue),
+                presenting: setupHostKeyChallenge(setup.submissionIssue)
+            ) { challenge in
+                setupHostKeyActions(challenge, setupSessionID: model.setupSessionID)
+            } message: { challenge in
+                Text(sshHostKeyTrustMessage(for: challenge))
             }
         }
     }
@@ -156,12 +154,18 @@ extension VoiceMuxWorkspaceShell {
         }
     }
 
-    private func setupSubmissionIssueIsPresented(
+    private func setupHostKeyChallenge(
+        _ issue: VoiceMuxRootModel.ConnectionSetupState.SubmissionIssue?
+    ) -> SSHHostKeyTrustChallenge? {
+        if case .hostKeyTrustRequired(let challenge) = issue { challenge } else { nil }
+    }
+
+    private func setupHostKeyIsPresented(
         _ issue: VoiceMuxRootModel.ConnectionSetupState.SubmissionIssue?
     ) -> Binding<Bool> {
         Binding(
             get: {
-                guard let issue else { return false }
+                guard let issue, setupHostKeyChallenge(issue) != nil else { return false }
                 return model.connectionSetup?.submissionIssue == issue
             },
             set: { isPresented in
@@ -171,56 +175,17 @@ extension VoiceMuxWorkspaceShell {
         )
     }
 
-    private func setupSubmissionIssueTitle(
-        _ issue: VoiceMuxRootModel.ConnectionSetupState.SubmissionIssue?
-    ) -> String {
-        switch issue {
-        case .hostKeyTrustRequired(let challenge):
-            ErrorCopy.HostKey(challenge).title
-        case .verificationFailed, nil:
-            "Couldn’t Add Server"
-        case .saveFailed:
-            "Server Wasn’t Saved"
-        }
-    }
-
     @ViewBuilder
-    private func setupSubmissionIssueActions(
-        _ issue: VoiceMuxRootModel.ConnectionSetupState.SubmissionIssue,
-        setupSessionID: UUID?
-    ) -> some View {
-        switch issue {
-        case .hostKeyTrustRequired(let challenge):
-            Button("Cancel", role: .cancel) {
-                model.dismissSetupSubmissionIssue(issue)
-            }
-            if let trust = ErrorCopy.HostKey(challenge).trust {
-                Button(trust) {
-                    if model.trustNewServerHostKey(
-                        challenge,
-                        setupSessionID: setupSessionID
-                    ) {
-                        saveConnectionSetupSheet()
-                    }
+    private func setupHostKeyActions(_ challenge: SSHHostKeyTrustChallenge, setupSessionID: UUID?) -> some View {
+        Button("Cancel", role: .cancel) {
+            model.dismissSetupSubmissionIssue(.hostKeyTrustRequired(challenge))
+        }
+        if let trust = ErrorCopy.HostKey(challenge).trust {
+            Button(trust) {
+                if model.trustNewServerHostKey(challenge, setupSessionID: setupSessionID) {
+                    saveConnectionSetupSheet()
                 }
             }
-        case .verificationFailed, .saveFailed:
-            Button("OK", role: .cancel) {
-                model.dismissSetupSubmissionIssue(issue)
-            }
-        }
-    }
-
-    private func setupSubmissionIssueMessage(
-        _ issue: VoiceMuxRootModel.ConnectionSetupState.SubmissionIssue
-    ) -> String {
-        switch issue {
-        case .hostKeyTrustRequired(let challenge):
-            sshHostKeyTrustMessage(for: challenge)
-        case .verificationFailed(let message):
-            message
-        case .saveFailed:
-            "Your details are still here. Try again."
         }
     }
 
@@ -264,6 +229,10 @@ extension VoiceMuxWorkspaceShell {
             foundExecutables: setupFoundExecutables(serverID: serverID, checkedBackends: checkedBackends),
             opensAdvanced: setupOpensAdvanced(setup),
             isClosing: isClosing,
+            notice: ConnectionSetupNotice(issue: setup.submissionIssue, mode: setup.mode, draft: setup.draft),
+            onDismissNotice: {
+                if let issue = setup.submissionIssue { model.dismissSetupSubmissionIssue(issue) }
+            },
             onChange: model.updateDraft,
             onConnect: onSave,
             publicKeyInstallTarget: { draft in

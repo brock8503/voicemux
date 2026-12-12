@@ -20,11 +20,11 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
         }
     }
 
-    /// The server page's line for each failure, in the words the terminal's panel uses (`ErrorCopy`).
+    /// The server page's Notice title for each failure, in the words the terminal's panel uses (`ErrorCopy`).
     private static let serverPageWords = [
-        "unreachable": "Can’t reach the server. Check the address, port, network or VPN.",
-        "authentication": "Sign-in refused. Update the saved credentials to connect.",
-        "tmuxMissing": "tmux isn’t on the server. Install it, or set its path."
+        "unreachable": "Can’t reach the server",
+        "authentication": "Sign-in refused",
+        "tmuxMissing": "tmux isn’t on the server"
     ]
 
     func testServerPageStates() {
@@ -38,11 +38,7 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
             for theme in Self.themes {
                 launchSeeded(failure: failure, theme: theme)
                 openFirstServer()
-                XCTAssertTrue(
-                    app.descendants(matching: .any)["library.server.state"].waitForExistence(timeout: 5),
-                    "\(failure): the server page shows no state"
-                )
-                XCTAssertTrue(app.buttons[action].exists, "\(failure): no \(action)")
+                XCTAssertTrue(app.buttons[action].waitForExistence(timeout: 5), "\(failure): no \(action)")
                 if let words = Self.serverPageWords[failure] {
                     let line = app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch
                     XCTAssertTrue(line.exists, "\(failure): the server page doesn't say \(words)")

@@ -82,7 +82,7 @@ import SwiftUI
         case .hostKeyTrustRequired(let challenge): return .trust(challenge)
         case .verificationFailed(let message): return .message(message)
         case .saveFailed: return .message("Your details are still here. Try again.")
-        case nil: break
+        case .credentialMissing, nil: break
         }
         let validation = setup.validation
         return [validation.host, validation.username, validation.port, validation.privateKey, validation.displayName]

@@ -1,30 +1,29 @@
 import SwiftUI
 
-/// Says no agent is set up, with the way to set one up, at the top of the drawer.
+/// Says no agent is set up, with the way to set one up, at the top of the drawer, as a warning Notice.
 struct AgentSetUpHint: View {
     let action: AgentSetUpAction
     /// A Send was just tried with no agent: the banner shows its text and border in the accent, and says so.
     let isPointedAt: Bool
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
+    static let title = "The agent isn’t set up"
+    static let line = "Set it up to talk or type to it."
+
     var body: some View {
-        HStack(spacing: 8) {
-            Text("Set up the agent to talk or type to it.")
-                .font(VoiceMuxFont.font(.caption))
-                .foregroundStyle(isPointedAt ? VoiceMuxAccent.fill : Color.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Agent Settings") { action.open() }
-                .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .tint(VoiceMuxAccent.fill)
-                .frame(minHeight: 44)
-                .accessibilityValue(isPointedAt ? "Send needs the agent set up" : "")
-                .accessibilityIdentifier("agent.setup.open")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
+        VoiceMuxNotice(
+            severity: .warning,
+            systemImage: "person.wave.2",
+            title: Self.title,
+            line: Self.line,
+            actions: [.init(
+                title: "Agent Settings", identifier: "agent.setup.open",
+                value: isPointedAt ? "Send needs the agent set up" : ""
+            ) { action.open() }],
+            identifier: "agent.setup"
+        )
         .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
+            RoundedRectangle(cornerRadius: 14, style: .continuous)
                 .strokeBorder(VoiceMuxAccent.fill, lineWidth: 2)
                 .opacity(isPointedAt ? 1 : 0)
         )
@@ -34,13 +33,11 @@ struct AgentSetUpHint: View {
             value: isPointedAt
         )
         .padding(.horizontal, 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("agent.setup")
     }
 }
 
-/// Says the microphone is off limits after voice mode couldn't start, with the way to allow it. The text
-/// conversation it fell back to carries on below.
+/// Says the microphone is off limits after voice mode couldn't start, with the way to allow it, as a warning
+/// Notice. The text conversation it fell back to carries on below.
 struct AgentMicrophoneDeniedBanner: View {
     @ObservedObject var audio: AgentAudioCoordinator
     @Environment(\.openURL) private var openURL
@@ -54,34 +51,21 @@ struct AgentMicrophoneDeniedBanner: View {
 
     private var isShown: Bool { audio.banner == AgentAudioCoordinator.microphoneDeniedBanner }
 
+    static let title = "VoiceMux can’t use the microphone"
+    static let line = "Allow it in Settings to talk to the agent. You can still type."
+
     private var banner: some View {
-        HStack(spacing: 8) {
-            Text(AgentAudioCoordinator.microphoneDeniedBanner)
-                .font(VoiceMuxFont.font(.caption))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("agent.audio.banner")
-            Button("Open Settings") {
+        VoiceMuxNotice(
+            severity: .warning,
+            systemImage: "mic.slash",
+            title: Self.title,
+            line: Self.line,
+            actions: [.init(title: "Open Settings", identifier: "agent.audio.banner.settings") {
                 if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            }
-            .font(VoiceMuxFont.font(.caption, weight: .semibold))
-            .accessibilityIdentifier("agent.audio.banner.settings")
-            Button {
-                audio.dismissBanner()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
-            .accessibilityIdentifier("agent.audio.banner.dismiss")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
+            }],
+            onDismiss: { audio.dismissBanner() },
+            identifier: "agent.audio.banner"
+        )
         .padding(.horizontal, 12)
     }
 }

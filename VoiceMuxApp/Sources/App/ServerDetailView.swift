@@ -26,46 +26,53 @@ struct ServerDetailView: View {
     @State private var isReviewingHostKey = false
     @State private var showsAllWorkspaces = false
 
-    /// Why the server couldn't be checked, in a line, with what fixes it: new credentials when they were turned
-    /// down, another try otherwise.
-    private func checkFailedRow(_ failure: ServerCheckFailure) -> some View {
-        ServerStateRow(
-            systemImage: failure.systemImage,
-            message: failure.message,
-            messageIdentifier: "library.server.check-failed",
-            actionTitle: failure.opensEditServer ? ErrorCopy.updateCredentials : ErrorCopy.tryAgain,
-            actionIdentifier: failure.opensEditServer ? "library.server.update-credentials" : "library.server.retry",
-            severity: failure.severity
-        ) {
-            if failure.opensEditServer {
+    /// Why the server couldn't be checked, with what fixes it first: new credentials when they were turned down,
+    /// another try otherwise, and Edit Server when nothing answered at its address.
+    private func checkFailedNotice(_ failure: ServerCheckFailure) -> some View {
+        var actions = [
+            failure.opensEditServer
+                ? VoiceMuxNotice.Action(
+                    title: ErrorCopy.updateCredentials, identifier: "library.server.update-credentials"
+                ) { onEditServer(server.id) }
+                : VoiceMuxNotice.Action(title: ErrorCopy.tryAgain, identifier: "library.server.retry") {
+                    Task { await onRefreshSessions(server.id) }
+                }
+        ]
+        if failure == .unreachable {
+            actions.append(.init(title: "Edit Server", identifier: "library.server.check-failed.edit") {
                 onEditServer(server.id)
-            } else {
-                Task { await onRefreshSessions(server.id) }
-            }
+            })
         }
+        return VoiceMuxNotice(
+            severity: failure.severity, systemImage: failure.systemImage, title: failure.noticeTitle,
+            line: failure.noticeLine, actions: actions, identifier: "library.server.check-failed"
+        )
+        .noticeListRow()
     }
 
     var body: some View {
         List {
             if let challenge = notices.hostKey {
                 Section {
-                    hostKeyRow(challenge)
+                    hostKeyNotice(challenge)
                 }
-                .homeListRowSurface()
             }
 
             Section(voiceMuxHeader: "Sessions") {
                 if notices.isNeitherBackendInstalled {
-                    ServerStateRow(
-                        systemImage: "terminal",
-                        message: ErrorCopy.backend(.notFound, .tmux).sentence,
-                        messageIdentifier: "library.server.no-backend",
-                        actionTitle: ErrorCopy.setPath,
-                        actionIdentifier: "library.server.set-paths",
-                        severity: .error
-                    ) {
-                        onEditServer(server.id)
-                    }
+                    VoiceMuxNotice(
+                        ErrorCopy.backend(.notFound, .tmux), severity: .error, systemImage: "terminal",
+                        actions: [
+                            .init(title: ErrorCopy.setPath, identifier: "library.server.set-paths") {
+                                onEditServer(server.id)
+                            },
+                            .init(title: ErrorCopy.tryAgain, identifier: "library.server.no-backend.retry") {
+                                Task { await onRefreshSessions(server.id) }
+                            }
+                        ],
+                        identifier: "library.server.no-backend"
+                    )
+                    .noticeListRow()
                 } else if workspaces.isEmpty && availableSessions.isEmpty && discovery.tmux.phase == .loaded {
                     ServerStateRow(
                         systemImage: "tray",
@@ -140,7 +147,7 @@ struct ServerDetailView: View {
                     }
                     .accessibilityIdentifier("library.server.available.loading")
                 } else if let failure = notices.checkFailure {
-                    checkFailedRow(failure)
+                    checkFailedNotice(failure)
                 }
 
                 if availableSessions.count > Self.maximumInlineAvailableSessionCount {
@@ -228,38 +235,20 @@ struct ServerDetailView: View {
     }
 
     /// At the top: nothing on the server can be checked until the key is reviewed. A key seen for the first
-    /// time is routine; only a changed key, which can mean someone is in the middle, is red.
-    private func hostKeyRow(_ challenge: SSHHostKeyTrustChallenge) -> some View {
+    /// time is routine, a warning; only a changed key, which can mean someone is in the middle, is an error.
+    private func hostKeyNotice(_ challenge: SSHHostKeyTrustChallenge) -> some View {
         let isChanged = challenge.kind == .changed
-        return Button {
-            isReviewingHostKey = true
-        } label: {
-            HStack(spacing: 12) {
-                Image(systemName: isChanged ? "exclamationmark.triangle.fill" : "checkmark.shield")
-                    .font(VoiceMuxFont.title3)
-                    .foregroundStyle(isChanged ? ErrorSeverity.error : .warning)
-                    .frame(width: 30)
-
-                VStack(alignment: .leading, spacing: 2) {
-                    Text(ErrorCopy.HostKey(challenge).title)
-                        .font(VoiceMuxFont.headline)
-                        .foregroundStyle(
-                            isChanged ? AnyShapeStyle(ErrorSeverity.error.text) : AnyShapeStyle(VoiceMuxAccent.fill)
-                        )
-                    Text(ErrorCopy.HostKey.reviewLine)
-                        .font(VoiceMuxFont.subheadline)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                }
-
-                Spacer(minLength: 8)
-
-                LibraryRowChevron()
-            }
-            .padding(.vertical, 2)
-            .contentShape(Rectangle())
-        }
-        .buttonStyle(.plain)
-        .accessibilityIdentifier("library.server.host-key")
+        return VoiceMuxNotice(
+            severity: isChanged ? .error : .warning,
+            systemImage: isChanged ? "exclamationmark.triangle.fill" : "checkmark.shield",
+            title: ErrorCopy.HostKey(challenge).title,
+            line: ErrorCopy.HostKey.reviewLine,
+            actions: [.init(title: "Review Key", identifier: "library.server.host-key.review") {
+                isReviewingHostKey = true
+            }],
+            identifier: "library.server.host-key"
+        )
+        .noticeListRow(standsAlone: true)
     }
 }
 

@@ -72,7 +72,8 @@ extension VoiceMuxRootModel {
     func beginEditServer(
         serverID: SavedServer.ID,
         reconnectWorkspaceID: SavedWorkspace.ID?,
-        unsavedReconnect: SavedWorkspace? = nil
+        unsavedReconnect: SavedWorkspace? = nil,
+        credentialMissing: Bool = false
     ) async {
         guard activeSetupAction == nil, currentSetupID == nil else { return }
         guard let server = library.server(id: serverID) else { return }
@@ -114,6 +115,7 @@ extension VoiceMuxRootModel {
                 identity: identity,
                 credential: credential
             ),
+            submissionIssue: credentialMissing ? .credentialMissing : nil,
             mode: .editServer(serverID, reconnectWorkspaceID: reconnectWorkspaceID, unsavedReconnect: unsavedReconnect)
         ))
     }

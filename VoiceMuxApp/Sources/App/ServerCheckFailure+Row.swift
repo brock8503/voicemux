@@ -14,4 +14,24 @@ extension ServerCheckFailure {
 
     /// Turned-down credentials are fixed in Edit Server; everything else by another try.
     var opensEditServer: Bool { self == .authentication }
+
+    /// The Notice's title: what happened, in the words the terminal's panel uses.
+    var noticeTitle: String {
+        switch self {
+        case .unreachable: ErrorCopy.unreachable.title
+        case .offline: ErrorCopy.offline.title
+        case .authentication: ErrorCopy.credentialsRejected.title
+        case .other: "Couldn’t check this server"
+        }
+    }
+
+    /// The Notice's line: what to do about it.
+    var noticeLine: String {
+        switch self {
+        case .unreachable: ErrorCopy.unreachable.fix
+        case .offline: "This server can’t be checked until you’re back online."
+        case .authentication: ErrorCopy.credentialsRejected.fix
+        case .other: "Its other sessions aren’t listed."
+        }
+    }
 }

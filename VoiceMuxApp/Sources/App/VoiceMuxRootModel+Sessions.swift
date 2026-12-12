@@ -57,7 +57,7 @@ extension VoiceMuxRootModel {
             await beginEditServer(
                 serverID: server.id,
                 reconnectWorkspaceID: isSaved ? workspaceID : nil,
-                unsavedReconnect: isSaved ? nil : workspace
+                unsavedReconnect: isSaved ? nil : workspace, credentialMissing: true
             )
             return
         } catch {
