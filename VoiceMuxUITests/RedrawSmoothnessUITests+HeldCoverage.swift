@@ -24,11 +24,23 @@ extension RedrawSmoothnessUITests {
         /// `shown` as a share of the rows that could show: the smaller of the two windows.
         var coverage: Double { shown / max(1, min(oldWindow, newWindow)) }
 
+        /// The share of the new window the held picture covers at all: where it doesn't, the live surface, and the
+        /// reprint on it, shows through.
+        var fill: Double {
+            let top = max(heldY, 0)
+            let bottom = min(heldY + min(heldHeight, oldSurfaceHeight), newWindow)
+            return max(0, bottom - top) / max(1, newWindow)
+        }
+
+        /// How far above the new window's bottom the band's last row ends: the rows jump this far when the reprint,
+        /// which ends at the bottom, replaces the picture.
+        var bottomGap: Double { newWindow - (heldY + oldRise + oldWindow) }
+
         var description: String {
             String(
-                format: "coverage=%.2f shown=%.0f oldRise=%.0f oldWindow=%.0f oldSurfaceHeight=%.0f heldY=%.0f"
-                    + " heldHeight=%.0f newWindow=%.0f",
-                coverage, shown, oldRise, oldWindow, oldSurfaceHeight, heldY, heldHeight, newWindow
+                format: "coverage=%.2f fill=%.2f bottomGap=%.0f shown=%.0f oldRise=%.0f oldWindow=%.0f"
+                    + " oldSurfaceHeight=%.0f heldY=%.0f heldHeight=%.0f newWindow=%.0f",
+                coverage, fill, bottomGap, shown, oldRise, oldWindow, oldSurfaceHeight, heldY, heldHeight, newWindow
             )
         }
     }
@@ -36,12 +48,14 @@ extension RedrawSmoothnessUITests {
     /// While a rotation holds the old frame, the rows the pane showed are what the pane shows: the held picture is
     /// placed so that its shown band covers the new window, as far as the two windows overlap. A held frame pinned
     /// by its top-left corner at the new surface size shows the tall grid's empty top in landscape, and only the top
-    /// third of the pane in portrait, while the rows probe still says a frame is held.
+    /// third of the pane in portrait, while the rows probe still says a frame is held. The picture also covers the
+    /// whole window, so no screen of the reprint shows beside it.
     @MainActor
     func testARotationsHeldFrameShowsTheRowsThePaneShowed() throws {
         launch(redraw: "reprint_on_resize", scrollback: 600)
         var report: [String] = []
         var worst: [String: Double] = [:]
+        var worstFill: [String: Double] = [:]
         for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeLeft), ("portrait", .portrait)] {
             let before = try readDocument()
             XCUIDevice.shared.orientation = orientation
@@ -65,6 +79,7 @@ extension RedrawSmoothnessUITests {
             report += samples.map { "\(name): \($0)" }
             XCTAssertFalse(samples.isEmpty, "\(name): no held frame was sampled")
             worst[name] = samples.map(\.coverage).min()
+            worstFill[name] = samples.map(\.fill).min()
         }
         let text = report.joined(separator: "\n")
         print("HeldCoverage:\n\(text)")
@@ -72,10 +87,12 @@ extension RedrawSmoothnessUITests {
         attachment.name = "held-coverage.txt"
         attachment.lifetime = .keepAlways
         add(attachment)
-        for (name, coverage) in worst.sorted(by: { $0.key < $1.key }) {
-            XCTAssertGreaterThanOrEqual(
-                coverage, 0.9, "\(name): the held frame showed too few of the pane's rows\n\(text)"
-            )
+        // One assertion for every check, as the first failure ends the test: each turn's numbers show either way.
+        let failures = worst.sorted(by: { $0.key < $1.key }).compactMap { name, coverage in
+            coverage < 0.9 ? "\(name): the held frame showed too few of the pane's rows" : nil
+        } + worstFill.sorted(by: { $0.key < $1.key }).compactMap { name, fill in
+            fill < 0.95 ? "\(name): the held frame left the pane's window uncovered" : nil
         }
+        XCTAssertTrue(failures.isEmpty, (failures + [text]).joined(separator: "\n"))
     }
 }
