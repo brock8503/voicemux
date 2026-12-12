@@ -98,20 +98,17 @@ struct AgentSettingsSection: View {
                     .accessibilityIdentifier("agent.settings.voice")
 
                 if isPrivate && hasStoredSecret {
-                    Button("Remove Secret", role: .destructive) {
-                        removeSecret(using: actions)
-                    }
-                    .font(VoiceMuxFont.body)
-                    .accessibilityIdentifier("agent.settings.remove-secret")
+                    ConfirmedDestructiveButton(
+                        title: "Remove Secret", question: "Remove the app secret?", confirm: "Remove",
+                        identifier: "agent.settings.remove-secret"
+                    ) { removeSecret(using: actions) }
                 }
 
-                Button("Save") {
+                // It rewrites the agent in ElevenLabs, so it stays a Save of its own (the page's one primary).
+                VoiceMuxPrimaryRowButton(title: "Save", identifier: "agent.settings.save") {
                     save(using: actions, secret: appSecret.isEmpty ? .keep : .set(appSecret))
                 }
-                    .font(VoiceMuxFont.body)
-                    .tint(VoiceMuxAccent.fill)
-                    .disabled(endpointIsInvalid)
-                    .accessibilityIdentifier("agent.settings.save")
+                .disabled(endpointIsInvalid)
 
                 if let saveError {
                     Text(saveError)

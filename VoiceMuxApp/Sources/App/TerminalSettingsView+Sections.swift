@@ -298,11 +298,13 @@ extension TerminalSettingsView {
                 .accessibilityIdentifier("settings.export-logs")
                 // UI tests read what the last export held: its first line and whether it has the launch.
                 .accessibilityValue(VoiceMuxLogExport.exposesSummary ? lastExportSummary : "")
-            Button("Clear Logs", role: .destructive) {
+            ConfirmedDestructiveButton(
+                title: "Clear Logs", question: "Clear the logs?", confirm: "Clear",
+                identifier: "settings.clear-logs"
+            ) {
                 VoiceMuxLogExport.clear()
                 VoiceMuxLog.info(.settings, "logs.cleared")
             }
-            .accessibilityIdentifier("settings.clear-logs")
         } header: {
             VoiceMuxSectionHeader("Diagnostics")
         } footer: {

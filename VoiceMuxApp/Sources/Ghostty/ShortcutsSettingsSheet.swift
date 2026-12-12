@@ -95,7 +95,7 @@ struct ShortcutsSettingsView: View {
                             )
                         }
                     } label: {
-                        Label("Restore Default Collections", systemImage: "arrow.counterclockwise")
+                        ResetToDefaultsLabel(title: "Restore Default Collections")
                     }
                     .shortcutSettingsListRowSurface()
                 }
@@ -336,18 +336,7 @@ private struct ShortcutCollectionDetailView: View {
                             }
                         }
                     } label: {
-                        HStack(spacing: 12) {
-                            Image(systemName: "arrow.counterclockwise")
-                                .font(.system(size: 19, weight: .medium))
-                                .frame(width: 24, height: 24)
-
-                            Text("Restore Missing Defaults")
-                                .font(VoiceMuxFont.body)
-
-                            Spacer(minLength: 0)
-                        }
-                        .foregroundStyle(GhosttySheetPalette.primary)
-                        .padding(.vertical, 4)
+                        ResetToDefaultsLabel(title: "Restore Missing Defaults")
                     }
                     .shortcutSettingsListRowSurface()
                 } footer: {

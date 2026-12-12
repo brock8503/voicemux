@@ -41,8 +41,7 @@ struct ComposerHistoryView: View {
                     .homeListRowSurface()
                 }
                 Section {
-                    Button("Clear All", role: .destructive) { isConfirmingClear = true }
-                        .frame(maxWidth: .infinity)
+                    Button("Clear All…", role: .destructive) { isConfirmingClear = true }
                         .accessibilityIdentifier("composer-history.clear-all")
                 }
                 .homeListRowSurface()

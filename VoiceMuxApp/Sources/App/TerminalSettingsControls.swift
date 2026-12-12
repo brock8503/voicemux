@@ -249,9 +249,9 @@ struct TerminalToolbarKeysSections: View {
 
         if settings.toolbarKeys != .default {
             Section {
-                Button("Reset to Defaults") {
+                Button {
                     settings.toolbarKeys = .default
-                }
+                } label: { ResetToDefaultsLabel() }
                 .accessibilityIdentifier("settings.toolbar-keys.reset")
             }
             .homeListRowSurface()
@@ -304,9 +304,9 @@ struct TerminalComposerRowSections: View {
 
         if !settings.composerBase.isEmpty {
             Section {
-                Button("Reset to Defaults") {
+                Button {
                     settings.composerBase = []
-                }
+                } label: { ResetToDefaultsLabel() }
                 .accessibilityIdentifier("settings.inputs.composer.base.reset")
             }
             .homeListRowSurface()

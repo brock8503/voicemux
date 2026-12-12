@@ -114,14 +114,14 @@ struct SSHPublicKeyInstallSheet: View {
                         .foregroundStyle(ErrorSeverity.error.text)
                 }
 
-                Button("Install Public Key") {
+                VoiceMuxPrimaryRowButton(
+                    title: "Install Public Key", identifier: "connection.private-key.install-confirm"
+                ) {
                     start {
                         await coordinator.submitPassword()
                     }
                 }
-                .buttonStyle(.borderedProminent)
                 .disabled(coordinator.password.isEmpty)
-                .accessibilityIdentifier("connection.private-key.install-confirm")
             }
             .padding(.vertical, 4)
 

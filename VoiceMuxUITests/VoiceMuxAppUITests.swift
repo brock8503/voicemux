@@ -3720,9 +3720,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         try launchLiveSSHAppIfConfigured(sessionNameOverride: sessionName)
         // The ring keeps earlier launches; this test is about this one's connect.
         app.buttons["library.settings"].tap()
-        let clear = app.buttons["settings.clear-logs"]
-        XCTAssertTrue(scrollSettings { isTappableInSettings(clear) }, "Clear Logs isn't whole on screen")
-        clear.tap()
+        XCTAssertTrue(scrollSettings { isTappableInSettings(app.buttons["settings.clear-logs"]) }, "Clear Logs is off")
+        app.buttons["settings.clear-logs"].tap()
+        app.buttons["Clear"].firstMatch.tap() // It asks first.
         app.navigationBars.buttons.firstMatch.tap()
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 90)
