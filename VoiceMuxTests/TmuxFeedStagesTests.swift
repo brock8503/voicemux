@@ -13,7 +13,7 @@ final class TmuxFeedStagesTests: XCTestCase {
         defer { settings.setDetailed(wasDetailed) }
         let store = VoiceMuxLogger.shared.store
         store.clear()
-        stages.logIfSlow(bytes: 1056)
+        stages.logIfSlow(bytes: 1056, received: 2_400_000, longestLine: 2_398_000)
         store.flush()
         return store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
             .split(separator: "\n").filter { $0.contains(" tmuxFeed.slow ") }
@@ -21,6 +21,7 @@ final class TmuxFeedStagesTests: XCTestCase {
 
     func testASlowApplyLogsEachStagesDuration() {
         var stages = FeedStages()
+        stages.filtered = stages.start + 400_000
         stages.scanned = stages.start + 1_000_000
         stages.fed = stages.start + 251_000_000
         stages.restored = stages.fed
@@ -28,8 +29,11 @@ final class TmuxFeedStagesTests: XCTestCase {
         let lines = loggedSlowLines(stages)
         XCTAssertEqual(lines.count, 1, "\(lines)")
         let line = String(lines.first ?? "")
-        for field in ["bytes=1056", "scan_ms=1.000", "feed_ms=250.000", "restore_ms=0.000", "drain_ms=2.000",
-                      "total_ms=253.000"] {
+        let fields = [
+            "bytes=1056", "received=2400000", "longest_line=2398000", "scan_ms=1.000", "filter_ms=0.400",
+            "scanners_ms=0.600", "feed_ms=250.000", "restore_ms=0.000", "drain_ms=2.000", "total_ms=253.000"
+        ]
+        for field in fields {
             XCTAssertTrue(line.contains(field), "no \(field) in \(line)")
         }
     }

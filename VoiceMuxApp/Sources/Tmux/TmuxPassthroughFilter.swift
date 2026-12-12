@@ -70,12 +70,16 @@ struct TmuxPassthroughFilter {
     }
 
     private var partial: [UInt8] = []
+    /// The longest line the last `filter` call finished, newline included, in bytes: a line begun in earlier chunks
+    /// counts whole there, as it is read whole there. For a slow apply's log (`FeedStages`).
+    private(set) var longestLineInLastChunk = 0
     private var panes: [TmuxPaneID: Pane] = [:]
     /// What was taken out of each pane since `takeCuts`.
     private var cuts: [TmuxPaneID: Cuts] = [:]
 
     /// `chunk`'s whole lines, filtered, after any line an earlier chunk began.
     mutating func filter(_ chunk: Data) -> Data {
+        longestLineInLastChunk = 0
         guard !chunk.isEmpty else { return Data() }
         var output = Data()
         output.reserveCapacity(chunk.count)
@@ -86,6 +90,7 @@ struct TmuxPassthroughFilter {
                     partial.append(contentsOf: bytes[start...])
                     return
                 }
+                longestLineInLastChunk = max(longestLineInLastChunk, partial.count + newline + 1 - start)
                 if partial.isEmpty {
                     filterLine(UnsafeRawBufferPointer(rebasing: bytes[start...newline]), into: &output)
                 } else {

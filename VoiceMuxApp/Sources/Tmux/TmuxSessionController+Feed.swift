@@ -10,6 +10,7 @@ extension TmuxSessionController {
             let applyStart = GhosttyRuntimeTrace.perfStart()
             var stages = FeedStages()
             let data = passthroughFilter.filter(received)
+            stages.mark(\.filtered)
             logPassthroughCuts()
             guard !data.isEmpty else { return }
             // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
@@ -33,7 +34,9 @@ extension TmuxSessionController {
             }
             let outboundBytes = drainOutbound()
             stages.mark(\.drained)
-            stages.logIfSlow(bytes: data.count)
+            stages.logIfSlow(
+                bytes: data.count, received: received.count, longestLine: passthroughFilter.longestLineInLastChunk
+            )
             GhosttyRuntimeTrace.perf(
                 "tmuxFeed bytes=\(data.count) wait_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: enqueuedAt, to: applyStart)) apply_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: applyStart)) outbound_bytes=\(outboundBytes) result=\(result)"
             )
@@ -187,11 +190,14 @@ extension TmuxSessionController {
     }
 }
 
-/// Where a chunk's apply spent its time (`pump`): the scanners, Ghostty's feed, the kitty restores and relists fed
-/// after it, and the outbound drain. Logged only for an apply slower than `slow`, with durations and sizes alone.
+/// Where a chunk's apply spent its time (`pump`): the passthrough filter and the scanners after it, Ghostty's feed,
+/// the kitty restores and relists fed after it, and the outbound drain. Logged only for an apply slower than `slow`,
+/// with durations and sizes alone: the bytes fed, the bytes received before the filter, and the longest line the
+/// filter finished (a picture upload's line, held over many chunks, is read whole in the one that ends it).
 struct FeedStages {
     static let slowNanos: UInt64 = 50_000_000
     let start = GhosttyRuntimeTrace.nowNanos()
+    var filtered: UInt64 = 0
     var scanned: UInt64 = 0
     var fed: UInt64 = 0
     var restored: UInt64 = 0
@@ -201,13 +207,14 @@ struct FeedStages {
         self[keyPath: stage] = GhosttyRuntimeTrace.nowNanos()
     }
 
-    func logIfSlow(bytes: Int) {
+    func logIfSlow(bytes: Int, received: Int, longestLine: Int) {
         guard drained &- start >= Self.slowNanos else { return }
         func span(_ from: UInt64, _ end: UInt64) -> String {
             GhosttyRuntimeTrace.elapsedMilliseconds(from: from, to: end)
         }
         VoiceMuxLog.debug(.terminal, "tmuxFeed.slow", [
-            "bytes": bytes, "scan_ms": span(start, scanned), "feed_ms": span(scanned, fed),
+            "bytes": bytes, "received": received, "longest_line": longestLine, "scan_ms": span(start, scanned),
+            "filter_ms": span(start, filtered), "scanners_ms": span(filtered, scanned), "feed_ms": span(scanned, fed),
             "restore_ms": span(fed, restored), "drain_ms": span(restored, drained), "total_ms": span(start, drained)
         ])
     }
