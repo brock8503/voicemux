@@ -18,6 +18,7 @@ extension VoiceMuxRootModel {
     /// `remux_opening`, for an agent whose first message is `{{remux_opening}}`: a check-in's words, else the
     /// greeting the prompt editor kept when it made that change (empty when it didn't, as the agent then ignores it).
     func agentOpeningVariable() -> String {
-        agentCheckIn.takeOpening() ?? ElevenLabsCheckInOpening.greeting()
+        agentCheckIn.takeOpening()
+            ?? ElevenLabsCheckInOpening.greeting(agentID: agentConfiguration?.agentID ?? "")
     }
 }

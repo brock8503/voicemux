@@ -22,30 +22,45 @@ final class AgentCheckInOpeningTests: XCTestCase {
         return editor
     }
 
-    func testTheActionKeepsTheGreetingAndPutsTheVariableInItsPlace() async {
+    func testTheActionPutsTheVariableInPlaceAndSaveKeepsTheGreeting() async {
         let editor = await editor()
+        editor.greetingDefaults = defaults
         XCTAssertFalse(editor.opensWithCheckIns)
 
-        editor.letCheckInsSpeakFirst(defaults)
+        editor.letCheckInsSpeakFirst()
 
         XCTAssertEqual(editor.firstMessage, "{{remux_opening}}")
         XCTAssertTrue(editor.opensWithCheckIns)
         XCTAssertTrue(editor.isEdited, "nothing reaches the agent until Save")
-        XCTAssertEqual(ElevenLabsCheckInOpening.greeting(defaults), "Ready.")
+        XCTAssertEqual(ElevenLabsCheckInOpening.greeting(agentID: "agent_1", defaults), "", "nor the greeting")
+
+        await editor.save()
+
+        XCTAssertEqual(editor.saveState, .saved)
+        XCTAssertEqual(ElevenLabsCheckInOpening.greeting(agentID: "agent_1", defaults), "Ready.")
+        XCTAssertEqual(
+            ElevenLabsCheckInOpening.greeting(agentID: "agent_2", defaults), "", "another agent's is its own"
+        )
     }
 
-    func testTheActionTwiceKeepsTheFirstGreeting() async {
+    func testTheActionTwiceStillKeepsTheFirstGreeting() async {
         let editor = await editor()
-        editor.letCheckInsSpeakFirst(defaults)
-        editor.letCheckInsSpeakFirst(defaults)
-        XCTAssertEqual(ElevenLabsCheckInOpening.greeting(defaults), "Ready.")
+        editor.greetingDefaults = defaults
+        editor.letCheckInsSpeakFirst()
+        editor.letCheckInsSpeakFirst()
+        await editor.save()
+        XCTAssertEqual(ElevenLabsCheckInOpening.greeting(agentID: "agent_1", defaults), "Ready.")
     }
 
-    /// A start with no check-in waiting sends the kept greeting.
+    /// A start with no check-in waiting sends the greeting kept for the agent set up.
     func testEveryStartSendsTheOpening() async {
-        ElevenLabsCheckInOpening.setGreeting("Hi there.")
         let harness = makeRootModelHarness()
         await harness.model.load()
+        let agentID = harness.model.agentConfiguration?.agentID ?? ""
+        ElevenLabsCheckInOpening.setGreeting("Hi there.", agentID: agentID)
+        addTeardownBlock {
+            UserDefaults.standard.removeObject(forKey: "\(ElevenLabsCheckInOpening.greetingKey).\(agentID)")
+        }
         XCTAssertEqual(harness.model.agentDynamicVariablesForStart()["remux_opening"], "Hi there.")
     }
 

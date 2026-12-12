@@ -22,6 +22,8 @@ final class ElevenLabsPromptEditorModel {
     }
 
     let agentID: String
+    /// Where a saved check-in opening keeps the agent's greeting (`ElevenLabsCheckInOpening`).
+    var greetingDefaults = UserDefaults.standard
     private let access: ElevenLabsAccess
     private let copy: @MainActor (String) -> Void
 
@@ -72,6 +74,9 @@ final class ElevenLabsPromptEditorModel {
                 saveState = .conflict(current)
                 VoiceMuxLog.info(.agent, "agent.config.conflict")
             case .saved(let saved, let restoredTools):
+                ElevenLabsCheckInOpening.keepGreeting(
+                    from: loaded, savedAs: saved, agentID: agentID, greetingDefaults
+                )
                 self.loaded = saved
                 saveState = .saved
                 VoiceMuxLog.info(.agent, "agent.config.saved", ["fields": fields.keys.sorted().joined(separator: ",")])
