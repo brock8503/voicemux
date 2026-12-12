@@ -21,6 +21,7 @@ extension EnvironmentValues {
 }
 
 /// The Settings "Agent" section: which agent to talk to, where to get its token, and whether it may type freely.
+/// The ElevenLabs section, with the API key, follows it.
 struct AgentSettingsSection: View {
     /// The section's id in Settings, for Settings to open scrolled to it (the drawer's set-up hint).
     static let scrollAnchor = "settings.agent"
@@ -140,7 +141,7 @@ struct AgentSettingsSection: View {
                 if isPrivate {
                     Text(
                         "VoiceMux asks your token endpoint for a short-lived token each time a conversation starts. "
-                            + "Your ElevenLabs API key stays on your server."
+                            + "Conversations never use the ElevenLabs API key."
                     )
                     .font(VoiceMuxFont.font(.footnote))
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
@@ -160,6 +161,8 @@ struct AgentSettingsSection: View {
                 load(stored)
                 Task { hasStoredSecret = await actions.hasStoredSecret() }
             }
+
+            ElevenLabsSettingsSection(access: .shared)
         }
     }
 
