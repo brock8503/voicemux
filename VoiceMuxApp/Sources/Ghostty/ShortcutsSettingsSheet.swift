@@ -534,9 +534,7 @@ struct ShortcutCollectionEditorSheet: View {
     let request: ShortcutCollectionEditorRequest
     let onSave: (ShortcutCollection) -> Void
 
-    @State private var title: String
-    @State private var selectedPreset: ShortcutCollectionIcon
-    @State private var symbolName: String
+    @State private var draft: ShortcutCollectionEditorDraft
 
     init(
         request: ShortcutCollectionEditorRequest,
@@ -544,10 +542,7 @@ struct ShortcutCollectionEditorSheet: View {
     ) {
         self.request = request
         self.onSave = onSave
-        let initialIcon = request.collection?.icon ?? .folder
-        _title = State(initialValue: request.collection?.title ?? "")
-        _selectedPreset = State(initialValue: initialIcon)
-        _symbolName = State(initialValue: initialIcon.editableSystemSymbolName ?? "")
+        _draft = State(initialValue: ShortcutCollectionEditorDraft(request: request))
     }
 
     var body: some View {
@@ -555,17 +550,17 @@ struct ShortcutCollectionEditorSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     ShortcutEditorSection("Collection") {
-                        ShortcutEditorTextFieldRow("Name", text: $title)
+                        ShortcutEditorTextFieldRow("Name", text: $draft.title)
                     }
 
                     ShortcutEditorSection("Icon") {
                         ShortcutCollectionEditorIconSummaryRow(
-                            icon: resolvedIcon,
-                            detailText: iconDetailText,
-                            isValid: isResolvedIconValid
+                            icon: draft.resolvedIcon,
+                            detailText: draft.iconDetailText,
+                            isValid: draft.isResolvedIconValid
                         )
                         ShortcutEditorDivider()
-                        ShortcutEditorTextFieldRow("SF Symbol", text: $symbolName)
+                        ShortcutEditorTextFieldRow("SF Symbol", text: $draft.symbolName)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()
                         ShortcutEditorDivider()
@@ -595,7 +590,7 @@ struct ShortcutCollectionEditorSheet: View {
                     } label: {
                         Text("Save")
                     }
-                    .disabled(!canSave)
+                    .disabled(!draft.canSave)
                 }
             }
         }
@@ -607,9 +602,9 @@ struct ShortcutCollectionEditorSheet: View {
                 ForEach(ShortcutCollectionIcon.suggestedIcons) { icon in
                     ShortcutCollectionIconSuggestionButton(
                         icon: icon,
-                        isSelected: isIconSelected(icon),
+                        isSelected: draft.resolvedIcon == icon,
                         action: {
-                            selectIcon(icon)
+                            draft.selectIcon(icon)
                         }
                     )
                 }
@@ -619,60 +614,8 @@ struct ShortcutCollectionEditorSheet: View {
         }
     }
 
-    private var canSave: Bool {
-        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && isResolvedIconValid
-    }
-
-    private var resolvedIcon: ShortcutCollectionIcon {
-        let trimmedSymbol = symbolName.trimmingCharacters(in: .whitespacesAndNewlines)
-        if !trimmedSymbol.isEmpty {
-            return .system(trimmedSymbol)
-        }
-        return selectedPreset
-    }
-
-    private var isResolvedIconValid: Bool {
-        switch resolvedIcon.rawValue {
-        case ShortcutCollectionIcon.claude.rawValue, ShortcutCollectionIcon.codex.rawValue:
-            return true
-        default:
-            #if canImport(UIKit)
-            return UIImage(systemName: resolvedIcon.systemImageName) != nil
-            #else
-            return true
-            #endif
-        }
-    }
-
-    private var iconDetailText: String {
-        if isResolvedIconValid {
-            if let symbolName = resolvedIcon.editableSystemSymbolName {
-                return "SF Symbol: \(symbolName)"
-            }
-            return "Built-in icon"
-        }
-        return "Unknown SF Symbol"
-    }
-
-    private func selectIcon(_ icon: ShortcutCollectionIcon) {
-        selectedPreset = icon
-        symbolName = icon.editableSystemSymbolName ?? ""
-    }
-
-    private func isIconSelected(_ icon: ShortcutCollectionIcon) -> Bool {
-        resolvedIcon == icon
-    }
-
     private func save() {
-        let existing = request.collection
-        let collection = ShortcutCollection(
-            id: existing?.id ?? ShortcutCollectionID(rawValue: "custom.\(UUID().uuidString.lowercased())"),
-            title: title.trimmingCharacters(in: .whitespacesAndNewlines),
-            icon: resolvedIcon,
-            sortIndex: existing?.sortIndex ?? request.nextSortIndex,
-            isHidden: existing?.isHidden ?? false
-        )
-        onSave(collection)
+        onSave(draft.collection(for: request))
         dismiss()
     }
 }
@@ -790,15 +733,7 @@ struct ShortcutEditorSheet: View {
     let request: ShortcutEditorRequest
     let onSave: (Shortcut, Bool) -> Void
 
-    @State private var collection: ShortcutCollectionID
-    @State private var title: String
-    @State private var hint: String
-    @State private var mode: ShortcutEditorMode
-    @State private var textValue: String
-    @State private var submitText: Bool
-    @State private var controlValue: String
-    @State private var keyValue: ShortcutKey
-    @State private var keyModifiers: ShortcutModifiers
+    @State private var draft: ShortcutEditorDraft
 
     init(
         request: ShortcutEditorRequest,
@@ -806,45 +741,7 @@ struct ShortcutEditorSheet: View {
     ) {
         self.request = request
         self.onSave = onSave
-
-        let shortcut = request.shortcut
-        _collection = State(initialValue: shortcut?.collection ?? request.defaultCollection)
-        _title = State(initialValue: shortcut?.title ?? "")
-        _hint = State(initialValue: shortcut?.hint ?? "")
-
-        switch shortcut?.sequence {
-        case .text(let text, let submit):
-            _mode = State(initialValue: .text)
-            _textValue = State(initialValue: text)
-            _submitText = State(initialValue: submit)
-            _controlValue = State(initialValue: "c")
-            _keyValue = State(initialValue: .escape)
-            _keyModifiers = State(initialValue: [])
-
-        case .control(let text):
-            _mode = State(initialValue: .control)
-            _textValue = State(initialValue: "")
-            _submitText = State(initialValue: true)
-            _controlValue = State(initialValue: text)
-            _keyValue = State(initialValue: .escape)
-            _keyModifiers = State(initialValue: [])
-
-        case .key(let key, let modifiers):
-            _mode = State(initialValue: .key)
-            _textValue = State(initialValue: "")
-            _submitText = State(initialValue: true)
-            _controlValue = State(initialValue: "c")
-            _keyValue = State(initialValue: key)
-            _keyModifiers = State(initialValue: modifiers)
-
-        case .none:
-            _mode = State(initialValue: .text)
-            _textValue = State(initialValue: "")
-            _submitText = State(initialValue: true)
-            _controlValue = State(initialValue: "c")
-            _keyValue = State(initialValue: .escape)
-            _keyModifiers = State(initialValue: [])
-        }
+        _draft = State(initialValue: ShortcutEditorDraft(request: request))
     }
 
     var body: some View {
@@ -852,9 +749,9 @@ struct ShortcutEditorSheet: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 22) {
                     ShortcutEditorSection("Display") {
-                        ShortcutEditorTextFieldRow("Title", text: $title)
+                        ShortcutEditorTextFieldRow("Title", text: $draft.title)
                         ShortcutEditorDivider()
-                        ShortcutEditorTextFieldRow("Hint", text: $hint)
+                        ShortcutEditorTextFieldRow("Hint", text: $draft.hint)
                         ShortcutEditorDivider()
                         collectionRow
                     }
@@ -865,9 +762,9 @@ struct ShortcutEditorSheet: View {
                         actionFields
                     }
 
-                    if hasPreview {
+                    if draft.sequence != nil {
                         ShortcutEditorSection("Preview") {
-                            ShortcutEditorPreviewRow(text: previewText)
+                            ShortcutEditorPreviewRow(text: draft.previewText)
                         }
                     }
                 }
@@ -894,7 +791,7 @@ struct ShortcutEditorSheet: View {
                     } label: {
                         Text("Save")
                     }
-                    .disabled(!canSave)
+                    .disabled(!draft.canSave)
                 }
             }
         }
@@ -904,8 +801,8 @@ struct ShortcutEditorSheet: View {
         ShortcutEditorValueRow(title: "Collection") {
             VoiceMuxMenuPicker(
                 title: "Collection",
-                selection: $collection,
-                valueTitle: request.collections.first { $0.id == collection }?.title ?? "",
+                selection: $draft.collection,
+                valueTitle: request.collections.first { $0.id == draft.collection }?.title ?? "",
                 showsTitle: false
             ) {
                 ForEach(request.collections) { collection in
@@ -917,29 +814,29 @@ struct ShortcutEditorSheet: View {
     }
 
     private var modePicker: some View {
-        ShortcutEditorModePicker(selection: $mode)
+        ShortcutEditorModePicker(selection: $draft.mode)
             .padding(.horizontal, 12)
             .padding(.vertical, 10)
     }
 
     @ViewBuilder
     private var actionFields: some View {
-        switch mode {
+        switch draft.mode {
         case .text:
-            ShortcutEditorTextFieldRow("Text", text: $textValue, axis: .vertical)
+            ShortcutEditorTextFieldRow("Text", text: $draft.textValue, axis: .vertical)
                 .lineLimit(1 ... 4)
             ShortcutEditorDivider()
-            ShortcutEditorToggleRow("Auto-send Enter", isOn: $submitText)
+            ShortcutEditorToggleRow("Auto-send Enter", isOn: $draft.submitText)
 
         case .control:
-            ShortcutEditorTextFieldRow("Control key", text: $controlValue)
+            ShortcutEditorTextFieldRow("Control key", text: $draft.controlValue)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
 
         case .key:
             ShortcutEditorValueRow(title: "Key") {
                 VoiceMuxMenuPicker(
-                    title: "Key", selection: $keyValue, valueTitle: keyValue.displayTitle, showsTitle: false
+                    title: "Key", selection: $draft.keyValue, valueTitle: draft.keyValue.displayTitle, showsTitle: false
                 ) {
                     ForEach(ShortcutKey.allCases) { key in
                         Text(key.displayTitle).tag(key)
@@ -956,84 +853,16 @@ struct ShortcutEditorSheet: View {
         }
     }
 
-    private var canSave: Bool {
-        !title.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && sequence != nil
-    }
-
-    private var hasPreview: Bool {
-        sequence != nil
-    }
-
-    private var sequence: ShortcutSequence? {
-        switch mode {
-        case .text:
-            let trimmed = textValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard !trimmed.isEmpty else { return nil }
-            return .text(textValue, submit: submitText)
-
-        case .control:
-            let trimmed = controlValue.trimmingCharacters(in: .whitespacesAndNewlines)
-            guard GhosttyModifierState.controlText(for: trimmed) != nil else { return nil }
-            return .control(trimmed)
-
-        case .key:
-            return .key(keyValue, modifiers: keyModifiers)
-        }
-    }
-
-    private var previewText: String {
-        switch sequence {
-        case .text(let text, let submit):
-            return submit ? "\(text)⏎" : text
-        case .control(let text):
-            return "^\(text.uppercased())"
-        case .key(let key, let modifiers):
-            let prefix = [
-                modifiers.contains(.control) ? "Ctrl" : nil,
-                modifiers.contains(.option) ? "Opt" : nil,
-                modifiers.contains(.shift) ? "Shift" : nil,
-            ].compactMap { $0 }.joined(separator: "-")
-            return prefix.isEmpty ? key.displayTitle : "\(prefix)-\(key.displayTitle)"
-        case .none:
-            return " "
-        }
-    }
-
     private func save() {
-        guard let sequence else { return }
-        let trimmedTitle = title.trimmingCharacters(in: .whitespacesAndNewlines)
-        let trimmedHint = hint.trimmingCharacters(in: .whitespacesAndNewlines)
-        let existing = request.shortcut
-        let sortIndex: Int
-        if existing?.collection == collection, let existing {
-            sortIndex = existing.sortIndex
-        } else {
-            sortIndex = request.nextSortIndexByCollection[collection] ?? 0
-        }
-        let shortcut = Shortcut(
-            id: existing?.id ?? UUID(),
-            starterID: existing?.starterID,
-            collection: collection,
-            title: trimmedTitle,
-            hint: trimmedHint.isEmpty ? nil : trimmedHint,
-            sequence: sequence,
-            sortIndex: sortIndex,
-            isHidden: existing?.isHidden ?? false
-        )
+        guard let shortcut = draft.shortcut(for: request) else { return }
         onSave(shortcut, request.favoriteOnSave)
         dismiss()
     }
 
     private func modifierBinding(_ modifier: ShortcutModifiers) -> Binding<Bool> {
         Binding(
-            get: { keyModifiers.contains(modifier) },
-            set: { isEnabled in
-                if isEnabled {
-                    keyModifiers.insert(modifier)
-                } else {
-                    keyModifiers.remove(modifier)
-                }
-            }
+            get: { draft.hasModifier(modifier) },
+            set: { draft.setModifier(modifier, $0) }
         )
     }
 }
@@ -1168,24 +997,5 @@ private struct ShortcutEditorDivider: View {
             .fill(ShortcutEditorPalette.separator)
             .frame(height: 1)
             .padding(.horizontal, 18)
-    }
-}
-
-private enum ShortcutEditorMode: String, CaseIterable, Identifiable {
-    case text
-    case control
-    case key
-
-    var id: String { rawValue }
-
-    var title: String {
-        switch self {
-        case .text:
-            "Text"
-        case .control:
-            "Ctrl"
-        case .key:
-            "Key"
-        }
     }
 }
