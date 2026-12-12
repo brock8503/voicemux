@@ -106,6 +106,8 @@ struct ServerStateRow: View {
     let messageIdentifier: String
     let actionTitle: String
     let actionIdentifier: String
+    /// Colours the glyph when the row reports a problem; nil for a plain state such as no sessions.
+    var severity: ErrorSeverity?
     let action: () -> Void
 
     var body: some View {
@@ -113,7 +115,9 @@ struct ServerStateRow: View {
             HStack(alignment: .firstTextBaseline, spacing: 10) {
                 Image(systemName: systemImage)
                     .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    .foregroundStyle(
+                        severity.map(AnyShapeStyle.init) ?? AnyShapeStyle(VoiceMuxAppPalette.sectionHeader)
+                    )
                     .accessibilityHidden(true)
                 Text(message)
                     .font(VoiceMuxFont.subheadline)
@@ -123,6 +127,7 @@ struct ServerStateRow: View {
             }
             Button(actionTitle, action: action)
                 .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
+                .foregroundStyle(VoiceMuxAccent.fill)
                 .buttonStyle(.borderless)
                 .frame(minHeight: 44, alignment: .leading)
                 .accessibilityIdentifier(actionIdentifier)

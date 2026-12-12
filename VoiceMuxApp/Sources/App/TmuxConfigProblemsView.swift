@@ -13,7 +13,7 @@ struct TmuxConfigProblemsView: View {
             if isNewerSchema {
                 Section {
                     Text(Self.newerSchemaMessage)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(ErrorSeverity.warning.text)
                         .accessibilityIdentifier("tmuxProblems.newer-schema")
                 }
                 .homeListRowSurface()

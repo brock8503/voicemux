@@ -150,7 +150,7 @@ struct GhosttySurfaceStatusOverlay: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: content.systemImage)
                         .font(VoiceMuxFont.font(.title3, weight: .semibold))
-                        .foregroundStyle(GhosttySheetPalette.secondary)
+                        .foregroundStyle(content.severity)
                         .accessibilityHidden(true)
                         .accessibilityIdentifier("terminal.status.glyph")
                     Text(content.title)
@@ -208,7 +208,7 @@ struct GhosttySurfaceStatusOverlay: View {
         }
         .padding(16)
         .frame(maxWidth: 560, alignment: .leading)
-        .ghosttyTerminalRepairPanelSurface()
+        .ghosttyTerminalRepairPanelSurface(edge: content.severity)
         .padding(.horizontal, 18)
         .padding(.bottom, 8 + bottomCover)
         .transition(.move(edge: .bottom).combined(with: .opacity))
@@ -268,10 +268,16 @@ private struct GhosttyRepairActionButtonStyle: ButtonStyle {
 }
 
 private extension View {
-    @ViewBuilder
-    func ghosttyTerminalRepairPanelSurface() -> some View {
+    /// `edge` colours the outline by how bad the problem is, as the glyph is: the theme's red or yellow.
+    func ghosttyTerminalRepairPanelSurface(edge: ErrorSeverity? = nil) -> some View {
         let shape = RoundedRectangle(cornerRadius: 30, style: .continuous)
+        return repairPanelGlass(shape).overlay {
+            if let edge { shape.strokeBorder(edge.opacity(0.7), lineWidth: 1) }
+        }
+    }
 
+    @ViewBuilder
+    private func repairPanelGlass(_ shape: RoundedRectangle) -> some View {
         if #available(iOS 26.0, *) {
             self
                 .glassEffect(

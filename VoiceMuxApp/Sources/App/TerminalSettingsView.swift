@@ -140,7 +140,7 @@ struct TerminalSettingsView: View {
                 if config?.isNewerSchema == true {
                     Text(TmuxConfigProblemsView.newerSchemaMessage)
                         .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(ErrorSeverity.warning.text)
                         .accessibilityIdentifier("settings.tmux.newer-schema")
                 }
                 NavigationLink {

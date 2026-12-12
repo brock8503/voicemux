@@ -30,10 +30,13 @@ struct GhosttyRepairPanelContent: Equatable {
     /// The key the server offered, to compare before trusting it.
     let hostKey: String?
     let actions: [Action]
+    /// The glyph's and the edge's colour.
+    let severity: ErrorSeverity
 
     /// `serverName` is the server's name in VoiceMux.
     init(reason: TerminalDisconnectReason?, sessionName: String, serverName: String) {
         detail = reason?.detail
+        severity = reason?.severity ?? .error
         hostKey = reason?.hostKeyChallenge.flatMap(Self.hostKey)
 
         if let challenge = reason?.hostKeyChallenge {

@@ -166,7 +166,7 @@ struct VoiceSetupError: View {
     var body: some View {
         Text(text)
             .font(VoiceMuxFont.footnote)
-            .foregroundStyle(.red)
+            .foregroundStyle(ErrorSeverity.error.text)
     }
 }
 

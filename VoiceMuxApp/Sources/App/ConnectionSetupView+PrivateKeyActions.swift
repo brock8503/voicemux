@@ -134,7 +134,7 @@ extension ConnectionSetupView {
         if let message {
             Text(message)
                 .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.red)
+                .foregroundStyle(ErrorSeverity.error.text)
         }
     }
 }

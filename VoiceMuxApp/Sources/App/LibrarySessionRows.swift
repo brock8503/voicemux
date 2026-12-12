@@ -136,7 +136,7 @@ struct SessionLibraryRow: View {
             // Wraps rather than truncates: beside a session's state, "Set path" would be cut off.
             Text(problem.sessionRowLine(for: workspace.backend))
                 .font(VoiceMuxFont.footnote)
-                .foregroundStyle(.orange)
+                .foregroundStyle(ErrorSeverity.warning.text)
                 .lineLimit(2)
         } else {
             lastOpenedSubtitle

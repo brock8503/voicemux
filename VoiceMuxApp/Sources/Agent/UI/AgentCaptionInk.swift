@@ -110,7 +110,7 @@ enum AgentCaptionInk {
     }
 }
 
-private extension UIColor {
+extension UIColor {
     var rgba: (CGFloat, CGFloat, CGFloat, CGFloat) {
         var (r, g, b, a): (CGFloat, CGFloat, CGFloat, CGFloat) = (0, 0, 0, 0)
         if !getRed(&r, green: &g, blue: &b, alpha: &a) {

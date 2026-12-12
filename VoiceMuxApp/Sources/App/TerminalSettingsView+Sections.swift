@@ -48,7 +48,7 @@ extension TerminalSettingsView {
             if fontImportFailed {
                 Text("That file isn't a font VoiceMux can use.")
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(ErrorSeverity.error.text)
             }
         }
         .homeListRowSurface()

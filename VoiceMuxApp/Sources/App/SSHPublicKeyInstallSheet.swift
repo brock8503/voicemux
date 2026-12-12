@@ -109,7 +109,7 @@ struct SSHPublicKeyInstallSheet: View {
                 if let passwordError = coordinator.passwordError {
                     Text(passwordError)
                         .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(.red)
+                        .foregroundStyle(ErrorSeverity.error.text)
                 }
 
                 Button("Install Public Key") {
@@ -137,7 +137,7 @@ struct SSHPublicKeyInstallSheet: View {
 
         case .failed(let message):
             Text(message)
-                .foregroundStyle(.red)
+                .foregroundStyle(ErrorSeverity.error.text)
                 .accessibilityIdentifier("connection.private-key.install-status")
         }
     }

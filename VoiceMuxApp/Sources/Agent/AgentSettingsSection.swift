@@ -116,7 +116,7 @@ struct AgentSettingsSection: View {
                 if let saveError {
                     Text(saveError)
                         .font(VoiceMuxFont.font(.footnote))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(ErrorSeverity.error.text)
                 } else if didSave {
                     Text("Saved")
                         .font(VoiceMuxFont.font(.footnote))
@@ -188,7 +188,7 @@ struct AgentSettingsSection: View {
             if endpointIsInvalid {
                 Text("Use an https:// address.")
                     .font(VoiceMuxFont.font(.footnote))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(ErrorSeverity.error.text)
                     .accessibilityIdentifier("agent.settings.token-endpoint.error")
             }
         }

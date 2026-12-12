@@ -58,7 +58,7 @@ struct ElevenLabsSettingsSection: View {
             if let error {
                 Text(error)
                     .font(VoiceMuxFont.font(.footnote))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(ErrorSeverity.error.text)
                     .accessibilityIdentifier("elevenlabs.settings.key.error")
             }
         } header: {

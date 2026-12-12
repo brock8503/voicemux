@@ -28,43 +28,20 @@ struct ServerDetailView: View {
 
     /// Why the server couldn't be checked, in a line, with what fixes it: new credentials when they were turned
     /// down, another try otherwise.
-    @ViewBuilder
     private func checkFailedRow(_ failure: ServerCheckFailure) -> some View {
-        switch failure {
-        case .authentication:
-            ServerStateRow(
-                systemImage: "lock.trianglebadge.exclamationmark",
-                message: failure.message,
-                messageIdentifier: "library.server.check-failed",
-                actionTitle: ErrorCopy.updateCredentials,
-                actionIdentifier: "library.server.update-credentials"
-            ) {
+        ServerStateRow(
+            systemImage: failure.systemImage,
+            message: failure.message,
+            messageIdentifier: "library.server.check-failed",
+            actionTitle: failure.opensEditServer ? ErrorCopy.updateCredentials : ErrorCopy.tryAgain,
+            actionIdentifier: failure.opensEditServer ? "library.server.update-credentials" : "library.server.retry",
+            severity: failure.severity
+        ) {
+            if failure.opensEditServer {
                 onEditServer(server.id)
+            } else {
+                Task { await onRefreshSessions(server.id) }
             }
-        case .offline:
-            ServerStateRow(
-                systemImage: "wifi.slash",
-                message: failure.message,
-                messageIdentifier: "library.server.check-failed",
-                actionTitle: ErrorCopy.tryAgain,
-                actionIdentifier: "library.server.retry"
-            ) { Task { await onRefreshSessions(server.id) } }
-        case .unreachable:
-            ServerStateRow(
-                systemImage: "network.slash",
-                message: failure.message,
-                messageIdentifier: "library.server.check-failed",
-                actionTitle: ErrorCopy.tryAgain,
-                actionIdentifier: "library.server.retry"
-            ) { Task { await onRefreshSessions(server.id) } }
-        case .other:
-            ServerStateRow(
-                systemImage: "exclamationmark.triangle",
-                message: failure.message,
-                messageIdentifier: "library.server.check-failed",
-                actionTitle: ErrorCopy.tryAgain,
-                actionIdentifier: "library.server.retry"
-            ) { Task { await onRefreshSessions(server.id) } }
         }
     }
 
@@ -84,7 +61,8 @@ struct ServerDetailView: View {
                         message: ErrorCopy.backend(.notFound, .tmux).sentence,
                         messageIdentifier: "library.server.no-backend",
                         actionTitle: ErrorCopy.setPath,
-                        actionIdentifier: "library.server.set-paths"
+                        actionIdentifier: "library.server.set-paths",
+                        severity: .error
                     ) {
                         onEditServer(server.id)
                     }
@@ -259,13 +237,15 @@ struct ServerDetailView: View {
             HStack(spacing: 12) {
                 Image(systemName: isChanged ? "exclamationmark.triangle.fill" : "checkmark.shield")
                     .font(VoiceMuxFont.title3)
-                    .foregroundStyle(isChanged ? Color.red : Color.secondary)
+                    .foregroundStyle(isChanged ? ErrorSeverity.error : .warning)
                     .frame(width: 30)
 
                 VStack(alignment: .leading, spacing: 2) {
                     Text(ErrorCopy.HostKey(challenge).title)
                         .font(VoiceMuxFont.headline)
-                        .foregroundStyle(isChanged ? Color.red : VoiceMuxAccent.fill)
+                        .foregroundStyle(
+                            isChanged ? AnyShapeStyle(ErrorSeverity.error.text) : AnyShapeStyle(VoiceMuxAccent.fill)
+                        )
                     Text(ErrorCopy.HostKey.reviewLine)
                         .font(VoiceMuxFont.subheadline)
                         .foregroundStyle(VoiceMuxAppPalette.sectionHeader)

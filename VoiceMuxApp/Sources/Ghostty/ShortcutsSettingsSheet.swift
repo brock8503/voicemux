@@ -717,7 +717,7 @@ private struct ShortcutCollectionEditorIconSummaryRow: View {
 
                 Text(detailText)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(isValid ? GhosttySheetPalette.secondary : Color(uiColor: .systemRed))
+                    .foregroundStyle(isValid ? AnyShapeStyle(Color.secondary) : AnyShapeStyle(ErrorSeverity.error.text))
                     .lineLimit(1)
                     .minimumScaleFactor(0.78)
             }

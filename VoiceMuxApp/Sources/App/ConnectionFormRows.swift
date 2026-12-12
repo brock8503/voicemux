@@ -60,7 +60,7 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
             if let validationMessage {
                 Text(validationMessage)
                     .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(.red)
+                    .foregroundStyle(ErrorSeverity.error.text)
             } else if let note {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(note.text)

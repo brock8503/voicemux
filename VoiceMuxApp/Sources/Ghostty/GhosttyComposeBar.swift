@@ -1714,7 +1714,7 @@ private struct GhosttyComposerAttachmentStrip: View {
                     Text("Retry")
                         .font(VoiceMuxFont.fixed(9, weight: .semibold))
                 }
-                .foregroundStyle(.orange)
+                .foregroundStyle(VoiceMuxAccent.fill)
             } else {
                 Image(systemName: attachment.systemName)
                     .font(.system(size: 18, weight: .semibold))
@@ -1736,7 +1736,7 @@ private struct GhosttyComposerAttachmentStrip: View {
                 } else if attachment.didFailPreparingTransferSource {
                     Image(systemName: "arrow.clockwise")
                         .font(.system(size: 13, weight: .semibold))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(VoiceMuxAccent.fill)
                 } else {
                     Text(fileTypeLabel(for: attachment))
                         .font(VoiceMuxFont.fixed(9, weight: .bold))
@@ -1755,7 +1755,7 @@ private struct GhosttyComposerAttachmentStrip: View {
                 if attachment.didFailPreparingTransferSource {
                     Text("Tap to retry")
                         .font(VoiceMuxFont.font(.caption2, weight: .semibold))
-                        .foregroundStyle(.orange)
+                        .foregroundStyle(VoiceMuxAccent.fill)
                         .lineLimit(1)
                 }
             }

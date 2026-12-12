@@ -400,7 +400,7 @@ struct ServerSetupPage: View {
     private func problem(_ message: String) -> some View {
         Text(message)
             .font(VoiceMuxFont.subheadline)
-            .foregroundStyle(.red)
+            .foregroundStyle(ErrorSeverity.error.text)
             .accessibilityIdentifier("setup.server.error")
     }
 

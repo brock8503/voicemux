@@ -62,7 +62,7 @@ struct ElevenLabsPromptEditor: View {
                 Section {
                     Text(message)
                         .font(VoiceMuxFont.font(.footnote))
-                        .foregroundStyle(.red)
+                        .foregroundStyle(ErrorSeverity.error.text)
                         .accessibilityIdentifier("elevenlabs.prompt.loadError")
                     Button("Try Again") { Task { await model.load() } }
                         .font(VoiceMuxFont.body)
@@ -179,7 +179,7 @@ private struct ElevenLabsPromptEditorStatus: View {
             Section {
                 Text(message)
                     .font(VoiceMuxFont.font(.footnote))
-                    .foregroundStyle(.red)
+                    .foregroundStyle(ErrorSeverity.error.text)
                     .accessibilityIdentifier("elevenlabs.prompt.saveError")
                 Button("Try Again") { Task { await model.save() } }
                     .font(VoiceMuxFont.body)
@@ -191,7 +191,7 @@ private struct ElevenLabsPromptEditorStatus: View {
             Section {
                 Text(ElevenLabsPromptEditor.conflictNote)
                     .font(VoiceMuxFont.font(.footnote))
-                    .foregroundStyle(.orange)
+                    .foregroundStyle(ErrorSeverity.warning.text)
                     .accessibilityIdentifier("elevenlabs.prompt.conflict")
                 Button("Load the ElevenLabs Version") { model.loadTheirs() }
                     .font(VoiceMuxFont.body)
