@@ -771,7 +771,7 @@ private final class GhosttyCompositeViewportContainerView: UIView,
         let startedAt = GhosttyRuntimeTrace.perfEnabled
             ? GhosttyRuntimeTrace.nowNanos()
             : nil
-        let inks = GhosttyPaneLinesUIView.Inks(separator: separatorColor, focus: VoiceMuxAccent.uiFill)
+        let inks = GhosttyPaneLinesUIView.Inks(separator: separatorColor, focus: VoiceMuxAccent.uiPaneFocus)
         let panOffset = observedPanOffset()
         // tmux's grid changed under a pinch's held fit: the new size arrived, and the width fits it again.
         if let held = textPinchFit, held.grid != projection.windowGrid {
