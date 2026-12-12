@@ -65,8 +65,20 @@ extension VoiceMuxAppControl: AgentScrolling {
         } catch TmuxCommandError.paneUnavailable {
             throw AgentControlError.failed("Pane \(pane) is no longer in the session.")
         } catch let error as TmuxCommandError {
-            VoiceMuxLog.error(.agent, "tool.scroll.readFailed", ["error": String(describing: error)])
+            VoiceMuxLog.error(.agent, "tool.scroll.readFailed", ["error": Self.logKind(error)])
             throw AgentControlError.failed(error.errorDescription ?? "Couldn't read the pane.")
+        }
+    }
+
+    /// The error's case alone: tmux's own words, which may name a pane's content or a path, stay out of the log.
+    private static func logKind(_ error: TmuxCommandError) -> String {
+        switch error {
+        case .sessionUnavailable: "sessionUnavailable"
+        case .connectionLost: "connectionLost"
+        case .paneUnavailable: "paneUnavailable"
+        case .invalidCommand: "invalidCommand"
+        case .commandFailed: "commandFailed"
+        case .commandUnanswered: "commandUnanswered"
         }
     }
 }

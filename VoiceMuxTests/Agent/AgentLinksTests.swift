@@ -41,7 +41,7 @@ final class AgentLinksTests: XCTestCase {
         XCTAssertEqual(links.first?.text, "https://example.com/30")
     }
 
-    func testPickingALink() {
+    func testPickingALink() throws {
         let links = AgentLinks.links(in: output)
         XCTAssertEqual(AgentLinks.pick(nil, from: links), .link(links[0]))
         XCTAssertEqual(AgentLinks.pick("  ", from: links), .link(links[0]))
@@ -51,8 +51,8 @@ final class AgentLinksTests: XCTestCase {
         XCTAssertEqual(AgentLinks.pick("example", from: links), .ambiguous([links[0], links[1]]))
         XCTAssertEqual(AgentLinks.pick("9", from: links), .notFound)
         // A number no link has is read as text: the port finds the local address.
-        let local = links.first { $0.text.contains("localhost") }
-        XCTAssertEqual(AgentLinks.pick("5173", from: links), local.map(AgentLinks.Pick.link))
+        let local = try XCTUnwrap(links.first { $0.text.contains("localhost") })
+        XCTAssertEqual(AgentLinks.pick("5173", from: links), .link(local))
         XCTAssertEqual(AgentLinks.pick("gitlab", from: links), .notFound)
         XCTAssertEqual(AgentLinks.pick(nil, from: []), .notFound)
     }
