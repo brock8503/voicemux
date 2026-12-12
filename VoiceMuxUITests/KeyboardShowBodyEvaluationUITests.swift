@@ -30,7 +30,7 @@ final class KeyboardShowBodyEvaluationUITests: VoiceMuxUITestCase {
         // On main before this test: 4 a show (the tap, the responder, the frame change, the transition's end) and
         // 6 a hide (the same, the frame change's second notification and the UI tests' hide count).
         XCTAssertLessThanOrEqual(shows.min() ?? .max, 3, "body runs a show: \(shows)")
-        XCTAssertLessThanOrEqual(hides.min() ?? .max, 5, "body runs a hide: \(hides)")
+        XCTAssertLessThanOrEqual(hides.min() ?? .max, 4, "body runs a hide: \(hides)")
     }
 
     /// The screen's body runs so far, once they have stopped changing for a second.

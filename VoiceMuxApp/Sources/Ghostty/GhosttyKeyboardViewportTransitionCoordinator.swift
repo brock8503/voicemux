@@ -3,7 +3,24 @@ import Foundation
 
 struct GhosttyKeyboardViewportTransitionCoordinator: Equatable {
     private(set) var isAwaitingSystemKeyboardPresentation = false
-    private var fallbackGate = GhosttyKeyboardViewportFallbackTokenGate()
+    /// The fallback's token is bookkeeping for the timer it schedules, which nothing on screen shows. It is kept in
+    /// a box the coordinator's copies share, so issuing one doesn't change the coordinator's value: the screen keeps
+    /// the coordinator in its state, where a change runs the screen's whole body again.
+    private let fallbackGateBox = FallbackGateBox()
+
+    private final class FallbackGateBox {
+        var gate = GhosttyKeyboardViewportFallbackTokenGate()
+    }
+
+    private var fallbackGate: GhosttyKeyboardViewportFallbackTokenGate {
+        get { fallbackGateBox.gate }
+        nonmutating set { fallbackGateBox.gate = newValue }
+    }
+
+    static func == (lhs: Self, rhs: Self) -> Bool {
+        lhs.isAwaitingSystemKeyboardPresentation == rhs.isAwaitingSystemKeyboardPresentation
+            && lhs.fallbackGateBox === rhs.fallbackGateBox
+    }
 
     mutating func transitionRequest(
         forToggle projection: GhosttyKeyboardToggleProjection
