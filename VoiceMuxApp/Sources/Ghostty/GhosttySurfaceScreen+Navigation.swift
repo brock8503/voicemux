@@ -82,8 +82,27 @@ extension GhosttySurfaceScreen {
         }
     }
 
-    /// "session › window › pane" for the top row's title; the pane segment for tmux only.
+    /// "session › window › pane" for the top row's title, the agent's sheet and the previews: after a reconnect the
+    /// session's last location until this terminal knows its own (`GhosttyCarriedLocation`).
     var navigationLocation: TerminalLocationTitle {
+        let live = liveNavigationLocation
+        return GhosttyCarriedLocation.shown(
+            live: live,
+            liveKnown: GhosttyCarriedLocation.isKnown(live, hasPaneNames: model.hasPaneNames),
+            waitEnded: isLocationWaitOver,
+            carried: reconnectCarryover.lastLocation
+        )
+    }
+
+    /// Keeps this terminal's location for the next reconnect once it is whole.
+    func keepKnownLocation() {
+        let live = liveNavigationLocation
+        guard GhosttyCarriedLocation.isKnown(live, hasPaneNames: model.hasPaneNames) else { return }
+        reconnectCarryover.keepLocation(live)
+    }
+
+    /// "session › window › pane" as this terminal knows it; the pane segment for tmux only.
+    var liveNavigationLocation: TerminalLocationTitle {
         let window = TerminalNavigationProjection.windows(model.windowSelectionSheetRenderProjection())
             .first(where: \.isCurrent)
         let panes = window.map {

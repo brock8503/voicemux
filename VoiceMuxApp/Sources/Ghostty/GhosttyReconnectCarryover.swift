@@ -124,6 +124,10 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// What was typed into the terminal while it reconnected, offered in the composer once it is back.
     @Published private(set) var heldInput = GhosttyHeldInputBuffer()
 
+    /// The last whole location the session's terminal knew, which a reconnected one shows until it knows its own
+    /// (`GhosttyCarriedLocation`). Kept in memory only.
+    @Published private(set) var lastLocation: TerminalLocationTitle?
+
     /// The new terminal has drawn, but a pane's scrolled-to rows aren't back yet: the last screen stays over it
     /// until they are.
     @Published var isAwaitingAnchor = false
@@ -140,6 +144,16 @@ final class GhosttyReconnectCarryover: ObservableObject {
 
     /// How long the last screen takes to fade into the reconnected one, and the fit veil to come and go, in seconds.
     static let fadeDuration = 0.2
+
+    /// The terminal knows its whole location: kept for the next reconnect.
+    func keepLocation(_ location: TerminalLocationTitle) {
+        if lastLocation != location { lastLocation = location }
+    }
+
+    /// A restart's new session starts wherever tmux puts it, so the last location is dropped.
+    func forgetLocation() {
+        lastLocation = nil
+    }
 
     /// The last screen fades into the reconnected one as it gives way, and a kept terminal is released only once
     /// it has: set for a screen held for the fit (`TmuxScreenFit`). Any other gives way at once, as it always has.

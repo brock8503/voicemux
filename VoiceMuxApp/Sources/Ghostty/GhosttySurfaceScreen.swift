@@ -14,6 +14,8 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     /// Whether a field outside this screen (the agent's composer) is using the keyboard, which the terminal then
     /// leaves alone. Followed only while this screen is selected.
     @State var isExternalTextInputEditing = false
+    /// The wait for this terminal's own location ran out: the title shows what it knows (`GhosttyCarriedLocation`).
+    @State var isLocationWaitOver = false
     /// Docks the agent drawer before this screen presents anything of its own.
     @Environment(\.agentDrawerDocking) var agentDrawerDocking
     /// The agent's sheet, whose voice screen shows its own copy of the top row: the two are never both visible.
@@ -228,7 +230,16 @@ extension GhosttySurfaceScreen {
             if selected, let pane = followedShellHistoryPane { shellHistory?.cache.shown(pane) }
         }
         .onChange(of: isSelected, initial: true) { publishLocation() }
-        .onChange(of: navigationLocation) { publishLocation() }
+        .onChange(of: navigationLocation) {
+            publishLocation()
+            keepKnownLocation()
+        }
+        .onChange(of: model.hasPaneNames, initial: true) { keepKnownLocation() }
+        // Cancelled with the screen, so a terminal that goes away during the wait leaves nothing behind.
+        .task {
+            guard (try? await Task.sleep(for: .seconds(GhosttyCarriedLocation.waitSeconds))) != nil else { return }
+            isLocationWaitOver = true
+        }
         .onChange(of: AgentOutline.windowTab(in: shownAgentOutlines)) { publishLocation() }
         .onDisappear { locationBridge?.withdraw(owner: presentation.workspaceID) }
     }

@@ -20,6 +20,9 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     var controller: TmuxSessionController?
     /// tmux's name for each pane (`#{pane_title}`), as the navigation menu shows it.
     private(set) var paneTitles: [TmuxPaneID: String] = [:] { willSet { objectWillChange.send() } }
+    /// Whether a titles reply has been read since the terminal started, so the panes' names are known. It changes
+    /// with the reply's own send, and sends alone only when the first reply changes nothing else.
+    private(set) var hasPaneNames = false
     /// Each agent pane's state (`#{@agent_active}`, set by `tmux-agent-status`), asked with the titles.
     private(set) var paneAgentStates: [TmuxPaneID: TerminalPaneAgentState] = [:] {
         willSet { objectWillChange.send() }
@@ -283,14 +286,16 @@ extension TmuxTerminalScreenAdapter {
 
     /// Publishes what a titles reply says of each pane, each only when it changed.
     private func applyPaneTitles(_ reply: String) {
-        let apps = Self.parsePaneApps(reply)
+        let namesWereUnknown = !hasPaneNames
+        hasPaneNames = true
+        let apps = Self.parsePaneApps(reply), indexes = Self.parsePaneIndexes(reply)
+        let titles = Self.parsePaneTitles(reply), states = Self.parsePaneAgentStates(reply)
+        let changes = apps != paneApps || indexes != paneIndexes || titles != paneTitles || states != paneAgentStates
         if apps != paneApps { paneApps = apps }
-        let indexes = Self.parsePaneIndexes(reply)
         if indexes != paneIndexes { paneIndexes = indexes }
-        let titles = Self.parsePaneTitles(reply)
         if titles != paneTitles { paneTitles = titles }
-        let states = Self.parsePaneAgentStates(reply)
         if states != paneAgentStates { paneAgentStates = states }
+        if namesWereUnknown, !changes { objectWillChange.send() }
     }
 
     /// A pane's app read on its own, as the fallback poll does for the focused pane.

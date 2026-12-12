@@ -43,6 +43,7 @@ extension VoiceMuxRootModel {
             carryover.thaw()
             _ = carryover.takeHeldInput()
             carryover.horizontalPan.reset()
+            carryover.forgetLocation()
         case .keep:
             fields.append(("kept", carryover.liveTerminal != nil ? "live" : carryover.hasFrozenFrame ? "snapshot" : "nothing"))
         case .freeze:

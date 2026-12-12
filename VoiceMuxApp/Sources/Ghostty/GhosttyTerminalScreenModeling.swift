@@ -318,6 +318,8 @@ protocol GhosttyTerminalSelectionModeling: ObservableObject {
     /// Whether the screen shows its window's panes at once: the breadcrumb's pane segment, the overview's
     /// selection, pinch and resize handles. tmux only.
     var supportsPaneOverview: Bool { get }
+    /// Whether the panes' names have been read since the terminal started, so the title's pane is its own.
+    var hasPaneNames: Bool { get }
 
     // MARK: Selection sheets
 
