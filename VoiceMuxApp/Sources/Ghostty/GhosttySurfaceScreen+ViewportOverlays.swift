@@ -116,11 +116,6 @@ extension GhosttySurfaceScreen {
                     liveSize: liveTerminalViewportSize
                 )
             }
-            .onChange(of: isTerminalResponderFirstResponder) { _, _ in
-                finishTerminalCoverRestorationIfSettled(
-                    liveSize: liveTerminalViewportSize
-                )
-            }
             .onChange(of: inputCoordinator.isSoftwareKeyboardVisible) { _, _ in
                 finishTerminalCoverRestorationIfSettled(
                     liveSize: liveTerminalViewportSize
@@ -213,7 +208,7 @@ extension GhosttySurfaceScreen {
 
             GhosttyKeyboardContinuityAccessibilityMarker(
                 owner: inputCoordinator.keyboardOwner,
-                isTerminalFirstResponder: isTerminalResponderFirstResponder,
+                responderFocus: terminalResponderFocus,
                 keyboardWillHideCount: uiTestKeyboardWillHideCount,
                 liveViewportSize: liveTerminalViewportSize,
                 effectiveViewportSize: terminalViewportSize,

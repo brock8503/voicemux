@@ -61,7 +61,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     @State var terminalCoverPhase = GhosttyTerminalCoverPhase.visible
     /// One of the navigation menu's alerts is asking for text (`TerminalNavigationMenu.onTextInputChange`).
     @State var isNavigationTextInputPresented = false
-    @State var isTerminalResponderFirstResponder = false
+    @State var terminalResponderFocus = GhosttyTerminalResponderFocus()
     @State var keyboardViewportTransitionCoordinator = GhosttyKeyboardViewportTransitionCoordinator()
     @State var topologyActionInputRefocusCoordinator = GhosttyTopologyActionInputRefocusCoordinator()
     @State var trackpadDriver = GhosttyKeyboardCursorTrackpadDriver()

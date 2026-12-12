@@ -27,7 +27,7 @@ struct GhosttyTerminalInputReadyAccessibilityMarker: View {
 #if DEBUG
 struct GhosttyKeyboardContinuityAccessibilityMarker: View {
     let owner: GhosttyKeyboardOwner
-    let isTerminalFirstResponder: Bool
+    let responderFocus: GhosttyTerminalResponderFocus
     let keyboardWillHideCount: Int
     let liveViewportSize: CGSize
     let effectiveViewportSize: CGSize
@@ -49,7 +49,8 @@ struct GhosttyKeyboardContinuityAccessibilityMarker: View {
             .accessibilityElement()
             .accessibilityLabel("Keyboard continuity")
             .accessibilityValue(
-                "owner=\(ownerLabel);firstResponder=\(isTerminalFirstResponder);willHide=\(keyboardWillHideCount);"
+                "owner=\(ownerLabel);firstResponder=\(responderFocus.isFirstResponder);"
+                    + "willHide=\(keyboardWillHideCount);"
                     + "liveViewport=\(liveViewportSize.traceLabel);"
                     + "effectiveViewport=\(effectiveViewportSize.traceLabel);"
                     + "bottomChrome=\(bottomChromeHeight.traceLabel);"

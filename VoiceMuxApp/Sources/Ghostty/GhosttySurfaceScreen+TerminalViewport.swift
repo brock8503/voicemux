@@ -130,7 +130,7 @@ extension GhosttySurfaceScreen {
         // under Home, which covers the terminal, it is left out: VoiceOver otherwise reached an
         // unseen text area there. It is made again, as the terminal comes back.
         if isSelected {
-            terminalResponder(size: terminalViewportSize, layout: layout)
+            terminalResponder(liveSize: liveTerminalViewportSize, size: terminalViewportSize, layout: layout)
         }
 
         GhosttyTerminalScreenAccessibilityMarker()
@@ -243,7 +243,11 @@ extension GhosttySurfaceScreen {
 
     /// The terminal's key input view: unseen, over the panes, where the keyboard types.
     @ViewBuilder
-    private func terminalResponder(size terminalViewportSize: CGSize, layout: GhosttySurfaceScreenLayout) -> some View {
+    private func terminalResponder(
+        liveSize liveTerminalViewportSize: CGSize,
+        size terminalViewportSize: CGSize,
+        layout: GhosttySurfaceScreenLayout
+    ) -> some View {
         let terminalResponderFocusPolicy = layout.terminalResponderFocusPolicy
         GhosttyTerminalResponderRepresentable(
             isEnabled: terminalResponderFocusPolicy.isResponderEnabled,
@@ -266,7 +270,8 @@ extension GhosttySurfaceScreen {
             sendCursorKeyEvent: { sendTerminalKeyEvent($0, appliesModifiers: false) },
             isModifierArmed: { !terminalInputController.armedModifiers.isEmpty },
             onFirstResponderChange: { isFirstResponder in
-                isTerminalResponderFirstResponder = isFirstResponder
+                terminalResponderFocus.isFirstResponder = isFirstResponder
+                finishTerminalCoverRestorationIfSettled(liveSize: liveTerminalViewportSize)
                 // The terminal's keyboard would lift the drawer over the terminal.
                 if isFirstResponder { agentDrawerDocking?.dock() }
             }

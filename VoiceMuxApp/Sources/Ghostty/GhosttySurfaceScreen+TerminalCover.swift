@@ -75,7 +75,7 @@ extension GhosttySurfaceScreen {
               isSelected,
               isTerminalInputAvailable,
               inputCoordinator.keyboardMode == .system,
-              isTerminalResponderFirstResponder,
+              terminalResponderFocus.isFirstResponder,
               inputCoordinator.isSoftwareKeyboardVisible else {
             return false
         }
