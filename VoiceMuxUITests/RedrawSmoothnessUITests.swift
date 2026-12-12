@@ -2450,8 +2450,9 @@ extension RedrawSmoothnessUITests {
     /// as the burst came lost the place the same way, to the bottom. Ghostty now stops its viewport at the place's row
     /// under its lock (the follow limit), so the burst's first frame is drawn there. The scroll probe watches every
     /// frame (`GhosttyScrollFrameOracle`) through four rests, each met by bursts that way: no flicker,
-    /// bounce, jump or move in the history at rest. The place going into the history is no move (`jumpUp` from a line
-    /// to the same line), and `dragJitter` under the finger is scroll's known race (`ScrollSoakUITests.knownRace`).
+    /// bounce, jump or move in the history at rest. The place going into the history or back is no move (`jumpUp` or
+    /// `jumpToBottom` from a line to the same line), and `dragJitter` under the finger is scroll's known race
+    /// (`ScrollSoakUITests.knownRace`).
     @MainActor
     func testARestInTheGridKeepsItsPlaceThroughTheBurstAfterAStall() throws {
         app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
@@ -2487,8 +2488,8 @@ extension RedrawSmoothnessUITests {
             guard line.hasPrefix("! "),
                   !["dragJitter", "settle", "gridDrift"].contains(where: { line.hasPrefix("! \($0) ") })
             else { return false }
-            guard line.hasPrefix("! jumpUp ") else { return true }
-            // "from bottom line 1090 to line 1090": the place went into the history where it was.
+            guard line.hasPrefix("! jumpUp ") || line.hasPrefix("! jumpToBottom ") else { return true }
+            // "from bottom line 1090 to line 1090": the place went into the history, or back, where it was.
             let lines = line.components(separatedBy: " line ").dropFirst().map { $0.prefix { $0.isNumber } }
             return Set(lines).count != 1
         }
