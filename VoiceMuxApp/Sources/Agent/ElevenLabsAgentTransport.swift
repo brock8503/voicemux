@@ -40,6 +40,8 @@ import Foundation
 
     private var history: [AgentHistoryEntry] = []
     private var historyReader = AgentHistoryReader()
+    /// Shows the agent's replies as they are spoken; voice conversations only.
+    private var reveal: AgentReplyReveal?
     private var toolStatuses: [String: AgentToolStatus] = [:]
     private var toolSummaries: [String: String] = [:]
     private var toolExpectsResponse: [String: Bool] = [:]
@@ -77,6 +79,10 @@ import Foundation
         try checkNotEnded()
         let secret = configuration.tokenEndpoint == nil ? nil : try await credentials.appSecret()
         try checkNotEnded()
+        if mode == .voice {
+            reveal = AgentReplyReveal()
+            reveal?.onChange = { [weak self] items in self?.yield(.transcript(items)) }
+        }
         let client = makeClient(makeCallbacks())
         self.client = client
         observe(client)
@@ -115,6 +121,8 @@ import Foundation
         client = nil
         levelObserver = nil
         micLevelObserver = nil
+        reveal?.finish()
+        reveal = nil
         continuation?.finish()
         continuation = nil
         stream = nil
@@ -136,7 +144,10 @@ import Foundation
         let client = try requireClient()
         // Muted first, so nothing more is heard while the interruption reaches the agent.
         client.setAgentMuted(paused)
-        if paused { try? await client.interruptAgent() }
+        if paused {
+            reveal?.interrupt()
+            try? await client.interruptAgent()
+        }
     }
 
     func sendToolResult(callID: String, reply: AgentToolReply) async throws {
@@ -253,6 +264,14 @@ import Foundation
         callbacks.onAgentToolResponse = { [weak self] event in
             MainActor.assumeIsolated { self?.recordToolResponse(callID: event.toolCallId, isError: event.isError) }
         }
+        callbacks.onAudioAlignment = { [weak self] alignment in
+            let speech = AgentSpeechAlignment(
+                chars: alignment.chars,
+                startTimesMs: alignment.charStartTimesMs,
+                durationsMs: alignment.charDurationsMs)
+            MainActor.assumeIsolated { self?.reveal?.receive(speech) }
+        }
+        callbacks.onInterruption = { [weak self] _ in MainActor.assumeIsolated { self?.reveal?.interrupt() } }
         return callbacks
     }
 
@@ -262,7 +281,10 @@ import Foundation
             MainActor.assumeIsolated { self?.yield(.phase(Self.phase(from: state))) }
         }.store(in: &subscriptions)
         client.$agentState.sink { [weak self] state in
-            MainActor.assumeIsolated { self?.yield(.activity(Self.activity(from: state))) }
+            MainActor.assumeIsolated {
+                self?.reveal?.activityChanged(Self.activity(from: state))
+                self?.yield(.activity(Self.activity(from: state)))
+            }
         }.store(in: &subscriptions)
         client.$chatHistory.sink { [weak self] items in
             MainActor.assumeIsolated {
@@ -289,7 +311,7 @@ import Foundation
 
     private func emitTranscript() {
         guard !history.isEmpty else { return }
-        let entries = history.map { entry in
+        let entries = (reveal?.shown(history) ?? history).map { entry in
             guard case .tool(let callID, let name) = entry.kind, mcpCallIDs.contains(callID) else { return entry }
             return AgentHistoryEntry(id: entry.id, kind: .tool(callID: AgentMCP.recordID(callID), name: name))
         }

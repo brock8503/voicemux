@@ -27,4 +27,37 @@ import XCTest
         await launchLive(session, mode: .voice)
         XCTAssertEqual(session.transcript.map(\.plainText), ["one", "Done.", "two"])
     }
+
+    /// A paced reply shows nothing before its voice, and the user cutting in leaves it where the voice stopped.
+    func testAPacedReplyIsCutWhereTheVoiceStopped() async {
+        let reply = "Hi there friend, the server is back up."
+        var script = AgentScript(steps: [.init(on: .start, emit: [
+            .phase(.live),
+            .agent(text: reply, final: true),
+            .delay(milliseconds: 100),
+            .activity(.speaking),
+            .speech(text: reply, msPerCharacter: 40),
+            .delay(milliseconds: 250),
+            .cutIn,
+            .activity(.listening)
+        ])])
+        script.paceReplies = true
+        let (session, _) = makeSession(script: script)
+        await launchLive(session, mode: .voice)
+        guard case .agent(_, let text, let isFinal)? = session.transcript.last else {
+            return XCTFail("\(session.transcript)")
+        }
+        XCTAssertTrue(isFinal)
+        XCTAssertFalse(text.isEmpty)
+        XCTAssertTrue(reply.hasPrefix(text) && text.count < reply.count, text)
+    }
+
+    /// Without pacing, as in a text conversation, a reply shows whole at once.
+    func testATextConversationShowsTheReplyWhole() async {
+        var script = AgentScript(steps: [.init(on: .start, emit: [.phase(.live), .agent(text: "Whole.", final: true)])])
+        script.paceReplies = true
+        let (session, _) = makeSession(script: script)
+        await launchLive(session, mode: .text)
+        XCTAssertEqual(session.transcript.map(\.plainText), ["Whole."])
+    }
 }

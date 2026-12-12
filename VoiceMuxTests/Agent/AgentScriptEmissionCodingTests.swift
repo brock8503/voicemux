@@ -32,7 +32,9 @@ final class AgentScriptEmissionCodingTests: XCTestCase {
             (#"{"type":"mcpApproval","id":"m1","name":"t"}"#,
              .mcpApproval(id: "m1", name: "t", arguments: .object([:]))),
             (#"{"type":"delay","ms":250}"#, .delay(milliseconds: 250)),
-            (#"{"type":"interruption"}"#, .interruption)
+            (#"{"type":"interruption"}"#, .interruption),
+            (#"{"type":"speech","text":"hi","ms":60}"#, .speech(text: "hi", msPerCharacter: 60)),
+            (#"{"type":"cutIn"}"#, .cutIn)
         ]
         for (json, emission) in cases {
             XCTAssertEqual(try decode(json), emission, json)

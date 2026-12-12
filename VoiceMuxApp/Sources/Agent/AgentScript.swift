@@ -4,9 +4,12 @@ import Foundation
 ///
 /// JSON shape:
 /// `{"steps":[{"on":"text","match":"hello","emit":[{"type":"agent","text":"echo: {text}","final":true}]}]}`
-/// `{text}` in agent and user text is replaced by the text that triggered the step.
+/// `{text}` in agent, user and speech text is replaced by the text that triggered the step.
+/// `"paceReplies":true` shows a voice conversation's replies as they are spoken (`AgentReplyReveal`), with the
+/// script's `speech` emissions as their audio alignment.
 struct AgentScript: Codable, Equatable, Sendable {
     var steps: [Step]
+    var paceReplies: Bool?
 
     enum Trigger: String, Codable, Sendable { case start, text, context }
 
@@ -36,6 +39,11 @@ struct AgentScript: Codable, Equatable, Sendable {
         case delay(milliseconds: Int)
         /// Posts the start of an audio interruption (an incoming call), as iOS does, for UI tests.
         case interruption
+        /// The agent's voice speaking `text` from now, one character every `msPerCharacter`: the newest reply's
+        /// audio alignment, in a script that paces replies.
+        case speech(text: String, msPerCharacter: Int)
+        /// The user cuts in while the agent speaks: the reply being shown stops where its voice did.
+        case cutIn
     }
 
     enum LoadError: Error, Equatable { case notFound(String) }
@@ -120,10 +128,25 @@ extension AgentScript.Emission: Codable {
                 arguments: try c.decodeIfPresent(JSONValue.self, forKey: .arguments) ?? .object([:]))
         case "delay":
             self = .delay(milliseconds: try c.decode(Int.self, forKey: .ms))
-        case "interruption":
-            self = .interruption
         default:
-            throw DecodingError.dataCorruptedError(forKey: .type, in: c, debugDescription: "Unknown emission \(type)")
+            self = try Self.liveEmission(type, in: c)
+        }
+    }
+
+    /// The emissions of an interrupted or paced conversation.
+    private static func liveEmission(_ type: String, in container: KeyedDecodingContainer<Key>) throws -> Self {
+        switch type {
+        case "interruption":
+            return .interruption
+        case "speech":
+            return .speech(
+                text: try container.decode(String.self, forKey: .text),
+                msPerCharacter: try container.decode(Int.self, forKey: .ms))
+        case "cutIn":
+            return .cutIn
+        default:
+            throw DecodingError.dataCorruptedError(
+                forKey: .type, in: container, debugDescription: "Unknown emission \(type)")
         }
     }
 
@@ -199,8 +222,21 @@ extension AgentScript.Emission: Codable {
         case .delay(let milliseconds):
             try c.encode("delay", forKey: .type)
             try c.encode(milliseconds, forKey: .ms)
-        case .interruption:
-            try c.encode("interruption", forKey: .type)
+        default:
+            try encodeLiveEmission(into: &c)
+        }
+    }
+
+    private func encodeLiveEmission(into container: inout KeyedEncodingContainer<Key>) throws {
+        switch self {
+        case .speech(let text, let msPerCharacter):
+            try container.encode("speech", forKey: .type)
+            try container.encode(text, forKey: .text)
+            try container.encode(msPerCharacter, forKey: .ms)
+        case .cutIn:
+            try container.encode("cutIn", forKey: .type)
+        default:
+            try container.encode("interruption", forKey: .type)
         }
     }
 }

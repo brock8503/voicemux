@@ -12,6 +12,8 @@ import Foundation
     private var agentItemID: String?
     private var counter = 0
     private var historyReader = AgentHistoryReader()
+    /// Shows replies as they are spoken, in a voice conversation of a script that paces them.
+    private var reveal: AgentReplyReveal?
 
     var toolHandler: (@MainActor (AgentToolCall) async -> AgentToolReply)?
     private(set) var sentTexts: [String] = []
@@ -67,6 +69,11 @@ import Foundation
         log.append("start(\(label))")
         startedDynamicVariables = dynamicVariables
         _ = currentChannel()
+        if mode == .voice, script.paceReplies == true {
+            let reveal = AgentReplyReveal()
+            reveal.onChange = { [weak self] items in self?.channel?.yield(.transcript(items)) }
+            self.reveal = reveal
+        }
         await run(.start, text: nil)
         if let text = autoSendText {
             autoSendText = nil
@@ -78,6 +85,8 @@ import Foundation
         await beforeEnd?()
         endCount += 1
         log.append("end")
+        reveal?.finish()
+        reveal = nil
         channel?.finish()
         channel = nil
     }
@@ -147,11 +156,16 @@ import Foundation
         let yield = { (event: AgentTransportEvent) in self.channel?.yield(event) }
         switch emission {
         case .phase(let phase): yield(.phase(phase))
-        case .activity(let activity): yield(.activity(activity))
+        case .activity(let activity):
+            reveal?.activityChanged(activity)
+            yield(.activity(activity))
         case .agent(let body, let final):
             let id = agentItemID ?? nextID("agent")
             agentItemID = final ? nil : id
-            yield(.transcript([.agent(id: id, text: body.replacingOccurrences(of: "{text}", with: text), isFinal: final)]))
+            let words = body.replacingOccurrences(of: "{text}", with: text)
+            let entries = [AgentHistoryEntry(id: id, kind: .agent(words, isFinal: final))]
+            let shown = reveal?.shown(entries) ?? entries
+            yield(.transcript(AgentTranscriptMapper.map(shown, toolStatuses: [:], toolSummaries: [:])))
         case .user(let body, let final):
             // Through the reader, as the SDK's history is, each update under a new id as the SDK gives it.
             let words = body.replacingOccurrences(of: "{text}", with: text)
@@ -169,11 +183,26 @@ import Foundation
         case .delay(let milliseconds):
             await settle()
             try? await Task.sleep(for: .milliseconds(milliseconds))
+        default:
+            await emitInterruption(emission, text: text)
+        }
+    }
+
+    /// The emissions of a spoken conversation that interrupt or pace it.
+    private func emitInterruption(_ emission: AgentScript.Emission, text: String) async {
+        switch emission {
+        case .speech(let body, let msPerCharacter):
+            let spoken = body.replacingOccurrences(of: "{text}", with: text)
+            reveal?.receive(AgentSpeechAlignment(evenly: spoken, secondsPerCharacter: Double(msPerCharacter) / 1000))
+        case .cutIn:
+            reveal?.interrupt()
         case .interruption:
             await settle()
             notificationCenter.post(
                 name: AVAudioSession.interruptionNotification, object: nil,
                 userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+        default:
+            break
         }
     }
 
