@@ -144,4 +144,14 @@ extension TmuxTerminalScreenAdapter {
             managed.isOnAlternateScreen = paneIDs.contains(paneID)
         }
     }
+
+    /// The rows a full-screen program gets changed (`TmuxClientSizePolicy.rowsOnAlternateScreen`): each pane's surface
+    /// shows no more of its alternate screen than those.
+    func setAlternateScreenRows(_ rows: UInt32?) {
+        guard rows != alternateScreenRows else { return }
+        alternateScreenRows = rows
+        for managed in managedSurfacesByPaneID.values {
+            managed.alternateScreenRows = rows
+        }
+    }
 }

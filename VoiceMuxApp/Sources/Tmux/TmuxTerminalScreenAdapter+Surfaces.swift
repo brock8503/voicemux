@@ -34,6 +34,7 @@ extension TmuxTerminalScreenAdapter {
             else { continue }
             let managed = makeManagedSurface(for: paneSurface)
             managed.isOnAlternateScreen = alternatePaneIDs.contains(paneID)
+            managed.alternateScreenRows = alternateScreenRows
             managed.foregroundProgram = paneApps[paneID]
             managedSurfacesByPaneID[paneID] = managed
         }

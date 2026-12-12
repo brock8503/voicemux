@@ -40,17 +40,15 @@ func ghosttyDiagnosticSurfaceSize(_ size: ghostty_surface_size_s) -> String {
     "\(size.columns)x\(size.rows) cells \(size.width_px)x\(size.height_px)px cell=\(size.cell_width_px)x\(size.cell_height_px)"
 }
 
-/// Pane input the composer awaits before sending what follows. The result
-/// says whether the backend delivered the input.
+/// Pane input the composer awaits before sending what follows. The result says whether the backend delivered the input.
 @MainActor
 protocol TerminalPaneInputSink: AnyObject {
     func sendPasteAwaitingCommandCompletion(_ text: String) async -> Bool
     func sendKeyEventAwaitingCommandCompletion(_ event: GhosttySurfaceKeyEvent) async -> Bool
 }
 
-/// Stable screen-facing projection of one pane renderer.
-/// The renderer owns native lifetime and display updates; this type contains
-/// only UIKit presentation state and direct terminal interaction forwarding.
+/// Stable screen-facing projection of one pane renderer. The renderer owns native lifetime and display updates; this
+/// type contains only UIKit presentation state and direct terminal interaction forwarding.
 @MainActor
 final class GhosttyManagedSurface {
     let id: UUID
@@ -97,6 +95,8 @@ final class GhosttyManagedSurface {
     }
     /// The place kept (`scrolledAnchor`) when the program went to its alternate screen.
     private var placeBeforeAlternateScreen: GhosttyKeptScrollAnchor?
+    /// The rows tmux gives a full-screen program (`TmuxClientSizePolicy.rowsOnAlternateScreen`), nil: the rows it has.
+    var alternateScreenRows: UInt32?
     /// Whether input went to the pane since its terminal last changed, so a move to the bottom since then
     /// is the user's.
     private var sentInputSinceTerminalChange = false
@@ -361,9 +361,7 @@ final class GhosttyManagedSurface {
         return .accepted
     }
 
-    func sendKeyEventAwaitingCommandCompletion(
-        _ event: GhosttySurfaceKeyEvent
-    ) async -> Bool {
+    func sendKeyEventAwaitingCommandCompletion(_ event: GhosttySurfaceKeyEvent) async -> Bool {
         guard rendererIsAvailable, let inputSink else { return false }
         noteSentInput()
         let delivered = await inputSink.sendKeyEventAwaitingCommandCompletion(event)

@@ -82,8 +82,15 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     /// it: the one exception to the keyboard never resizing tmux. At today's size with the keyboard down a full-screen
     /// program gets today's rows. In a split they still are, as they are never more than the rows shown.
     var usesAltRows: Bool {
-        guard focusedPaneOnAlternateScreen, let altRows, altRows > 0, factor.isFinite else { return false }
-        return factor > 1 || isKeyboardCovering
+        focusedPaneOnAlternateScreen && rowsOnAlternateScreen != nil
+    }
+
+    /// The rows a full-screen program gets once tmux has its size (`altRows`, when `usesAltRows` would send them),
+    /// whether the focused pane is on its alternate screen yet or not; nil when it gets the rows tmux has, as at
+    /// today's size with the keyboard down. A program draws its first frames at the rows it had, until then.
+    var rowsOnAlternateScreen: UInt32? {
+        guard let altRows, altRows > 0, factor.isFinite, factor > 1 || isKeyboardCovering else { return nil }
+        return altRows
     }
 
     var rows: UInt32 {

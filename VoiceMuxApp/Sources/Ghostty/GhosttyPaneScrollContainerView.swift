@@ -1966,7 +1966,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private func rendererDidPublishFrame() {
         guard let layer = observedRendererLayer else { return }
         // After everything below, on every way out of it: most frames leave early.
-        defer { onRendererFrame?() }
+        defer { clipToAlternateScreenRows(); onRendererFrame?() }
         let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data
         let drawnAt = data.flatMap { try? GhosttyFrameRows($0) }?.scroll
 #if DEBUG
@@ -2079,7 +2079,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     /// Whether the pane shows a full-screen program's screen (`GhosttyPaneScrollGeometry.showsAlternateScreen`).
-    private func showsAlternateScreen(_ surface: GhosttyManagedSurface) -> Bool {
+    func showsAlternateScreen(_ surface: GhosttyManagedSurface) -> Bool {
         GhosttyPaneScrollGeometry.showsAlternateScreen(
             isOnAlternateScreen: surface.isOnAlternateScreen, frame: currentFrameRows()
         )
@@ -2113,7 +2113,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         VoiceMuxLog.error(.terminal, "frameRows.unreadable", ["reason": reason], error: error)
     }
 
-    private func cellHeight(for surface: GhosttyManagedSurface) -> CGFloat {
+    func cellHeight(for surface: GhosttyManagedSurface) -> CGFloat {
         let size = surface.controlSurface.currentSize()
         let scale = max(displayScale, 1)
         if size.cell_height_px > 0 {

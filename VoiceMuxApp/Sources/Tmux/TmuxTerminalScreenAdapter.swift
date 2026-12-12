@@ -68,6 +68,8 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     var managedSurfacesByPaneID: [TmuxPaneID: GhosttyManagedSurface] = [:]
     /// The panes on their alternate screen (`TmuxAlternateScreenMonitor`), told to each pane's surface.
     var alternatePaneIDs: Set<TmuxPaneID> = []
+    /// The rows a full-screen program gets (`TmuxClientSizePolicy.rowsOnAlternateScreen`), told to each pane's surface.
+    var alternateScreenRows: UInt32?
     var activeManagedSurface: GhosttyManagedSurface?
     var activeManagedPaneID: TmuxPaneID?
     var pendingFocusedPaneID: TmuxPaneID?

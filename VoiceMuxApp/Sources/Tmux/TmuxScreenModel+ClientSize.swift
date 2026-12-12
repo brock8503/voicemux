@@ -35,6 +35,7 @@ extension TmuxScreenModel {
             session?.updateViewportMeasurement(measurement)
             guard !isPreviewingTerminalFontSize || initialViewport == nil else { return }
             let policy = clientSizePolicy(for: measurement, viewportHeight: size.height)
+            terminalScreenAdapter.setAlternateScreenRows(policy.rowsOnAlternateScreen)
             if initialViewport == nil {
                 guard !isFirstMeasurement else { return connectAfterLayout() }
                 connect(viewport: Self.viewport(measurement.controlViewport, size: policy.clientSize))
