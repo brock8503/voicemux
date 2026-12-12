@@ -62,6 +62,9 @@ struct GhosttyRedrawSettle {
         /// A switch's hold over a pane tmux paused ended once tmux continued it (`noteOutputResumed`): the client's
         /// recapture of the pane, at the size tmux gave it, is in.
         case recaptured
+        /// A switch's hold over a pane whose program drew frames at tmux's new size without pause and without a
+        /// clear for `streamWindow`: no reprint is coming, and the pane is already drawing at its size.
+        case streaming
     }
 
     /// Whose frame a hold shows: the pane's own as it was (`current`), the leaving pane's over a switch to this one
@@ -139,6 +142,11 @@ struct GhosttyRedrawSettle {
     /// How long a switch's hold waits for the reprint of a pane tmux resized for the switch to begin, from its start
     /// or the size's arrival, or for the size of one that won't reprint. pi's began 800 ms after a tap on a phone.
     static let switchOutputWait: Duration = .seconds(1)
+    /// How long a switch's hold over a pane that streams frames at tmux's new size, with no clear, waits before it
+    /// takes them for the program's frames at that size, not a reprint (`Ending.streaming`).
+    static let streamWindow: Duration = .milliseconds(500)
+    /// How many frames, at the least, make a stream.
+    static let streamOutputs = 4
     /// A full-screen program's repaint that reached the pane's bottom (`TmuxClearScanner`) is whole once its output pauses this long: it
     /// draws every row at once, unlike Ink's paced reprint (`noteFullScreenRepaintDrawn`).
     static let repaintGap: Duration = .milliseconds(50)
@@ -217,6 +225,10 @@ struct GhosttyRedrawSettle {
     private var recapturedAt: ContinuousClock.Instant?
     /// Whether tmux paused the pane during the hold.
     private var sawPause = false
+    /// When tmux's size for a switch reached the pane (`rearm`), during a switch's hold that waits for the reprint.
+    private var switchSizedAt: ContinuousClock.Instant?
+    /// The program's first frame after that size: a stream of them with no clear ends the hold (`streamEnd`).
+    private var streamFrom: ContinuousClock.Instant?
 
     var isHolding: Bool { start != nil }
 
@@ -296,6 +308,8 @@ struct GhosttyRedrawSettle {
         awaitsRecapture = false
         recapturedAt = nil
         sawPause = false
+        switchSizedAt = nil
+        streamFrom = nil
         if cause == .paneSwitch, awaitsReprint { awaitSwitchReprint() }
         awaitsSwitchSize = cause == .paneSwitch && awaitsSize
         return true
@@ -351,6 +365,8 @@ struct GhosttyRedrawSettle {
             awaitSwitchReprint()
         }
         guard start != nil, waitsForReprint else { return false }
+        if cause == .paneSwitch { switchSizedAt = now }
+        streamFrom = nil
         awaitsSwitchSize = false
         lastActivity = now
         outputs = 0
@@ -448,6 +464,7 @@ struct GhosttyRedrawSettle {
     mutating func noteOutput(at now: ContinuousClock.Instant) {
         guard let start, !awaitsProgramOutput else { return }
         if firstOutput == nil { firstOutput = now - start }
+        if switchSizedAt != nil, streamFrom == nil { streamFrom = now }
         outputs += 1
         recentOutputs.append(now)
         if recentOutputs.count > Self.burstOutputs { recentOutputs.removeFirst() }
@@ -522,7 +539,7 @@ struct GhosttyRedrawSettle {
         if now >= capsFrom + Self.burstCap { return end(.cap, at: now) }
         if isArmed { return end(now >= capsFrom + Self.cap ? .cap : .noOutput, at: now) }
         if let repaintEnd, now >= repaintEnd { return end(.repainted, at: now) }
-        if let syncedAt, now >= syncedAt + Self.placeDelay { return end(.synced, at: now) }
+        if let ending = drawnEnding(at: now) { return end(ending, at: now) }
         if let lastActivity, now >= lastActivity + Self.quietWindow { return end(.quiet, at: now) }
         return end(.cap, at: now)
     }
@@ -554,6 +571,8 @@ struct GhosttyRedrawSettle {
         awaitsRecapture = false
         recapturedAt = nil
         sawPause = false
+        switchSizedAt = nil
+        streamFrom = nil
         return summary
     }
 }
@@ -596,7 +615,25 @@ extension GhosttyRedrawSettle {
         } else {
             end = min(end, capsFrom + Self.cap)
         }
+        if let streamEnd { end = min(end, streamEnd) }
         return synced.map { min(end, $0) } ?? end
+    }
+
+    /// When a switch's hold over a pane streaming frames at tmux's new size ends: `streamWindow` after its first one,
+    /// once at least `streamOutputs` came, with no clear. Nil for any other hold, or once a reprint's clear came.
+    private var streamEnd: ContinuousClock.Instant? {
+        guard cause == .paneSwitch, awaitsSwitchReprint, !sawClear, repaintedAt == nil, syncedAt == nil,
+              let streamFrom, outputs >= Self.streamOutputs
+        else { return nil }
+        return streamFrom + Self.streamWindow
+    }
+
+    /// How a hold that waits for the reprint ends at `now` once its program's output says the reprint is drawn, or
+    /// that none is coming: its update ended (`synced`), or it streams at its size (`streaming`). Nil otherwise.
+    private func drawnEnding(at now: ContinuousClock.Instant) -> Ending? {
+        if let syncedAt, now >= syncedAt + Self.placeDelay { return .synced }
+        if let streamEnd, now >= streamEnd { return .streaming }
+        return nil
     }
 
     /// When a full-screen program's repaint ends: once drawn to the bottom, a `repaintGap` after its last output
