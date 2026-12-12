@@ -8,50 +8,43 @@ extension SimulatedTmuxControlTransport {
     func scheduleTimedRedraws() {
         let redraw = server.redraw
         if redraw.widthRedrawDelay != nil {
-            Task {
-                // Once the client has a terminal for each pane, as the scrollback's output waits for.
-                try? await Task.sleep(for: .seconds(2))
-                guard !self.finished else { return }
-                let widths = self.server.paneWidths
-                self.server.rulerWidths = widths
-                self.rulerTargets = widths
-                let screens = widths.sorted { $0.key < $1.key }.map { pane, width in
-                    self.server.rulerScreen(of: pane, width: width)
-                }
-                self.yield(screens.joined())
-            }
+            // Once the client has a terminal for each pane, as the scrollback's output waits for.
+            after(.seconds(2)) { $0.drawRulersAtTheirWidths() }
         }
-        if let clearAfter = redraw.clearAfter {
-            Task {
-                try? await Task.sleep(for: clearAfter)
-                let pane = self.server.busyPane
-                await self.play(self.server.reprint(of: [pane]), reprinting: [pane])
-            }
+        after(redraw.clearAfter) { transport in
+            let pane = transport.server.busyPane
+            await transport.play(transport.server.reprint(of: [pane]), reprinting: [pane])
         }
-        if let alternateAfter = redraw.alternateAfter {
-            Task {
-                try? await Task.sleep(for: alternateAfter)
-                guard !self.finished else { return }
-                self.yield(self.server.enterAlternateScreen())
-            }
+        after(redraw.alternateAfter) { $0.yield($0.server.enterAlternateScreen()) }
+        after(redraw.alternateExitAfter) { transport in
+            let exit = transport.server.leaveAlternateScreen()
+            if !exit.isEmpty { transport.yield(exit) }
         }
-        if let alternateExitAfter = redraw.alternateExitAfter {
-            Task {
-                try? await Task.sleep(for: alternateExitAfter)
-                guard !self.finished else { return }
-                let exit = self.server.leaveAlternateScreen()
-                if !exit.isEmpty { self.yield(exit) }
-            }
+        after(redraw.wideClientAfter) { transport in
+            let resizes = transport.server.resizes
+            transport.yield(transport.server.attachWideClient())
+            if transport.server.resizes != resizes { transport.redrawAfterResize() }
         }
-        if let wideClientAfter = redraw.wideClientAfter {
-            Task {
-                try? await Task.sleep(for: wideClientAfter)
-                guard !self.finished else { return }
-                let resizes = self.server.resizes
-                self.yield(self.server.attachWideClient())
-                if self.server.resizes != resizes { self.redrawAfterResize() }
-            }
+    }
+
+    /// Runs `redraw` `delay` after now, unless the connection has ended by then; with no delay, never.
+    private func after(
+        _ delay: Duration?, _ redraw: @escaping @Sendable (isolated SimulatedTmuxControlTransport) async -> Void
+    ) {
+        guard let delay else { return }
+        Task {
+            try? await Task.sleep(for: delay)
+            guard !self.finished else { return }
+            await redraw(self)
         }
+    }
+
+    /// Each pane draws its rulers at its width, which later width changes redraw them from.
+    private func drawRulersAtTheirWidths() {
+        let widths = server.paneWidths
+        server.rulerWidths = widths
+        rulerTargets = widths
+        yield(widths.sorted { $0.key < $1.key }.map { server.rulerScreen(of: $0.key, width: $0.value) }.joined())
     }
 
     /// The redraws that repeat for as long as the connection lasts, from once the panes have printed: the busy
@@ -100,22 +93,35 @@ extension SimulatedTmuxControlTransport {
             var tick = 0
             if skippingFirst { try? await Task.sleep(for: interval) }
             while !self.finished {
-                let waits = self.reprinting.contains(self.server.busyPane)
-                switch redraw {
-                case .stream where !waits: self.yield(self.server.streamLine())
-                case .spinner where !waits: self.yield(self.server.spinnerFrame(tick))
-                case .straddle: self.yield(self.server.straddleFrame(tick))
-                case .ink where !waits: self.yieldUnlessPaused(self.server.inkFrame(tick))
-                case .alternate where !waits: self.yieldUnlessPaused(self.server.alternateFrame(tick))
-                case .append where !waits: self.yieldUnlessPaused(self.server.appendPart(tick))
-                case .longLine where !waits: self.yieldUnlessPaused(self.server.longLinePart(tick))
-                case .regionClear where !waits: self.yieldUnlessPaused(self.server.regionClear())
-                case .pause: self.pauseBusyPane()
-                default: break
-                }
+                self.sendFrame(of: redraw, tick: tick)
                 tick += 1
                 try? await Task.sleep(for: interval)
             }
+        }
+    }
+
+    /// `redraw`'s frame at `tick`. Only the straddling region and the pause go on while the busy pane reprints.
+    private func sendFrame(of redraw: LiveRedraw, tick: Int) {
+        switch redraw {
+        case .straddle: yield(server.straddleFrame(tick))
+        case .pause: pauseBusyPane()
+        default:
+            guard !reprinting.contains(server.busyPane) else { return }
+            sendWaitingFrame(of: redraw, tick: tick)
+        }
+    }
+
+    /// The frame at `tick` of a redraw that waits while the busy pane reprints.
+    private func sendWaitingFrame(of redraw: LiveRedraw, tick: Int) {
+        switch redraw {
+        case .stream: yield(server.streamLine())
+        case .spinner: yield(server.spinnerFrame(tick))
+        case .ink: yieldUnlessPaused(server.inkFrame(tick))
+        case .alternate: yieldUnlessPaused(server.alternateFrame(tick))
+        case .append: yieldUnlessPaused(server.appendPart(tick))
+        case .longLine: yieldUnlessPaused(server.longLinePart(tick))
+        case .regionClear: yieldUnlessPaused(server.regionClear())
+        case .straddle, .pause: break
         }
     }
 
