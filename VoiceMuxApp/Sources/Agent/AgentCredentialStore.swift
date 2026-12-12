@@ -80,9 +80,10 @@ actor KeychainAgentCredentialStore: AgentCredentialStore {
     func deleteAll() async throws {
         try delete(account: configurationAccount)
         try delete(account: secretAccount)
+        try delete(account: Self.apiKeyAccount)
     }
 
-    private func read(account: String) throws -> Data? {
+    func read(account: String) throws -> Data? {
         var item: CFTypeRef?
         let status = SecItemCopyMatching(query(account: account, returnData: true) as CFDictionary, &item)
         if status == errSecItemNotFound { return nil }
@@ -91,7 +92,7 @@ actor KeychainAgentCredentialStore: AgentCredentialStore {
         return data
     }
 
-    private func write(_ data: Data, account: String) throws {
+    func write(_ data: Data, account: String) throws {
         let base = query(account: account, returnData: false)
         let attributes: [CFString: Any] = [
             kSecValueData: data,
@@ -112,7 +113,7 @@ actor KeychainAgentCredentialStore: AgentCredentialStore {
         }
     }
 
-    private func delete(account: String) throws {
+    func delete(account: String) throws {
         let status = SecItemDelete(query(account: account, returnData: false) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else {
             throw KeychainAgentCredentialStoreError.deleteFailed(status)
