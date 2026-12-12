@@ -21,6 +21,11 @@ struct ErrorCopy: Equatable, Sendable {
     static let updateCredentials = "Update Credentials"
 
     static let hostKeyStatus = "Host Key"
+    /// Home's row for a server whose key changed since it was trusted, and for one whose key isn't trusted yet.
+    static let hostKeyChangedStatus = "Key Changed"
+    static let hostKeyNewStatus = "Check Key"
+    /// Home's row for a server that couldn't be checked for a reason that has no words of its own.
+    static let notCheckedStatus = "Not Checked"
 
     /// Nothing answered at the server's address.
     static let unreachable = ErrorCopy(

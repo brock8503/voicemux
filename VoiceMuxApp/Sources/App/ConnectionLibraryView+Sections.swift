@@ -115,7 +115,8 @@ extension ConnectionLibraryView {
                         sessionCount: SessionReconciliation.awaitsFirstList(on: server.id, discoveries: discoveries)
                             ? nil : workspaces.count,
                         connectedSessionCount: connectedSessionCount(for: server.id),
-                        latestWorkspace: latest
+                        latestWorkspace: latest,
+                        status: discoveries[server.id].flatMap(ServerRowStatus.status(for:))
                     )
                     .padding(.vertical, 4)
                 }

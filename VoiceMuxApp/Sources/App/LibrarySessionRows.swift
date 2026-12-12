@@ -178,6 +178,8 @@ struct ServerLibraryRow: View {
     let sessionCount: Int?
     let connectedSessionCount: Int
     let latestWorkspace: SavedWorkspace?
+    /// Why its sessions couldn't be listed, under the address; nil while it's fine.
+    var status: ServerRowStatus?
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
@@ -192,6 +194,10 @@ struct ServerLibraryRow: View {
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .voicemuxRowLineLimit()
+
+                if let status {
+                    ServerStatusBadge(status: status)
+                }
             }
 
             Spacer(minLength: 0)
