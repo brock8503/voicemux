@@ -1,0 +1,63 @@
+import XCTest
+
+@testable import VoiceMux
+
+/// Only tmux's active pane's changes reach main (`TmuxPaneChangeCoalescer`), and a redraw hold counts a pane's output
+/// from them, so a hold over a split's other pane saw none of its reprint and ended `no_output` while the reprint
+/// showed (L528's unzoom). While main says a pane holds a redraw, its changes reach main too; a pane that holds none
+/// sends nothing new, however much it streams.
+final class TmuxHeldPaneChangesTests: TmuxControllerTestCase {
+    /// A split of panes 0 (active) and 1.
+    private static let splitWindow = windowRecord(
+        id: 0,
+        active: true,
+        paneID: 0,
+        layout: "607b,83x44,0,0[83x22,0,0,0,83x21,0,23,1]",
+        name: "window-0"
+    )
+
+    func testAPaneThatIsntActiveReachesMainOnlyWhileItHoldsARedraw() async throws {
+        let changes = PaneChangeRecorder()
+        let harness = try await readyController(
+            listWindowsBody: Self.splitWindow, expectedPaneCount: 2, callbacks: changes.callbacks
+        )
+        let controller = harness.controller
+
+        // Streaming in the pane that isn't active, with no hold over it, sends main nothing.
+        for line in 0..<20 { controller.pump(Data("%output %1 line \(line)\\015\\012\n".utf8)) }
+        controller.pump(Data("%output %0 marker\n".utf8))
+        try await waitUntil("the active pane's change didn't reach main") { changes.panes.contains(0) }
+        XCTAssertFalse(changes.panes.contains(1), "an unheld pane that isn't active sent main its changes")
+
+        // While main holds a redraw over it, its reprint reaches main, so the hold counts it.
+        controller.notePaneHoldsRedraw(1, true)
+        controller.pump(Data("%output %1 \\033[2J\\033[Hreprint\n".utf8))
+        try await waitUntil("a held pane's output didn't reach main") { changes.panes.contains(1) }
+
+        // Once the hold ends it streams to main no more.
+        controller.notePaneHoldsRedraw(1, false)
+        changes.reset()
+        for line in 0..<20 { controller.pump(Data("%output %1 after \(line)\\015\\012\n".utf8)) }
+        controller.pump(Data("%output %0 marker\n".utf8))
+        try await waitUntil("the active pane's change didn't reach main") { changes.panes.contains(0) }
+        XCTAssertFalse(changes.panes.contains(1), "a pane whose hold ended still sent main its changes")
+
+        await shutDown(controller)
+    }
+}
+
+/// The panes whose changes reached main, in order.
+@MainActor
+private final class PaneChangeRecorder {
+    private(set) var panes: [TmuxPaneID] = []
+
+    func reset() { panes.removeAll() }
+
+    var callbacks: TmuxSessionController.Callbacks {
+        var callbacks = TmuxSessionController.Callbacks()
+        callbacks.onActivePaneChanged = { [self] paneID in
+            MainActor.assumeIsolated { panes.append(paneID) }
+        }
+        return callbacks
+    }
+}

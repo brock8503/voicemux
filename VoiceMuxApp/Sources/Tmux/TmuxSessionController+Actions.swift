@@ -313,9 +313,7 @@ extension TmuxSessionController {
     func paneTerminalChanged(_ paneID: TmuxPaneID) {
         guard redrawPane(paneID) else { return }
 
-        if activePaneID(in: topology) == paneID {
-            paneChangeCoalescer.paneChanged(paneID)
-        }
+        paneChangeCoalescer.paneChanged(paneID, isActive: activePaneID(in: topology) == paneID)
     }
 
     /// Wakes the pane's renderer. False when its surface failed and was dropped.

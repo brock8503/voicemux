@@ -49,6 +49,8 @@ final class TmuxTerminalSession: ObservableObject {
     private let createPaneSurface: PaneSurfaceCreator
 
     @Published private(set) var surfacesByPaneID: [TmuxPaneID: TmuxPaneSurface] = [:]
+    /// Panes the controller was told hold a redraw (`syncRedrawHold`).
+    var heldRedrawPaneIDs: Set<TmuxPaneID> = []
     /// Previews are captured one at a time: the generation tells a capture it was ended, and the
     /// awaited pane is the one whose frame it waits for.
     /// The picker preview capture running, by generation, and the pane whose frame it waits for.
@@ -442,6 +444,7 @@ final class TmuxTerminalSession: ObservableObject {
         guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
         let now = ContinuousClock.now
         let outcome = surface.renderer.noteCleared(scannedAt: scannedAt, now: now)
+        syncRedrawHold(of: paneID)
         VoiceMuxLog.debug(.terminal, "pane.cleared", [
             "pane": "\(paneID)",
             "held": outcome == .held,
@@ -460,6 +463,7 @@ final class TmuxTerminalSession: ObservableObject {
         guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
         let now = ContinuousClock.now
         let outcome = surface.renderer.noteRenderHoldTimedOut(endedAt: endedAt, blockBegan: blockBegan, now: now)
+        syncRedrawHold(of: paneID)
         VoiceMuxLog.debug(.terminal, "pane.renderHoldTimedOut", [
             "pane": "\(paneID)",
             "held": outcome == .held || outcome == .extended,
@@ -670,6 +674,7 @@ final class TmuxTerminalSession: ObservableObject {
         }
         surface.renderer.onRedrawSettled = { [weak self] summary in
             Self.logRedrawSettled(summary, paneID: paneID, session: self)
+            self?.syncRedrawHold(of: paneID)
             self?.notifyFitWaitersIfFitted()
         }
     }
@@ -718,6 +723,7 @@ final class TmuxTerminalSession: ObservableObject {
             return
         }
         surface.renderer.noteTmuxSize(columns: geometry.tmuxColumns, rows: geometry.tmuxRows)
+        syncRedrawHold(of: surface.paneID)
         guard surface.renderer.updateDisplay(metrics: geometry.metrics) else {
             surface.renderer.failPresentation(.configuration, message: failure)
             return
@@ -736,6 +742,7 @@ final class TmuxTerminalSession: ObservableObject {
                 continue
             }
             surface.renderer.noteTmuxSize(columns: geometry.tmuxColumns, rows: geometry.tmuxRows)
+            syncRedrawHold(of: paneID)
             if surface.renderer.updateDisplay(metrics: geometry.metrics) {
                 logSize(of: surface, geometry: geometry)
             }
@@ -919,6 +926,7 @@ final class TmuxTerminalSession: ObservableObject {
             guard let self, let surface else { return }
             if surfacesByPaneID[surface.paneID] === surface {
                 surfacesByPaneID.removeValue(forKey: surface.paneID)
+                syncRedrawHold(of: surface.paneID)
             }
         }
     }

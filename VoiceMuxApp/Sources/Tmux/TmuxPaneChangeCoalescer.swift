@@ -1,7 +1,7 @@
 import Foundation
 import OSLog
 
-/// Folds a pane's terminal changes into at most one main-thread hop per display frame.
+/// Folds the panes' terminal changes into at most one main-thread hop per display frame.
 ///
 /// tmux sends one `%output` per line of a reprint, hundreds a second, and each used to hop to main to read the
 /// scroll state and sync the scroll view. The renderer is still woken on every change (by the controller); only the
@@ -24,6 +24,9 @@ final class TmuxPaneChangeCoalescer: @unchecked Sendable {
     private let deliver: @Sendable (TmuxPaneID) -> Void
     private var dirty: [TmuxPaneID] = []
     private var dirtySet: Set<TmuxPaneID> = []
+    /// Panes main holds a redraw over (`TmuxSessionController.notePaneHoldsRedraw`): their changes go to main even
+    /// when they aren't the active pane.
+    private var heldPanes: Set<TmuxPaneID> = []
     private var lastHop: DispatchTime?
     private var cancelPending: (() -> Void)?
     private var isStopped = false
@@ -54,9 +57,15 @@ final class TmuxPaneChangeCoalescer: @unchecked Sendable {
         )
     }
 
-    /// `paneID`'s terminal changed.
-    func paneChanged(_ paneID: TmuxPaneID) {
-        guard !isStopped else { return }
+    /// Whether main holds a redraw over `paneID`, so its changes go to main though it isn't the active pane.
+    func setHoldsRedraw(_ paneID: TmuxPaneID, _ holds: Bool) {
+        if holds { heldPanes.insert(paneID) } else { heldPanes.remove(paneID) }
+    }
+
+    /// `paneID`'s terminal changed. A pane that isn't tmux's active one goes to main only while main holds a redraw
+    /// over it (`setHoldsRedraw`).
+    func paneChanged(_ paneID: TmuxPaneID, isActive: Bool = true) {
+        guard !isStopped, isActive || heldPanes.contains(paneID) else { return }
         stats.changes += 1
         if dirtySet.insert(paneID).inserted { dirty.append(paneID) }
         guard cancelPending == nil else { return }
@@ -79,6 +88,7 @@ final class TmuxPaneChangeCoalescer: @unchecked Sendable {
         cancelPending = nil
         dirty.removeAll()
         dirtySet.removeAll()
+        heldPanes.removeAll()
     }
 
     private func hop() {
