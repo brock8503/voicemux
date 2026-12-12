@@ -19,7 +19,7 @@ struct AgentMemorySettingsRows: View {
     var body: some View {
         Toggle(isOn: $remembers) {
             Text(Self.rememberTitle)
-            Text(Self.rememberHelp)
+            Text(Self.rememberHelp).voicemuxToggleSubtitle()
         }
         .font(VoiceMuxFont.body)
         .tint(VoiceMuxAccent.fill)

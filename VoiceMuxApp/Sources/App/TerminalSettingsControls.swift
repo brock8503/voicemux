@@ -57,14 +57,11 @@ struct TerminalPinchToggle: View {
 
     var body: some View {
         Toggle(isOn: $isOn) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("Pinch to resize text")
-                Text(isOn
-                     ? "Pinching the terminal changes its text size. Zoom panes from the menu."
-                     : "Pinching the terminal zooms in and out of panes.")
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-            }
+            Text("Pinch to resize text")
+            Text(isOn
+                 ? "Pinching the terminal changes its text size. Zoom panes from the menu."
+                 : "Pinching the terminal zooms in and out of panes.")
+                .voicemuxToggleSubtitle()
         }
         .tint(VoiceMuxAccent.fill)
         .accessibilityIdentifier("settings.pinch-resizes-text")

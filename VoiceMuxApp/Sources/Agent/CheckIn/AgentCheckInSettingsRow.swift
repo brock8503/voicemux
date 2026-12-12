@@ -19,7 +19,7 @@ struct AgentCheckInSettingsRow: View {
     var body: some View {
         Toggle(isOn: $checksIn) {
             Text(Self.title)
-            Text(Self.help)
+            Text(Self.help).voicemuxToggleSubtitle()
         }
         .font(VoiceMuxFont.body)
         .tint(VoiceMuxAccent.fill)

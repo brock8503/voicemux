@@ -451,7 +451,7 @@ struct FeedbackSheet: View {
             screenshotSection
 
             Section {
-                Toggle("Attach logs", isOn: $attachLogs)
+                Toggle("Attach logs", isOn: $attachLogs).tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("feedback.logs")
             } footer: {
                 Text(Self.logsFootnote)

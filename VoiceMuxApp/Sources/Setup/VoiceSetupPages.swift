@@ -220,7 +220,7 @@ private struct VoiceAgentIDSection<Header: View>: View {
     @ViewBuilder private var privateAgentRows: some View {
         Toggle(isOn: $step.showsPrivateAgent) {
             Text("Private agent")
-            Text(VoiceSetupPages.privateAgentNote).font(VoiceMuxFont.footnote)
+            Text(VoiceSetupPages.privateAgentNote).voicemuxToggleSubtitle()
         }
         .font(VoiceMuxFont.body)
         .tint(VoiceMuxAccent.fill)

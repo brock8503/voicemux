@@ -87,3 +87,9 @@ custom_rules:
     excluded:
       - 'App/VoiceMuxBadge\.swift'
     severity: error
+  settings_toggle_subtitle:
+    name: "Settings toggle subtitle"
+    message: "A switch's subtitle is the label's second Text with .voicemuxToggleSubtitle(), not a VStack or an unstyled Text"
+    regex: 'Toggle\([^{\n]*\{\s*\n\s*(VStack|HStack|Group)\b|Toggle\([^{\n]*\{\s*\n\s*Text\([^}]*?\n\s*Text\((?:(?!voicemuxToggleSubtitle)[^}])*\}'
+    included: 'VoiceMuxApp/Sources/.*\.swift'
+    severity: error

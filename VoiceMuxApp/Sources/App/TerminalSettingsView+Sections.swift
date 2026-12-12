@@ -190,6 +190,7 @@ extension TerminalSettingsView {
                 Toggle(isOn: vibratesForBellsAndAgentsBinding) {
                     Text("Bells and agents")
                     Text("Vibrate when a program rings the bell, or an agent needs you or finishes.")
+                        .voicemuxToggleSubtitle()
                 }
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.haptics.bells-and-agents")
@@ -197,7 +198,7 @@ extension TerminalSettingsView {
 
                 Toggle(isOn: vibratesForKeysAndButtonsBinding) {
                     Text("Keys and buttons")
-                    Text("Vibrate when you press toolbar keys and buttons in VoiceMux.")
+                    Text("Vibrate when you press toolbar keys and buttons in VoiceMux.").voicemuxToggleSubtitle()
                 }
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.haptics.keys-and-buttons")
@@ -274,13 +275,14 @@ extension TerminalSettingsView {
             .accessibilityIdentifier("settings.copy-reconnect-log")
             Toggle(isOn: detailedLoggingBinding) {
                 Text("Detailed Logging")
-                Text(detailedLoggingDetail)
+                Text(detailedLoggingDetail).voicemuxToggleSubtitle()
             }
             .tint(VoiceMuxAccent.fill)
             .accessibilityIdentifier("settings.detailed-logging")
             Toggle(isOn: keyboardBackdropBinding) {
                 Text("Solid Backdrop Under Keyboard")
                 Text("Experiment: covers the terminal behind the keyboard, to compare scrolling with it on and off.")
+                    .voicemuxToggleSubtitle()
             }
             .tint(VoiceMuxAccent.fill)
             .accessibilityIdentifier("settings.keyboard-solid-backdrop")
@@ -290,6 +292,7 @@ extension TerminalSettingsView {
                     "Gets the microphone ready while the composer is open, so dictation starts faster. Turn it off "
                         + "if the orange microphone dot shows when you're not dictating."
                 )
+                .voicemuxToggleSubtitle()
             }
             .tint(VoiceMuxAccent.fill)
             .accessibilityIdentifier("settings.prepare-microphone-early")

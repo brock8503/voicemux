@@ -74,7 +74,7 @@ struct AgentSettingsSection: View {
 
                 Toggle(isOn: edited($isPrivate)) {
                     Text("Private agent")
-                    Text(VoiceSetupPages.privateAgentNote)
+                    Text(VoiceSetupPages.privateAgentNote).voicemuxToggleSubtitle()
                 }
                 .font(VoiceMuxFont.body)
                 .tint(VoiceMuxAccent.fill)
@@ -125,7 +125,7 @@ struct AgentSettingsSection: View {
                 if let typesFreely {
                     Toggle(isOn: typesFreely) {
                         Text(Self.typeFreelyTitle)
-                        Text(Self.typeFreelyHelp)
+                        Text(Self.typeFreelyHelp).voicemuxToggleSubtitle()
                     }
                     .font(VoiceMuxFont.body)
                     .tint(VoiceMuxAccent.fill)
