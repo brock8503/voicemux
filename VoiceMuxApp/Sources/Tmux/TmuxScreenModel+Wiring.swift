@@ -58,7 +58,7 @@ extension TmuxScreenModel {
     /// The focused pane's app, and the monitors' command runners and subscriptions.
     func wirePaneMonitors(_ session: TmuxTerminalSession) {
         // Announced before it lands, so the value is read on the next turn.
-        focusedAppObservation = terminalScreenAdapter.$paneApps
+        focusedAppObservation = terminalScreenAdapter.paneAppsPublisher
             .combineLatest(session.$topology)
             .receive(on: DispatchQueue.main)
             .sink { [weak self] _ in self?.announceFocusedPaneAppIfChanged() }

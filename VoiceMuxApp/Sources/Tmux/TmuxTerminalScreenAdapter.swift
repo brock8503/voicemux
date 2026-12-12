@@ -12,26 +12,39 @@ import GhosttyKit
 /// active window while the composite viewport presents every visible pane.
 @MainActor
 final class TmuxTerminalScreenAdapter: ObservableObject {
+    /// Declared, not synthesized: the synthesized one reflects over every stored property the first time it's read,
+    /// about 30 ms at a terminal's first open. So `@Published` doesn't send here: each shown property sends itself.
+    /// `ObservableObject` asks for it nonisolated, as the synthesized one is; the publisher locks its own sends.
+    nonisolated(unsafe) let objectWillChange = ObservableObjectPublisher()
     weak var session: TmuxTerminalSession?
     var controller: TmuxSessionController?
     /// tmux's name for each pane (`#{pane_title}`), as the navigation menu shows it.
-    @Published private(set) var paneTitles: [TmuxPaneID: String] = [:]
+    private(set) var paneTitles: [TmuxPaneID: String] = [:] { willSet { objectWillChange.send() } }
     /// Each agent pane's state (`#{@agent_active}`, set by `tmux-agent-status`), asked with the titles.
-    @Published private(set) var paneAgentStates: [TmuxPaneID: TerminalPaneAgentState] = [:]
+    private(set) var paneAgentStates: [TmuxPaneID: TerminalPaneAgentState] = [:] {
+        willSet { objectWillChange.send() }
+    }
     /// Each pane's app (`@voicemux-app-format`, else `#{pane_current_command}`), lowercased and trimmed; it picks
     /// the pane's toolbar profile.
     /// Each pane's window and pane number in tmux, as the menu shows them.
-    @Published private(set) var paneIndexes: [TmuxPaneID: TmuxPaneIndex] = [:]
-    @Published private(set) var paneApps: [TmuxPaneID: String] = [:] {
+    private(set) var paneIndexes: [TmuxPaneID: TmuxPaneIndex] = [:] { willSet { objectWillChange.send() } }
+    private(set) var paneApps: [TmuxPaneID: String] = [:] {
+        willSet {
+            objectWillChange.send()
+            paneAppsSubject.send(newValue)
+        }
         // Each surface knows its pane's program: a shell's switches don't wait for a reprint.
         didSet {
             for (paneID, managed) in managedSurfacesByPaneID { managed.foregroundProgram = paneApps[paneID] }
         }
     }
+    /// `paneApps` as `$paneApps` gave it: the current value on subscribing, then each new one before it lands.
+    var paneAppsPublisher: AnyPublisher<[TmuxPaneID: String], Never> { paneAppsSubject.eraseToAnyPublisher() }
+    private let paneAppsSubject = CurrentValueSubject<[TmuxPaneID: String], Never>([:])
     /// How many `join-pane`s tmux has refused, for the menu's pending Move.
-    @Published private(set) var paneMoveFailures = 0
+    private(set) var paneMoveFailures = 0 { willSet { objectWillChange.send() } }
     /// The server's prefix keys and prefix table, read at each attach; nil until the first read.
-    @Published var tmuxKeyTable: TmuxPrefixKeyTable?
+    var tmuxKeyTable: TmuxPrefixKeyTable? { willSet { objectWillChange.send() } }
     /// The server's `@voicemux-app-format`, set from its tmux config; the caller refreshes the titles after.
     var appFormat: String?
     /// Logs the titles query failing once until it succeeds again.
