@@ -13,7 +13,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
 
     let continuation: AsyncThrowingStream<Data, Error>.Continuation
     var server: SimulatedTmuxServer
-    private var started = false
+    var started = false
     /// The connection has ended, so the redraws that repeat stop.
     var finished = false
     /// The panes have printed what they print on attach, so a redraw has something to reprint.
@@ -51,140 +51,6 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         self.server = server
         network = server.network
         (receivedBytes, continuation) = AsyncThrowingStream.makeStream(of: Data.self)
-    }
-
-    func start(initialViewport: TmuxControlViewport?) async throws {
-        guard !started else { return }
-        started = true
-        // Only a server set to drop its connection is reconnected to; any other is new each time, as when every
-        // test starts its own.
-        let isReconnectable = server.dropAfter != nil || server.abortAfter != nil
-        let connection = isReconnectable ? Self.history.connect() : (number: 1, hasPrinted: false)
-        // A reconnect finds the panes holding what they printed before, and reads it with capture-pane.
-        server.hasPrinted = connection.hasPrinted
-        if connection.number > 1 {
-            // A reconnect takes a moment, as over a network, and finds what the panes printed while it was away.
-            server.scrollbackLines += server.linesPrintedWhileAway
-            try? await Task.sleep(for: .seconds(3))
-        }
-        if connection.number > 1, let wide = server.reconnectColumns {
-            // Another client owns the window's size when this one comes back, so it attaches at that width. The
-            // size this client sends is held a moment, then taken, as tmux does once this client is the latest.
-            server.columns = wide
-            server.clientSizeHold = .whole
-            Task {
-                try? await Task.sleep(for: self.server.reconnectSizeReturn)
-                self.takeClientSize()
-            }
-        }
-        continuation.yield(Data(server.greeting.utf8))
-        if connection.number > 1, server.historyComesLate {
-            server.isHistoryShort = true
-        }
-        if connection.number > 1, server.disturbsAfterReconnect {
-            // As the window goes back to this client's size: tmux pauses a pane that fell behind, which the
-            // client recaptures, and the pane's program redraws its last lines (erasing and printing them
-            // again, as Ink does), a few times over the next moments.
-            let disturbances = server.disturbancesAfterReconnect
-            let lateBy: Duration = server.historyComesLate ? .seconds(3) : .zero
-            Task {
-                // Late history comes a while after the new screen first draws, as from a slow server.
-                try? await Task.sleep(for: lateBy)
-                for (delay, text) in disturbances {
-                    try? await Task.sleep(for: delay)
-                    // The whole history is there by the recapture the first pause makes.
-                    self.completeHistory()
-                    self.yield(text)
-                }
-            }
-        }
-        if connection.number == 1, let dropAfter = server.dropAfter {
-            Task {
-                try? await Task.sleep(for: dropAfter)
-                self.drop()
-            }
-        }
-        if connection.number == 1, let late = server.lateSession {
-            Task {
-                try? await Task.sleep(for: late.after)
-                guard !self.finished else { return }
-                SimulatedSessionChanges.shared.make(late.name)
-                // As tmux 3.8 tells a control client of a session made elsewhere: its new window, unlinked from this
-                // client's session, then that the sessions changed.
-                self.yield("%unlinked-window-add @\(Self.lateSessionWindowID)\n%sessions-changed\n")
-            }
-        }
-        if connection.number == 1, let abortAfter = server.abortAfter {
-            Task {
-                try? await Task.sleep(for: abortAfter)
-                guard !self.finished else { return }
-                self.yield(Self.protocolViolation)
-            }
-        }
-        scheduleTimedRedraws()
-        if let late = server.lateClientSize {
-            Task {
-                try? await Task.sleep(for: late)
-                guard !self.finished else { return }
-                self.takeClientSize()
-            }
-        }
-        // Output tmux would send once the panes are on screen; sent late, as a shell's would be, so the
-        // client has a terminal for each pane by then. Only the first connection's panes print it.
-        guard !server.scrollbackOutput.isEmpty, !connection.hasPrinted else {
-            startLiveRedraws()
-            return
-        }
-        Task {
-            try? await Task.sleep(for: .seconds(2))
-            // Made now, at the size the client has sent by then, which a path wrapped to the width needs.
-            self.yield(self.server.scrollbackOutput)
-            Self.history.markPrinted()
-            // From now on the panes hold what they printed, as tmux's do: a recapture in this connection (after a
-            // resize on the alternate screen, say) reads it back rather than finding the panes empty.
-            self.server.hasPrinted = true
-            self.startLiveRedraws()
-        }
-    }
-
-    /// The connection goes, as a network drop does: the stream ends with an error and tmux keeps running.
-    private func drop() {
-        finished = true
-        continuation.finish(throwing: SimulatedDrop())
-    }
-
-    /// A line no tmux sends: control mode puts everything in a notification or a block.
-    static let protocolViolation = "not control mode\n"
-
-    private struct SimulatedDrop: LocalizedError {
-        var errorDescription: String? { "The simulated connection dropped." }
-    }
-
-    /// What the simulated tmux server has done across this process's connections to it.
-    private static let history = ConnectionHistory()
-    /// The late session's window, numbered past any a test describes.
-    private static let lateSessionWindowID = 900
-
-    private final class ConnectionHistory: @unchecked Sendable {
-        private let lock = NSLock()
-        private var connections = 0
-        private var printed = false
-
-        func connect() -> (number: Int, hasPrinted: Bool) {
-            lock.withLock {
-                connections += 1
-                return (connections, printed)
-            }
-        }
-
-        func markPrinted() {
-            lock.withLock { printed = true }
-        }
-    }
-
-    /// Late history is all there now (`SimulatedTmuxServer.historyComesLate`).
-    private func completeHistory() {
-        server.isHistoryShort = false
     }
 
     func send(_ data: Data) async throws {
