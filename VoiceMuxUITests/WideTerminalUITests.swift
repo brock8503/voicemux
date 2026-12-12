@@ -647,9 +647,9 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(value.label, "100% \u{00B7} \(columns) columns")
 
         let widened = "200% \u{00B7} \(2 * columns) columns"
-        // A single adjust can land a notch short on a loaded Mac, so nudge the slider until it reads 200%.
-        for _ in 0..<4 where !value.label.hasPrefix("200%") {
-            slider.adjust(toNormalizedSliderPosition: 1)
+        // A drag past the end leaves the slider at its top; one the runner hurried is made again.
+        for _ in 0..<3 where !value.label.hasPrefix("200%") {
+            slider.dragToItsTop()
             let settled = expectation(for: NSPredicate(format: "label == %@", widened), evaluatedWith: value)
             _ = XCTWaiter().wait(for: [settled], timeout: 2)
         }
