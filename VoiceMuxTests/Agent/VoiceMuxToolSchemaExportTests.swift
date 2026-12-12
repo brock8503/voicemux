@@ -2,9 +2,18 @@ import XCTest
 @testable import VoiceMux
 
 final class VoiceMuxToolSchemaExportTests: XCTestCase {
+    /// Where a rewrite goes: the source tree this file was built from.
     private static let fixturesDirectory = URL(fileURLWithPath: #filePath)
         .deletingLastPathComponent()
         .appendingPathComponent("Fixtures")
+
+    /// A fixture as built into the test bundle. Read from there, not from `#filePath`: the train builds on one Mac
+    /// and runs the tests on another, where that path is a different checkout, maybe at an older commit.
+    private func fixture(_ name: String) throws -> Data {
+        let bundled = Bundle(for: Self.self).url(forResource: name, withExtension: nil)
+        let url = try XCTUnwrap(bundled, "\(name) not bundled")
+        return try Data(contentsOf: url)
+    }
 
     private func entries(fullControl: Bool) throws -> [[String: Any]] {
         let data = try VoiceMuxToolSchemaExport.elevenLabsClientTools(fullControl: fullControl)
@@ -18,7 +27,7 @@ final class VoiceMuxToolSchemaExportTests: XCTestCase {
             try data.write(to: url, options: .atomic)
             throw XCTSkip("Rewrote \(url.path)")
         }
-        let expected = try Data(contentsOf: url)
+        let expected = try fixture(name)
         XCTAssertEqual(
             String(decoding: data, as: UTF8.self),
             String(decoding: expected, as: UTF8.self),
@@ -59,8 +68,7 @@ final class VoiceMuxToolSchemaExportTests: XCTestCase {
 
     /// `sync_agent_tools.py` reads this list to know which agent tools it owns.
     func testNamesFixtureMatchesCatalog() throws {
-        let url = Self.fixturesDirectory.appendingPathComponent("agent-tools.names.json")
-        let names = try JSONDecoder().decode([String].self, from: Data(contentsOf: url))
+        let names = try JSONDecoder().decode([String].self, from: fixture("agent-tools.names.json"))
         XCTAssertEqual(names, names.sorted())
         XCTAssertEqual(Set(names), Set(VoiceMuxToolCatalog.all(fullControl: true).map(\.name)))
         XCTAssertEqual(names.count, 25)
