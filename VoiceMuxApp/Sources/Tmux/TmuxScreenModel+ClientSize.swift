@@ -69,29 +69,9 @@ extension TmuxScreenModel {
     ) -> TmuxClientSizePolicy {
         let viewport = measurement.controlViewport
         screenColumns = Int(viewport.columns)
-        let cellHeight = measurement.cellMetrics.pointHeight
-        let altRows = TmuxClientSizePolicy.altRows(
-            viewportHeight: Double(viewportHeight),
-            cellHeight: Double(cellHeight),
-            gridShift: Double(TerminalTopOverscan.gridShift(
-                cellHeight: cellHeight, scale: CGFloat(measurement.cellMetrics.contentScale)
-            )),
-            toolbarTopPadding: Double(GhosttyTerminalCoverModel.toolbarTopPadding),
-            visibleRows: UInt32(viewport.rows)
-        )
         // With the keyboard up, the rows above it (`noteBottomCover`); only a full-screen program takes them.
         let bottomCover = Double(self.bottomCover)
-        let altRowsAboveKeyboard = bottomCover > 0
-            ? TmuxClientSizePolicy.altRows(
-                viewportHeight: Double(viewportHeight) - bottomCover,
-                cellHeight: Double(cellHeight),
-                gridShift: Double(TerminalTopOverscan.gridShift(
-                    cellHeight: cellHeight, scale: CGFloat(measurement.cellMetrics.contentScale)
-                )),
-                toolbarTopPadding: Double(GhosttyTerminalCoverModel.toolbarTopPadding),
-                visibleRows: UInt32(viewport.rows)
-            )
-            : altRows
+        let altRowsAboveKeyboard = Self.altRows(for: measurement, viewportHeight: Double(viewportHeight) - bottomCover)
         let policy = TmuxClientSizePolicy(
             visibleRows: UInt32(viewport.rows),
             columns: UInt32(viewport.columns),
@@ -118,10 +98,28 @@ extension TmuxScreenModel {
                 "alt_rows": policy.altRows ?? 0,
                 "split": policy.isSplit ? 1 : 0,
                 "keyboard": policy.isKeyboardCovering ? 1 : 0,
-                "width_percent": policy.widthPercent,
+                "width_percent": policy.widthPercent
             ])
         }
         return policy
+    }
+
+    /// The alternate screen's rows for the `measurement` of a terminal `viewportHeight` points tall: those that end
+    /// above the toolbar's keys (`TmuxClientSizePolicy.altRows`).
+    private static func altRows(
+        for measurement: GhosttyTerminalViewportMeasurement,
+        viewportHeight: Double
+    ) -> UInt32? {
+        let cellHeight = measurement.cellMetrics.pointHeight
+        return TmuxClientSizePolicy.altRows(
+            viewportHeight: viewportHeight,
+            cellHeight: Double(cellHeight),
+            gridShift: Double(TerminalTopOverscan.gridShift(
+                cellHeight: cellHeight, scale: CGFloat(measurement.cellMetrics.contentScale)
+            )),
+            toolbarTopPadding: Double(GhosttyTerminalCoverModel.toolbarTopPadding),
+            visibleRows: UInt32(measurement.controlViewport.rows)
+        )
     }
 
     /// This session's screen says how far the keyboard covers its terminal (0 with it down, or the screen behind

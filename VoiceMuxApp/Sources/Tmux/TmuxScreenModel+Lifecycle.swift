@@ -126,7 +126,6 @@ extension TmuxScreenModel {
         resubmitClientSize()
     }
 
-
     private func stopAlternateScreenMonitor() {
         alternateScreenObservation = nil
         topChromeObservation = nil
@@ -180,11 +179,12 @@ extension TmuxScreenModel {
             onAppActiveChange: { [weak session] in session?.setAppActive($0) },
             scrollPositions: { [weak adapter = terminalScreenAdapter] in
                 (adapter?.scrollPositionsByPane() ?? [:]).reduce(into: [:]) { $0[AnyHashable($1.key)] = $1.value }
+            },
+            onRelease: {
+                // The closure holds the model, and with it the surfaces, until the terminal is released.
+                Task { await self.releaseKeptScreen() }
             }
-        ) {
-            // The closure holds the model, and with it the surfaces, until the terminal is released.
-            Task { await self.releaseKeptScreen() }
-        }
+        )
     }
 
     /// Opens this terminal's panes where a kept terminal of the same session had them scrolled.
@@ -207,7 +207,6 @@ extension TmuxScreenModel {
     func whenFitted(_ fitted: @escaping () -> Void) -> TmuxScreenFit? {
         session?.whenFitted(fitted)
     }
-
 
     private func releaseKeptScreen() async {
         guard isKeepingScreen else { return }
