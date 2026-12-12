@@ -121,6 +121,8 @@ import Foundation
     private var connectWatchdog: Task<Void, Never>?
     /// What the new conversation is told of the text one it carries on, once it is live; nil when nothing.
     private var carriedContext: String?
+    /// Telling the live conversation the style, then what it carries on; every other update waits for it.
+    private var opening: (conversation: Int, task: Task<Void, Never>)?
     /// The record ids of this conversation's MCP calls.
     private var mcpRecordIDs: Set<String> = []
     /// The conversation whose calls' records the transcript holds under the calls' own ids: the current one, or
@@ -358,6 +360,7 @@ import Foundation
     }
 
     func pushContext(_ text: String) async {
+        if let opening, opening.conversation == conversation { await opening.task.value }
         guard let transport, phase == .live else { return }
         try? await transport.updateContext(text)
     }
@@ -469,17 +472,6 @@ import Foundation
         return text.isEmpty ? nil : "\(speaker): \(text)"
     }
 
-    /// Tells a conversation that just went live of the text conversation it carries on.
-    private func sendCarriedContext() {
-        guard let text = carriedContext else { return }
-        carriedContext = nil
-        let liveConversation = conversation
-        Task { [weak self] in
-            guard let self, self.conversation == liveConversation else { return }
-            await self.pushContext(text)
-        }
-    }
-
     private func teardownTransport() async {
         eventsTask?.cancel()
         eventsTask = nil
@@ -530,7 +522,7 @@ import Foundation
         switch event {
         case .phase(let phase):
             self.phase = phase
-            if phase == .live { sendCarriedContext() }
+            if phase == .live { sendOpeningContext() }
         case .activity(let activity): self.activity = activity
         case .transcript(let items): items.forEach(upsert)
         case .audioLevel(let level): meter.record(agent: level)
@@ -546,5 +538,26 @@ import Foundation
                 status: .awaitingApproval)))
             mcpApprovalHandler?(request)
         }
+    }
+}
+
+extension AgentSession {
+    /// Tells a conversation that just went live how to talk (`AgentStyleInstruction`), then of the text
+    /// conversation it carries on, before any other update.
+    fileprivate func sendOpeningContext() {
+        let carried = carriedContext
+        carriedContext = nil
+        let liveConversation = conversation
+        opening = (liveConversation, Task { [weak self] in
+            guard let self, self.conversation == liveConversation, let transport = self.transport else { return }
+            do {
+                try await transport.updateContext(AgentStyleInstruction.text)
+                VoiceMuxLog.info(.agent, "context.styleSent")
+            } catch {
+                VoiceMuxLog.error(.agent, "context.styleFailed", error: error)
+            }
+            guard let carried, self.conversation == liveConversation, self.phase == .live else { return }
+            try? await transport.updateContext(carried)
+        })
     }
 }

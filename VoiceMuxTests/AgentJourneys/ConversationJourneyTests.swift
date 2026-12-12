@@ -187,7 +187,8 @@ final class ConversationJourneyTests: XCTestCase {
         let restarted = await journey.waitUntil { journey.model.agent.phase == .live }
         XCTAssertTrue(restarted, "phase: \(journey.model.agent.phase)")
         let fresh = try XCTUnwrap(journey.transports.last)
-        XCTAssertEqual(fresh.log, ["start(text)"])
+        _ = await journey.waitUntil { fresh.log.count == 2 }
+        XCTAssertEqual(fresh.log, ["start(text)", "context:\(AgentStyleInstruction.text)"])
         XCTAssertFalse(journey.dock.line.contains("Connection lost"), journey.dock.line)
     }
 }

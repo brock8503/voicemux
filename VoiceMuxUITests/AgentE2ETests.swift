@@ -191,7 +191,8 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertTrue(dock.waitForExistence(timeout: navigation))
         // A new transport's log starts afresh: the failed conversation's send isn't in it.
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer), "transport log: \(transportLog())")
-        XCTAssertEqual(transportLog(), ["start(text)"])
+        // Context updates (the style instruction first) aside, it holds only the new start.
+        XCTAssertEqual(transportLog().filter { !$0.hasPrefix("context:") }, ["start(text)"], "\(transportLog())")
         XCTAssertTrue(app.staticTexts["agent.dock.line"].exists)
         XCTAssertFalse(app.staticTexts["agent.dock.line"].label.contains("Connection lost"), app.staticTexts["agent.dock.line"].label)
     }
@@ -217,7 +218,7 @@ final class AgentE2ETests: AgentUITestCase {
         startAgentDocked()
         XCTAssertTrue(dock.waitForExistence(timeout: navigation))
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer))
-        XCTAssertEqual(transportLog(), ["start(text)"], "the launch didn't start a new conversation")
+        XCTAssertEqual(transportLog().filter { !$0.hasPrefix("context:") }, ["start(text)"], "no new conversation")
     }
 
     // MARK: J9

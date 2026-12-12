@@ -29,6 +29,9 @@ extension AgentScript {
     static func toolOnText(name: String) -> AgentScript { fixture("tool-on-text-\(name)") }
 }
 
+/// The style instruction every conversation is told first once live, for tests that list what a transport was told.
+let agentStyle = AgentStyleInstruction.text
+
 @MainActor
 func makeSession(script: AgentScript) -> (AgentSession, ScriptedAgentTransport) {
     let transport = ScriptedAgentTransport(script: script)

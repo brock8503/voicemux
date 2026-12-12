@@ -529,7 +529,7 @@ import XCTest
         let (session, transport) = makeSession(script: .liveOnStart)
         await launchLive(session)
         await session.pushContext("on pane %3")
-        XCTAssertEqual(transport.contextUpdates, ["on pane %3"])
+        XCTAssertEqual(transport.contextUpdates, [AgentStyleInstruction.text, "on pane %3"])
     }
 
     // MARK: - Composer draft
@@ -666,11 +666,11 @@ import XCTest
 
         await session.launch(mode: .voice, presentation: .voice)
 
-        let told = await agentWaitUntil { !transports[1].contextUpdates.isEmpty }
+        let told = await agentWaitUntil { transports[1].contextUpdates.count == 2 }
         XCTAssertTrue(told, "the voice conversation wasn't told of the text one: \(transports[1].log)")
         XCTAssertEqual(transports[1].log.first, "start(voice)", "told before it was live: \(transports[1].log)")
-        XCTAssertEqual(transports[1].contextUpdates.count, 1)
-        let lines = transports[1].contextUpdates.first?.split(separator: "\n").map(String.init) ?? []
+        XCTAssertEqual(transports[1].contextUpdates.first, AgentStyleInstruction.text)
+        let lines = transports[1].contextUpdates.last?.split(separator: "\n").map(String.init) ?? []
         XCTAssertEqual(lines.count, 11, "\(lines)")
         XCTAssertEqual(Array(lines.dropFirst()), [
             "User: message 2", "Agent: echo: message 2",
@@ -679,7 +679,7 @@ import XCTest
             "User: message 5", "Agent: echo: message 5",
             "User: message 6", "Agent: echo: message 6",
         ])
-        XCTAssertTrue(transports[0].contextUpdates.isEmpty)
+        XCTAssertEqual(transports[0].contextUpdates, [AgentStyleInstruction.text])
     }
 
     func testVoiceFromALiveTextConversationFailsItsWaitingApprovals() async {
@@ -782,13 +782,12 @@ import XCTest
         await session.send("hello")
         session.composerDraft = "half a thought"
         await session.end()
-
         await session.launch(mode: .voice)
 
         XCTAssertTrue(session.transcript.isEmpty, "\(session.transcript)")
         XCTAssertEqual(session.composerDraft, "")
-        try? await Task.sleep(for: .milliseconds(30))
-        XCTAssertTrue(transports[1].contextUpdates.isEmpty)
+        await session.pushContext("probe") // waits for the style and anything carried on
+        XCTAssertEqual(transports[1].contextUpdates, [AgentStyleInstruction.text, "probe"], "told of the ended one")
     }
 
     // MARK: - Presentation

@@ -5131,16 +5131,16 @@ final class VoiceMuxRootModelTests: XCTestCase {
             server: "Build Host",
             session: "base"
         ))
-        let pushed = await waitUntil { !transport.contextUpdates.isEmpty }
+        let pushed = await waitUntil { transport.contextUpdates.count == 2 }
         XCTAssertTrue(pushed)
-        XCTAssertEqual(transport.contextUpdates, ["User switched to session base on Build Host."])
+        XCTAssertEqual(transport.contextUpdates, [agentStyle, "User switched to session base on Build Host."])
         XCTAssertEqual(harness.model.agent.phase, .live)
         XCTAssertEqual(harness.agentTransports.created.count, 1)
         XCTAssertEqual(transport.startCount, 1)
         XCTAssertEqual(transport.endCount, 0)
 
         await harness.model.showLibrary()
-        let pushedHome = await waitUntil { transport.contextUpdates.count == 2 }
+        let pushedHome = await waitUntil { transport.contextUpdates.count == 3 }
         XCTAssertTrue(pushedHome)
         XCTAssertEqual(transport.contextUpdates.last, "User went back to the home screen.")
         XCTAssertEqual(harness.model.agent.phase, .live)
@@ -5310,7 +5310,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         try? await Task.sleep(for: .milliseconds(50))
 
         XCTAssertEqual(harness.model.agentContext.session, "base")
-        XCTAssertEqual(transport.contextUpdates, [])
+        XCTAssertEqual(transport.contextUpdates, [agentStyle])
     }
 
     func testAgentContextQueuedForEndedConversationIsNotToldToTheNext() async throws {
@@ -5346,8 +5346,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
         gate.open()
         try? await Task.sleep(for: .milliseconds(100))
 
-        XCTAssertEqual(first.contextUpdates, ["User switched to session base on Build Host."])
-        XCTAssertEqual(second.contextUpdates, [])
+        XCTAssertEqual(first.contextUpdates, [agentStyle, "User switched to session base on Build Host."])
+        XCTAssertEqual(second.contextUpdates, [agentStyle])
     }
 
     func testAgentContextChangedWhileConnectingIsToldOnceLive() async throws {
@@ -5374,9 +5374,9 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
         let transport = try XCTUnwrap(harness.agentTransports.created.first)
         XCTAssertEqual(transport.startedDynamicVariables, ["remux_screen": "home"])
-        let told = await waitUntil { !transport.contextUpdates.isEmpty }
+        let told = await waitUntil { transport.contextUpdates.count == 2 }
         XCTAssertTrue(told)
-        XCTAssertEqual(transport.contextUpdates, ["User switched to session base on Build Host."])
+        XCTAssertEqual(transport.contextUpdates, [agentStyle, "User switched to session base on Build Host."])
     }
 
     func testAgentContextUpdatesArriveInOrder() async throws {
@@ -5399,9 +5399,9 @@ final class VoiceMuxRootModelTests: XCTestCase {
         harness.model.showActiveSession(logs.id)
         harness.model.showActiveSession(base.id)
 
-        let told = await waitUntil { transport.contextUpdates.count == 3 }
+        let told = await waitUntil { transport.contextUpdates.count == 4 }
         XCTAssertTrue(told, "updates: \(transport.contextUpdates)")
-        XCTAssertEqual(transport.contextUpdates, [
+        XCTAssertEqual(transport.contextUpdates, [agentStyle,
             "User switched to session base on Build Host.",
             "User switched to session logs on Build Host.",
             "User switched to session base on Build Host.",
