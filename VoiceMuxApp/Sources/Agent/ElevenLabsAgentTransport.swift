@@ -219,7 +219,7 @@ import Foundation
     private static func endReasonText(_ reason: EndReason) -> String? {
         switch reason {
         case .userEnded: return nil
-        case .agentEnded: return "The agent ended the conversation."
+        case .agentEnded: return AgentCheckIn.agentHungUp
         case .error: return "The conversation ended because of a connection error."
         }
     }

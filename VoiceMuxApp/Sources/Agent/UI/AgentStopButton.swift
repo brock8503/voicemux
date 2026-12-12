@@ -62,7 +62,11 @@ struct AgentStopButton: View {
         let standingBy = checkIn?.isStandingBy == true && !Self.isShown(session.phase)
         if Self.isShown(session.phase) || standingBy {
             Button {
-                if standingBy { checkIn?.stop() } else { Task { await session.end() } }
+                if standingBy { checkIn?.stop() } else {
+                    // Ending a check-in's call before it's live stops checking in, rather than count as unanswered.
+                    if checkIn?.isOpeningCheckIn == true { checkIn?.stop() }
+                    Task { await session.end() }
+                }
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .bold))

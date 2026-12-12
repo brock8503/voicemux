@@ -21,8 +21,11 @@ final class AgentCheckInScheduler {
     @ObservationIgnored var screenFingerprint: @MainActor () -> Int = { 0 }
     /// Settings' Check In After Silence.
     @ObservationIgnored var isEnabled: @MainActor () -> Bool = { true }
-    /// Starts the check-in's voice conversation, carrying the quiet one on (`AgentAudioCoordinator.startVoice`).
-    @ObservationIgnored var startVoice: @MainActor (AgentCarryOn) async -> Void = { _ in }
+    /// Starts the check-in's voice conversation, carrying the quiet one on (`AgentAudioCoordinator.startVoice`):
+    /// false when it didn't launch (the microphone refused, or cancelled by Stop while it waited).
+    @ObservationIgnored var startVoice: @MainActor (AgentCarryOn) async -> Bool = { _ in false }
+    /// Whether the user is dictating in a composer: a check-in then waits rather than take the microphone.
+    @ObservationIgnored var isDictating: @MainActor () -> Bool = { false }
     @ObservationIgnored var chime: @MainActor () -> Void = { AudioServicesPlaySystemSound(1_057) }
 
     @ObservationIgnored private let session: AgentSession
@@ -30,13 +33,22 @@ final class AgentCheckInScheduler {
     @ObservationIgnored private let sleep: @MainActor (TimeInterval) async -> Void
     @ObservationIgnored private var observations: Set<AnyCancellable> = []
     @ObservationIgnored private var timer: Task<Void, Never>?
+    /// A check-in's voice start, which may wait on dictation finishing or the microphone prompt.
+    @ObservationIgnored private var starting: Task<Void, Never>?
+    /// A due check-in held back while the user dictates, until then.
+    @ObservationIgnored private var heldUntil: Date?
     @ObservationIgnored private var fingerprintAtQuiet: Int?
     @ObservationIgnored private var closingForStandby = false
     @ObservationIgnored private var openingCheckIn = false
+    /// Whether a check-in's call is on its way and not live yet: ending it then is Stop, not an unanswered one.
+    var isOpeningCheckIn: Bool { openingCheckIn }
     /// The check-in that gives up: its call ends for good once the agent has said so.
     @ObservationIgnored private var isFinalCall = false
     @ObservationIgnored private var seenTranscript: Set<String> = []
     @ObservationIgnored private var wasBusy = false
+
+    /// How long a due check-in waits for dictation to finish before it looks again.
+    static let dictationHold: TimeInterval = 15
 
     init(
         session: AgentSession,
@@ -55,6 +67,17 @@ final class AgentCheckInScheduler {
         session.$phase.sink { [weak self] in self?.phaseChanged($0) }.store(in: &observations)
         session.$activity.sink { [weak self] in self?.activityChanged($0) }.store(in: &observations)
         session.$transcript.sink { [weak self] in self?.transcriptChanged($0) }.store(in: &observations)
+        // Settings' Check In After Silence turned off ends a standby or a plan under way now.
+        NotificationCenter.default.publisher(for: UserDefaults.didChangeNotification)
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in
+                MainActor.assumeIsolated {
+                    guard let self, self.plan.state != .off, !self.isEnabled() else { return }
+                    VoiceMuxLog.info(.agent, "checkIn.turnedOff")
+                    self.stop()
+                }
+            }
+            .store(in: &observations)
     }
 
     var isStandingBy: Bool {
@@ -75,6 +98,12 @@ final class AgentCheckInScheduler {
         plan.stop()
         isFinalCall = false
         timer?.cancel()
+        // A check-in's call still starting doesn't launch, nor does its opening go to the next conversation.
+        starting?.cancel()
+        starting = nil
+        openingCheckIn = false
+        pendingOpening = nil
+        heldUntil = nil
         if wasStandingBy, session.phase != .live, session.phase != .connecting { session.presentation = .hidden }
     }
 
@@ -97,6 +126,7 @@ final class AgentCheckInScheduler {
             rearm()
             return AgentCheckIn.reply(["ok": .bool(true), "due_in_seconds": .number(request.after)])
         } catch {
+            VoiceMuxLog.error(.agent, "checkIn.badRequest", ["error": String(describing: type(of: error))])
             return .failure(message: error.localizedDescription, userRejected: false)
         }
     }
@@ -112,6 +142,7 @@ final class AgentCheckInScheduler {
     private func phaseChanged(_ phase: AgentPhase) {
         switch phase {
         case .live where session.mode == .voice && isEnabled():
+            heldUntil = nil
             plan.wentLive(at: now(), isCheckInCall: openingCheckIn)
             openingCheckIn = false
         case .live:
@@ -123,15 +154,15 @@ final class AgentCheckInScheduler {
             enterStandby(closing: false)
         case .ended, .failed:
             if openingCheckIn {
-                // The check-in's call didn't open: as one nobody answered, back to standby, or done if it was the last.
-                openingCheckIn = false
-                plan.wentLive(at: now(), isCheckInCall: true)
-                if isFinalCall { stop() } else { enterStandby(closing: false) }
+                checkInCallDidNotOpen()
             } else {
                 plan.stop()
                 isFinalCall = false
             }
-        case .idle, .connecting:
+        case .connecting:
+            // A new conversation: an end still owed to an earlier standby isn't this one's.
+            closingForStandby = false
+        case .idle:
             break
         }
         rearm()
@@ -177,7 +208,7 @@ final class AgentCheckInScheduler {
         case .off: nil
         }
         guard let due else { return }
-        let wait = max(0, due.timeIntervalSince(now()))
+        let wait = max(0, max(due, heldUntil ?? due).timeIntervalSince(now()))
         timer = Task { [weak self, sleep] in
             await sleep(wait)
             guard !Task.isCancelled else { return }
@@ -186,7 +217,10 @@ final class AgentCheckInScheduler {
     }
 
     private func tick() {
+        // Settings' Check In After Silence turned off since: nothing more, not even this one.
+        guard isEnabled() else { return stop() }
         let moment = now()
+        heldUntil = nil
         if let due = plan.standbyDue, moment >= due {
             if isFinalCall {
                 isFinalCall = false
@@ -195,6 +229,9 @@ final class AgentCheckInScheduler {
             } else {
                 enterStandby(closing: true)
             }
+        } else if case .standby(_, let next, _, _, _) = plan.state, moment >= next, isDictating() {
+            // The user is dictating: the check-in waits rather than take the microphone from them.
+            heldUntil = moment + Self.dictationHold
         } else if let checkIn = plan.checkInDue(at: moment, changed: screenFingerprint() != fingerprintAtQuiet) {
             run(checkIn)
         }
@@ -231,6 +268,22 @@ final class AgentCheckInScheduler {
         openingCheckIn = true
         fingerprintAtQuiet = screenFingerprint()
         chime()
-        Task { await startVoice(AgentCheckIn.carryOn) }
+        starting?.cancel()
+        starting = Task { [weak self, startVoice] in
+            let started = await startVoice(AgentCheckIn.carryOn)
+            // A launch that failed went through `phaseChanged`; one that never launched comes back here.
+            guard !started, !Task.isCancelled, let self, self.openingCheckIn else { return }
+            VoiceMuxLog.error(.agent, "checkIn.startFailed")
+            self.checkInCallDidNotOpen()
+            self.rearm()
+        }
+    }
+
+    /// The check-in's call didn't open: as one nobody answered, back to standby, or done if it was the last.
+    private func checkInCallDidNotOpen() {
+        openingCheckIn = false
+        pendingOpening = nil
+        plan.wentLive(at: now(), isCheckInCall: true)
+        if isFinalCall { stop() } else { enterStandby(closing: false) }
     }
 }

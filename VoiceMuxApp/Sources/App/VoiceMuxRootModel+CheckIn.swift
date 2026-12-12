@@ -6,8 +6,9 @@ extension VoiceMuxRootModel {
     func configureAgentCheckIn() {
         // On the dock, carrying the quiet conversation on, through the microphone's coordinator as every voice start.
         agentCheckIn.startVoice = { [weak agentAudio] carryOn in
-            await agentAudio?.startVoice(presentation: .docked, carryingOn: carryOn)
+            await agentAudio?.startVoice(presentation: .docked, carryingOn: carryOn) ?? false
         }
+        agentCheckIn.isDictating = { [weak agentAudio] in agentAudio?.isDictating == true }
         agentAudio.carryOnStandby = { [weak agentCheckIn] in
             agentCheckIn?.isStandingBy == true ? AgentCheckIn.carryOn : nil
         }

@@ -57,8 +57,12 @@ enum AgentCheckIn {
     }
 
     static func reply(_ fields: [String: JSONValue]) -> AgentToolReply {
-        (try? AgentToolOutput(fields).jsonString()).map(AgentToolReply.result)
-            ?? .failure(message: "The check-in couldn't be answered.", userRejected: false)
+        do {
+            return .result(try AgentToolOutput(fields).jsonString())
+        } catch {
+            VoiceMuxLog.error(.agent, "checkIn.replyFailed", ["error": String(describing: type(of: error))])
+            return .failure(message: "The check-in couldn't be answered.", userRejected: false)
+        }
     }
 
     static let unavailableOutput = AgentToolOutput([
@@ -81,6 +85,6 @@ enum AgentCheckIn {
     static let givingUpOpening = "It's been quiet for a while, so I'll stop checking in. Tap me when you need me."
     /// The dock's line once the last check-in's call ends.
     static let stoppedLine = "Stopped checking in after 2 hours of quiet"
-    /// The end reason when ElevenLabs hangs up (`ElevenLabsAgentTransport`'s `.agentEnded`).
+    /// The end reason when ElevenLabs hangs up: `ElevenLabsAgentTransport` sends this for `.agentEnded`.
     static let agentHungUp = "The agent ended the conversation."
 }

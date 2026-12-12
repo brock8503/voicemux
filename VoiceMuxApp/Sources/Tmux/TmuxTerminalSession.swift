@@ -61,8 +61,10 @@ final class TmuxTerminalSession: ObservableObject {
     private var presentationFailures: [TmuxPaneID: TerminalDisconnectReason] = [:]
     // Also invalidates the screen when an unselected pane changes presentation.
     @Published private(set) var presentationRevision: UInt64 = 0
-    /// Bumped by each batch of pane output that reaches main, at most once a display frame: a check-in compares it.
-    private(set) var paneOutputCount: UInt64 = 0
+    /// Bumped each time tmux's active pane changes on screen (`handleActivePaneChanged`), at most once a display
+    /// frame: a check-in compares it. Only the active pane: a background pane's output doesn't count, and a
+    /// recapture after a resize, rotation, zoom or reconnect counts as a change.
+    private(set) var activePaneChangeCount: UInt64 = 0
 
     func presentation(for paneID: TmuxPaneID?) -> TerminalPanePresentation {
         guard let paneID else { return .pending }
@@ -483,7 +485,7 @@ final class TmuxTerminalSession: ObservableObject {
     }
 
     private func handleActivePaneChanged(_ paneID: TmuxPaneID) {
-        paneOutputCount &+= 1
+        activePaneChangeCount &+= 1
         surfacesByPaneID[paneID]?.renderer.terminalDidChange()
     }
 

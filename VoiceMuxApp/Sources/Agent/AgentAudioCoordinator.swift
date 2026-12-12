@@ -66,6 +66,8 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
 
     private let session: AgentSession
     private let dictation: any AgentDictationControlling
+    /// Whether the composer is dictating now, which a check-in waits out.
+    var isDictating: Bool { dictation.isDictating }
     private let permission: any AgentMicrophonePermission
     /// Whether an agent is set up. Without one, voice says so before iOS asks for the microphone, which it
     /// would otherwise ask for a conversation that can't start.
@@ -160,14 +162,17 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     ///
     /// A check-in (`AgentCheckInScheduler`) starts it on the dock, carrying on the quiet conversation; without the
     /// microphone it starts nothing rather than a text conversation nobody asked for.
-    func startVoice(presentation: AgentPresentation = .voice, carryingOn carried: AgentCarryOn? = nil) async {
+    /// False when nothing launched: a carried-on start (a check-in) the microphone refused, or one cancelled while it
+    /// waited on dictation or the microphone prompt.
+    @discardableResult
+    func startVoice(presentation: AgentPresentation = .voice, carryingOn carried: AgentCarryOn? = nil) async -> Bool {
         // The orb in standby is Talk now: the quiet conversation carries on.
         let carried = carried ?? carryOnStandby?()
         guard isAgentSetUp() else {
             // The launch fails at once with "Set up the agent in Settings first."
             VoiceMuxLog.info(.agent, "voice.needsSetup")
             await session.launch(mode: .voice, presentation: .voice)
-            return
+            return true
         }
         // Blocked from here, so dictation can't take the microphone back while it is handed over.
         dictation.isDictationBlocked = true
@@ -177,10 +182,17 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
             VoiceMuxLog.warning(.audio, "microphone.denied")
             dictation.isDictationBlocked = false
             banner = Self.microphoneDeniedBanner
-            if carried == nil { await session.launch(mode: .text, presentation: .expanded) }
-            return
+            guard carried == nil else { return false }
+            await session.launch(mode: .text, presentation: .expanded)
+            return true
+        }
+        // Stopped while it waited (a check-in's start, the app gone to the background): nothing launches.
+        guard !Task.isCancelled else {
+            dictation.isDictationBlocked = false
+            return false
         }
         await session.launch(mode: .voice, presentation: presentation, carryingOn: carried)
+        return true
     }
 
     /// Clears the banner, as its close button does.

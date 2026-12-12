@@ -26,6 +26,7 @@ final class AgentCheckInSchedulerTests: XCTestCase {
         scheduler.chime = { [unowned self] in chimes += 1 }
         scheduler.startVoice = { [weak session] carryOn in
             await session?.launch(mode: .voice, presentation: .docked, carryingOn: carryOn)
+            return true
         }
         return (session, scheduler)
     }

@@ -126,16 +126,17 @@ extension VoiceMuxRootModel {
     }
 
     /// What a check-in compares to tell whether anything changed on screen since the quiet began: the shown
-    /// session, its output so far, and its panes' agent states. Zero on Home.
+    /// session, its active pane's changes (`TmuxTerminalSession.activePaneChangeCount`), and its panes' agent
+    /// states. Zero on Home.
     func agentScreenFingerprint() -> Int {
         guard case .tmux(let model)? = shownTerminal()?.runtime else { return 0 }
         var hasher = Hasher()
         hasher.combine(ObjectIdentifier(model))
-        hasher.combine(model.session?.paneOutputCount ?? 0)
+        hasher.combine(model.session?.activePaneChangeCount ?? 0)
         let states = model.terminalScreenAdapter.paneAgentStates
         for pane in states.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
             hasher.combine(pane.rawValue)
-            hasher.combine(String(describing: states[pane]))
+            hasher.combine(states[pane]?.urgency ?? -1)
         }
         return hasher.finalize()
     }
