@@ -307,6 +307,27 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             problem(.tooMany, "\(words.count) entries; a menu holds up to \(Self.maxMenuEntries).")
             words = Array(words.prefix(Self.maxMenuEntries))
         }
+        let entries = menuEntries(words, option: option, definedAliases: definedAliases)
+        let symbols = entries.compactMap { entry -> Bool? in
+            if case .alias(let alias) = entry { alias.symbol != nil } else { nil }
+        }
+        if symbols.contains(true), symbols.contains(false) {
+            problem(.mixedMenuIcons, "Some entries have a symbol and some do not, so none are shown.")
+        }
+        guard isValid, !symbols.isEmpty else { return }
+        menus[name] = TmuxMenu(
+            name: name, label: label, symbol: record["symbol"].flatMap { $0.isEmpty ? nil : $0 }, entries: entries
+        )
+    }
+
+    /// A menu's entries from its words, with no divider first, last or twice in a row. A word that is not `-` or
+    /// `@alias` is reported and left out, and so, quietly, is an alias that is defined but refused.
+    private mutating func menuEntries(
+        _ words: [String], option: String, definedAliases: Set<String>
+    ) -> [TmuxMenu.Entry] {
+        func problem(_ code: TmuxConfigProblemCode, _ message: String) {
+            problems.append(TmuxConfigProblem(option: option, code: code, message: message))
+        }
         var entries: [TmuxMenu.Entry] = []
         for word in words {
             if word == "-" {
@@ -326,16 +347,7 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
             if let alias = aliases[reference] { entries.append(.alias(alias)) }
         }
         if entries.last == .divider { entries.removeLast() }
-        let symbols = entries.compactMap { entry -> Bool? in
-            if case .alias(let alias) = entry { alias.symbol != nil } else { nil }
-        }
-        if symbols.contains(true), symbols.contains(false) {
-            problem(.mixedMenuIcons, "Some entries have a symbol and some do not, so none are shown.")
-        }
-        guard isValid, !symbols.isEmpty else { return }
-        menus[name] = TmuxMenu(
-            name: name, label: label, symbol: record["symbol"].flatMap { $0.isEmpty ? nil : $0 }, entries: entries
-        )
+        return entries
     }
 
     /// The items of a toolbar or composer list. An item with a problem is reported and left out, and so, quietly,
@@ -358,45 +370,52 @@ struct TmuxVoiceMuxConfig: Equatable, Codable, Sendable {
         }
         var items: [TmuxListItem] = []
         for word in words {
-            let base: String
-            var label: String?
-            var usable = true
-            if let eq = word.firstIndex(of: "=") {
-                base = String(word[..<eq])
-                let text = String(word[word.index(after: eq)...])
-                if text.isEmpty {
-                    problem(.missingField, "\"\(word)\" has an empty label.")
-                    usable = false
-                } else if let message = Self.labelProblem(text, what: "label", max: Self.maxLabelCharacters) {
-                    problem(message.code, message.text)
-                    usable = false
-                }
-                label = text
-            } else {
-                base = word
-            }
-            if let key = Self.builtInKeyNames[base] {
-                if usable { items.append(.key(key, label: label)) }
-                continue
-            }
-            guard base.hasPrefix("@") else {
-                problem(.invalidEnum, "\"\(base)\" is not a key (\(Self.builtInKeyNames.keys.sorted().joined(separator: " "))) or @name.")
-                continue
-            }
-            let reference = String(base.dropFirst())
-            guard TmuxConfigGrammar.isValidName(reference) else {
-                problem(.badGrammar, "\"\(base)\" is not @name.")
-                continue
-            }
-            guard defined.contains(reference) else {
-                problem(.unknownReference, "@\(reference) is not defined as an alias or a menu.")
-                continue
-            }
-            if usable, aliases[reference] != nil || menus[reference] != nil {
-                items.append(.reference(reference, label: label))
-            }
+            if let item = listItem(word, option: option, defined: defined) { items.append(item) }
         }
         return items
+    }
+
+    /// One item of a toolbar or composer list, or nil when it is reported or quietly left out.
+    private mutating func listItem(_ word: String, option: String, defined: Set<String>) -> TmuxListItem? {
+        func problem(_ code: TmuxConfigProblemCode, _ message: String) {
+            problems.append(TmuxConfigProblem(option: option, code: code, message: message))
+        }
+        let base: String
+        var label: String?
+        var usable = true
+        if let eq = word.firstIndex(of: "=") {
+            base = String(word[..<eq])
+            let text = String(word[word.index(after: eq)...])
+            if text.isEmpty {
+                problem(.missingField, "\"\(word)\" has an empty label.")
+                usable = false
+            } else if let message = Self.labelProblem(text, what: "label", max: Self.maxLabelCharacters) {
+                problem(message.code, message.text)
+                usable = false
+            }
+            label = text
+        } else {
+            base = word
+        }
+        if let key = Self.builtInKeyNames[base] {
+            return usable ? .key(key, label: label) : nil
+        }
+        guard base.hasPrefix("@") else {
+            let keys = Self.builtInKeyNames.keys.sorted().joined(separator: " ")
+            problem(.invalidEnum, "\"\(base)\" is not a key (\(keys)) or @name.")
+            return nil
+        }
+        let reference = String(base.dropFirst())
+        guard TmuxConfigGrammar.isValidName(reference) else {
+            problem(.badGrammar, "\"\(base)\" is not @name.")
+            return nil
+        }
+        guard defined.contains(reference) else {
+            problem(.unknownReference, "@\(reference) is not defined as an alias or a menu.")
+            return nil
+        }
+        guard usable, aliases[reference] != nil || menus[reference] != nil else { return nil }
+        return .reference(reference, label: label)
     }
 
     /// A collection needs a title and at least one item; an optional label follows the label rules. Each item is
