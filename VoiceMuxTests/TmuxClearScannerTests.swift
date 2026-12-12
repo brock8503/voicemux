@@ -37,7 +37,7 @@ final class TmuxClearScannerTests: XCTestCase {
             #"%output %4 \015\033[J$ "# + "\n",
             #"%output %4 \033[J\033[H"# + "\n",
             #"%output %4 \033[5;1H\033[J"# + "\n",
-            #"%output %4 \033[H\033[1J"# + "\n",
+            #"%output %4 \033[H\033[1J"# + "\n"
         ]), [[], [], [], []])
     }
 
@@ -46,7 +46,7 @@ final class TmuxClearScannerTests: XCTestCase {
             #"%output %0 \015\033[2Kpane 0 line 4\015\012"# + "\n",
             #"%output %0 \033[2J"# + "\n",
             #"%output %0 \033[H"# + "\n",
-            #"%output %0 \134033[3J"# + "\n",
+            #"%output %0 \134033[3J"# + "\n"
         ]), [[], [], [], []], "an erase of the screen alone, a cursor home alone, or a typed backslash")
     }
 
@@ -61,7 +61,7 @@ final class TmuxClearScannerTests: XCTestCase {
     func testTwoPanesInOneChunkAreEachCleared() {
         XCTAssertEqual(scan([
             #"%output %4 hello\015\012"# + "\n" + #"%output %5 \033[3J"# + "\n"
-                + #"%output %4 \033[2J\033[3J\033[H"# + "\n" + #"%output %5 \033[3J"# + "\n",
+                + #"%output %4 \033[2J\033[3J\033[H"# + "\n" + #"%output %5 \033[3J"# + "\n"
         ]), [[5, 4]], "each pane once, in the order cleared")
     }
 
@@ -87,7 +87,7 @@ final class TmuxClearScannerTests: XCTestCase {
             String(repeating: "x", count: 500),
             #"\033[3"#,
             "J\n" + #"%output %9 \033[3"#,
-            "J\n",
+            "J\n"
         ]), [[], [], [], [8], [9]])
     }
 
@@ -96,7 +96,7 @@ final class TmuxClearScannerTests: XCTestCase {
         XCTAssertEqual(scan([
             "%output %8 " + filler,
             "\n%begin 1 1 1\n" + filler,
-            #"\033[3J"# + "\n",
+            #"\033[3J"# + "\n"
         ]), [[], [], []], "the clear is in a command's reply, not pane 8's output")
     }
 
@@ -110,7 +110,7 @@ final class TmuxClearScannerTests: XCTestCase {
                 #"%output %3 \033[?"# + mode + #"h\033[H\033[2J"# + "\n",
                 #"%output %3 \033[3J\033[2J\033[H"# + "\n",
                 #"%output %3 \033[?"# + mode + #"l"# + "\n",
-                #"%output %3 \033[H\033[2J"# + "\n",
+                #"%output %3 \033[H\033[2J"# + "\n"
             ]), [[], [], [], [3]], "mode \(mode)")
         }
     }
@@ -121,7 +121,7 @@ final class TmuxClearScannerTests: XCTestCase {
         XCTAssertEqual(scan([
             #"%output %1 \033[?1049h\033[H\033[2Jvim\033[?1049l"# + "\n",
             #"%output %1 \033[?1049h\033[2J\033[H\033[?1049l\033[H\033[2J"# + "\n",
-            #"%output %1 \033[?1049h"# + "\n" + #"%output %2 \033[3J"# + "\n" + #"%output %1 \033[3J"# + "\n",
+            #"%output %1 \033[?1049h"# + "\n" + #"%output %2 \033[3J"# + "\n" + #"%output %1 \033[3J"# + "\n"
         ]), [[], [1], [2]])
     }
 
@@ -129,7 +129,7 @@ final class TmuxClearScannerTests: XCTestCase {
     func testASwitchInsideASynchronizedUpdateCounts() {
         XCTAssertEqual(scan([
             #"%output %5 \033[?2026h\033[?1049h\033[H\033[2J\033[?2026l"# + "\n",
-            #"%output %5 \033[?2026h\033[?1049l\033[?2026l\033[3J"# + "\n",
+            #"%output %5 \033[?2026h\033[?1049l\033[?2026l\033[3J"# + "\n"
         ]), [[], [5]])
     }
 
@@ -154,7 +154,10 @@ final class TmuxClearScannerTests: XCTestCase {
         XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)), [], "the output's switch holds")
 
         scanner.followTmux(2)
-        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)), [2], "tmux says it's on its main screen")
+        XCTAssertEqual(
+            scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)),
+            [2], "tmux says it's on its main screen"
+        )
 
         // tmux still has it on its alternate screen: its word is taken the same way.
         XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[?1049h"# + "\n").utf8)), [])
@@ -172,8 +175,14 @@ final class TmuxClearScannerTests: XCTestCase {
         var scanner = TmuxClearScanner()
         XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[?1049h"# + "\n").utf8)), [])
         scanner.seedAlternateScreens([1: true, 2: false, 3: false])
-        XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[H\033[2J"# + "\n").utf8)), [], "seeded on the alternate screen")
-        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)), [], "the output's switch is newer")
+        XCTAssertEqual(
+            scanner.scan(Data((#"%output %1 \033[H\033[2J"# + "\n").utf8)),
+            [], "seeded on the alternate screen"
+        )
+        XCTAssertEqual(
+            scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)),
+            [], "the output's switch is newer"
+        )
         XCTAssertEqual(scanner.clearsOnAlternateScreen, [2], "the clear it didn't count is noted")
         XCTAssertEqual(scanner.scan(Data((#"%output %3 \033[H\033[2J"# + "\n").utf8)), [3])
 
@@ -189,7 +198,10 @@ final class TmuxClearScannerTests: XCTestCase {
         XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[2J\033[3J\033[H"# + "\n").utf8)), [1])
         scanner.seedAlternateScreens([2: true])
         XCTAssertEqual(scanner.scan(Data((#"%output %1 \033[3J"# + "\n").utf8)), [1], "another pane's answer")
-        XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)), [], "known on its alternate screen")
+        XCTAssertEqual(
+            scanner.scan(Data((#"%output %2 \033[H\033[2J"# + "\n").utf8)),
+            [], "known on its alternate screen"
+        )
         scanner.seedAlternateScreens([2: false])
         XCTAssertEqual(scanner.scan(Data((#"%output %2 \033[3J"# + "\n").utf8)), [2])
     }
@@ -202,8 +214,8 @@ final class TmuxClearScannerTests: XCTestCase {
     }
 
     /// Rows `from` through `to`, each placed by a cursor address, as a full-screen program draws them.
-    private func rows(_ from: Int, _ to: Int) -> String {
-        (from...to).map { #"\033["# + "\($0)" + #";1Hrow "# + "\($0)" }.joined()
+    private func rows(_ first: Int, _ last: Int) -> String {
+        (first...last).map { #"\033["# + "\($0)" + #";1Hrow "# + "\($0)" }.joined()
     }
 
     /// After a clear on its alternate screen, the program's repaint is whole once its cursor reaches the pane's last
@@ -222,8 +234,14 @@ final class TmuxClearScannerTests: XCTestCase {
 
         XCTAssertEqual(reaching(&scanner, #"%output %2 \033[8;1Hold\033[H\033[2J"# + rows(1, 8)), [2],
                        "a clear and its bottom in one chunk, the bottom before it aside")
-        XCTAssertEqual(reaching(&scanner, #"%output %2 \033[H\033[J\033[1;1H[No Name]\033[2;1H1\033[3;4H2\015\0123\015\0124"#), [])
-        XCTAssertEqual(reaching(&scanner, #"%output %2 \015\012\033[7;4H[No Name]"#), [2], "rows drawn by line feeds, as vim does")
+        XCTAssertEqual(
+            reaching(&scanner, #"%output %2 \033[H\033[J\033[1;1H[No Name]\033[2;1H1\033[3;4H2\015\0123\015\0124"#),
+            []
+        )
+        XCTAssertEqual(
+            reaching(&scanner, #"%output %2 \015\012\033[7;4H[No Name]"#),
+            [2], "rows drawn by line feeds, as vim does"
+        )
     }
 
     /// A program that draws its footer first, then its body, reaches its last row before most of its moves: the
@@ -245,7 +263,7 @@ final class TmuxClearScannerTests: XCTestCase {
         for (address, counts) in [
             (#"\033[33;1m"#, false), (#"\033[3;1H"#, false), (#"\033[31;1m"#, false),
             (#"\033[32;1H"#, true), (#"\033[33H"#, true), (#"\033[33;12f"#, true), (#"\033[33;1H"#, true),
-            (#"\015\012\015\012"#, true),
+            (#"\015\012\015\012"#, true)
         ] {
             XCTAssertEqual(reaching(&scanner, clear + address).isEmpty, !counts, address)
             _ = reaching(&scanner, #"%output %4 \033[?1049l"#)

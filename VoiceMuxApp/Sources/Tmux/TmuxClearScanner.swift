@@ -44,9 +44,17 @@ struct TmuxClearScanner {
         case lineFeed
     }
 
+    /// An event in a chunk, at `offset` in it (before 0 for one that started in the line the chunk before left), and
+    /// the pane whose line it is on.
+    struct Hit {
+        var offset: Int
+        var pane: TmuxPaneID
+        var event: Event
+    }
+
     /// The sequences, as tmux escapes them.
     static let patterns: [[UInt8]] = [
-        #"\033[3J"#, #"\033[2J\033[H"#, #"\033[H\033[2J"#, #"\033[H\033[J"#, #"\033[H\033[0J"#,
+        #"\033[3J"#, #"\033[2J\033[H"#, #"\033[H\033[2J"#, #"\033[H\033[J"#, #"\033[H\033[0J"#
     ].map { Array($0.utf8) }
     /// The DEC private modes that switch to the alternate screen, set (`h`) and reset (`l`), as tmux escapes them.
     static let alternateScreenPatterns: [(pattern: [UInt8], on: Bool)] = ["1049", "1047", "47"].flatMap { mode in
@@ -133,22 +141,11 @@ struct TmuxClearScanner {
     }
 
     mutating func scan(_ chunk: UnsafeRawBufferPointer) -> [TmuxPaneID] {
-        var found: [(offset: Int, pane: TmuxPaneID, event: Event)] = []
-        if !tail.isEmpty, !chunk.isEmpty {
-            // A sequence the chunks split: it starts in the tail and ends in this chunk. One wholly in the tail was
-            // found with the chunk before.
-            let seam = tail + chunk.prefix(Self.longestPattern - 1)
-            seam.withUnsafeBytes { seam in
-                for (pattern, event) in Self.events {
-                    for at in Self.matches(of: pattern, in: seam) where at < tail.count && at + pattern.count > tail.count {
-                        if let pane = tailLinePane(before: []) { found.append((at - tail.count, pane, event)) }
-                    }
-                }
-            }
-        }
+        var found = splitHits(endingIn: chunk)
         for (pattern, event) in Self.events {
-            for at in Self.matches(of: pattern, in: chunk) {
-                if let pane = pane(ofLineAt: at, in: chunk) { found.append((at, pane, event)) }
+            for start in Self.matches(of: pattern, in: chunk) {
+                guard let pane = pane(ofLineAt: start, in: chunk) else { continue }
+                found.append(Hit(offset: start, pane: pane, event: event))
             }
         }
         // The cursor's moves in the lines of the panes a repaint may be under way on: one already, or one this
@@ -157,11 +154,35 @@ struct TmuxClearScanner {
             .filter { paneRows[$0] != nil }
         if !watched.isEmpty { found += cursorMoves(in: chunk, of: watched) }
         keepUnfinishedLine(of: chunk)
+        return take(found.sorted { $0.offset < $1.offset })
+    }
 
+    /// The sequences the chunks split: each starts in the tail and ends in `chunk`. One wholly in the tail was found
+    /// with the chunk before.
+    private func splitHits(endingIn chunk: UnsafeRawBufferPointer) -> [Hit] {
+        guard !tail.isEmpty, !chunk.isEmpty else { return [] }
+        var found: [Hit] = []
+        let seam = tail + chunk.prefix(Self.longestPattern - 1)
+        seam.withUnsafeBytes { seam in
+            for (pattern, event) in Self.events {
+                for start in Self.matches(of: pattern, in: seam)
+                where start < tail.count && start + pattern.count > tail.count {
+                    if let pane = tailLinePane(before: []) {
+                        found.append(Hit(offset: start - tail.count, pane: pane, event: event))
+                    }
+                }
+            }
+        }
+        return found
+    }
+
+    /// Takes a chunk's `hits` in order: the panes cleared on their main screen, each once, in the order their clears
+    /// come, with the clears on an alternate screen and the repaints that reached the bottom noted.
+    private mutating func take(_ hits: [Hit]) -> [TmuxPaneID] {
         var panes: [TmuxPaneID] = []
         clearsOnAlternateScreen = []
         repaintsReachingBottom = []
-        for hit in found.sorted(by: { $0.offset < $1.offset }) {
+        for hit in hits {
             switch hit.event {
             case .alternateScreen(let isOn):
                 if isOn { alternatePanes.insert(hit.pane) } else { alternatePanes.remove(hit.pane) }
@@ -183,8 +204,8 @@ struct TmuxClearScanner {
         return panes
     }
 
-    /// Moves `pane`'s repaint's cursor with `move`, if it is being followed, and notes the repaint whole once it reached
-    /// the bottom after most of the pane's moves.
+    /// Moves `pane`'s repaint's cursor with `move`, if it is being followed, and notes the repaint whole once it
+    /// reached the bottom after most of the pane's moves.
     private mutating func follow(_ pane: TmuxPaneID, _ move: (inout Int) -> Void) {
         guard var repaint = repaintingPanes[pane], let rows = paneRows[pane] else { return }
         move(&repaint.row)
@@ -240,7 +261,10 @@ struct TmuxClearScanner {
             ? Array(chunk.suffix(Self.tailLimit))
             : Array((tail + chunk).suffix(Self.tailLimit))
     }
+}
 
+// Reading tmux's escaped bytes: a line's pane, the cursor's moves, and where a sequence or a newline is.
+extension TmuxClearScanner {
     /// The pane a line starting with `line` is for: `%output %<pane> ` or `%extended-output %<pane> `.
     static func pane(header line: some Collection<UInt8>) -> TmuxPaneID? {
         let bytes = Array(line.prefix(tailLimit))
@@ -258,10 +282,8 @@ struct TmuxClearScanner {
 
     /// The cursor addresses (`ESC[<row>;<col>H`, or `f`, or without a column) and line feeds in the lines of
     /// `panes` in `chunk`, each line walked once. An address the chunk's end cuts off after its row counts.
-    private func cursorMoves(
-        in chunk: UnsafeRawBufferPointer, of panes: Set<TmuxPaneID>
-    ) -> [(offset: Int, pane: TmuxPaneID, event: Event)] {
-        var moves: [(offset: Int, pane: TmuxPaneID, event: Event)] = []
+    private func cursorMoves(in chunk: UnsafeRawBufferPointer, of panes: Set<TmuxPaneID>) -> [Hit] {
+        var moves: [Hit] = []
         var lineStart = 0
         while lineStart < chunk.count {
             var lineEnd = lineStart
@@ -269,7 +291,7 @@ struct TmuxClearScanner {
             // Read past the header, which a line starting in this chunk has in its first bytes.
             if let pane = pane(ofLineAt: min(lineStart + Self.tailLimit, lineEnd), in: chunk), panes.contains(pane) {
                 for (offset, event) in Self.cursorMoves(in: chunk, from: lineStart, to: lineEnd) {
-                    moves.append((offset, pane, event))
+                    moves.append(Hit(offset: offset, pane: pane, event: event))
                 }
             }
             lineStart = lineEnd + 1
@@ -304,9 +326,9 @@ struct TmuxClearScanner {
                 index += 1
                 continue
             }
-            let at = index
+            let start = index
             if has(lineFeedEscape, at: index + 1) {
-                moves.append((at, .lineFeed))
+                moves.append((start, .lineFeed))
                 index += 1 + lineFeedEscape.count
                 continue
             }
@@ -321,7 +343,7 @@ struct TmuxClearScanner {
                 _ = number(from: &index)
             }
             if index >= end || buffer[index] == UInt8(ascii: "H") || buffer[index] == UInt8(ascii: "f") {
-                moves.append((at, .row(row)))
+                moves.append((start, .row(row)))
             }
         }
         return moves
