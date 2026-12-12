@@ -162,7 +162,7 @@ struct AgentSettingsSection: View {
                 Task { hasStoredSecret = await actions.hasStoredSecret() }
             }
 
-            ElevenLabsSettingsSection(access: .shared)
+            ElevenLabsSettingsSection(access: .shared, agentID: storedConfiguration?.agentID)
         }
     }
 

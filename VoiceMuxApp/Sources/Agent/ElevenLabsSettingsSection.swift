@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Settings' "ElevenLabs" section, after Agent: the API key VoiceMux keeps to edit the agent and give it its tools.
+/// Settings' "ElevenLabs" section, after Agent: the API key VoiceMux keeps to edit the agent and give it its tools,
+/// and the Agent Prompt page it opens.
 /// The key is kept only once the user taps Save Key, and Remove Key forgets it after a confirmation.
 struct ElevenLabsSettingsSection: View {
     static let footer =
@@ -12,6 +13,8 @@ struct ElevenLabsSettingsSection: View {
         + "agent or update its tools again, enter a key."
 
     var access: ElevenLabsAccess
+    /// The saved Agent ID, which the Agent Prompt page edits.
+    var agentID: String?
 
     @State private var hasKey: Bool?
     @State private var key = ""
@@ -37,6 +40,8 @@ struct ElevenLabsSettingsSection: View {
                     .disabled(ElevenLabsKey.trimmed(key) == nil)
                     .accessibilityIdentifier("elevenlabs.settings.key.save")
             }
+
+            promptRow
 
             if hasKey == true {
                 Button("Remove Key", role: .destructive) { isConfirmingRemove = true }
@@ -65,6 +70,30 @@ struct ElevenLabsSettingsSection: View {
         }
         .homeListRowSurface()
         .task { await refresh() }
+    }
+
+    /// The Agent Prompt page, once there is a key and an Agent ID; until then the row says which is missing.
+    private var promptRow: some View {
+        let agentID = self.agentID.flatMap { ElevenLabsToolSync.isValidID($0) ? $0 : nil }
+        let missing = hasKey != true ? "Needs a key" : agentID == nil ? "Needs an Agent ID" : nil
+        return NavigationLink {
+            if let agentID { ElevenLabsPromptEditor(agentID: agentID, access: access) }
+        } label: {
+            Label {
+                LabeledContent("Agent Prompt") {
+                    if let missing {
+                        Text(missing)
+                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    }
+                }
+            } icon: {
+                Image(systemName: "text.bubble")
+                    .foregroundStyle(VoiceMuxAccent.fill)
+            }
+        }
+        .font(VoiceMuxFont.body)
+        .disabled(missing != nil)
+        .accessibilityIdentifier("elevenlabs.settings.prompt")
     }
 
     /// The key field under its caption; a tap anywhere in the row focuses it, as in the Agent section.

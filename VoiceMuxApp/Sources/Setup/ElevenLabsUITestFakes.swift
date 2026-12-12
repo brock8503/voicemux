@@ -4,7 +4,8 @@ import Foundation
 /// The ElevenLabs key and agent stand-ins for UI tests, so none touches the keychain or ElevenLabs:
 /// - `VOICEMUX_UI_TEST_ELEVENLABS_KEY=saved`: a key already kept (otherwise none);
 /// - `VOICEMUX_UI_TEST_ELEVENLABS_AGENT=ok|refuses|conflict|slow`: an agent that saves; one whose saves are refused
-///   (HTTP 403); one changed elsewhere once, just after it is first read; one whose saves take two seconds.
+///   (HTTP 403); one changed elsewhere once, read more than two seconds after it was first read; one whose saves take
+///   four seconds.
 /// Under UI tests the key is always kept in memory, for that launch only.
 enum ElevenLabsUITestFakes {
     static let savedKey = "sk_ui_test_key"
@@ -31,7 +32,10 @@ private final class FakeElevenLabsAgentAPI: ElevenLabsToolSync.HTTP, @unchecked 
         """
     private var firstMessage = "Ready. Which session?"
     private var version = 1
-    private var reads = 0
+    /// An hour before launch, so the page says the agent changed an hour ago.
+    private let started = Date().timeIntervalSince1970.rounded() - 3_600
+    private var firstRead: Date?
+    private var changedElsewhere = false
 
     init(mode: String) {
         self.mode = mode
@@ -39,7 +43,7 @@ private final class FakeElevenLabsAgentAPI: ElevenLabsToolSync.HTTP, @unchecked 
 
     func send(_ request: URLRequest) async throws -> (Data, HTTPURLResponse) {
         let isPatch = request.httpMethod == "PATCH"
-        try await Task.sleep(for: .milliseconds(isPatch && mode == "slow" ? 2_000 : 100))
+        try await Task.sleep(for: .milliseconds(isPatch && mode == "slow" ? 4_000 : 100))
         let url = request.url!
         let (status, body) = lock.withLock { handle(isPatch: isPatch, body: request.httpBody) }
         return (body.jsonData, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
@@ -51,8 +55,11 @@ private final class FakeElevenLabsAgentAPI: ElevenLabsToolSync.HTTP, @unchecked 
             apply(body.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) })
             return (200, agent)
         }
-        reads += 1
-        if mode == "conflict", reads == 2 {
+        // The page may read the agent more than once as it opens: the change comes with the first read well after.
+        let now = Date()
+        if firstRead == nil { firstRead = now }
+        if mode == "conflict", !changedElsewhere, let firstRead, now.timeIntervalSince(firstRead) > 2 {
+            changedElsewhere = true
             prompt += "\n\nChanged in the ElevenLabs dashboard."
             version += 1
         }
@@ -71,7 +78,7 @@ private final class FakeElevenLabsAgentAPI: ElevenLabsToolSync.HTTP, @unchecked 
         .object([
             "name": .string("VoiceMux"),
             "version_id": .string("v\(version)"),
-            "metadata": .object(["updated_at_unix_secs": .number(1_765_500_000 + Double(version))]),
+            "metadata": .object(["updated_at_unix_secs": .number(started + Double(version))]),
             "conversation_config": .object(["agent": .object([
                 "first_message": .string(firstMessage),
                 "prompt": .object([
