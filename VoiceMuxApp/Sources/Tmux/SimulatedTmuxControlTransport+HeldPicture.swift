@@ -24,6 +24,11 @@ extension SimulatedTmuxControlTransport {
         else { return }
         let (first, last) = SimulatedTmuxServer.pictureUploadInTwo(id: id, placed: true)
         Task {
+            // The program runs below the pane's lines, so not before they are printed.
+            while self.server.scrollbackLines > 0, !self.server.hasPrinted {
+                try? await Task.sleep(for: .milliseconds(100))
+                guard !self.finished else { return }
+            }
             self.yield("%output %\(pane) $ kitty-img photo.png\\015\\012\(first)\n")
             // The client reads the first chunk, and may ask tmux for a longer age, before the hold passes its own.
             try? await Task.sleep(for: .seconds(1))
