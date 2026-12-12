@@ -54,6 +54,39 @@ final class TerminalOpenWillChangeTests: XCTestCase {
         willChange.cancel()
     }
 
+    func testTheShellHistoryCacheHasNoPublishedProperty() {
+        XCTAssertEqual(Self.publishedProperties(of: Self.makeCache()), [])
+    }
+
+    func testTheShellHistoryCachesShownPropertiesSendBeforeTheyChange() async {
+        let pane = TmuxPaneID(rawValue: 4)
+        let cache = Self.makeCache()
+        var limits: [Int] = []
+        var hooked: [Set<TmuxPaneID>] = []
+        var loaded: [ShellHistoryCache.State] = []
+        let observation = cache.objectWillChange.sink {
+            limits.append(cache.historyLimit)
+            hooked.append(cache.hookedPanes)
+            loaded.append(cache.state(for: pane))
+        }
+
+        cache.historyLimit = 7
+        XCTAssertEqual(limits, [ShellHistory.defaultLimit], "the limit sends before it lands")
+        cache.historyBumped(pane, value: "1")
+        XCTAssertEqual(hooked.dropFirst().first, [], "hooking a pane sends before it lands")
+        for _ in 0..<200 where cache.state(for: pane) == .loading { try? await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertEqual(cache.state(for: pane), .loaded(ShellHistory(shell: .zsh, entries: ["ls"])))
+        XCTAssertEqual(loaded.last, .loading, "a pane's state sends before it lands")
+        observation.cancel()
+    }
+
+    private static func makeCache() -> ShellHistoryCache {
+        ShellHistoryCache(
+            paneCurrentCommand: { _ in "zsh" },
+            read: { shell, _ in ShellHistory(shell: shell, entries: ["ls"]) }
+        )
+    }
+
     /// The stored properties a `Published` wrapper holds, by name.
     static func publishedProperties(of object: AnyObject) -> [String] {
         Mirror(reflecting: object).children.compactMap { child in

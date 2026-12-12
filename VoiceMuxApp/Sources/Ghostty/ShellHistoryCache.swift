@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 
 /// Each pane's shell history, read ahead so the toolbar's history menu builds at once. A pane is read when it gains
@@ -17,6 +18,10 @@ import Foundation
 /// Commands are never logged; only the shell, how many were read and a failure's error are.
 @MainActor
 final class ShellHistoryCache: ObservableObject {
+    /// Declared, not synthesized: the synthesized one reflects over every stored property the first time it's read,
+    /// about 20 ms at a terminal's first open. So `@Published` doesn't send here: each shown property sends itself.
+    /// `ObservableObject` asks for it nonisolated, as the synthesized one is; the publisher locks its own sends.
+    nonisolated(unsafe) let objectWillChange = ObservableObjectPublisher()
     enum State: Equatable {
         /// Nothing read yet: the menu says it's loading.
         case loading
@@ -43,7 +48,8 @@ final class ShellHistoryCache: ObservableObject {
 
     /// How many commands a read asks for, Settings' Shell History. A change drops what was read at the old limit and
     /// reads those panes again; a read under way then is thrown away when it ends, and its pane read again.
-    @Published var historyLimit: Int {
+    var historyLimit: Int {
+        willSet { objectWillChange.send() }
         didSet {
             guard historyLimit != oldValue else { return }
             let loaded = states.keys.filter { if case .loaded = states[$0] { true } else { false } }
@@ -65,7 +71,8 @@ final class ShellHistoryCache: ObservableObject {
     /// What `paneCurrentCommand` asks now: the session's tmux connection, nil with none.
     private let connection: () -> AnyHashable?
     private let read: (ShellHistoryShell, Int) async throws -> ShellHistory
-    @Published private var states: [TmuxPaneID: State] = [:] {
+    private var states: [TmuxPaneID: State] = [:] {
+        willSet { objectWillChange.send() }
         didSet {
             for pane in Set(states.keys).union(oldValue.keys) where states[pane] != oldValue[pane] {
                 versions[pane, default: 0] += 1
@@ -92,7 +99,7 @@ final class ShellHistoryCache: ObservableObject {
     /// Panes asked to read again while a read was under way: read again once it ends.
     private var readAgain: Set<TmuxPaneID> = []
     /// Panes whose shell has bumped `@voicemux-hist`.
-    @Published private(set) var hookedPanes: Set<TmuxPaneID> = []
+    private(set) var hookedPanes: Set<TmuxPaneID> = [] { willSet { objectWillChange.send() } }
     private var versions: [TmuxPaneID: Int] = [:]
     private var delayedRefreshes: [TmuxPaneID: Task<Void, Never>] = [:]
 
