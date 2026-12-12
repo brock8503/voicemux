@@ -127,8 +127,11 @@ struct GhosttyPublishedFrameRows<Rows> {
     }
 
     /// The rows of the frame on screen: `read`'s, given the frame's scroll state, once after each published frame
-    /// (and before the first).
-    mutating func rows(read: (GhosttySurfaceScrollState?) -> Rows?) -> Rows? {
+    /// (and before the first, for a frame already on screen as the watch began). None while the screen shows no
+    /// frame (`hasPicture` false, a renderer layer with no contents yet): the terminal's rows then are no picture's,
+    /// and the read waits for one.
+    mutating func rows(hasPicture: Bool = true, read: (GhosttySurfaceScrollState?) -> Rows?) -> Rows? {
+        guard hasPicture else { return nil }
         if isStale {
             shown = read(drawnAt)
             isStale = false

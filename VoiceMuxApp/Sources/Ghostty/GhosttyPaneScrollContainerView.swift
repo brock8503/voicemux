@@ -1271,8 +1271,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             guard let rows = surface.readScreenRowsForTesting(drawnAt: drawnAt) else { return nil }
             return PublishedRows(rows: Self.viewportRows(rows, count: Int(drawnAt.len)), offset: drawnAt.offset)
         }
-        guard observedRendererLayer != nil else { return read(nil) }
-        return publishedFrameRows.rows(read: read)
+        guard let layer = observedRendererLayer else { return read(nil) }
+        return publishedFrameRows.rows(hasPicture: layer.contents != nil, read: read)
     }
 
     /// The number of a numbered line the simulated server prints (`pane N line K`), from the row's first `line K`.
