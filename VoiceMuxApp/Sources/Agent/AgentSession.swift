@@ -462,22 +462,6 @@ import Foundation
         await old?.end()
     }
 
-    private func handleToolCall(_ call: AgentToolCall, from source: any AgentTransport) async -> AgentToolReply {
-        guard transport === source else {
-            return .failure(message: Self.endedMessage, userRejected: false)
-        }
-        historyRecording.called(call.id, arguments: call.arguments)
-        upsert(.tool(AgentToolRecord(
-            id: call.id,
-            name: call.name,
-            summary: AgentToolSummary.format(name: call.name, arguments: call.arguments),
-            status: .running)))
-        let started = conversation
-        let reply = await toolHandler?(call) ?? .failure(message: "Tools are unavailable.", userRejected: false)
-        if let id = recordID(ofCall: call.id, from: started) { setStatus(id, reply.toolStatus) }
-        return reply
-    }
-
     /// Where the record of call `id`, made in conversation `started`, is now: under its own id while the
     /// transcript is that conversation's, under the id it took if a voice conversation carried it on, and
     /// nowhere once the transcript was cleared for another conversation.
@@ -527,6 +511,29 @@ import Foundation
 }
 
 extension AgentSession {
+    /// Runs a call from the agent: `recall_history` from the session's history when it keeps one, every other
+    /// through `toolHandler`.
+    fileprivate func handleToolCall(_ call: AgentToolCall, from source: any AgentTransport) async -> AgentToolReply {
+        guard transport === source else {
+            return .failure(message: Self.endedMessage, userRejected: false)
+        }
+        historyRecording.called(call.id, arguments: call.arguments)
+        upsert(.tool(AgentToolRecord(
+            id: call.id,
+            name: call.name,
+            summary: AgentToolSummary.format(name: call.name, arguments: call.arguments),
+            status: .running)))
+        let started = conversation
+        let reply: AgentToolReply
+        if call.name == AgentHistoryRecall.name, let history {
+            reply = history.recall(call.arguments)
+        } else {
+            reply = await toolHandler?(call) ?? .failure(message: "Tools are unavailable.", userRejected: false)
+        }
+        if let id = recordID(ofCall: call.id, from: started) { setStatus(id, reply.toolStatus) }
+        return reply
+    }
+
     /// A new conversation's transcript, empty, noted for history where the screen is now.
     fileprivate func startFreshTranscript() {
         transcript = []

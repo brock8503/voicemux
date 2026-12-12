@@ -55,6 +55,17 @@ import Foundation
         }
     }
 
+    /// The answer to a `recall_history` call: a search of the kept turns, or a note that remembering is off.
+    func recall(_ arguments: Data) -> AgentToolReply {
+        do {
+            let output = isEnabled ? try AgentHistoryRecall.output(store.load(), arguments: arguments, now: now())
+                : AgentHistoryRecall.off
+            return .result(try output.jsonString())
+        } catch {
+            return .failure(message: error.localizedDescription, userRejected: false)
+        }
+    }
+
     /// Keeps what `transcript` holds that `recording` hasn't kept yet, as its conversation ends or fails.
     func record(_ transcript: [AgentTranscriptItem], noted recording: inout AgentHistoryRecording) {
         guard isEnabled, let ended = recording.conversation(from: transcript) else { return }

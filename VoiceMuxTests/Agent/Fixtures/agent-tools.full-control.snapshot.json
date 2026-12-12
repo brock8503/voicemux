@@ -482,5 +482,30 @@
     },
     "response_timeout_secs" : 120,
     "type" : "client"
+  },
+  {
+    "description" : "Searches what the user and you said and did in earlier conversations on this phone over the last 7 days (secrets scrubbed) for keywords; returns the best matches, each with when, the server and session, who spoke or which tool ran, and the words. Use when the user refers to something from before (\"like yesterday\", \"that deploy\", \"what did we change in the api\") that the memory at the start of this conversation doesn't cover.",
+    "expects_response" : true,
+    "name" : "recall_history",
+    "parameters" : {
+      "properties" : {
+        "limit" : {
+          "description" : "How many matches to return. Default 5.",
+          "maximum" : 20,
+          "minimum" : 1,
+          "type" : "integer"
+        },
+        "query" : {
+          "description" : "Words to look for, such as a project, command, host or error.",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "query"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
   }
 ]

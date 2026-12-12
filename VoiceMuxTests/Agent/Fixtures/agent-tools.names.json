@@ -13,6 +13,7 @@
   "new_window",
   "open_session",
   "read_pane",
+  "recall_history",
   "rename_window",
   "run_command",
   "run_shortcut",
