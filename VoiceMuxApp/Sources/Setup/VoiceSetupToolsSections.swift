@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// The API key, used once to give the agent VoiceMux's tools, and then the plan to apply.
+/// The API key, used to give the agent VoiceMux's tools, and then the plan to apply.
 struct VoiceSyncSections: View {
     @Bindable var step: VoiceSetupStep
     let focus: FocusState<VoiceField?>.Binding
@@ -15,6 +15,7 @@ struct VoiceSyncSections: View {
             ConnectionTextInputRow(
                 title: "API Key", placeholder: "API key", text: $step.apiKey, focus: focus, field: .apiKey,
                 validationMessage: nil, submitLabel: .done, isSecure: true,
+                note: .init(text: Self.keyNote),
                 accessibilityIdentifier: "setup.voice.apiKey", onSubmit: {}
             )
             switch step.syncState {
@@ -22,7 +23,8 @@ struct VoiceSyncSections: View {
                 EmptyView()
             default:
                 VoiceRowAction(
-                    "Give the Agent Its Tools", isBusy: step.syncState == .planning, id: "setup.voice.sync"
+                    Self.syncTitle(hasKey: !step.apiKey.isEmpty), isBusy: step.syncState == .planning,
+                    id: "setup.voice.sync"
                 ) {
                     step.planSync()
                 }
@@ -30,18 +32,14 @@ struct VoiceSyncSections: View {
             }
         } header: {
             VoiceStepHeader(
-                number: number, title: "Give the agent its tools" + (isOptional ? " · Optional" : ""),
+                number: number, title: "Let the agent see and use your terminal" + (isOptional ? " · Optional" : ""),
                 done: step.isRowDone(4), rowID: rowID
             )
         } footer: {
             VStack(alignment: .leading, spacing: 6) {
-                VoiceSetupNote(
-                    "An API key, used once to give the agent VoiceMux's tools; not kept. "
-                        + (step.fullControl
-                            ? "Full control is on, so the tmux tool goes too."
-                            : "Full control is off. It would add a tmux tool that can run any tmux command.")
-                )
-                .accessibilityIdentifier("setup.voice.fullControl")
+                VoiceSetupNote(Self.toolsNote)
+                VoiceSetupNote(Self.fullControlNote(isOn: step.fullControl))
+                    .accessibilityIdentifier("setup.voice.fullControl")
                 if let result = Self.result(step.syncState) {
                     Group {
                         if Self.isFailure(step.syncState) { VoiceSetupError(result) } else { VoiceSetupNote(result) }
@@ -52,6 +50,10 @@ struct VoiceSyncSections: View {
         }
         .homeListRowSurface()
 
+        planSection
+    }
+
+    @ViewBuilder private var planSection: some View {
         switch step.syncState {
         case .planned(let plan):
             VoiceSyncPlanSection(step: step, plan: plan, isApplying: false)
@@ -60,6 +62,25 @@ struct VoiceSyncSections: View {
         default:
             EmptyView()
         }
+    }
+
+    /// What the tools are for: without them the agent can only talk.
+    static let toolsNote = "Adds VoiceMux's tools (read a pane, type, switch sessions…) to your agent in ElevenLabs, "
+        + "with an API key that has Agents write access. Without them the agent can talk, but can't see or touch "
+        + "your terminal."
+    /// Under the key field, where the switch to remember the key goes.
+    static let keyNote = "Used to give the agent VoiceMux's tools. Kept on this iPhone only if you turn on "
+        + "Remember this key."
+
+    static func fullControlNote(isOn: Bool) -> String {
+        isOn
+            ? "Full control is on, so the tool that runs any tmux command goes too."
+            : "Full control is off, so the tool that runs any tmux command is left out."
+    }
+
+    /// The sync button's title: what it does once there's a key, and what it waits for before.
+    static func syncTitle(hasKey: Bool) -> String {
+        hasKey ? "Add VoiceMux's Tools" : "Paste an API Key First"
     }
 
     static func result(_ state: VoiceSetupStep.SyncState) -> String? {
