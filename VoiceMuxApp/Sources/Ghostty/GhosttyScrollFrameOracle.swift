@@ -192,7 +192,10 @@ struct GhosttyScrollFrameOracle: Sendable {
         if previous.region != .bottom, frame.region == .bottom {
             // A full-screen program starting shows its screen: no jump.
             guard frame.alternateTopRow == nil else { return }
-            add(.jumpToBottom, index, frame, eventNumber, "from \(previous.region.rawValue) \(Self.place(previous))")
+            add(
+                .jumpToBottom, index, frame, eventNumber,
+                "from \(previous.region.rawValue) \(Self.place(previous)) to \(Self.place(frame))"
+            )
             return
         }
         if previous.region != .history, frame.region == .history {
