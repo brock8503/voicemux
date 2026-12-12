@@ -5594,7 +5594,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(ctrl.waitForExistence(timeout: 5))
         ctrl.tap()
         waitForLiveTerminalInputReady(timeout: 10)
-        app.typeText("b")
+        app.typeText(liveHarness.tmuxPrefixLetter())
         app.typeText("[")
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
 

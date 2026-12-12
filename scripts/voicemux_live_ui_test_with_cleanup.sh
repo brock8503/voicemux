@@ -424,6 +424,9 @@ write_harness_marker() {
         printf '%s=%s\n' "$name" "${!name}"
       fi
     done
+    if [[ -n "${tmux_prefix:-}" ]]; then
+      printf 'tmuxPrefix=%s\n' "$tmux_prefix"
+    fi
     for i in "${!assigned_tests[@]}"; do
       printf 'session.%s=%s\n' "${assigned_tests[$i]}" "${assigned_sessions[$i]}"
       if [[ -n "${assigned_fixtures[$i]}" ]]; then
@@ -650,6 +653,11 @@ pane_count() {
     count=$((count + window_panes))
   done
   printf '%s\n' "$count"
+}
+
+# The server's prefix key, as tmux names it ("C-b"), read with its config.
+server_prefix() {
+  "$tmux_bin" start-server \; show-options -gv prefix 2>/dev/null
 }
 
 pane_mode() {
@@ -1124,6 +1132,9 @@ for target in "${only_testing[@]}"; do
   test_args+=("-only-testing:$target")
 done
 
+# The prefix the server's own config sets, which the app holds for the key after
+# it, so the live tests type the server's prefix rather than assume tmux's C-b.
+tmux_prefix="$(remote server_prefix || true)"
 write_harness_marker
 refresh_harness_marker >/dev/null 2>&1 &
 marker_refresh_pid=$!

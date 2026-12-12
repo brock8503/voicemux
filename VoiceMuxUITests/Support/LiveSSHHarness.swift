@@ -24,6 +24,14 @@ struct LiveSSHHarness {
         return URL(fileURLWithPath: path, isDirectory: true)
     }
 
+    /// The letter that, after the toolbar's Ctrl, types the live server's tmux prefix: the marker's `tmuxPrefix`
+    /// ("C-z" gives "z"), or tmux's own "b" when the harness didn't say or the prefix isn't Ctrl and a letter.
+    func tmuxPrefixLetter() -> String {
+        guard let prefix = fieldsIfEnabled()?["tmuxPrefix"], prefix.count == 3, prefix.hasPrefix("C-"),
+              let letter = prefix.last, letter.isLetter else { return "b" }
+        return String(letter).lowercased()
+    }
+
     /// The marker's fields, or nil when it is missing, stale (30 minutes) or its process is gone.
     func fieldsIfEnabled() -> [String: String]? {
         guard
