@@ -31,11 +31,15 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
         launchFirstRun()
         app.buttons["setup.primary"].tap()
         assertHeader("Setup · 1 of 6")
-        for number in 2...5 {
-            app.buttons["setup.skip"].tap()
-            assertHeader("Setup · \(number) of 6")
-        }
         app.buttons["setup.skip"].tap()
+        assertHeader("Setup · 2 of 6")
+        // Voice's checklist has Skip voice in place of the header's Skip.
+        XCTAssertFalse(app.buttons["setup.skip"].exists, "Voice shows two Skips")
+        app.buttons["setup.secondary"].tap()
+        for number in 3...5 {
+            assertHeader("Setup · \(number) of 6")
+            app.buttons["setup.skip"].tap()
+        }
 
         XCTAssertTrue(app.descendants(matching: .any)["setup.page.done"].firstMatch.waitForExistence(timeout: 3))
         assertHeader("Setup · 6 of 6")

@@ -45,12 +45,18 @@ enum SetupOutcome: String, Codable, Sendable {
     var settingsBadge: String? { get }
     /// False hides Skip in the header for this step.
     var canSkip: Bool { get }
+    /// Whether the header shows Skip in `mode`: false where a page has a Skip link of its own, so there aren't two.
+    func showsHeaderSkip(in mode: SetupMode) -> Bool
     /// How many pages it shows in `mode`; at least 1.
     func pageCount(in mode: SetupMode) -> Int
     /// Page `index` (0-based) in `mode`, wired to the shell through `actions`.
     func page(at index: Int, in mode: SetupMode, actions: SetupPageActions) -> SetupPage
     /// Done's line once it is done: "mac-mini.local over SSH", "Dracula, 13 pt".
     func doneSummary() -> String
+}
+
+extension SetupStep {
+    func showsHeaderSkip(in mode: SetupMode) -> Bool { canSkip }
 }
 
 /// A step that can be busy (saving, checking): while it is, the wizard doesn't close, go back or skip under it.

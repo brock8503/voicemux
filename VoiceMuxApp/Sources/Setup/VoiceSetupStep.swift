@@ -34,6 +34,9 @@ import UIKit
     let settingsRowTitle = "Set up voice…"
     var canSkip: Bool { true }
 
+    /// The checklist has Skip voice under Continue; the focused pages have only the header's.
+    func showsHeaderSkip(in mode: SetupMode) -> Bool { mode != .full }
+
     var agentIDText = ""
     var tokenEndpointText = ""
     /// Typed in this run; empty keeps the stored secret.

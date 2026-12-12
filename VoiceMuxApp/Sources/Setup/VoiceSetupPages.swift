@@ -11,6 +11,8 @@ import SwiftUI
     static let privateAgentNote = "Only for an agent with authentication on in ElevenLabs: its Security tab, "
         + "“Enable authentication”. Needs a token server you host; most people leave this off."
     /// How to make the agent: any will do, as long as it stays public, so it needs no token server.
+    /// Under the checklist, beside Skip voice: skipping isn't for good.
+    static let skipNote = "Skipping? Set voice up later in Settings › Voice."
     static let createAgentNote = "Any name and voice. Leave Security › authentication off."
     static let tokenEndpointNote = "Your server's https address. VoiceMux sends it the agent ID and gets back a "
         + "short-lived conversation token."
@@ -98,6 +100,9 @@ private struct VoiceChecklistPage: View {
             // The call first: it needs no API key, and shows the agent works before the key is asked for.
             VoiceCallSection(step: step, call: step.call, number: 4, rowID: 5)
             VoiceSyncSections(step: step, focus: $focused, number: 5, rowID: 4, isOptional: true)
+            Section {} footer: {
+                VoiceSetupNote(VoiceSetupPages.skipNote)
+            }
         }
     }
 }

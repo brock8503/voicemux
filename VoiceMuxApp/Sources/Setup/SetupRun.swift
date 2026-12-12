@@ -89,7 +89,7 @@ import Observation
 
     var showsSkip: Bool {
         guard case .step(let index, _) = position else { return false }
-        return steps[index].canSkip
+        return steps[index].showsHeaderSkip(in: mode)
     }
 
     var leadingControl: LeadingControl {

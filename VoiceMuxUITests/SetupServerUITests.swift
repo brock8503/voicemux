@@ -45,7 +45,8 @@ final class SetupServerUITests: VoiceMuxUITestCase {
 
         primary.tap()
         XCTAssertTrue(header.waitForLabel(containing: "Setup · 2 of 6", timeout: 3))
-        for _ in 0..<4 { app.buttons["setup.skip"].tap() }
+        app.buttons["setup.secondary"].tap() // Skip voice
+        for _ in 0..<3 { app.buttons["setup.skip"].tap() }
         let row = element("setup.done.row.server")
         XCTAssertTrue(row.waitForExistence(timeout: 3))
         XCTAssertEqual(row.value as? String, "done")
@@ -83,7 +84,8 @@ final class SetupServerUITests: VoiceMuxUITestCase {
         type("127.0.0.1", into: "setup.server.host")
         app.buttons["setup.skip"].tap()
         XCTAssertTrue(header.waitForLabel(containing: "Setup · 2 of 6", timeout: 3))
-        for _ in 0..<4 { app.buttons["setup.skip"].tap() }
+        app.buttons["setup.secondary"].tap() // Skip voice
+        for _ in 0..<3 { app.buttons["setup.skip"].tap() }
         primary.tap()
         XCTAssertTrue(element("setup.wizard").waitForNonExistence(timeout: 5))
         XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))

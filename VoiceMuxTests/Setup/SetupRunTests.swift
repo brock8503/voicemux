@@ -8,6 +8,8 @@ import XCTest
     let title: String
     let pages: Int
     let canSkip: Bool
+    /// Its full-mode pages have a Skip link of their own, like Voice's checklist.
+    var hasOwnSkipInFull = false
     var settingsRowTitle: String { "Set up \(title)…" }
     var settingsBadge: String? { nil }
 
@@ -19,6 +21,8 @@ import XCTest
     }
 
     func pageCount(in mode: SetupMode) -> Int { pages }
+
+    func showsHeaderSkip(in mode: SetupMode) -> Bool { canSkip && !(hasOwnSkipInFull && mode == .full) }
 
     func page(at index: Int, in mode: SetupMode, actions: SetupPageActions) -> SetupPage {
         SetupPage(identifier: "p", content: AnyView(EmptyView()), primary: SetupButton(title: "Next") {})
@@ -126,6 +130,17 @@ final class SetupRunTests: XCTestCase {
         XCTAssertEqual(run.outcomes[.server], .skipped)
         XCTAssertEqual(run.position, .step(index: 1, page: 0))
         XCTAssertEqual(store.outcome(.server), .skipped)
+    }
+
+    func testAPageWithItsOwnSkipHidesTheHeadersInThatModeOnly() {
+        let voice = FakeSetupStep(.voice)
+        voice.hasOwnSkipInFull = true
+        let full = SetupRun(kind: .firstLaunch, steps: [voice], progress: store)
+        full.start()
+        XCTAssertFalse(full.showsSkip, "two Skips on the checklist")
+        let focused = SetupRun(kind: .focused(.voice), steps: [voice], progress: store)
+        focused.start()
+        XCTAssertTrue(focused.showsSkip)
     }
 
     func testAStepThatCantBeSkippedHidesSkip() {
