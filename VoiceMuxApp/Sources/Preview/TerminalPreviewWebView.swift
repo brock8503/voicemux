@@ -189,7 +189,7 @@ private struct TerminalPreviewWebPage: UIViewRepresentable {
         }
 
         func webView(_ webView: WKWebView, didFail navigation: WKNavigation!, withError error: any Error) {
-            logFailure(error)
+            TerminalPreviewWebLoadFailure.report(error) { [weak webView] in webView?.reload() }
         }
 
         func webView(
@@ -197,22 +197,35 @@ private struct TerminalPreviewWebPage: UIViewRepresentable {
             didFailProvisionalNavigation navigation: WKNavigation!,
             withError error: any Error
         ) {
-            logFailure(error)
-        }
-
-        private func logFailure(_ error: any Error) {
-            TerminalPreviewWebLoadFailure.log(error)
+            TerminalPreviewWebLoadFailure.report(error) { [weak webView] in webView?.reload() }
         }
     }
 }
 
 /// A page the drawer couldn't load. It is logged at error: the user sees the drawer fail, as with a file that
 /// won't load (`preview.loadFailed`). Only the error's domain and code: its description and user info can name the
-/// address, which is never logged. A load cancelled by the next one isn't a failure.
+/// address, which is never logged. A load cancelled by the next one isn't a failure. On screen it is a toast with
+/// Try Again, as the page would otherwise stay blank.
 enum TerminalPreviewWebLoadFailure {
-    static func log(_ error: any Error, logger: VoiceMuxLogger = .shared) {
+    static let message = "Couldn’t open the page"
+
+    /// False for a load cancelled by the next one, which isn't logged.
+    @discardableResult
+    static func log(_ error: any Error, logger: VoiceMuxLogger = .shared) -> Bool {
         let error = error as NSError
-        guard !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) else { return }
+        guard !(error.domain == NSURLErrorDomain && error.code == NSURLErrorCancelled) else { return false }
         logger.log(.error, .terminal, "preview.webLoadFailed", ["error_domain": error.domain, "error_code": error.code])
+        return true
+    }
+
+    @MainActor
+    static func report(
+        _ error: any Error,
+        toasts: VoiceMuxToastQueue = .shared,
+        logger: VoiceMuxLogger = .shared,
+        retry: @escaping @MainActor () -> Void
+    ) {
+        guard log(error, logger: logger) else { return }
+        toasts.post(.error, message, action: VoiceMuxToastItem.Action(title: ErrorCopy.tryAgain, run: retry))
     }
 }

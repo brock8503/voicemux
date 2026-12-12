@@ -4,17 +4,24 @@ import SwiftUI
 
 // Terminal runtimes and their prepared transports: making, activating and stopping them.
 extension VoiceMuxRootModel {
+    /// Back to Home, saying why: the session to reconnect isn't open any more.
+    private func reconnectFoundNoSession(_ id: SavedWorkspace.ID, source: TerminalReconnectSource) {
+        logger.log(.error, .reconnect, "reconnect.failed", [
+            "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
+        ], error: ReconnectError.sessionNotOpen)
+        setState(.library)
+        VoiceMuxToastQueue.shared.post(.warning, Self.reconnectFoundNoSessionMessage)
+    }
+
+    static let reconnectFoundNoSessionMessage = "Couldn’t reconnect: the session was closed"
+
     func reconnectActiveSession(
         _ id: SavedWorkspace.ID,
         source: TerminalReconnectSource
     ) {
         guard let currentSession = VoiceMuxActiveSessionCollection.session(id, in: activeSessions) else {
             // The session closed under the button (or another screen's), so there is nothing to reconnect.
-            logger.log(.error, .reconnect, "reconnect.failed", [
-                "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
-            ], error: ReconnectError.sessionNotOpen)
-            setState(.library)
-            return
+            return reconnectFoundNoSession(id, source: source)
         }
 
         GhosttyRuntimeTrace.flowBegin(
@@ -43,11 +50,7 @@ extension VoiceMuxRootModel {
             source: source,
             in: activeSessions
         ) else {
-            logger.log(.error, .reconnect, "reconnect.failed", [
-                "session": VoiceMuxReconnectLog.sessionTag(id), "source": source.traceLabel,
-            ], error: ReconnectError.sessionNotOpen)
-            setState(.library)
-            return
+            return reconnectFoundNoSession(id, source: source)
         }
         prepareTmuxTransport(for: session.target, reason: .reconnect)
         keepLastScreen(of: currentSession, reconnectingFrom: source)

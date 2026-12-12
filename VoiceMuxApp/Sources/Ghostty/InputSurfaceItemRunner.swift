@@ -4,7 +4,8 @@ import Foundation
 /// closures it is made with. `GhosttySurfaceScreen.runInputSurfaceItem` makes one for its session.
 ///
 /// Every way a run can fail is logged in the `ui` category as `inputItem.runFailed`, with the item's kind, its
-/// key or alias name (or a shortcut's id) and a reason; never an alias's text or anything typed.
+/// key or alias name (or a shortcut's id) and a reason; never an alias's text or anything typed. A send alias or a
+/// shortcut that couldn't go out is also a toast, by the name the user tapped.
 @MainActor
 struct InputSurfaceItemRunner {
     /// Settles the keyboard's draft before an alias or a shortcut, keeping the armed modifiers or not; false when
@@ -32,6 +33,8 @@ struct InputSurfaceItemRunner {
             return false
         }
     }
+
+    var toasts: VoiceMuxToastQueue = .shared
 
     /// Runs `item`. True means it ran: a key armed its modifier or was sent, an insert alias filled the composer,
     /// or a send alias or a shortcut was accepted and has started sending. False means nothing happened, and the
@@ -98,6 +101,7 @@ struct InputSurfaceItemRunner {
                 let sent = await executor.execute(steps: steps)
                 guard sent else {
                     Self.logRunFailure(kind: "alias", name: alias.name, reason: "sendFailed", steps: steps.count)
+                    toasts.post(.error, "Couldn’t run “\(alias.label)”")
                     return
                 }
                 didRun()
@@ -131,6 +135,7 @@ struct InputSurfaceItemRunner {
         Task { @MainActor in
             guard await executor.execute(shortcut) else {
                 Self.logRunFailure(kind: "shortcut", name: shortcut.id.uuidString, reason: "sendFailed")
+                toasts.post(.error, "Couldn’t run “\(shortcut.title)”")
                 return
             }
             didRun()
