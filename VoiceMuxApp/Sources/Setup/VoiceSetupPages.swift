@@ -7,6 +7,11 @@ import SwiftUI
     static let signUpURL = URL(string: "https://elevenlabs.io/app/sign-up")!
     static let agentsURL = URL(string: "https://elevenlabs.io/app/agents")!
     static let apiKeysURL = URL(string: "https://elevenlabs.io/app/settings/api-keys")!
+    /// Most agents are public, and a private one needs a server of the user's own, so the switch says when it applies.
+    static let privateAgentNote = "Only for an agent with authentication on in ElevenLabs: its Security tab, "
+        + "“Enable authentication”. Needs a token server you host; most people leave this off."
+    static let tokenEndpointNote = "Your server's https address. VoiceMux sends it the agent ID and gets back a "
+        + "short-lived conversation token."
 
     static func page(step: VoiceSetupStep, index: Int, mode: SetupMode, actions: SetupPageActions) -> SetupPage {
         let saveThen = { (then: @escaping () -> Void) in
@@ -182,7 +187,7 @@ private struct VoiceAgentIDSection<Header: View>: View {
             )
             Toggle(isOn: $step.showsPrivateAgent) {
                 Text("Private agent")
-                Text("Use a token endpoint").font(VoiceMuxFont.footnote)
+                Text(VoiceSetupPages.privateAgentNote).font(VoiceMuxFont.footnote)
             }
             .font(VoiceMuxFont.body)
             .tint(VoiceMuxAccent.fill)
@@ -194,6 +199,7 @@ private struct VoiceAgentIDSection<Header: View>: View {
                     validationMessage: step.endpoint == .invalid
                         ? "The token endpoint must be an https address." : nil,
                     keyboardType: .URL,
+                    note: step.endpoint == .invalid ? nil : .init(text: VoiceSetupPages.tokenEndpointNote),
                     accessibilityIdentifier: "setup.voice.tokenEndpoint",
                     onSubmit: { focus.wrappedValue = .appSecret }
                 )
