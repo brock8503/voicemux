@@ -5064,7 +5064,8 @@ final class VoiceMuxRootModelTests: XCTestCase {
 
         XCTAssertEqual(harness.model.agentContext, AgentContextSnapshot(screen: "home"))
         await harness.model.agent.launch(mode: .text)
-        XCTAssertEqual(harness.agentTransports.created.first?.startedDynamicVariables, ["remux_screen": "home"])
+        let variables = harness.agentTransports.created.first?.startedDynamicVariables
+        XCTAssertEqual(variables, ["remux_screen": "home", "remux_opening": ""])
     }
 
     func testAgentSurvivesSwitchingSessions() async throws {
@@ -5333,7 +5334,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         await harness.model.agent.launch(mode: .text)
 
         let transport = try XCTUnwrap(harness.agentTransports.created.first)
-        XCTAssertEqual(transport.startedDynamicVariables, ["remux_screen": "home"])
+        XCTAssertEqual(transport.startedDynamicVariables, ["remux_screen": "home", "remux_opening": ""])
         let told = await waitUntil { transport.contextUpdates.count == 2 }
         XCTAssertTrue(told)
         XCTAssertEqual(transport.contextUpdates, [agentStyle, "User switched to session base on Build Host."])

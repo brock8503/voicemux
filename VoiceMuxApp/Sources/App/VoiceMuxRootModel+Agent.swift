@@ -121,7 +121,9 @@ extension VoiceMuxRootModel {
     /// The conversation's start hands it the context as dynamic variables; later updates are told from there.
     func agentDynamicVariablesForStart() -> [String: String] {
         agentContextTold = agentContext
-        return AgentContextBuilder.dynamicVariables(from: agentContext)
+        var variables = AgentContextBuilder.dynamicVariables(from: agentContext)
+        variables[ElevenLabsCheckInOpening.variable] = agentOpeningVariable()
+        return variables
     }
 
     /// The saved shortcuts, for the agent's run_shortcut.

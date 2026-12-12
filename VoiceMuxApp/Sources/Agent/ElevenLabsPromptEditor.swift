@@ -8,6 +8,10 @@ struct ElevenLabsPromptEditor: View {
     static let alsoSentFooter =
         "Sent at the start of every conversation, after the prompt, with your recent conversations when Remember "
         + "conversations is on. Not saved to the agent."
+    static let firstMessageFooter = "Said when a conversation starts. Empty, the agent waits for you to speak. "
+        + "Let Check-ins Speak First keeps it as this iPhone's greeting, so a check-in after silence can open instead."
+    static let checkInOpeningFooter = "VoiceMux fills {{remux_opening}}: a check-in's words after silence, else the "
+        + "greeting kept on this iPhone. Other apps using this agent need to send remux_opening too."
     static let savedNote = "Saved. The agent uses it from the next conversation."
     static let conflictNote =
         "The agent was changed in ElevenLabs after you opened it. Saving now would replace that change."
@@ -105,10 +109,16 @@ struct ElevenLabsPromptEditor: View {
                 .focused($focused, equals: .firstMessage)
                 .accessibilityLabel("First Message")
                 .accessibilityIdentifier("elevenlabs.prompt.firstMessage")
+            if !model.opensWithCheckIns {
+                Button("Let Check-ins Speak First") { model.letCheckInsSpeakFirst() }
+                    .font(VoiceMuxFont.body)
+                    .disabled(model.isSaving)
+                    .accessibilityIdentifier("elevenlabs.prompt.checkInOpening")
+            }
         } header: {
             VoiceMuxSectionHeader("First Message")
         } footer: {
-            Text("Said when a conversation starts. Empty, the agent waits for you to speak.")
+            Text(model.opensWithCheckIns ? Self.checkInOpeningFooter : Self.firstMessageFooter)
                 .font(VoiceMuxFont.font(.footnote))
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
         }

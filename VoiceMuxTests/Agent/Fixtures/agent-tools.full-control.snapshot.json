@@ -614,5 +614,44 @@
     },
     "response_timeout_secs" : 20,
     "type" : "client"
+  },
+  {
+    "description" : "Come back on after a while, for example when a build, a deploy or another agent should be done. Say you'll check back, then stop talking: the conversation goes to standby a moment after your last word, and reopens at the time, opening with the reason. Returns ok and when it's due, or ok false with a message when check-ins are off. A second call replaces the first.",
+    "expects_response" : true,
+    "name" : "schedule_check_in",
+    "parameters" : {
+      "properties" : {
+        "after_seconds" : {
+          "description" : "How long to wait, in seconds, from 30 to 3600.",
+          "maximum" : 3600,
+          "minimum" : 30,
+          "type" : "integer"
+        },
+        "reason" : {
+          "description" : "What you'll check, in a few words after \"back about\", such as \"the build\".",
+          "type" : "string"
+        }
+      },
+      "required" : [
+        "after_seconds",
+        "reason"
+      ],
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
+  },
+  {
+    "description" : "Cancels the check-in schedule_check_in asked for. Returns ok and whether there was one.",
+    "expects_response" : true,
+    "name" : "cancel_check_in",
+    "parameters" : {
+      "properties" : {
+
+      },
+      "type" : "object"
+    },
+    "response_timeout_secs" : 20,
+    "type" : "client"
   }
 ]

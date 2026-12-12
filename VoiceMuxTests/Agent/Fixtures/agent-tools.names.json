@@ -1,4 +1,5 @@
 [
+  "cancel_check_in",
   "close_pane",
   "close_window",
   "disconnect",
@@ -20,6 +21,7 @@
   "rename_window",
   "run_command",
   "run_shortcut",
+  "schedule_check_in",
   "scroll_terminal",
   "send_keys",
   "set_agent_view",

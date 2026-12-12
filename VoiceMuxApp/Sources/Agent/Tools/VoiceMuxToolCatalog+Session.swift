@@ -6,5 +6,6 @@ extension VoiceMuxToolCatalog {
     static var sessionTools: [VoiceMuxToolDefinition] {
         [AgentHistoryRecall.definition]
             + AgentViewTools.definitions
+            + AgentCheckIn.definitions
     }
 }

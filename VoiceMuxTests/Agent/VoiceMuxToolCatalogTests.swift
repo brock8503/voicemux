@@ -5,6 +5,7 @@ final class VoiceMuxToolCatalogTests: XCTestCase {
     private let expectedTiers: [String: AgentToolTier] = [
         "list_servers": .read, "list_sessions": .read, "get_screen_state": .read,
         "read_pane": .read, "get_settings": .read, "recall_history": .read,
+        "schedule_check_in": .read, "cancel_check_in": .read,
         "open_session": .navigate, "switch_session": .navigate, "focus_window": .navigate,
         "focus_pane": .navigate, "zoom_pane": .navigate, "go_home": .navigate,
         "set_agent_view": .navigate, "end_conversation": .navigate, "scroll_terminal": .navigate,
@@ -16,12 +17,12 @@ final class VoiceMuxToolCatalogTests: XCTestCase {
     ]
 
     func testCatalogHasExactly30ToolsWithFullControl() {
-        XCTAssertEqual(VoiceMuxToolCatalog.all(fullControl: true).count, 30)
+        XCTAssertEqual(VoiceMuxToolCatalog.all(fullControl: true).count, 32)
     }
 
     func testTmuxToolHiddenWithoutFullControl() {
         let names = VoiceMuxToolCatalog.all(fullControl: false).map(\.name)
-        XCTAssertEqual(names.count, 29)
+        XCTAssertEqual(names.count, 31)
         XCTAssertFalse(names.contains("tmux"))
     }
 
