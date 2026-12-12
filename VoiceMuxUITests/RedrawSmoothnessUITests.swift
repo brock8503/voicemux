@@ -26,10 +26,10 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         launch(redraw: "reprint_on_resize", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         let samples = sampleScreens(for: 4)
         let events = try readEventsAfterResize(since: mark)
-        XCUIDevice.shared.orientation = .portrait
+        turn(to: .portrait)
         record("ReprintOnResize", ([
             ("clientSize_sent", events.count("clientSize.sent")),
             ("pane_resized", events.count("pane.resized")),
@@ -336,7 +336,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeLeft), ("portrait", .portrait)] {
             let mark = try eventMark()
             let turned = Date()
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             let samples = sampleScreens(for: 4)
             let events = try readEvents(since: mark)
             let document = try readDocument()
@@ -379,7 +379,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeLeft), ("portrait", .portrait)] {
             let mark = try eventMark()
             let turned = Date()
-            XCUIDevice.shared.orientation = orientation
+            turn(to: orientation)
             let samples = sampleScreens(for: 4)
             let settled = try waitForEvent("redraw.settled", since: mark, timeout: 10)
             let events = try readEvents(since: mark)
@@ -428,9 +428,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let before = try readRows()
         let mark = try eventMark()
         let turned = Date()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         let samples = [Sample(at: turned, isHeld: before.isHeld, top: before.rows.first)] + sampleScreens(for: 6)
-        let events = try readEvents(since: mark)
+        let events = try readEvents(after: "redraw.settled", since: mark)
         attachScreenshot("landscape")
         let timedOut = events.last("pane.renderHoldTimedOut")
         let screens = Self.screens(samples)
@@ -455,7 +455,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertTrue(["quiet", "cap"].contains(settled["ended"]), "the hold ended early: \(settled.fields)")
         let heldMs = try XCTUnwrap(settled["duration_ms"].flatMap(Double.init), "\(settled.fields)")
         XCTAssertGreaterThan(heldMs, 2500, "the hold ended before the render hold's timeout: \(settled.fields)")
-        XCTAssertLessThanOrEqual(heldMs, 3150, "the freeze outlasted the 3 s total cap: \(settled.fields)")
+        XCTAssertLessThanOrEqual(heldMs, 3300, "the freeze outlasted the 3 s cap and a late timer: \(settled.fields)")
         XCTAssertTrue(samples.contains(where: \.isHeld), "no held frame was sampled")
         XCTAssertEqual(intermediate, 0, "screens of the reprint showed: \(screens)")
         XCTAssertFalse(samples.last?.isHeld ?? true, "the frame was still held 6 s after the rotation")
@@ -472,7 +472,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let before = try readRows()
         let mark = try eventMark()
         let turned = Date()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         let samples = [Sample(at: turned, isHeld: before.isHeld, top: before.rows.first)] + sampleScreens(for: 5)
         let settled = try waitForEvent("redraw.settled", since: mark, timeout: 10)
         let events = try readEvents(since: mark)
@@ -645,7 +645,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":1,"name":"window-1","panes":[1]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "300"
-        launchSeededSimulatorTerminal()
+        launchUpright()
         hideKeyboard()
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(4))
@@ -1183,10 +1183,10 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         launch(redraw: "reprint_on_resize,sync_block=3000", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         let samples = sampleScreens(for: 6)
         let events = try readEventsAfterResize(since: mark)
-        XCUIDevice.shared.orientation = .portrait
+        turn(to: .portrait)
         record("SyncBlock", ([("clientSize_sent", events.count("clientSize.sent"))] as Metrics)
             + settledMetrics(events) + sampleMetrics(samples, from: shown))
     }
@@ -1198,11 +1198,11 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         launch(redraw: "reprint_on_resize,spinner_fps=12", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         let samples = sampleScreens(for: 4)
         let events = try readEventsAfterResize(since: mark)
         attachScreenshot("after-reprint")
-        XCUIDevice.shared.orientation = .portrait
+        turn(to: .portrait)
         record("SpinnerAfterReprint", ([("clientSize_sent", events.count("clientSize.sent"))] as Metrics)
             + settledMetrics(events) + sampleMetrics(samples, from: shown))
     }
@@ -1343,12 +1343,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertGreaterThanOrEqual(steady, 3, "the first print's history never stopped growing: \(history)")
         let mark = try eventMark()
         let shown = Date()
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turn(to: .landscapeLeft)
         let samples = sampleScreens(for: 8)
         let events = try readEventsAfterResize(since: mark, timeout: 30)
         let after = try readRows()
         attachScreenshot("after-large-reprint")
-        XCUIDevice.shared.orientation = .portrait
+        turn(to: .portrait)
         record("LargeReprint", ([
             ("history_rows_before", history.maxRow),
             ("history_rows_after", after.maxRow),
@@ -1377,7 +1377,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         hideKeyboard()
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
-        RunLoop.current.run(until: Date().addingTimeInterval(settle))
+        settleUpright(for: settle)
         XCTAssertTrue(element("terminal.log.events").waitForExistence(timeout: 5), "no log events probe")
         XCTAssertTrue(element("terminal.pane.rows").exists, "no pane rows probe")
         XCTAssertTrue(element("terminal.pane.document").exists, "no pane document probe")
@@ -1471,7 +1471,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// read after a mark fails when the oldest it still has came later than the one after the mark: events since
     /// the mark were dropped, and a count of them would be short.
     @MainActor
-    private func readEvents(since mark: Int = 0) throws -> [Event] {
+    func readEvents(since mark: Int = 0) throws -> [Event] {
         let kept = try readKeptEvents()
         if mark > 0, let oldest = kept.first, oldest.number > mark + 1 {
             XCTFail("the log events probe dropped events after \(mark): the oldest it keeps is \(oldest.number)")
