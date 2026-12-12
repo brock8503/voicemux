@@ -6542,7 +6542,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         contentFrame = CGRect(
             x: contentFrame.minX,
             y: clippedMinY,
-            width: contentFrame.width,
+            width: contentFrame.width - LiveTerminalSettleFailure.scrollIndicatorWidth,
             height: clippedMaxY - clippedMinY
         )
         guard contentFrame.height > 1 else { return nil }

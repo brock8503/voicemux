@@ -5,6 +5,11 @@ import XCTest
 /// What a live terminal screenshot that never settled shows: the last two screenshots and a mask of the pixels that
 /// differ between them (white), so a failure says which part of the screen kept changing.
 enum LiveTerminalSettleFailure {
+    /// The trailing strip, in points, left out of a live terminal's compared pixels: the scroll indicator draws
+    /// there after a swipe and fades a few seconds later, and on a slow Mac the settle check's few screenshots
+    /// straddled the fade and never matched.
+    static let scrollIndicatorWidth: CGFloat = 10
+
     static func attachments(previous: XCUIScreenshot?, last: XCUIScreenshot, name: String) -> [XCTAttachment] {
         var attachments = [XCTAttachment(screenshot: last)]
         attachments[0].name = name
