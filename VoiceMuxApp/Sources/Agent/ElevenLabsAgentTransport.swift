@@ -252,7 +252,7 @@ import Foundation
         let configuration = configuration
         return .signedWebSocketURL(mint: {
             let credentials = try await provider.credentials(for: configuration, appSecret: appSecret)
-            guard let url = credentials.signedURL else { throw AgentConfigurationError.tokenRequestFailed(status: nil) }
+            guard let url = credentials.signedURL else { throw AgentConfigurationError.noSignedURL }
             return url
         })
     }

@@ -122,10 +122,24 @@ import Observation
 
     private func finish(_ final: State) {
         state = final
-        if case .failed = final {
-            VoiceMuxLog.error(.settings, "setup.voice.call.failed", ["outcome": "failed"])
+        if case .failed(let message) = final {
+            Self.logFailure(message)
         } else if !heard {
             VoiceMuxLog.info(.settings, "setup.voice.call", ["outcome": "endedEarly"])
+        }
+    }
+
+    /// Logs a failed call with why, when a private agent's token endpoint was the cause: the reason's name and the
+    /// status, never the message, whose words come from the SDK.
+    private static func logFailure(_ message: String) {
+        let failure = AgentTokenFailure.named(in: message)
+        let reason = failure?.logReason ?? "other"
+        if let status = failure?.status {
+            VoiceMuxLog.error(
+                .settings, "setup.voice.call.failed", ["outcome": "failed", "reason": reason, "status": status]
+            )
+        } else {
+            VoiceMuxLog.error(.settings, "setup.voice.call.failed", ["outcome": "failed", "reason": reason])
         }
     }
 }

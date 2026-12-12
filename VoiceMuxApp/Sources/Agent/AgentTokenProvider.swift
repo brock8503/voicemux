@@ -43,7 +43,7 @@ struct AgentTokenProvider: Sendable {
             throw AgentConfigurationError.missingAgent
         }
         guard endpoint.scheme?.lowercased() == "https" else {
-            throw AgentConfigurationError.tokenRequestFailed(status: nil)
+            throw AgentConfigurationError.tokenRequestFailed(.notHTTPS)
         }
         var request = URLRequest(url: endpoint)
         request.timeoutInterval = 15
@@ -59,11 +59,13 @@ struct AgentTokenProvider: Sendable {
         do {
             (data, response) = try await session.data(for: request, delegate: NoRedirectDelegate())
         } catch {
-            throw AgentConfigurationError.tokenRequestFailed(status: nil)
+            throw AgentConfigurationError.tokenRequestFailed(.unreachable)
         }
-        let status = (response as? HTTPURLResponse)?.statusCode
+        guard let status = (response as? HTTPURLResponse)?.statusCode else {
+            throw AgentConfigurationError.tokenRequestFailed(.unreachable)
+        }
         guard status == 200 else {
-            throw AgentConfigurationError.tokenRequestFailed(status: status)
+            throw AgentConfigurationError.tokenRequestFailed(AgentTokenFailure(status: status))
         }
         struct Payload: Decodable {
             let token: String?
@@ -72,7 +74,7 @@ struct AgentTokenProvider: Sendable {
         }
         guard let payload = try? JSONDecoder().decode(Payload.self, from: data),
               let token = payload.token, !token.isEmpty else {
-            throw AgentConfigurationError.tokenRequestFailed(status: status)
+            throw AgentConfigurationError.tokenRequestFailed(.noToken)
         }
         let signed = payload.signedURL.flatMap { $0.isEmpty ? nil : $0 }
         return AgentConversationCredentials(token: token, signedURL: signed)

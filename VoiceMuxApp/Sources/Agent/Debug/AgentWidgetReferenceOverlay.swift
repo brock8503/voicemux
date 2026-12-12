@@ -63,7 +63,7 @@ struct AgentWidgetReferenceOverlay: View {
         let appSecret = appSecret
         return .signedWebSocketURL(mint: {
             let credentials = try await provider.credentials(for: configuration, appSecret: await appSecret())
-            guard let url = credentials.signedURL else { throw AgentConfigurationError.tokenRequestFailed(status: nil) }
+            guard let url = credentials.signedURL else { throw AgentConfigurationError.noSignedURL }
             return url
         })
     }

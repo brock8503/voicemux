@@ -106,14 +106,92 @@ enum AgentTransportEvent: Sendable {
 
 enum AgentConfigurationError: LocalizedError, Equatable {
     case missingAgent
-    case tokenRequestFailed(status: Int?)
+    case tokenRequestFailed(AgentTokenFailure)
+
+    /// The token endpoint's reply had no signed URL, which a typed conversation needs.
+    static let noSignedURL = Self.tokenRequestFailed(.noSignedURL)
 
     var errorDescription: String? {
         switch self {
         case .missingAgent:
             return "Set up the agent in Settings first."
-        case .tokenRequestFailed:
-            return "Couldn't get a conversation token. Check the token endpoint in Settings."
+        case .tokenRequestFailed(let failure):
+            return failure.message
         }
+    }
+}
+
+/// Why a private agent's token endpoint gave no conversation token. Its message never holds the token, the endpoint's
+/// address or host, or the app secret.
+enum AgentTokenFailure: Equatable, Sendable {
+    case notHTTPS
+    /// No answer: it timed out, there's no network, or the address doesn't resolve.
+    case unreachable
+    /// 401 or 403: the endpoint turned the app secret down.
+    case secretRefused(status: Int)
+    case answered(status: Int)
+    /// VoiceMux refuses redirects, so the app secret only ever goes to the address entered.
+    case redirected
+    case noToken
+    /// A typed conversation needs a signed URL in the reply as well as the token.
+    case noSignedURL
+
+    /// The failure an answer with this status, not 200, means.
+    init(status: Int) {
+        switch status {
+        case 300..<400: self = .redirected
+        case 401, 403: self = .secretRefused(status: status)
+        default: self = .answered(status: status)
+        }
+    }
+
+    var message: String {
+        switch self {
+        case .notHTTPS:
+            "The token endpoint must be an https address."
+        case .unreachable:
+            "Couldn't reach the token endpoint: it didn't answer in time, or there's no network."
+        case .secretRefused(let status):
+            "The token endpoint refused the app secret (HTTP \(status)). Check the app secret in Settings."
+        case .answered(let status):
+            "The token endpoint answered HTTP \(status) instead of a token."
+        case .redirected:
+            "The token endpoint redirected to another address, which VoiceMux doesn't follow. "
+                + "Enter the address it redirects to."
+        case .noToken:
+            "The token endpoint answered, but its reply had no token."
+        case .noSignedURL:
+            "The token endpoint's reply had no signed URL, which a typed conversation needs."
+        }
+    }
+
+    /// The reason's name for the log.
+    var logReason: String {
+        switch self {
+        case .notHTTPS: "notHTTPS"
+        case .unreachable: "unreachable"
+        case .secretRefused: "secretRefused"
+        case .answered: "status"
+        case .redirected: "redirected"
+        case .noToken: "noToken"
+        case .noSignedURL: "noSignedURL"
+        }
+    }
+
+    var status: Int? {
+        switch self {
+        case .secretRefused(let status), .answered(let status): status
+        case .notHTTPS, .unreachable, .redirected, .noToken, .noSignedURL: nil
+        }
+    }
+
+    /// The failure whose message `text` holds. The voice SDK passes a failed token on as text, as in
+    /// "Authentication failed: <message>", so a call's failure is named from what it says.
+    static func named(in text: String) -> AgentTokenFailure? {
+        let fixed: [AgentTokenFailure] = [.notHTTPS, .unreachable, .redirected, .noToken, .noSignedURL]
+        if let failure = fixed.first(where: { text.contains($0.message) }) { return failure }
+        guard let match = text.firstMatch(of: /HTTP (\d{3})/), let status = Int(match.1) else { return nil }
+        let failure = AgentTokenFailure(status: status)
+        return text.contains(failure.message) ? failure : nil
     }
 }

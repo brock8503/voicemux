@@ -105,26 +105,37 @@ final class AgentTokenProviderTests: XCTestCase {
         XCTAssertEqual(creds, AgentConversationCredentials(token: "t", signedURL: nil))
     }
 
-    func testNon200ThrowsTokenRequestFailed() async {
+    func testUnauthorizedOrForbiddenIsTheSecretRefused() async {
         respond(status: 401, body: #"{"token":"t"}"#)
-        await assertFails(.tokenRequestFailed(status: 401))
+        await assertFails(.tokenRequestFailed(.secretRefused(status: 401)))
+        respond(status: 403, body: "")
+        await assertFails(.tokenRequestFailed(.secretRefused(status: 403)))
+    }
+
+    func testOtherStatusIsReportedWithItsCode() async {
+        respond(status: 500, body: "")
+        await assertFails(.tokenRequestFailed(.answered(status: 500)))
+        respond(status: 404, body: "")
+        await assertFails(.tokenRequestFailed(.answered(status: 404)))
     }
 
     func testMalformedJSONThrowsTokenRequestFailed() async {
         respond(body: "not json")
-        await assertFails(.tokenRequestFailed(status: 200))
+        await assertFails(.tokenRequestFailed(.noToken))
     }
 
     func testMissingOrEmptyTokenThrows() async {
         respond(body: #"{"signed_url":"wss://x"}"#)
-        await assertFails(.tokenRequestFailed(status: 200))
+        await assertFails(.tokenRequestFailed(.noToken))
         respond(body: #"{"token":""}"#)
-        await assertFails(.tokenRequestFailed(status: 200))
+        await assertFails(.tokenRequestFailed(.noToken))
     }
 
-    func testTransportErrorThrowsWithNilStatus() async {
+    func testNoNetworkOrTimeoutIsUnreachable() async {
         AgentTokenStubProtocol.handler = { _ in throw URLError(.notConnectedToInternet) }
-        await assertFails(.tokenRequestFailed(status: nil))
+        await assertFails(.tokenRequestFailed(.unreachable))
+        AgentTokenStubProtocol.handler = { _ in throw URLError(.timedOut) }
+        await assertFails(.tokenRequestFailed(.unreachable))
     }
 
     func testMissingEndpointThrowsMissingAgent() async {
@@ -153,7 +164,7 @@ final class AgentTokenProviderTests: XCTestCase {
             _ = try await makeProvider().token(for: config, appSecret: "s")
             XCTFail("expected throw")
         } catch {
-            XCTAssertEqual(error as? AgentConfigurationError, .tokenRequestFailed(status: nil))
+            XCTAssertEqual(error as? AgentConfigurationError, .tokenRequestFailed(.notHTTPS))
         }
         XCTAssertNil(AgentTokenStubProtocol.captured)
     }
@@ -174,9 +185,7 @@ final class AgentTokenProviderTests: XCTestCase {
             _ = try await makeProvider().token(for: configuration, appSecret: "s")
             XCTFail("expected throw")
         } catch {
-            guard case .tokenRequestFailed = error as? AgentConfigurationError else {
-                return XCTFail("wrong error \(error)")
-            }
+            XCTAssertEqual(error as? AgentConfigurationError, .tokenRequestFailed(.redirected))
         }
     }
 
