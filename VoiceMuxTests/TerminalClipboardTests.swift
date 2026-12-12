@@ -44,50 +44,21 @@ final class TerminalClipboardTests: XCTestCase {
 
 @MainActor
 final class GhosttyTerminalNoticeTests: XCTestCase {
-    /// One notice shows at a time; only a failure is an event the screen reacts to, and a newer notice
-    /// replaces one on screen without ending early.
-    func testTheNewestNoticeShowsForItsTimeAndOnlyAFailureIsAnEvent() async throws {
+    /// A failed command is a toast, and an event the screen reacts to once.
+    func testAFailureIsAToastAndAnEvent() {
         var changes = 0
-        let notice = GhosttyTerminalNotice { changes += 1 }
+        let toasts = VoiceMuxToastQueue(announce: { _ in })
+        let notice = GhosttyTerminalNotice(toasts: toasts) { changes += 1 }
 
-        notice.presentFailure("failed")
-        XCTAssertEqual(notice.failureMessage, "failed")
-        XCTAssertNil(notice.informationMessage)
-        let failure = try XCTUnwrap(notice.event)
-        XCTAssertEqual(failure.message, "failed")
+        notice.presentFailure("Couldn’t split pane")
+        XCTAssertEqual(toasts.current?.message, "Couldn’t split pane")
+        XCTAssertEqual(toasts.current?.severity, .error)
+        XCTAssertEqual(notice.event?.message, "Couldn’t split pane")
+        XCTAssertEqual(changes, 1)
 
-        notice.presentInformation("copied", for: .milliseconds(150))
-        XCTAssertEqual(notice.informationMessage, "copied")
-        XCTAssertNil(notice.failureMessage)
-        XCTAssertEqual(notice.event, failure, "information isn't a failure event")
-        XCTAssertEqual(changes, 2)
-
-        try await Task.sleep(for: .milliseconds(400))
-        XCTAssertNil(notice.informationMessage)
-        XCTAssertEqual(changes, 3)
-    }
-
-    func testANoticeIsShownInTheStatusOverlayAfterAFailure() {
-        let readiness = TerminalReadinessSnapshot(
-            phase: .running,
-            transportWritable: true,
-            topLevelCount: 1,
-            selectedActiveLeafID: UUID(),
-            selectedPanePresentation: .ready,
-            isShown: true
-        )
-        func overlay(failure: String?, notice: String?) -> GhosttyTerminalStatusOverlayProjection {
-            GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
-                readiness: readiness,
-                commandFailureMessage: failure,
-                noticeMessage: notice,
-                debugStatus: "",
-                registryDebugSummary: ""
-            )
-        }
-
-        XCTAssertEqual(overlay(failure: nil, notice: "copied"), .notice("copied"))
-        XCTAssertEqual(overlay(failure: "failed", notice: nil), .commandFailure("failed"))
-        XCTAssertEqual(overlay(failure: nil, notice: nil), .ready)
+        let first = notice.event
+        notice.presentFailure("Couldn’t split pane")
+        XCTAssertNotEqual(notice.event, first, "each failure is its own event")
+        XCTAssertEqual(toasts.current?.count, 2)
     }
 }

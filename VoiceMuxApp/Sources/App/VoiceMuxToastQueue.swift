@@ -40,6 +40,8 @@ final class VoiceMuxToastQueue {
     static let duration: Duration = .seconds(4)
     static let durationWithAction: Duration = .seconds(6)
     static let burstWindow: Duration = .seconds(1)
+    /// The app's queue: the terminal, the composer, Settings and the sheets post here, and the root shows it.
+    static let shared = VoiceMuxToastQueue()
 
     private(set) var current: VoiceMuxToastItem?
 

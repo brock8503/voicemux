@@ -75,6 +75,8 @@ struct VoiceMuxWorkspaceShell: View {
         .setupWizard($setupRun, context: setupContext, onOpenServer: { presentedServerID = $0 })
         .task { presentFirstRunIfNeeded() }
         .agentSettingsEnvironment(agentSettingsActions, developer: agentDeveloperActions)
+        // Failures that might work on another try, at the top, over the terminal and Home alike.
+        .voicemuxToast(.shared)
         .voicemuxAppTheme(shownTerminalTheme)
         .onChange(of: shownTerminalTheme, initial: true) { _, theme in
             VoiceMuxAccent.theme = theme

@@ -22,7 +22,7 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
             XCTAssertEqual(TerminalReadinessProjector.runtimeState(snapshot), expected)
             if presentation == .failed(failure) {
                 XCTAssertEqual(GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
-                    readiness: snapshot, commandFailureMessage: "less important command failure",
+                    readiness: snapshot,
                     debugStatus: "", registryDebugSummary: ""
                 ), .failed(message: failure.message, reason: failure))
             }
@@ -768,7 +768,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(
             GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                 readiness: Self.readinessSnapshot(phase: .idle, topLevelCount: 0, focused: false),
-                commandFailureMessage: "ignored",
                 debugStatus: "idle debug",
                 registryDebugSummary: "idle registry"
             ),
@@ -777,7 +776,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(
             GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                 readiness: Self.readinessSnapshot(phase: .starting, topLevelCount: 0, focused: false),
-                commandFailureMessage: nil,
                 debugStatus: "starting debug",
                 registryDebugSummary: "starting registry"
             ),
@@ -790,7 +788,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
                     topLevelCount: 1,
                     focused: true
                 ),
-                commandFailureMessage: "ignored",
                 debugStatus: "failed debug",
                 registryDebugSummary: "failed registry"
             ),
@@ -821,7 +818,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
                     topLevelCount: 1,
                     focused: true
                 ),
-                commandFailureMessage: nil,
                 debugStatus: "failed debug",
                 registryDebugSummary: "failed registry"
             ),
@@ -833,16 +829,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(
             GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                 readiness: Self.readinessSnapshot(phase: .running, topLevelCount: 0, focused: false),
-                commandFailureMessage: "No space for another pane.",
-                debugStatus: "running debug",
-                registryDebugSummary: "running registry"
-            ),
-            .commandFailure("No space for another pane.")
-        )
-        XCTAssertEqual(
-            GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
-                readiness: Self.readinessSnapshot(phase: .running, topLevelCount: 0, focused: false),
-                commandFailureMessage: nil,
                 debugStatus: "transport started",
                 registryDebugSummary: "top=0"
             ),
@@ -854,7 +840,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(
             GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                 readiness: Self.readinessSnapshot(phase: .running, topLevelCount: 1, focused: false),
-                commandFailureMessage: nil,
                 debugStatus: "transport started",
                 registryDebugSummary: "top=1"
             ),
@@ -876,7 +861,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
                     selectedPanePresentation: presentation,
                     sessionHasDrawn: sessionHasDrawn
                 ),
-                commandFailureMessage: nil,
                 debugStatus: "debug",
                 registryDebugSummary: "registry"
             )
@@ -907,22 +891,16 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         let ready = Self.readinessSnapshot(phase: .running, transportWritable: true, focused: true)
         func overlay(
             _ readiness: TerminalReadinessSnapshot,
-            failure: String? = nil,
-            notice: String? = nil,
             switchingTo tab: String?
         ) -> GhosttyTerminalStatusOverlayProjection {
             GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                 readiness: readiness,
-                commandFailureMessage: failure,
-                noticeMessage: notice,
                 switchingTo: tab,
                 debugStatus: "",
                 registryDebugSummary: ""
             )
         }
         XCTAssertEqual(overlay(ready, switchingTo: "build"), .switching("build"))
-        XCTAssertEqual(overlay(ready, notice: "Copied to clipboard", switchingTo: "build"), .switching("build"))
-        XCTAssertEqual(overlay(ready, failure: "tmux: select window failed", switchingTo: "build"), .commandFailure("tmux: select window failed"))
         XCTAssertEqual(overlay(Self.readinessSnapshot(phase: .running, focused: false), switchingTo: "build"), .switching("build"))
         XCTAssertEqual(
             overlay(Self.readinessSnapshot(phase: .failed(message: "lost", reason: nil), focused: true), switchingTo: "build"),
@@ -949,7 +927,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
             .terminalScreenPresentationProjection(
                 phase: .running,
                 transportWritable: true,
-                commandFailureMessage: nil,
                 debugStatus: "ready",
                 registryDebugSummary: "one surface",
                 presentedSurfaceID: surfaceInstanceID,
@@ -1073,7 +1050,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
                 XCTAssertEqual(
                     GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                         readiness: Self.readinessSnapshot(phase: phase, topLevelCount: 0, focused: false),
-                        commandFailureMessage: nil,
                         debugStatus: "",
                         registryDebugSummary: "",
                         sessionRuntimeState: .reconnecting(source),
@@ -1086,7 +1062,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
             XCTAssertEqual(
                 GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                     readiness: Self.readinessSnapshot(phase: .running, topLevelCount: 0, focused: false),
-                    commandFailureMessage: nil,
                     debugStatus: "attaching",
                     registryDebugSummary: "top=0",
                     sessionRuntimeState: .reconnecting(source),
@@ -1103,7 +1078,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(
             GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                 readiness: Self.readinessSnapshot(phase: .starting, topLevelCount: 0, focused: false),
-                commandFailureMessage: nil,
                 debugStatus: "",
                 registryDebugSummary: "",
                 sessionRuntimeState: .reconnecting(.transportLoss),
@@ -1114,7 +1088,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
         XCTAssertEqual(
             GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                 readiness: Self.readinessSnapshot(phase: .starting, topLevelCount: 0, focused: false),
-                commandFailureMessage: nil,
                 debugStatus: "",
                 registryDebugSummary: "",
                 sessionRuntimeState: .disconnected(TerminalDisconnectReason(kind: .transportIO, message: "lost")),
@@ -1130,7 +1103,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
             XCTAssertEqual(
                 GhosttyTerminalPresentationProjector.terminalStatusOverlayProjection(
                     readiness: Self.readinessSnapshot(phase: .running, topLevelCount: 0, focused: false),
-                    commandFailureMessage: nil,
                     debugStatus: "attaching",
                     registryDebugSummary: "top=0",
                     sessionRuntimeState: state,
@@ -1144,7 +1116,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
                     readiness: Self.readinessSnapshot(
                         phase: .running, transportWritable: true, topLevelCount: 1, focused: true
                     ),
-                    commandFailureMessage: nil,
                     debugStatus: "",
                     registryDebugSummary: "",
                     sessionRuntimeState: state,
@@ -1163,7 +1134,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
                 readiness: Self.readinessSnapshot(
                     phase: .failed(message: "transport lost", reason: nil), topLevelCount: 0, focused: false
                 ),
-                commandFailureMessage: nil,
                 debugStatus: "",
                 registryDebugSummary: "",
                 sessionRuntimeState: .reconnecting(.keepaliveTimeout),
@@ -1176,7 +1146,6 @@ final class GhosttyTerminalPresentationProjectorTests: XCTestCase {
                 readiness: Self.readinessSnapshot(
                     phase: .running, transportWritable: true, topLevelCount: 1, focused: true
                 ),
-                commandFailureMessage: nil,
                 debugStatus: "",
                 registryDebugSummary: "",
                 sessionRuntimeState: .reconnecting(.transportLoss),

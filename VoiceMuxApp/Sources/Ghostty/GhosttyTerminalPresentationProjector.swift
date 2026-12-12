@@ -209,9 +209,6 @@ struct GhosttyTerminalInteractionProjection: Equatable, Sendable {
 
 enum GhosttyTerminalStatusOverlayProjection: Equatable, Sendable {
     case starting
-    case commandFailure(String)
-    /// Something a program did that the user should know, such as a copy.
-    case notice(String)
     /// The screen is going to the named tab, and still shows the one before until it has drawn.
     case switching(String)
     /// A new connection is coming up for a session that was on screen, which still shows its last screen.
@@ -865,8 +862,6 @@ enum GhosttyTerminalPresentationProjector {
     static func terminalScreenPresentationProjection(
         phase: GhosttyTerminalRuntimePhase,
         transportWritable: Bool,
-        commandFailureMessage: String?,
-        noticeMessage: String? = nil,
         debugStatus: String,
         registryDebugSummary: String,
         presentedSurfaceID: UUID?,
@@ -898,8 +893,6 @@ enum GhosttyTerminalPresentationProjector {
             viewport: viewportProjection,
             statusOverlay: terminalStatusOverlayProjection(
                 readiness: readiness,
-                commandFailureMessage: commandFailureMessage,
-                noticeMessage: noticeMessage,
                 switchingTo: switchingTab,
                 debugStatus: debugStatus,
                 registryDebugSummary: registryDebugSummary
@@ -907,14 +900,12 @@ enum GhosttyTerminalPresentationProjector {
         )
     }
 
-    /// A session's notice holds one message at a time, so at most one of a failure and a notice is given. A
-    /// switch to another tab under way says so over everything but a failure. A session reconnecting, from any
+    /// A switch to another tab under way says so over the session's readiness; a failed command is a toast, not a
+    /// status. A session reconnecting, from any
     /// source, that has a screen to keep (`hasPriorFrame`) says it is reconnecting instead of opening, until the
     /// new screen draws.
     static func terminalStatusOverlayProjection(
         readiness: TerminalReadinessSnapshot,
-        commandFailureMessage: String?,
-        noticeMessage: String? = nil,
         switchingTo switchingTab: String? = nil,
         debugStatus: String,
         registryDebugSummary: String,
@@ -924,8 +915,6 @@ enum GhosttyTerminalPresentationProjector {
         reconnectingStatusOverlay(
             baseTerminalStatusOverlayProjection(
                 readiness: readiness,
-                commandFailureMessage: commandFailureMessage,
-                noticeMessage: noticeMessage,
                 switchingTo: switchingTab,
                 debugStatus: debugStatus,
                 registryDebugSummary: registryDebugSummary
@@ -959,8 +948,6 @@ enum GhosttyTerminalPresentationProjector {
 
     private static func baseTerminalStatusOverlayProjection(
         readiness: TerminalReadinessSnapshot,
-        commandFailureMessage: String?,
-        noticeMessage: String?,
         switchingTo switchingTab: String?,
         debugStatus: String,
         registryDebugSummary: String
@@ -974,14 +961,8 @@ enum GhosttyTerminalPresentationProjector {
             if case .failed(let reason) = readiness.selectedPanePresentation {
                 return .failed(message: reason.message, reason: reason)
             }
-            if let commandFailureMessage {
-                return .commandFailure(commandFailureMessage)
-            }
             if let switchingTab {
                 return .switching(switchingTab)
-            }
-            if let noticeMessage {
-                return .notice(noticeMessage)
             }
             if TerminalReadinessProjector.isTerminalStatusReady(
                 readiness,
