@@ -93,3 +93,9 @@ custom_rules:
     regex: 'Toggle\([^{\n]*\{\s*\n\s*(VStack|HStack|Group)\b|Toggle\([^{\n]*\{\s*\n\s*Text\([^}]*?\n\s*Text\((?:(?!voicemuxToggleSubtitle)[^}])*\}'
     included: 'VoiceMuxApp/Sources/.*\.swift'
     severity: error
+  settings_field:
+    name: "Settings field"
+    message: "Draw a Settings or setup field with ConnectionTextInputRow (textInputRow), not a bare TextField or SecureField"
+    regex: '\b(TextField|SecureField)\('
+    included: 'VoiceMuxApp/Sources/(Setup/.*|Agent/AgentSettingsSection)\.swift'
+    severity: error

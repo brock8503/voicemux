@@ -52,7 +52,10 @@ struct AgentSettingsSection: View {
     @State private var didSave = false
     @FocusState private var focusedField: Field?
 
-    private enum Field: Hashable { case agentID, tokenEndpoint, appSecret, hostServerName }
+    private enum Field: String, Hashable {
+        case agentID = "agent-id", tokenEndpoint = "token-endpoint", appSecret = "app-secret"
+        case hostServerName = "host-server-name"
+    }
 
     private var endpoint: AgentEndpointInput { AgentEndpointInput(text: tokenEndpoint) }
 
@@ -62,15 +65,7 @@ struct AgentSettingsSection: View {
         if let actions {
             Section {
                 if let leadingRow { leadingRow }
-                labeled("Agent ID", field: .agentID) {
-                    TextField("Agent ID", text: edited($agentID), prompt: VoiceMuxAppPalette.placeholderText("Agent ID"))
-                        .focused($focusedField, equals: .agentID)
-                        .font(VoiceMuxFont.body)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityLabel("Agent ID")
-                        .accessibilityIdentifier("agent.settings.agent-id")
-                }
+                captionedField("Agent ID", placeholder: "Agent ID", field: .agentID)
 
                 Toggle(isOn: edited($isPrivate)) {
                     Text("Private agent")
@@ -82,15 +77,7 @@ struct AgentSettingsSection: View {
 
                 if isPrivate { privateAgentFields }
 
-                labeled("Host Server Name", field: .hostServerName) {
-                    TextField("mac-mini", text: edited($hostServerName), prompt: VoiceMuxAppPalette.placeholderText("mac-mini"))
-                        .focused($focusedField, equals: .hostServerName)
-                        .font(VoiceMuxFont.body)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityLabel("Host Server Name")
-                        .accessibilityIdentifier("agent.settings.host-server-name")
-                }
+                captionedField("Host Server Name", placeholder: "mac-mini", field: .hostServerName)
 
                 Toggle("Voice", isOn: edited($voiceEnabled))
                     .font(VoiceMuxFont.body)
@@ -173,51 +160,31 @@ struct AgentSettingsSection: View {
     }
 
     @ViewBuilder private var privateAgentFields: some View {
-        labeled("Token Endpoint", field: .tokenEndpoint) {
-            TextField("https://", text: edited($tokenEndpoint), prompt: VoiceMuxAppPalette.placeholderText("https://"))
-                .focused($focusedField, equals: .tokenEndpoint)
-                .font(VoiceMuxFont.body)
-                .keyboardType(.URL)
-                .textContentType(.URL)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityLabel("Token Endpoint")
-                .accessibilityIdentifier("agent.settings.token-endpoint")
-            if endpointIsInvalid {
-                Text("Use an https:// address.")
-                    .font(VoiceMuxFont.font(.footnote))
-                    .foregroundStyle(ErrorSeverity.error.text)
-                    .accessibilityIdentifier("agent.settings.token-endpoint.error")
-            }
-        }
-
-        labeled("App Secret", field: .appSecret) {
-            SecureField(
-                hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret),
-                prompt: VoiceMuxAppPalette.placeholderText(hasStoredSecret ? "Saved" : "Not set")
-            )
-                .focused($focusedField, equals: .appSecret)
-                .font(VoiceMuxFont.body)
-                .textInputAutocapitalization(.never)
-                .autocorrectionDisabled()
-                .accessibilityLabel("App Secret")
-                .accessibilityIdentifier("agent.settings.app-secret")
-        }
+        captionedField("Token Endpoint", placeholder: "https://", field: .tokenEndpoint)
+        captionedField("App Secret", placeholder: hasStoredSecret ? "Saved" : "Not set", field: .appSecret)
     }
 
-    /// A field with its name above it, so the field keeps its meaning once filled in.
-    /// A field under its caption. A tap anywhere in the row focuses the field, as in the server form, so the
-    /// target is the row and not the field's one line of text.
-    private func labeled(_ title: String, field: Field, @ViewBuilder content: () -> some View) -> some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(title)
-                .font(VoiceMuxFont.font(.footnote))
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                .accessibilityHidden(true)
-            content()
+    /// One of the Agent's fields, as every Settings field is drawn: its caption above, a clear button while it is
+    /// focused, a problem in red under it. A tap anywhere in the row focuses it.
+    private func captionedField(_ title: String, placeholder: String, field: Field) -> some View {
+        let isEndpoint = field == .tokenEndpoint
+        return ConnectionTextInputRow(
+            title: title, placeholder: placeholder, text: text(for: field), focus: $focusedField, field: field,
+            validationMessage: isEndpoint && endpointIsInvalid ? "Use an https:// address." : nil,
+            keyboardType: isEndpoint ? .URL : .default, textContentType: isEndpoint ? .URL : nil,
+            submitLabel: .done, isSecure: field == .appSecret,
+            accessibilityIdentifier: "agent.settings.\(field.rawValue)",
+            onSubmit: { focusedField = nil }
+        )
+    }
+
+    private func text(for field: Field) -> Binding<String> {
+        switch field {
+        case .agentID: edited($agentID)
+        case .tokenEndpoint: edited($tokenEndpoint)
+        case .appSecret: edited($appSecret)
+        case .hostServerName: edited($hostServerName)
         }
-        .contentShape(Rectangle())
-        .onTapGesture { focusedField = field }
     }
 
     /// A binding that also clears the "Saved" confirmation, since the field no longer matches what was saved.

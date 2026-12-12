@@ -1,8 +1,8 @@
 import SwiftUI
 
 /// A form's text field: its title over the field, a clear button while it is focused, then a problem in red or else
-/// a note. `isSecure` hides what is typed, for a password or a key. Add Server, setup's Connect a server and setup's
-/// Voice step draw their fields with it.
+/// a note. `isSecure` hides what is typed, for a password or a key. Every text field of Settings and setup draws
+/// with it (the controls audit's P12): Add Server, setup's Connect a server and Voice step, and the Agent's fields.
 struct ConnectionTextInputRow<Field: Hashable>: View {
     struct Note {
         let text: String
@@ -18,6 +18,7 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
     var textInputAutocapitalization: TextInputAutocapitalization = .never
     var autocorrectionDisabled = true
     var keyboardType: UIKeyboardType = .default
+    var textContentType: UITextContentType?
     var submitLabel: SubmitLabel = .next
     var isSecure = false
     var note: Note?
@@ -29,12 +30,15 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
             Text(title)
                 .font(VoiceMuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                // The field carries the title as its label; read here too, VoiceOver would say it twice.
+                .accessibilityHidden(true)
 
             HStack(spacing: 8) {
                 inputField(placeholder: placeholder)
                     .textInputAutocapitalization(textInputAutocapitalization)
                     .autocorrectionDisabled(autocorrectionDisabled)
                     .keyboardType(keyboardType)
+                    .textContentType(textContentType)
                     .font(VoiceMuxFont.body)
                     .multilineTextAlignment(.leading)
                     .focused(focus, equals: field)
@@ -61,6 +65,7 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
                 Text(validationMessage)
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(ErrorSeverity.error.text)
+                    .accessibilityIdentifier("\(accessibilityIdentifier).error")
             } else if let note {
                 VStack(alignment: .leading, spacing: 2) {
                     Text(note.text)
