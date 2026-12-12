@@ -165,7 +165,8 @@ extension GhosttyPaneScrollContainerView {
 #if DEBUG
     /// For UI tests (`terminal.pane.document`): the held picture's top in the pane (`heldY`, -1 with none held), the
     /// part of the pane its pixels show in (`heldShownTop`, `heldShownBottom`) and the part the held view hides the
-    /// live surface in (`heldCoverTop`, `heldCoverBottom`), in points.
+    /// live surface in (`heldCoverTop`, `heldCoverBottom`), in points, and whether the picture is a full-screen
+    /// program's screen (`heldAlternate`, 1 or 0), which shows from its top.
     var testingHeldDescription: String {
         func points(_ value: CGFloat) -> String { String(format: "%.1f", value) }
         guard attachedSurface?.redrawSettleFrame != nil else { return "heldY=-1" }
@@ -181,7 +182,9 @@ extension GhosttyPaneScrollContainerView {
         func span(_ name: String, _ rect: CGRect) -> String {
             "\(name)Top=\(points(rect.isNull ? 0 : rect.minY));\(name)Bottom=\(points(rect.isNull ? 0 : rect.maxY))"
         }
+        let rows = heldPictureRows.flatMap { $0.frame === attachedSurface?.redrawSettleFrame ? $0 : nil }
         return "heldY=\(points(picture.minY));" + span("heldShown", shown) + ";" + span("heldCover", cover)
+            + ";heldAlternate=\(rows?.isAlternateScreen == true ? 1 : 0)"
     }
 #endif
 }

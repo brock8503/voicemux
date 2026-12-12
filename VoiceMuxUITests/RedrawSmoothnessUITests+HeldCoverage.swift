@@ -6,7 +6,9 @@ extension RedrawSmoothnessUITests {
     /// whole picture, and those rows are its band one window tall at the old rise (`offsetY - surfaceY`). During the
     /// hold the picture's top sits at `heldY` in the pane; its pixels show between `shownTop` and `shownBottom`, and
     /// the held view hides the live surface between `coverTop` and `coverBottom` (the probe's `heldShown` and
-    /// `heldCover`; a build without them draws the picture top-left in a view the new surface's size).
+    /// `heldCover`; a build without them draws the picture top-left in a view the new surface's size). A full-screen
+    /// program's screen (`heldAlternate`) shows from its top: its rows are the picture's top band one window tall,
+    /// whatever the shell's band was before, and the shell's cursor isn't in it.
     struct HeldCoverage: CustomStringConvertible {
         let oldRise: Double
         let oldWindow: Double
@@ -21,12 +23,13 @@ extension RedrawSmoothnessUITests {
         let oldCursorBottom: Double?
 
         init(before: [String: Double], during: [String: Double]) {
-            oldRise = (before["offsetY"] ?? 0) - (before["surfaceY"] ?? 0)
+            let alternate = during["heldAlternate"] == 1
+            oldRise = alternate ? 0 : (before["offsetY"] ?? 0) - (before["surfaceY"] ?? 0)
             oldWindow = before["window"] ?? 0
             heldY = during["heldY"] ?? 0
             newWindow = during["window"] ?? 0
             cellHeight = during["cellHeight"] ?? 0
-            oldCursorBottom = before["cursorBottom"].flatMap { $0 >= 0 ? $0 : nil }
+            oldCursorBottom = alternate ? nil : before["cursorBottom"].flatMap { $0 >= 0 ? $0 : nil }
             let clip = heldY + min(during["surfaceHeight"] ?? 0, before["surfaceHeight"] ?? 0)
             shownTop = during["heldShownTop"] ?? heldY
             shownBottom = during["heldShownBottom"] ?? clip
