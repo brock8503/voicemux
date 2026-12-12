@@ -8,6 +8,7 @@ extension TmuxSessionController {
         queue.async { [self, received] in
             guard let client, !shuttingDown else { return }
             let applyStart = GhosttyRuntimeTrace.perfStart()
+            var stages = FeedStages()
             let data = passthroughFilter.filter(received)
             logPassthroughCuts()
             guard !data.isEmpty else { return }
@@ -17,17 +18,22 @@ extension TmuxSessionController {
             announceSwitchOutput(in: data)
             let continued = notePauses(in: data)
             scanSideChannels(in: data)
+            stages.mark(\.scanned)
             var result = feedClient(client, data)
+            stages.mark(\.fed)
             if !continued.isEmpty {
                 // After the feed: the recapture's replies, applied with the continue's, are in the terminals.
                 DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
             }
             if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingKittyRestores(to: client) }
             if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingWindowRelists(to: client) }
+            stages.mark(\.restored)
             if state == .attaching {
                 publishState(.syncing)
             }
             let outboundBytes = drainOutbound()
+            stages.mark(\.drained)
+            stages.logIfSlow(bytes: data.count)
             GhosttyRuntimeTrace.perf(
                 "tmuxFeed bytes=\(data.count) wait_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: enqueuedAt, to: applyStart)) apply_ms=\(GhosttyRuntimeTrace.elapsedMilliseconds(from: applyStart)) outbound_bytes=\(outboundBytes) result=\(result)"
             )
@@ -176,5 +182,31 @@ extension TmuxSessionController {
         }
         outboundSink(owned)
         return owned.count
+    }
+}
+
+/// Where a chunk's apply spent its time (`pump`): the scanners, Ghostty's feed, the kitty restores and relists fed
+/// after it, and the outbound drain. Logged only for an apply slower than `slow`, with durations and sizes alone.
+struct FeedStages {
+    static let slowNanos: UInt64 = 50_000_000
+    let start = GhosttyRuntimeTrace.nowNanos()
+    var scanned: UInt64 = 0
+    var fed: UInt64 = 0
+    var restored: UInt64 = 0
+    var drained: UInt64 = 0
+
+    mutating func mark(_ stage: WritableKeyPath<FeedStages, UInt64>) {
+        self[keyPath: stage] = GhosttyRuntimeTrace.nowNanos()
+    }
+
+    func logIfSlow(bytes: Int) {
+        guard drained &- start >= Self.slowNanos else { return }
+        func span(_ from: UInt64, _ end: UInt64) -> String {
+            GhosttyRuntimeTrace.elapsedMilliseconds(from: from, to: end)
+        }
+        VoiceMuxLog.debug(.terminal, "tmuxFeed.slow", [
+            "bytes": bytes, "scan_ms": span(start, scanned), "feed_ms": span(scanned, fed),
+            "restore_ms": span(fed, restored), "drain_ms": span(restored, drained), "total_ms": span(start, drained)
+        ])
     }
 }

@@ -251,6 +251,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         "pane.firstFrameNearSize",
         "prepare.requested",
         "tmuxKeys.read",
+        "tmuxFeed.slow"
     ]
     /// How many lines are kept; the oldest go first.
     static let limit = 150
