@@ -109,7 +109,10 @@ struct AgentComposerView: View {
             isFocused = true
             activationToken &+= 1
         }
-        .onDisappear { composer.stopDictationImmediately() }
+        .onDisappear {
+            composer.stopDictationImmediately()
+            GhosttyMicrophoneEarly.shared.release("drawerClosed")
+        }
         // The agent's sheet keeps the drawer's height while this has the keyboard.
         .preference(key: AgentComposerFocusKey.self, value: isFocused && isEnabled)
     }

@@ -139,6 +139,7 @@ extension GhosttySurfaceScreen {
         withAnimation(GhosttyKeyboardChromeAnimation.composerTransition) {
             composer.close()
         }
+        GhosttyMicrophoneEarly.shared.release("composerClosed")
     }
 
     private func handleComposerKeyboardResponderAttached() {

@@ -16,6 +16,13 @@ extension TerminalSettingsView {
         )
     }
 
+    var microphoneEarlyBinding: Binding<Bool> {
+        Binding(
+            get: { preparesMicrophoneEarly },
+            set: { isOn in GhosttyMicrophoneEarly.set(isOn, in: .standard) }
+        )
+    }
+
     var keyboardBackdropBinding: Binding<Bool> {
         Binding(
             get: { isKeyboardBackdropSolid },

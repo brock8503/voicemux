@@ -30,6 +30,7 @@ final class VoiceMuxLogExportTests: XCTestCase {
         System: iOS 26.3
         Device: iPhone18,3
         Locale: en_US
+        Prepare microphone early: off
         Exported: 2026-12-04T16:00:00.000Z
         """), text)
     }

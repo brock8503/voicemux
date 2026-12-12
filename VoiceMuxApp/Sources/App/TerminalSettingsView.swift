@@ -30,6 +30,8 @@ struct TerminalSettingsView: View {
     @State var detailedLoggingUntil = VoiceMuxLogSettings.shared.detailedUntil
     /// Settings' "Solid Backdrop Under Keyboard" experiment (`GhosttyKeyboardBackdropExperiment`).
     @AppStorage(GhosttyKeyboardBackdropExperiment.defaultsKey) var isKeyboardBackdropSolid = false
+    /// Settings' "Prepare microphone early" experiment (`GhosttyMicrophoneEarly`).
+    @AppStorage(GhosttyMicrophoneEarly.defaultsKey) var preparesMicrophoneEarly = false
     @Environment(\.logExportSessions) var logExportSessions
     /// The exported log file the share sheet offers, nil when it's closed.
     @State var exportedLogs: ExportedLogs?

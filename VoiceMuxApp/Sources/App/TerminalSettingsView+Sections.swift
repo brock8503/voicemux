@@ -284,6 +284,15 @@ extension TerminalSettingsView {
             }
             .tint(VoiceMuxAccent.fill)
             .accessibilityIdentifier("settings.keyboard-solid-backdrop")
+            Toggle(isOn: microphoneEarlyBinding) {
+                Text("Prepare microphone early (experimental)")
+                Text(
+                    "Gets the microphone ready while the composer is open, so dictation starts faster. Turn it off "
+                        + "if the orange microphone dot shows when you're not dictating."
+                )
+            }
+            .tint(VoiceMuxAccent.fill)
+            .accessibilityIdentifier("settings.prepare-microphone-early")
             Button("Export Logs") { exportLogs() }
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.export-logs")

@@ -96,6 +96,7 @@ enum VoiceMuxLogExport {
             "System: \(header.systemVersion)",
             "Device: \(header.deviceModel)",
             "Locale: \(header.locale)",
+            "Prepare microphone early: \(header.prepareMicrophoneEarly ? "on" : "off")",
             "Exported: \(VoiceMuxLogger.timestamp(date))",
         ].joined(separator: "\n")
         var sections: [(String, String)] = [

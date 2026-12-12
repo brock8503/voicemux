@@ -12,6 +12,7 @@ struct VoiceMuxLaunchHeader: Equatable {
     var deviceModel: String
     var locale: String
     var freeDiskBytes: Int64?
+    var prepareMicrophoneEarly = false
 
     @MainActor static var current: VoiceMuxLaunchHeader {
         let info = Bundle.main.infoDictionary
@@ -25,7 +26,8 @@ struct VoiceMuxLaunchHeader: Equatable {
             systemVersion: "\(UIDevice.current.systemName) \(UIDevice.current.systemVersion)",
             deviceModel: deviceModelIdentifier(),
             locale: Locale.current.identifier,
-            freeDiskBytes: free
+            freeDiskBytes: free,
+            prepareMicrophoneEarly: GhosttyMicrophoneEarly.isOn(in: .standard)
         )
     }
 
@@ -66,6 +68,7 @@ struct VoiceMuxLaunchHeader: Equatable {
             "device": deviceModel,
             "locale": locale,
             "free_disk_mb": freeDiskBytes.map { "\($0 / 1_000_000)" } ?? "unknown",
+            "mic_early": prepareMicrophoneEarly
         ])
     }
 }

@@ -257,7 +257,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
             ])
             step = "engine.input"
 
-            let engine = AVAudioEngine()
+            let engine = GhosttyMicrophoneEarly.shared.takePrepared()?.engine ?? AVAudioEngine()
             let inputNode = engine.inputNode
             let format = inputNode.outputFormat(forBus: 0)
             guard format.sampleRate > 0, format.channelCount > 0 else {
