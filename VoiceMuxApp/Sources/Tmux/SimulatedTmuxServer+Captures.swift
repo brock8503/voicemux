@@ -5,8 +5,8 @@ import Foundation
 extension SimulatedTmuxServer {
     /// A pane that printed `scrollbackLines` lines, each with CR LF, has the last `rows - 1` on screen above the
     /// empty line the cursor waits on; the rest are its history. `-S -<n> -E -1` reads the last n history lines (`-S -`
-    /// all of them), `-a` the alternate screen's saved one (none), `-P` pending output (none), and a plain
-    /// capture the screen.
+    /// all of them), `-S -<n>` alone those and then the screen, `-a` the alternate screen's saved one (none), `-P`
+    /// pending output (none), and a plain capture the screen.
     func capture(_ words: [String]) -> String {
         guard let pane = target(words, "%") else { return "" }
         let screenRows = rows
@@ -16,13 +16,13 @@ extension SimulatedTmuxServer {
         let onScreen = Array(lines.suffix(screenRows - cursorRow)) + (cursorRow == 1 ? [""] : [])
         let history = Array(lines.dropLast(screenRows - cursorRow))
         if words.contains("-a") || words.contains("-P") { return "" }
-        guard words.contains("-E") else { return onScreen.map { $0 + "\n" }.joined() }
         var shown = isHistoryShort ? Array(history.suffix(Self.lateHistoryTail)) : history
-        if let start = words.firstIndex(of: "-S"), start + 1 < words.count,
-           let limit = Int(words[start + 1].dropFirst()), words[start + 1] != "-" {
+        guard let start = words.firstIndex(of: "-S") else { return onScreen.map { $0 + "\n" }.joined() }
+        if start + 1 < words.count, let limit = Int(words[start + 1].dropFirst()), words[start + 1] != "-" {
             shown = Array(shown.suffix(limit))
         }
-        return shown.map { $0 + "\n" }.joined()
+        // With no `-E` the capture runs on to the screen's end, as `read_pane` asks for.
+        return (words.contains("-E") ? shown : shown + onScreen).map { $0 + "\n" }.joined()
     }
 
     /// The ruler program's screen as it last drew it, at the width it drew at, above the row its cursor waits on; it
