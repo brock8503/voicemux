@@ -11,9 +11,8 @@ import Foundation
 ///
 /// MCP calls the agent's host server holds for approval come as `.mcpApprovalRequested`. The session adds an
 /// awaiting record under `AgentMCP.recordID` of the call id, hands `mcpApprovalHandler` the request for it, and
-/// answers it through `answerMCPApproval`; `resolvePendingTool` never answers one. Nothing pauses these
-/// events in the background: a voice conversation, which keeps going there, queues an MCP approval as it
-/// arrives and its card is up on return; a text one ends on background (`VoiceMuxRootModel`), cancelling it.
+/// answers it through `answerMCPApproval`; `resolvePendingTool` never answers one. Going to the background ends
+/// a conversation, voice or text (`VoiceMuxRootModel`), which cancels an approval still waiting.
 @MainActor final class AgentSession: ObservableObject {
     @Published private(set) var phase: AgentPhase = .idle {
         didSet {
@@ -122,6 +121,8 @@ import Foundation
     /// Waits out `connectTimeout`; separate from `sleep` so tests can time out a connection on their own.
     private let connectTimeoutSleep: @MainActor (Duration) async -> Void
     private var hideTask: Task<Void, Never>?
+    /// The conversation `endForBackground` ended, until the app is back (`showEndLineAfterBackground`).
+    private var endedForBackground: Int?
     private var connectWatchdog: Task<Void, Never>?
     /// What the new conversation is told of the text one it carries on, once it is live; nil when nothing.
     private var carriedContext: String?
@@ -314,6 +315,23 @@ import Foundation
         phase = .ended(reason: reason)
         mode = nil
         await teardownTransport()
+    }
+
+    /// Ends the conversation as its red X does, for the app going to the background: a full-screen one goes back to
+    /// the dock, whose end line says it ended. Set first, as `end` bumps `conversation` before its teardown.
+    func endForBackground() async {
+        endedForBackground = conversation + 1
+        if presentation != .hidden { presentation = .docked }
+        await end()
+    }
+
+    /// Back from the background: the end line of the conversation it ended shows for its while again, as its timer
+    /// ran out while the app was away. Nothing once another conversation has started.
+    func showEndLineAfterBackground() {
+        guard let ended = endedForBackground else { return }
+        endedForBackground = nil
+        guard ended == conversation, case .ended = phase else { return }
+        if presentation == .docked { hideAfterEnding() } else { presentation = .docked }
     }
 
     func toggleMic() async {

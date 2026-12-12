@@ -129,8 +129,8 @@ extension VoiceMuxRootModel {
                 updateActiveSessions { $0[index].allowForegroundReconnect() }
             }
             cancelAllSessionRefreshes()
-            endTextAgentConversation(reason: "App went to the background")
-            // The audio background mode keeps the app running for voice, so dictation would keep recording.
+            endAgentConversationForBackground()
+            // The audio background mode keeps the app running, so dictation would keep recording.
             Task { [composer] in await composer.finishDictation() }
         }
         // A connection can die silently while the app is suspended (the network changed, a router dropped it), and
@@ -143,6 +143,7 @@ extension VoiceMuxRootModel {
         }
         // Going to the background cancels discovery, leaving a server's first check undone; it resumes on return.
         if phase == .active {
+            agent.showEndLineAfterBackground()
             for server in library.servers where sessionDiscovery(for: server.id).hasIdleBackend {
                 refreshSessions(for: server.id)
             }

@@ -4,12 +4,16 @@ import SwiftUI
 
 // What the agent and the composer's draft follow: the shown terminal and its focused pane.
 extension VoiceMuxRootModel {
-    /// A voice conversation keeps going in the background; a text one ends and hides at once, so the dock
-    /// does not flash its end line when the app comes back.
-    func endTextAgentConversation(reason: String) {
-        guard agent.mode == .text, agent.phase == .live || agent.phase == .connecting else { return }
+    /// Going to the background (a locked screen too) ends the conversation. A voice one ends as its red X ends it,
+    /// so its end line is there on return; a text one also hides at once, so the dock doesn't flash its end line.
+    func endAgentConversationForBackground() {
+        guard agent.phase == .live || agent.phase == .connecting else { return }
+        guard agent.mode == .text else {
+            Task { [agent] in await agent.endForBackground() }
+            return
+        }
         agent.presentation = .hidden
-        Task { [agent] in await agent.end(reason: reason) }
+        Task { [agent] in await agent.end(reason: "App went to the background") }
     }
 
     /// Recomputes `agentContext` from what the root shows and tells a live conversation what changed.
