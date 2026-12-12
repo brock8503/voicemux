@@ -86,13 +86,13 @@ final class TmuxScreenModel: ObservableObject {
     }
     /// Whether this server can run the prompt hook (tmux 3.2 or later), once tmux has said.
     var onShellHistoryHookSupport: ((Bool) -> Void)?
-    private var shellHistoryTopologyObservation: AnyCancellable?
-    private var shellHistoryServerObservation: AnyCancellable?
-    private let subscriptionRouter = TmuxSubscriptionRouter()
+    var shellHistoryTopologyObservation: AnyCancellable?
+    var shellHistoryServerObservation: AnyCancellable?
+    let subscriptionRouter = TmuxSubscriptionRouter()
     var appLifecyclePhase: GhosttyAppLifecyclePhase = .active
     /// Called when the focused pane's app changes, by a focus move or the pane's own command, so the toolbar redraws.
     var onFocusedPaneAppChange: (@MainActor () -> Void)?
-    private var focusedAppObservation: AnyCancellable?
+    var focusedAppObservation: AnyCancellable?
     var lastFocusedPaneApp: String?
     /// The server's "Use this server's tmux config" switch; off, the config monitor doesn't run.
     var usesTmuxConfig = true
@@ -174,163 +174,22 @@ final class TmuxScreenModel: ObservableObject {
             fields: ["elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: runtimeInitStart)]
         )
 
-        let transport = transportFactory(target)
-        let session = TmuxTerminalSession(
-            app: runtime.appHandle,
-            transport: transport,
-            baseSurfaceConfig: { [runtime] in
-                runtime.makeTmuxBaseSurfaceConfig()
-            },
-            paneViewTheme: { [weak self, target] in
-                self?.currentTerminalSettings.theme ?? target.terminalSettings.theme
-            },
-            tmuxPath: target.server.tmuxExecutablePath,
-            zoomOwner: TmuxZoomOwner(serverID: target.server.id),
-            kittyImageSource: kittyImageSource,
-            kittyImageKeeping: TmuxSessionController.KittyImageKeeping(
-                cache: .shared, serverID: target.server.id, host: "\(target.server.host):\(target.server.port)"
-            )
+        let session = makeSession(
+            runtime: runtime, transport: transportFactory(target), kittyImageSource: kittyImageSource
         )
         self.session = session
         // The focused pane holds its frame over the reprint from the send, not from tmux's layout change after it.
         onClientSizeSent = { [weak session] size in session?.noteClientSizeSent(size) }
-        terminalScreenAdapter.activate(
-            session: session,
-            zoomMultipaneWindowsByDefault: currentTerminalSettings.zoomMultipaneWindowsByDefault,
-            predictsTyping: currentTerminalSettings.predictsTyping,
-            initialViewportHandler: { [weak self] size, scale, claimActiveViewport in
-                self?.prepareInitialViewport(
-                    size: size,
-                    scale: scale,
-                    claimActiveViewport: claimActiveViewport
-                )
-            },
-            viewportStabilityHandler: { [weak self] stable in
-                self?.setViewportStability(stable)
-            },
-            bottomCoverHandler: { [weak self] points in
-                self?.noteBottomCover(points)
-            }
-        )
+        activateScreenAdapter(session)
 
         if let size = initialClientSize {
             initialViewport = TmuxControlViewport(clientSize: size)
         }
 
-        // Announced before it lands, so the value is read on the next turn.
-        focusedAppObservation = terminalScreenAdapter.$paneApps
-            .combineLatest(session.$topology)
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] _ in self?.announceFocusedPaneAppIfChanged() }
-        paneAppMonitor.run = { [weak session] command in
-            guard let controller = session?.controller else { throw CancellationError() }
-            return try await controller.run(command)
-        }
-        paneAppMonitor.onChange = { [weak self] in self?.terminalScreenAdapter.refreshPaneTitles() }
-        paneAppMonitor.onFocusedApp = { [weak self] paneID, app in
-            self?.terminalScreenAdapter.applyPolledApp(app, to: paneID)
-        }
-        paneAppMonitor.focusedPaneID = { [weak self] in self?.focusedPaneID }
-        subscriptionRouter.register(TmuxConfigMonitor.subscriptionName) { [weak self] value in
-            self?.configMonitor?.subscriptionChanged(name: TmuxConfigMonitor.subscriptionName, value: value)
-        }
-        subscriptionRouter.register(TmuxPaneAppMonitor.subscriptionName) { [weak self] value in
-            self?.paneAppMonitor.subscriptionChanged(name: TmuxPaneAppMonitor.subscriptionName, value: value)
-        }
-        shellHistoryMonitor.run = { [weak session] command in
-            guard let controller = session?.controller else { throw CancellationError() }
-            return try await controller.run(command)
-        }
-        clientAnnouncer.run = { [weak session] command in
-            guard let controller = session?.controller else { throw CancellationError() }
-            return try await controller.run(command)
-        }
-        alternateScreenMonitor.run = { [weak session] command in
-            guard let controller = session?.controller else { throw CancellationError() }
-            return try await controller.run(command)
-        }
-        // A full-screen program in the active pane gets the rows above the toolbar, and above the keyboard while it
-        // is up, and leaving it the shell's rows, through the settling wait as any new size.
-        alternateScreenMonitor.onChange = { [weak self] in self?.noteActivePaneAlternateScreen() }
-        // Every full-screen program, the tall screen on or off, is shown from its top with no slide.
-        alternateScreenMonitor.onPanesChange = { [weak self] in
-            guard let self else { return }
-            self.terminalScreenAdapter.setAlternatePanes(self.alternateScreenMonitor.alternatePaneIDs)
-            self.noteActivePaneAlternateScreen()
-        }
-        // A clear on a full-screen program's screen is its repaint, not a reprint to hold the frame over.
-        alternateScreenMonitor.onAnswer = { [weak self] flags in
-            self?.session?.controller?.seedClearScannerAlternateScreens(flags)
-        }
-        session.onPanePaused = { [weak self] _ in self?.alternateScreenMonitor.panePaused() }
-        alternateScreenObservation = session.$topology
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] topology in
-                guard let self else { return }
-                // The split first, so a size the monitor resubmits for a change of screen has it too; when both
-                // change, the second resubmit asks for the same size, and the settling wait sends it once.
-                if self.tallScreenEnabled { self.updateShownWindowSplit(topology) }
-                self.alternateScreenMonitor.update(topology: topology)
-                // Another pane made active in a split can be the one on its alternate screen, or not.
-                self.noteActivePaneAlternateScreen()
-            }
-        // The top chrome moves tmux's first row with no new viewport size: a full-screen program's rows follow it.
-        topChromeObservation = NotificationCenter.default.publisher(for: TerminalTopOverscan.didChange)
-            .sink { [weak self] _ in
-                MainActor.assumeIsolated {
-                    guard let self, self.alternateScreenMonitor.isActivePaneOnAlternateScreen else { return }
-                    self.resubmitClientSize()
-                }
-            }
-        session.onPaneScrollRouteChange = { [weak self] paneID, route in
-            self?.alternateScreenMonitor.noteRoute(route, of: paneID)
-        }
-        shellHistoryMonitor.onBump = { [weak self] pane, value in self?.onShellHistoryBump?(pane, value) }
-        shellHistoryMonitor.onHookSupport = { [weak self] supported in self?.onShellHistoryHookSupport?(supported) }
-        shellHistoryTopologyObservation = session.$topology
-            .compactMap { $0.map { Set($0.panes.map(\.id)) } }
-            .removeDuplicates()
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] panes in self?.onShellHistoryPanes?(panes) }
-        shellHistoryServerObservation = session.$serverIdentity
-            .compactMap { $0 }
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self] server in self?.onShellHistoryServer?(server) }
-        subscriptionRouter.register(TmuxShellHistoryMonitor.subscriptionName) { [weak self] value in
-            self?.shellHistoryMonitor.subscriptionChanged(name: TmuxShellHistoryMonitor.subscriptionName, value: value)
-        }
-        session.onEnterSent = { [weak self] pane in self?.onEnterSent?(pane) }
-        session.onSessionsChanged = { [weak self] in self?.onSessionsChanged?() }
-        session.onSubscriptionChanged = { [weak self] name, value in
-            self?.subscriptionRouter.route(name: name, value: value)
-        }
-
-        stateObservation = session.$state
-            .removeDuplicates()
-            .sink { [weak self] state in
-                self?.handleSessionState(state)
-            }
-
-        // Use the screen's selected pane (including pending pane selection).
-        // Observe after Published's willSet so domain and UI read the same
-        // current topology, attachment, renderer availability, and frame.
-        presentationObservation = terminalScreenAdapter.objectWillChange
-            .receive(on: DispatchQueue.main)
-            .sink { [weak self, weak session] in
-                guard let self, !self.stopped, session?.state == .ready else { return }
-                self.report(TerminalReadinessProjector.runtimeState(
-                    self.terminalScreenAdapter.terminalScreenPresentationProjection.readiness
-                ), source: .readiness)
-            }
-
-        // A failed connect can leave the state unchanged (.detached(nil)
-        // before and after), which the deduplicated state stream drops;
-        // the failure itself is the report-worthy signal.
-        transportFailureObservation = session.$transportFailure
-            .compactMap { $0 }
-            .sink { [weak self] failure in
-                self?.report(.disconnected(failure))
-            }
+        wirePaneMonitors(session)
+        wireAlternateScreen(session)
+        wireShellHistory(session)
+        observeSession(session)
 
         GhosttyRuntimeTrace.flowEventIfActive(flow, event: "model.session.created")
         if let initialViewport {
