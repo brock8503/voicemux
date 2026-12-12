@@ -131,8 +131,33 @@ enum SSHPrivateKeyInspector {
             throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
         }
 
+        try validatePrivateKeyBlock(
+            privateKeyBlock,
+            cipherName: cipherName,
+            kdfIsNone: kdfName == "none" && kdfOptions.isEmpty,
+            keyType: keyType,
+            publicKeyBlob: publicKeyBlob
+        )
+
+        return SSHPrivateKeyInspection(
+            keyType: keyType,
+            publicFingerprint: fingerprint(of: publicKeyBlob),
+            publicKeyLine: "\(rawKeyType) \(publicKeyBlob.base64EncodedString())",
+            normalizedPEM: normalizedPEM,
+            isEncrypted: cipherName != "none"
+        )
+    }
+
+    /// Checks the private key block: in full when it isn't encrypted, and only that it's there when it is.
+    private static func validatePrivateKeyBlock(
+        _ privateKeyBlock: Data,
+        cipherName: String,
+        kdfIsNone: Bool,
+        keyType: SSHPrivateKeyType,
+        publicKeyBlob: Data
+    ) throws {
         if cipherName == "none" {
-            guard kdfName == "none", kdfOptions.isEmpty else {
+            guard kdfIsNone else {
                 throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
             }
             try validateUnencryptedPrivateKeyBlock(
@@ -145,14 +170,6 @@ enum SSHPrivateKeyInspector {
                 throw SSHPrivateKeyInspectionError.invalidOpenSSHPrivateKey
             }
         }
-
-        return SSHPrivateKeyInspection(
-            keyType: keyType,
-            publicFingerprint: fingerprint(of: publicKeyBlob),
-            publicKeyLine: "\(rawKeyType) \(publicKeyBlob.base64EncodedString())",
-            normalizedPEM: normalizedPEM,
-            isEncrypted: cipherName != "none"
-        )
     }
 
     /// An ECDSA P-256 public key in X9.63 form, as the Secure Enclave makes one, with its private part held
