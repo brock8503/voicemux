@@ -20,14 +20,70 @@ struct AgentDrawerView: View {
     @Environment(\.agentActivityJump) private var jump
     @Environment(\.agentSetUp) private var setUp
 
-    /// The orb at the top trailing corner, then the content. A swipe down or the grabber docks it; VoiceOver's
-    /// escape gesture does too. The orb sits in a plain row rather than a navigation bar: a toolbar on the
-    /// medium detent's glass draws its items translucent, which washed the orb's bars out.
+    /// The orb at the top trailing corner, floating over the transcript, which scrolls up under it; then the
+    /// composer. A swipe down or the grabber docks it; VoiceOver's escape gesture does too. The orb sits in a plain
+    /// row rather than a navigation bar: a toolbar on the medium detent's glass draws its items translucent, which
+    /// washed the orb's bars out.
     var body: some View {
         drawerContent
     }
 
     private var drawerContent: some View {
+        AgentDrawerFloatingTopBar {
+            topBar
+        } content: { topMargin in
+            VStack(spacing: 6) {
+                AgentTranscriptView(session: session, approvalCard: approvalCard)
+                    .contentMargins(.top, topMargin, for: .scrollContent)
+                // Why the conversation couldn't start or stopped, above the draft that waits for it. With no agent set
+                // up, the banner at the top says so; this line never repeats it.
+                if let status = shownStatus {
+                    Text(status)
+                        .font(VoiceMuxFont.font(.footnote))
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                        .multilineTextAlignment(.center)
+                        .frame(maxWidth: .infinity)
+                        .padding(.horizontal, 16)
+                        .accessibilityIdentifier("agent.drawer.status")
+                        .transition(Self.lineTransition)
+                }
+                AgentComposerView(
+                    text: $session.composerDraft,
+                    focusRequest: $session.composerFocusRequested,
+                    isDictationBlocked: session.mode == .voice,
+                    onBlockedSend: setUp == nil ? nil : { _ in
+                        // Nothing to send to: the draft stays as it is, and the banner points itself out.
+                        pointAtBanner()
+                        if let note = Self.missingAgentNote { AccessibilityNotification.Announcement(note).post() }
+                    }
+                ) { text, dictated in
+                    Task { await session.sendStartingConversation(text, dictated: dictated) }
+                }
+            }
+        }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .animation(Self.lineAnimation, value: offscreenActivity?.id)
+        .accessibilityElement(children: .contain)
+        .accessibilityIdentifier("agent.drawer")
+        .accessibilityAction(.escape) { session.presentation = .docked }
+        // While the drawer is up, VoiceOver reads each of the agent's replies out once it is final; what was
+        // said before the drawer came up isn't read again.
+        .onAppear { announcedMessageIDs = AgentDrawerAnnouncements.finalMessageIDs(in: session.transcript) }
+        .onDisappear { pointTask?.cancel() }
+        .onChange(of: setUp == nil) { _, configured in
+            if configured { sendPointedAtBanner = false }
+        }
+        .animation(Self.lineAnimation, value: shownStatus)
+        .onChange(of: session.transcript) { _, transcript in
+            for message in AgentDrawerAnnouncements.newFinalMessages(in: transcript, announced: announcedMessageIDs) {
+                announcedMessageIDs.insert(message.id)
+                AccessibilityNotification.Announcement(message.text).post()
+            }
+        }
+    }
+
+    /// The orb's row, then the lines over the transcript, floating over its top (`AgentDrawerFloatingTopBar`).
+    private var topBar: some View {
         VStack(spacing: 6) {
             AgentDrawerOrbRow(session: session) { voiceButton }
                 .padding(.top, Self.orbRowTopPadding)
@@ -62,50 +118,6 @@ struct AgentDrawerView: View {
             }
             if let audio = startVoice?.audio {
                 AgentMicrophoneDeniedBanner(audio: audio)
-            }
-            AgentTranscriptView(session: session, approvalCard: approvalCard)
-            // Why the conversation couldn't start or stopped, above the draft that waits for it. With no agent set
-            // up, the banner at the top says so; this line never repeats it.
-            if let status = shownStatus {
-                Text(status)
-                    .font(VoiceMuxFont.font(.footnote))
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .multilineTextAlignment(.center)
-                    .frame(maxWidth: .infinity)
-                    .padding(.horizontal, 16)
-                    .accessibilityIdentifier("agent.drawer.status")
-                    .transition(Self.lineTransition)
-            }
-            AgentComposerView(
-                text: $session.composerDraft,
-                focusRequest: $session.composerFocusRequested,
-                isDictationBlocked: session.mode == .voice,
-                onBlockedSend: setUp == nil ? nil : { _ in
-                    // Nothing to send to: the draft stays as it is, and the banner points itself out.
-                    pointAtBanner()
-                    if let note = Self.missingAgentNote { AccessibilityNotification.Announcement(note).post() }
-                }
-            ) { text, dictated in
-                Task { await session.sendStartingConversation(text, dictated: dictated) }
-            }
-        }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .animation(Self.lineAnimation, value: offscreenActivity?.id)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("agent.drawer")
-        .accessibilityAction(.escape) { session.presentation = .docked }
-        // While the drawer is up, VoiceOver reads each of the agent's replies out once it is final; what was
-        // said before the drawer came up isn't read again.
-        .onAppear { announcedMessageIDs = AgentDrawerAnnouncements.finalMessageIDs(in: session.transcript) }
-        .onDisappear { pointTask?.cancel() }
-        .onChange(of: setUp == nil) { _, configured in
-            if configured { sendPointedAtBanner = false }
-        }
-        .animation(Self.lineAnimation, value: shownStatus)
-        .onChange(of: session.transcript) { _, transcript in
-            for message in AgentDrawerAnnouncements.newFinalMessages(in: transcript, announced: announcedMessageIDs) {
-                announcedMessageIDs.insert(message.id)
-                AccessibilityNotification.Announcement(message.text).post()
             }
         }
     }
@@ -203,92 +215,6 @@ extension EnvironmentValues {
     var agentSetUp: AgentSetUpAction? {
         get { self[AgentSetUpKey.self] }
         set { self[AgentSetUpKey.self] = newValue }
-    }
-}
-
-/// Says no agent is set up, with the way to set one up, at the top of the drawer.
-private struct AgentSetUpHint: View {
-    let action: AgentSetUpAction
-    /// A Send was just tried with no agent: the banner shows its text and border in the accent, and says so.
-    let isPointedAt: Bool
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-
-    var body: some View {
-        HStack(spacing: 8) {
-            Text("Set up the agent to talk or type to it.")
-                .font(VoiceMuxFont.font(.caption))
-                .foregroundStyle(isPointedAt ? VoiceMuxAccent.fill : Color.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-            Button("Agent Settings") { action.open() }
-                .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .tint(VoiceMuxAccent.fill)
-                .frame(minHeight: 44)
-                .accessibilityValue(isPointedAt ? "Send needs the agent set up" : "")
-                .accessibilityIdentifier("agent.setup.open")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 2)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
-        .overlay(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(VoiceMuxAccent.fill, lineWidth: 2)
-                .opacity(isPointedAt ? 1 : 0)
-        )
-        .offset(x: isPointedAt && !reduceMotion ? 4 : 0)
-        .animation(
-            reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.18, dampingFraction: 0.25),
-            value: isPointedAt
-        )
-        .padding(.horizontal, 12)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("agent.setup")
-    }
-}
-
-/// Says the microphone is off limits after voice mode couldn't start, with the way to allow it. The text
-/// conversation it fell back to carries on below.
-private struct AgentMicrophoneDeniedBanner: View {
-    @ObservedObject var audio: AgentAudioCoordinator
-    @Environment(\.openURL) private var openURL
-
-    var body: some View {
-        VStack(spacing: 0) {
-            if isShown { banner.transition(AgentDrawerView.lineTransition) }
-        }
-        .animation(AgentDrawerView.lineAnimation, value: isShown)
-    }
-
-    private var isShown: Bool { audio.banner == AgentAudioCoordinator.microphoneDeniedBanner }
-
-    private var banner: some View {
-        HStack(spacing: 8) {
-            Text(AgentAudioCoordinator.microphoneDeniedBanner)
-                .font(VoiceMuxFont.font(.caption))
-                .foregroundStyle(.primary)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .accessibilityIdentifier("agent.audio.banner")
-            Button("Open Settings") {
-                if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
-            }
-            .font(VoiceMuxFont.font(.caption, weight: .semibold))
-            .accessibilityIdentifier("agent.audio.banner.settings")
-            Button {
-                audio.dismissBanner()
-            } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 12, weight: .semibold))
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .frame(width: 28, height: 28)
-                    .contentShape(Rectangle())
-            }
-            .buttonStyle(.plain)
-            .accessibilityLabel("Dismiss")
-            .accessibilityIdentifier("agent.audio.banner.dismiss")
-        }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 6)
-        .background(RoundedRectangle(cornerRadius: 10, style: .continuous).fill(VoiceMuxAppPalette.rowSurface))
-        .padding(.horizontal, 12)
     }
 }
 
