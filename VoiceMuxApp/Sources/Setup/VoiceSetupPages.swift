@@ -10,6 +10,8 @@ import SwiftUI
     /// Most agents are public, and a private one needs a server of the user's own, so the switch says when it applies.
     static let privateAgentNote = "Only for an agent with authentication on in ElevenLabs: its Security tab, "
         + "“Enable authentication”. Needs a token server you host; most people leave this off."
+    /// How to make the agent: any will do, as long as it stays public, so it needs no token server.
+    static let createAgentNote = "Any name and voice. Leave Security › authentication off."
     static let tokenEndpointNote = "Your server's https address. VoiceMux sends it the agent ID and gets back a "
         + "short-lived conversation token."
 
@@ -83,6 +85,8 @@ private struct VoiceChecklistPage: View {
                 VoiceSetupLink("Open Your Agents", VoiceSetupPages.agentsURL, id: "agents")
             } header: {
                 VoiceStepHeader(number: 2, title: "Create an agent, then copy its ID", done: step.isRowDone(2))
+            } footer: {
+                VoiceSetupNote(VoiceSetupPages.createAgentNote)
             }
             .homeListRowSurface()
             VoiceAgentIDSection(
@@ -117,7 +121,7 @@ private struct VoiceAgentPage: View {
             } header: {
                 VoiceStepHeader(number: 2, title: "Create an agent", done: step.isRowDone(2))
             } footer: {
-                VoiceSetupNote("Give it any name. You'll copy its ID next.")
+                VoiceSetupNote(VoiceSetupPages.createAgentNote + " You'll copy its ID next.")
             }
             .homeListRowSurface()
         }
