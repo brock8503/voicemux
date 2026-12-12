@@ -167,7 +167,8 @@ private struct VoiceToolsPage: View {
 
 // MARK: Sections
 
-/// The Agent ID, and a private agent's token endpoint and app secret behind a switch.
+/// The Agent ID, and a private agent's token endpoint and app secret behind a switch, which is folded away under a
+/// row of its own: most agents are public. It starts unfolded when the switch is already on.
 private struct VoiceAgentIDSection<Header: View>: View {
     @Bindable var step: VoiceSetupStep
     let focus: FocusState<VoiceField?>.Binding
@@ -175,6 +176,9 @@ private struct VoiceAgentIDSection<Header: View>: View {
     var note: String?
     /// On the checklist, Return moves on to the API key field.
     var returnGoesToKey = false
+    @State private var showsPrivateRow: Bool?
+
+    private var isPrivateRowOpen: Bool { showsPrivateRow ?? step.showsPrivateAgent }
 
     var body: some View {
         Section {
@@ -185,29 +189,11 @@ private struct VoiceAgentIDSection<Header: View>: View {
                 accessibilityIdentifier: "setup.voice.agentID",
                 onSubmit: { if returnGoesToKey { focus.wrappedValue = .apiKey } }
             )
-            Toggle(isOn: $step.showsPrivateAgent) {
-                Text("Private agent")
-                Text(VoiceSetupPages.privateAgentNote).font(VoiceMuxFont.footnote)
+            VoicePrivateAgentFold(isOpen: isPrivateRowOpen) {
+                withAnimation { showsPrivateRow = !isPrivateRowOpen }
             }
-            .font(VoiceMuxFont.body)
-            .tint(VoiceMuxAccent.fill)
-            .accessibilityIdentifier("setup.voice.private")
-            if step.showsPrivateAgent {
-                ConnectionTextInputRow(
-                    title: "Token Endpoint", placeholder: "https://", text: $step.tokenEndpointText, focus: focus,
-                    field: .tokenEndpoint,
-                    validationMessage: step.endpoint == .invalid
-                        ? "The token endpoint must be an https address." : nil,
-                    keyboardType: .URL,
-                    note: step.endpoint == .invalid ? nil : .init(text: VoiceSetupPages.tokenEndpointNote),
-                    accessibilityIdentifier: "setup.voice.tokenEndpoint",
-                    onSubmit: { focus.wrappedValue = .appSecret }
-                )
-                ConnectionTextInputRow(
-                    title: "App Secret", placeholder: "App secret, if it has one", text: $step.appSecretText,
-                    focus: focus, field: .appSecret, validationMessage: nil, submitLabel: .done, isSecure: true,
-                    accessibilityIdentifier: "setup.voice.appSecret", onSubmit: {}
-                )
+            if isPrivateRowOpen {
+                privateAgentRows
             }
         } header: {
             header
@@ -219,5 +205,32 @@ private struct VoiceAgentIDSection<Header: View>: View {
             }
         }
         .homeListRowSurface()
+    }
+
+    @ViewBuilder private var privateAgentRows: some View {
+        Toggle(isOn: $step.showsPrivateAgent) {
+            Text("Private agent")
+            Text(VoiceSetupPages.privateAgentNote).font(VoiceMuxFont.footnote)
+        }
+        .font(VoiceMuxFont.body)
+        .tint(VoiceMuxAccent.fill)
+        .accessibilityIdentifier("setup.voice.private")
+        if step.showsPrivateAgent {
+            ConnectionTextInputRow(
+                title: "Token Endpoint", placeholder: "https://", text: $step.tokenEndpointText, focus: focus,
+                field: .tokenEndpoint,
+                validationMessage: step.endpoint == .invalid
+                    ? "The token endpoint must be an https address." : nil,
+                keyboardType: .URL,
+                note: step.endpoint == .invalid ? nil : .init(text: VoiceSetupPages.tokenEndpointNote),
+                accessibilityIdentifier: "setup.voice.tokenEndpoint",
+                onSubmit: { focus.wrappedValue = .appSecret }
+            )
+            ConnectionTextInputRow(
+                title: "App Secret", placeholder: "App secret, if it has one", text: $step.appSecretText,
+                focus: focus, field: .appSecret, validationMessage: nil, submitLabel: .done, isSecure: true,
+                accessibilityIdentifier: "setup.voice.appSecret", onSubmit: {}
+            )
+        }
     }
 }

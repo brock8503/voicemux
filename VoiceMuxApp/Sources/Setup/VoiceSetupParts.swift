@@ -194,3 +194,27 @@ extension View {
         modifier(VoiceSetupLifecycle(step: step))
     }
 }
+
+/// The row that unfolds a private agent's switch and fields: most agents are public, so they start folded away.
+struct VoicePrivateAgentFold: View {
+    let isOpen: Bool
+    let toggle: () -> Void
+
+    var body: some View {
+        Button(action: toggle) {
+            HStack {
+                Text("Private agent (advanced)")
+                    .font(VoiceMuxFont.body)
+                Spacer(minLength: 8)
+                Image(systemName: "chevron.right")
+                    .font(VoiceMuxFont.font(.footnote, weight: .semibold))
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                    .rotationEffect(.degrees(isOpen ? 90 : 0))
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityValue(isOpen ? "Shown" : "Hidden")
+        .accessibilityIdentifier("setup.voice.private.more")
+    }
+}

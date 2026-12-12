@@ -187,4 +187,18 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         assertRow(3, "todo")
         XCTAssertFalse(app.buttons["setup.primary"].isEnabled)
     }
+
+    /// The Private agent switch and its fields start folded away under a row of their own, and the row unfolds them.
+    func testPrivateAgentStartsFoldedAway() {
+        launch(["VOICEMUX_UI_TEST_SETUP_START": "voice"])
+        XCTAssertTrue(element("setup.page.voice.checklist").waitForExistence(timeout: 10))
+        let fold = app.buttons["setup.voice.private.more"]
+        reveal(fold)
+        XCTAssertEqual(fold.value as? String, "Hidden")
+        XCTAssertFalse(app.switches["setup.voice.private"].exists, "the Private agent switch shows before unfolding")
+        fold.tap()
+        XCTAssertTrue(fold.waitForValue("Shown", timeout: 3))
+        XCTAssertTrue(app.switches["setup.voice.private"].waitForExistence(timeout: 3))
+        XCTAssertFalse(app.textFields["setup.voice.tokenEndpoint"].exists, "the endpoint shows with the switch off")
+    }
 }
