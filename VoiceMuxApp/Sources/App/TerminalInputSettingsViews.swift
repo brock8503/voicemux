@@ -219,12 +219,7 @@ private struct TmuxInputItemRow: View {
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
             Spacer(minLength: 0)
-            Text("tmux")
-                .font(VoiceMuxFont.font(.caption2, weight: .bold))
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                .padding(.horizontal, 6)
-                .padding(.vertical, 2)
-                .overlay(Capsule().stroke(VoiceMuxAppPalette.sectionHeader.opacity(0.5), lineWidth: 1))
+            VoiceMuxBadge("tmux")
         }
         .accessibilityElement(children: .combine)
     }

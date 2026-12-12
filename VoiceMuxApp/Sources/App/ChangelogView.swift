@@ -114,12 +114,7 @@ private struct ChangelogBuildHeader: View {
                 .font(VoiceMuxFont.font(.subheadline, weight: .semibold))
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             if isRunning {
-                Text("This build")
-                    .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                    .foregroundStyle(VoiceMuxAccent.fill)
-                    .padding(.horizontal, 8)
-                    .padding(.vertical, 2)
-                    .overlay(Capsule().strokeBorder(VoiceMuxAccent.fill, lineWidth: 1))
+                VoiceMuxBadge("This build", tone: .accent)
                     .accessibilityIdentifier("changelog.running")
             }
         }

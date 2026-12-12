@@ -54,9 +54,14 @@ enum ErrorSeverity: Sendable, ShapeStyle {
         case .warning: index = 3
         case .progress: return VoiceMuxAppPalette.sectionHeader.uiColor(for: theme)
         }
-        // Lightness alone moves, in OKLab, so a darkened yellow is still yellow rather than the text's grey.
-        var lab = OKLab(hex: theme.paletteHex(index))
-        let surfaces = Self.surfaces(of: theme)
+        return Self.legible(theme.paletteHex(index), on: Self.surfaces(of: theme), in: theme, at: minimum)
+    }
+
+    /// `hex`, darkened (light themes) or lightened (dark ones) in small steps until it reads at `minimum` on every
+    /// one of `surfaces`; the theme's foreground if no step does. Lightness alone moves, in OKLab, so a darkened
+    /// yellow is still yellow rather than the text's grey. Badges draw their tones and words through it too.
+    static func legible(_ hex: UInt32, on surfaces: [UIColor], in theme: TerminalTheme, at minimum: Double) -> UIColor {
+        var lab = OKLab(hex: hex)
         let step = theme.isLight ? -0.02 : 0.02
         for _ in 0...40 {
             let candidate = UIColor(voicemuxHex: lab.hex)

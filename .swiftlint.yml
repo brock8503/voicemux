@@ -79,3 +79,11 @@ custom_rules:
     capture_group: 1
     included: 'VoiceMuxApp/Sources/.*\.swift'
     severity: error
+  settings_badge:
+    name: "Settings badge"
+    message: "Draw a badge with VoiceMuxBadge, not a hand-built capsule"
+    regex: 'in: (Capsule\(\)|\.capsule)\)|clipShape\((Capsule\(\)|\.capsule)\)|\b(overlay|background)\b[^\n]*Capsule\([^\n]*\)\.(fill|stroke|strokeBorder)'
+    included: 'VoiceMuxApp/Sources/((App|Setup)/.*|Ghostty/ShortcutsSettingsSheet)\.swift'
+    excluded:
+      - 'App/VoiceMuxBadge\.swift'
+    severity: error

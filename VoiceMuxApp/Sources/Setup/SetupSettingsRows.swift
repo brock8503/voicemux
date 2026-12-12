@@ -52,13 +52,7 @@ struct SetupGroupRow: View {
                     .foregroundStyle(VoiceMuxAccent.fill)
                     .accessibilityHidden(true)
                 Text(title)
-                if let badge {
-                    Text(badge)
-                        .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(VoiceMuxAccent.selectedFill, in: Capsule())
-                }
+                if let badge { VoiceMuxBadge(badge, tone: .accent) }
                 Spacer(minLength: 0)
                 RowChevron()
             }

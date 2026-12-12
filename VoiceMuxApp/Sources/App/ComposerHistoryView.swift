@@ -95,17 +95,12 @@ struct ComposerHistoryView: View {
     }
 
     private func badge(_ outcome: ComposerHistoryOutcome) -> some View {
-        let color: Color = switch outcome {
-        case .sent: .green
-        case .pending: .secondary
-        case .failed, .rejected: .red
+        let tone: VoiceMuxBadge.Tone = switch outcome {
+        case .sent: .success
+        case .pending: .neutral
+        case .failed, .rejected: .failure
         }
-        return Text(Self.outcomeLabel(outcome))
-            .font(VoiceMuxFont.font(.caption2, weight: .semibold))
-            .padding(.horizontal, 6)
-            .padding(.vertical, 1)
-            .background(Capsule().fill(color.opacity(0.22)))
-            .foregroundStyle(color)
+        return VoiceMuxBadge(Self.outcomeLabel(outcome), tone: tone)
     }
 
     static func outcomeLabel(_ outcome: ComposerHistoryOutcome) -> String {

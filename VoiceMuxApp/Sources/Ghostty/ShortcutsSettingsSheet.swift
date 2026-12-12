@@ -494,10 +494,7 @@ private struct ShortcutCollectionSettingsRow: View {
             Spacer()
 
             if favoriteCount > 0 {
-                Label("\(favoriteCount)", systemImage: "star.fill")
-                    .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .labelStyle(.titleAndIcon)
+                VoiceMuxBadge("\(favoriteCount)", systemImage: "star.fill")
             }
         }
         .padding(.vertical, 3)

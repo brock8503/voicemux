@@ -37,32 +37,13 @@ struct VoiceStepHeader: View {
     var body: some View {
         HStack(spacing: 8) {
             VoiceMuxSectionHeader("\(number). \(title)")
-            if done { VoiceSetupBadge("Done") }
+            if done { VoiceMuxBadge("Done", tone: .success) }
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Step \(number): \(title)")
         .accessibilityValue(done ? "done" : "todo")
         .accessibilityAddTraits(.isHeader)
         .accessibilityIdentifier("setup.voice.row.\(rowID ?? number)")
-    }
-}
-
-/// Settings' badge: caption semibold in an accent capsule.
-struct VoiceSetupBadge: View {
-    let text: String
-
-    init(_ text: String) {
-        self.text = text
-    }
-
-    var body: some View {
-        Text(text)
-            .font(VoiceMuxFont.font(.caption, weight: .semibold))
-            .foregroundStyle(.primary)
-            .textCase(nil)
-            .padding(.horizontal, 8)
-            .padding(.vertical, 2)
-            .background(VoiceMuxAccent.selectedFill, in: Capsule())
     }
 }
 
