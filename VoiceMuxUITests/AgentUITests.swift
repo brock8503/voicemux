@@ -625,24 +625,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["agent.debug.calls"].firstMatch.exists)
     }
 
-    func testAgentSettingsFieldsExist() {
-        launchWithAgentScript("live-on-start", opensTerminal: false)
-        app.buttons["library.settings"].tap()
-        let form = app.collectionViews["settings.form"]
-        // The Agent section runs past the bottom of the screen, so each control is scrolled to in turn.
-        let controls = [
-            app.textFields["agent.settings.agent-id"],
-            app.textFields["agent.settings.token-endpoint"],
-            app.secureTextFields["agent.settings.app-secret"],
-            app.switches["agent.settings.voice"],
-            app.buttons["agent.settings.save"],
-        ]
-        for control in controls {
-            for _ in 0..<6 where !control.exists || !control.isHittable { form.swipeUp() }
-            XCTAssertTrue(control.waitForExistence(timeout: 2), "\(control) is missing")
-        }
-    }
-
     func testDebugWidgetLauncherAppearsWhenEnabled() {
         app.launchArguments += ["-agent.debug.useSDKWidget", "YES"]
         launchWithAgentScript("live-on-start")

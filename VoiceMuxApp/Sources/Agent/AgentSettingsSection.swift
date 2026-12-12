@@ -41,6 +41,8 @@ struct AgentSettingsSection: View {
     @State private var agentID = ""
     @State private var tokenEndpoint = ""
     @State private var appSecret = ""
+    /// A private agent's token endpoint and app secret show, and save, only while this is on.
+    @State private var isPrivate = false
     @State private var voiceEnabled = true
     @State private var hostServerName = ""
     @State private var hasStoredSecret = false
@@ -53,7 +55,7 @@ struct AgentSettingsSection: View {
 
     private var endpoint: AgentEndpointInput { AgentEndpointInput(text: tokenEndpoint) }
 
-    private var endpointIsInvalid: Bool { endpoint == .invalid }
+    private var endpointIsInvalid: Bool { isPrivate && endpoint == .invalid }
 
     var body: some View {
         if let actions {
@@ -69,36 +71,15 @@ struct AgentSettingsSection: View {
                         .accessibilityIdentifier("agent.settings.agent-id")
                 }
 
-                labeled("Token Endpoint", field: .tokenEndpoint) {
-                    TextField("https://", text: edited($tokenEndpoint), prompt: VoiceMuxAppPalette.placeholderText("https://"))
-                        .focused($focusedField, equals: .tokenEndpoint)
-                        .font(VoiceMuxFont.body)
-                        .keyboardType(.URL)
-                        .textContentType(.URL)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityLabel("Token Endpoint")
-                        .accessibilityIdentifier("agent.settings.token-endpoint")
-                    if endpointIsInvalid {
-                        Text("Use an https:// address.")
-                            .font(VoiceMuxFont.font(.footnote))
-                            .foregroundStyle(.red)
-                            .accessibilityIdentifier("agent.settings.token-endpoint.error")
-                    }
+                Toggle(isOn: edited($isPrivate)) {
+                    Text("Private agent")
+                    Text(VoiceSetupPages.privateAgentNote)
                 }
+                .font(VoiceMuxFont.body)
+                .tint(VoiceMuxAccent.fill)
+                .accessibilityIdentifier("agent.settings.private")
 
-                labeled("App Secret", field: .appSecret) {
-                    SecureField(
-                        hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret),
-                        prompt: VoiceMuxAppPalette.placeholderText(hasStoredSecret ? "Saved" : "Not set")
-                    )
-                        .focused($focusedField, equals: .appSecret)
-                        .font(VoiceMuxFont.body)
-                        .textInputAutocapitalization(.never)
-                        .autocorrectionDisabled()
-                        .accessibilityLabel("App Secret")
-                        .accessibilityIdentifier("agent.settings.app-secret")
-                }
+                if isPrivate { privateAgentFields }
 
                 labeled("Host Server Name", field: .hostServerName) {
                     TextField("mac-mini", text: edited($hostServerName), prompt: VoiceMuxAppPalette.placeholderText("mac-mini"))
@@ -115,7 +96,7 @@ struct AgentSettingsSection: View {
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("agent.settings.voice")
 
-                if hasStoredSecret {
+                if isPrivate && hasStoredSecret {
                     Button("Remove Secret", role: .destructive) {
                         removeSecret(using: actions)
                     }
@@ -156,12 +137,14 @@ struct AgentSettingsSection: View {
             } header: {
                 VoiceMuxSectionHeader("Agent")
             } footer: {
-                Text(
-                    "VoiceMux asks your token endpoint for a short-lived token each time a conversation starts. "
-                        + "Your ElevenLabs API key stays on your server."
-                )
-                .font(VoiceMuxFont.font(.footnote))
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                if isPrivate {
+                    Text(
+                        "VoiceMux asks your token endpoint for a short-lived token each time a conversation starts. "
+                            + "Your ElevenLabs API key stays on your server."
+                    )
+                    .font(VoiceMuxFont.font(.footnote))
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                }
             }
             .homeListRowSurface()
             .task {
@@ -169,6 +152,8 @@ struct AgentSettingsSection: View {
                 hasLoaded = true
                 if let configuration = actions.configuration() { load(configuration) }
                 hasStoredSecret = await actions.hasStoredSecret()
+                // A secret saved without an endpoint still shows, so it can be removed.
+                if hasStoredSecret { isPrivate = true }
             }
             .onChange(of: storedConfiguration) { _, stored in
                 guard hasLoaded, let stored else { return }
@@ -181,8 +166,42 @@ struct AgentSettingsSection: View {
     private func load(_ configuration: AgentConfiguration) {
         agentID = configuration.agentID
         tokenEndpoint = configuration.tokenEndpoint?.absoluteString ?? ""
+        isPrivate = configuration.tokenEndpoint != nil
         voiceEnabled = configuration.voiceEnabled
         hostServerName = configuration.hostServerName ?? ""
+    }
+
+    @ViewBuilder private var privateAgentFields: some View {
+        labeled("Token Endpoint", field: .tokenEndpoint) {
+            TextField("https://", text: edited($tokenEndpoint), prompt: VoiceMuxAppPalette.placeholderText("https://"))
+                .focused($focusedField, equals: .tokenEndpoint)
+                .font(VoiceMuxFont.body)
+                .keyboardType(.URL)
+                .textContentType(.URL)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityLabel("Token Endpoint")
+                .accessibilityIdentifier("agent.settings.token-endpoint")
+            if endpointIsInvalid {
+                Text("Use an https:// address.")
+                    .font(VoiceMuxFont.font(.footnote))
+                    .foregroundStyle(.red)
+                    .accessibilityIdentifier("agent.settings.token-endpoint.error")
+            }
+        }
+
+        labeled("App Secret", field: .appSecret) {
+            SecureField(
+                hasStoredSecret ? "Saved" : "Not set", text: edited($appSecret),
+                prompt: VoiceMuxAppPalette.placeholderText(hasStoredSecret ? "Saved" : "Not set")
+            )
+                .focused($focusedField, equals: .appSecret)
+                .font(VoiceMuxFont.body)
+                .textInputAutocapitalization(.never)
+                .autocorrectionDisabled()
+                .accessibilityLabel("App Secret")
+                .accessibilityIdentifier("agent.settings.app-secret")
+        }
     }
 
     /// A field with its name above it, so the field keeps its meaning once filled in.
@@ -214,7 +233,7 @@ struct AgentSettingsSection: View {
     private func save(using actions: AgentSettingsActions, secret: AgentSecretEdit) {
         let configuration = AgentConfiguration(
             agentID: agentID.trimmingCharacters(in: .whitespacesAndNewlines),
-            tokenEndpoint: endpoint.url,
+            tokenEndpoint: isPrivate ? endpoint.url : nil,
             voiceEnabled: voiceEnabled,
             hostServerName: AgentConfiguration.hostServerName(hostServerName)
         )
