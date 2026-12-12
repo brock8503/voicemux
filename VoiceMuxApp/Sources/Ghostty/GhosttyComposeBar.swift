@@ -1243,6 +1243,9 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         // Nothing rewrites shell text, and iOS's checker stays off so the keyboard keeps the terminal's height;
         // `spelling` draws its own underline.
         ComposerSpellCheckingTraits.apply(to: textView)
+        ComposerCaretTapRecognizer.install(on: textView) { [weak coordinator = context.coordinator] in
+            coordinator?.parent.spelling.offeredWord
+        }
         let coordinator = context.coordinator
         spelling.onTextReplaced = { [weak coordinator] text in coordinator?.parent.text = text }
         // The choices for a tapped word ride on top of the keyboard.
@@ -1349,8 +1352,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         func textViewDidChangeSelection(_ textView: UITextView) {
             // The caret is kept while typing too, so an insert lands where the user left it.
             parent.onSelectionChange?(textView.selectedRange)
-            guard !isTyping, !isSettingText else { return }
-            parent.spelling.selectionDidChange(in: textView)
+            parent.spelling.selectionDidChange(in: textView, isJudged: !isTyping && !isSettingText)
         }
 
         func textViewDidChange(_ textView: UITextView) {
@@ -2130,21 +2132,3 @@ struct GhosttyComposerAttachmentMenu: View {
             .map { model.items[$0] }
     }
 }
-
-#if DEBUG
-/// Under UI testing, the words the composer underlines: XCUITest can't see an underline.
-private struct ComposerSpellingTestMarker: View {
-    @ObservedObject var model: ComposerSpellingModel
-    let identifier: String
-
-    var body: some View {
-        Color.clear
-            .frame(width: 1, height: 1)
-            .allowsHitTesting(false)
-            .accessibilityElement()
-            .accessibilityLabel("Underlined words")
-            .accessibilityValue(model.flaggedWords.joined(separator: " "))
-            .accessibilityIdentifier(identifier)
-    }
-}
-#endif

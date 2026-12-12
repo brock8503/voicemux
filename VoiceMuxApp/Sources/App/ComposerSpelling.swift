@@ -272,6 +272,9 @@ enum ShellWordList {
     @Published private(set) var choices: Choices?
     /// The underlined words, for the UI tests' marker: XCUITest can't see an underline.
     @Published private(set) var flaggedWords: [String] = []
+    /// For the UI tests' marker too: the last selection, "location,length", and "judged" or "skipped" (a selection
+    /// change from typing or a programmatic set isn't judged).
+    @Published private(set) var selectionProbe = "Underlined words"
 
     let checker: ComposerSpellChecker
     private weak var textView: UITextView?
@@ -303,9 +306,14 @@ enum ShellWordList {
         choices = nil
     }
 
-    /// The caret moved by a tap or an arrow key, not by typing: the words are judged again, and when the caret
-    /// is on an underlined word its choices are offered.
-    func selectionDidChange(in textView: UITextView) {
+    /// The caret moved by a tap or an arrow key, not by typing (`isJudged`): the words are judged again, and when
+    /// the caret is on an underlined word its choices are offered.
+    func selectionDidChange(in textView: UITextView, isJudged: Bool = true) {
+        if publishesFlaggedWords {
+            let range = textView.selectedRange
+            selectionProbe = "\(range.location),\(range.length),\(isJudged ? "judged" : "skipped")"
+        }
+        guard isJudged else { return }
         recheck(textView, typingAt: nil)
         let caret = textView.selectedRange
         guard caret.length == 0,
