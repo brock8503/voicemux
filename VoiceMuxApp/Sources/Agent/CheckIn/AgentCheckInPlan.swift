@@ -1,0 +1,170 @@
+import Foundation
+
+/// When a quiet voice conversation goes to standby, and when it comes back on: the rules alone, with the time passed
+/// in, so they're tested without waiting. `AgentCheckInScheduler` runs them against the session and a clock.
+///
+/// Standby closes the call, so a long silence costs nothing; the agent is still there, on the dock, and checks in on
+/// a backoff: 2 min, doubling, at most 30 min apart, until 2 h of quiet in all, when it says it's stopping. A check-in
+/// with nothing new on screen passes without a call. The agent can ask for its first check-in itself
+/// (`schedule_check_in`), for when a build or another agent should be done.
+struct AgentCheckInPlan {
+    /// How long a live voice conversation stays quiet before it goes to standby. Past ElevenLabs' turn timeout
+    /// (at most 30 s), so the agent's own "still there?" has had its go.
+    static let quietForStandby: TimeInterval = 45
+    /// How long after its last word the agent goes to standby once it has asked to come back on.
+    static let afterRequest: TimeInterval = 3
+    /// How long a call a check-in opened waits for the user before going back to standby.
+    static let unansweredCheckIn: TimeInterval = 20
+    static let firstCheckIn: TimeInterval = 120
+    static let factor: Double = 2
+    static let longestWait: TimeInterval = 30 * 60
+    /// Quiet in all, from standby, after which the agent stops checking in.
+    static let giveUpAfter: TimeInterval = 2 * 60 * 60
+    /// The waits the agent may ask for (`schedule_check_in`'s `after_seconds`).
+    static let requestableWaits: ClosedRange<Int> = 30...3600
+
+    /// A check-in the agent asked for: when, from asking, and why, in its words.
+    struct Request: Equatable {
+        let after: TimeInterval
+        let reason: String
+    }
+
+    /// What a check-in that falls due does.
+    enum CheckIn: Equatable {
+        /// Opens a call: something changed, or the agent asked for this one.
+        case reopen(number: Int, reason: String?)
+        /// Nothing new on screen and nobody asked: no call, and the next one is scheduled.
+        case passQuietly(number: Int)
+        /// The last one: opens a call to say it's stopping, and standby ends after it.
+        case giveUp(number: Int)
+    }
+
+    enum State: Equatable {
+        case off
+        /// In a live conversation. `quietSince` is the last sound or action; nil while something is under way (a
+        /// tool running, an approval up) that keeps the conversation from going quiet. `isCheckInCall` until the
+        /// user answers a call a check-in opened.
+        case live(quietSince: Date?, isCheckInCall: Bool)
+        /// The call is closed. `standbySince` is when the quiet began, for the 2 h; `wait` the last wait, for the
+        /// backoff; `number` the check-ins so far.
+        case standby(standbySince: Date, next: Date, wait: TimeInterval, number: Int, reason: String?)
+    }
+
+    private(set) var state: State = .off
+    /// The check-in the agent asked for in this conversation, taken when it goes to standby.
+    private(set) var request: Request?
+
+    // MARK: Live
+
+    /// A voice conversation went live, as the user started it or as a check-in reopened it.
+    mutating func wentLive(at now: Date, isCheckInCall: Bool = false) {
+        switch state {
+        case .standby(let since, _, let wait, let number, _) where isCheckInCall:
+            state = .live(quietSince: now, isCheckInCall: true)
+            resumeAfterCheckIn = Resumed(since: since, wait: wait, number: number)
+        default:
+            // The give-up check-in's call: 20 s for an answer too, with no backoff to go back to.
+            state = .live(quietSince: now, isCheckInCall: isCheckInCall)
+            resumeAfterCheckIn = nil
+        }
+    }
+
+    /// Someone spoke, or the agent acted. The user answering a check-in's call makes it an ordinary conversation,
+    /// and the backoff starts over.
+    mutating func noteActivity(at now: Date, byUser: Bool) {
+        guard case .live(let quietSince, let isCheckInCall) = state else { return }
+        let answered = isCheckInCall && byUser
+        if answered { resumeAfterCheckIn = nil }
+        state = .live(quietSince: quietSince == nil ? nil : now, isCheckInCall: isCheckInCall && !answered)
+    }
+
+    /// Something that keeps the conversation from going quiet began (true) or ended (false) at `now`.
+    mutating func noteBusy(_ busy: Bool, at now: Date) {
+        guard case .live(_, let isCheckInCall) = state else { return }
+        state = .live(quietSince: busy ? nil : now, isCheckInCall: isCheckInCall)
+    }
+
+    /// The agent asked to come back on (`schedule_check_in`); a second ask replaces the first.
+    mutating func noteRequest(_ request: Request) {
+        self.request = request
+    }
+
+    mutating func cancelRequest() -> Bool {
+        defer { request = nil }
+        return request != nil
+    }
+
+    /// When the live conversation goes to standby if nothing more happens; nil while something is under way.
+    var standbyDue: Date? {
+        guard case .live(let quietSince?, let isCheckInCall) = state else { return nil }
+        if request != nil { return quietSince + Self.afterRequest }
+        return quietSince + (isCheckInCall ? Self.unansweredCheckIn : Self.quietForStandby)
+    }
+
+    // MARK: Standby
+
+    /// The call closed for quiet at `now`. A call a check-in opened that went unanswered carries on the backoff it
+    /// came from; any other starts one, at the agent's asked-for wait if it asked.
+    mutating func enterStandby(at now: Date) {
+        if let resumed = resumeAfterCheckIn {
+            resumeAfterCheckIn = nil
+            let wait = Self.nextWait(after: resumed.wait)
+            schedule(after: wait, since: resumed.since, number: resumed.number, reason: nil, now: now)
+            return
+        }
+        let asked = request
+        request = nil
+        schedule(after: asked?.after ?? Self.firstCheckIn, since: now, number: 0, reason: asked?.reason, now: now)
+    }
+
+    /// What the check-in due now does; `changed` is whether anything on screen changed since the quiet began.
+    /// After a quiet pass the next one is scheduled; after the others the caller reopens the call, or ends standby.
+    mutating func checkInDue(at now: Date, changed: Bool) -> CheckIn? {
+        guard case .standby(let since, let next, let wait, let number, let reason) = state, now >= next else {
+            return nil
+        }
+        let thisOne = number + 1
+        if now.timeIntervalSince(since) >= Self.giveUpAfter - 1 {
+            state = .off
+            return .giveUp(number: thisOne)
+        }
+        // The agent's reason goes with the first check-in only; after it, only a change reopens the call.
+        if reason == nil && !changed {
+            schedule(after: Self.nextWait(after: wait), since: since, number: thisOne, reason: nil, now: now)
+            return .passQuietly(number: thisOne)
+        }
+        // Nothing more falls due while the call opens; it goes live (`wentLive`) or fails back to standby.
+        state = .standby(standbySince: since, next: .distantFuture, wait: wait, number: thisOne, reason: nil)
+        return .reopen(number: thisOne, reason: reason)
+    }
+
+    /// The user tapped Stop, started a conversation, or the app went to the background.
+    mutating func stop() {
+        state = .off
+        request = nil
+        resumeAfterCheckIn = nil
+    }
+
+    /// The wait after `wait`: doubled, at most `longestWait`.
+    static func nextWait(after wait: TimeInterval) -> TimeInterval {
+        min(wait * factor, longestWait)
+    }
+
+    // MARK: Private
+
+    /// The standby a check-in's call came from, until the user answers it or it goes back to standby.
+    private var resumeAfterCheckIn: Resumed?
+
+    private struct Resumed {
+        let since: Date
+        let wait: TimeInterval
+        let number: Int
+    }
+
+    private mutating func schedule(after wait: TimeInterval, since: Date, number: Int, reason: String?, now: Date) {
+        // The last check-in lands on the 2 h, not past it.
+        let left = Self.giveUpAfter - now.timeIntervalSince(since)
+        let clamped = max(0, min(wait, left))
+        state = .standby(standbySince: since, next: now + clamped, wait: wait, number: number, reason: reason)
+    }
+}
