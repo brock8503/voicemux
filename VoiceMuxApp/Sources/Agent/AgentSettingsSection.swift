@@ -132,6 +132,7 @@ struct AgentSettingsSection: View {
                     .accessibilityIdentifier("agent.settings.type-freely")
                 }
                 AgentMemorySettingsRows()
+                AgentCheckInSettingsRow()
             } header: {
                 VoiceMuxSectionHeader("Agent")
             } footer: {

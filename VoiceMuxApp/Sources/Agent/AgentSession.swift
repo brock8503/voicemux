@@ -122,7 +122,11 @@ import Foundation
     private let connectTimeoutSleep: @MainActor (Duration) async -> Void
     private var hideTask: Task<Void, Never>?
     /// The conversation `endForBackground` ended, until the app is back (`showEndLineAfterBackground`).
-    private var endedForBackground: Int?
+    var endedForBackground: Int?
+    /// Keeps an ended conversation's dock up past its end line while true: standby (`AgentCheckInScheduler`).
+    var holdsDockAfterEnding: (@MainActor () -> Bool)?
+    /// The check-in tools (`AgentCheckIn`), answered by `AgentCheckInScheduler`; the root model sets them.
+    var checkInTools: [String: @MainActor (AgentToolCall) -> AgentToolReply] = [:]
     private var connectWatchdog: Task<Void, Never>?
     /// What the new conversation is told of the text one it carries on, once it is live; nil when nothing.
     private var carriedContext: String?
@@ -165,8 +169,11 @@ import Foundation
     /// Voice from a text conversation that is connecting or live still starts a new conversation (audio
     /// can't be added to a text one), but carries the text one on: its transcript and the composer draft
     /// stay, under a "Switched to voice" divider, and the new conversation is told its latest messages as a
-    /// contextual update once it is live.
-    func launch(mode: AgentMode, presentation requested: AgentPresentation? = nil) async {
+    /// contextual update once it is live. `carryingOn` carries on one that just ended the same way, under its own
+    /// divider and introduction: a check-in reopening a quiet one (`AgentCheckInScheduler`).
+    func launch(
+        mode: AgentMode, presentation requested: AgentPresentation? = nil, carryingOn carried: AgentCarryOn? = nil
+    ) async {
         if phase == .connecting || phase == .live, self.mode == mode {
             if let requested {
                 presentation = requested
@@ -175,7 +182,9 @@ import Foundation
             }
             return
         }
-        let carriesOn = mode == .voice && self.mode == .text && (phase == .connecting || phase == .live)
+        let switches = mode == .voice && self.mode == .text && (phase == .connecting || phase == .live)
+        let carryOn = carried ?? (switches ? .switchedToVoice : nil)
+        let carriesOn = carryOn != nil
         // The phase line that follows can't name the mode yet: it is set just after.
         VoiceMuxLog.info(.agent, "launch", ["mode": "\(mode)", "carries_on": carriesOn])
         // A newer launch or an end while this one waits on the old transport's end wins.
@@ -188,8 +197,8 @@ import Foundation
         presentation = requested ?? .docked
         await teardownTransport()
         guard conversation == launchConversation else { return }
-        if carriesOn {
-            carryOverTranscript()
+        if let carryOn {
+            carryOverTranscript(carryOn)
         } else {
             startFreshTranscript()
         }
@@ -200,13 +209,25 @@ import Foundation
         isMicMuted = false
         isAgentSpeechPaused = false
 
+        guard let transport = makeTransport(mode: mode, conversation: launchConversation) else { return }
+        // Whatever bumps `conversation` from here on also tears this transport down.
+        do {
+            try await transport.start(mode: mode, dynamicVariables: contextProvider())
+        } catch {
+            VoiceMuxLog.error(.agent, "start.failed", ["mode": "\(mode)"], error: error)
+            if conversation == launchConversation { phase = .failed(message: error.localizedDescription) }
+        }
+    }
+
+    /// The launch's transport, wired to the session, with a watchdog failing a connection that never comes up.
+    private func makeTransport(mode: AgentMode, conversation launchConversation: Int) -> (any AgentTransport)? {
         let transport: any AgentTransport
         do {
             transport = try transportFactory()
         } catch {
             VoiceMuxLog.error(.agent, "transport.makeFailed", ["mode": "\(mode)"], error: error)
             phase = .failed(message: error.localizedDescription)
-            return
+            return nil
         }
         self.transport = transport
         transport.toolHandler = { [weak self, weak transport] call in
@@ -237,13 +258,7 @@ import Foundation
             self.mode = nil
             await self.teardownTransport()
         }
-        // Whatever bumps `conversation` from here on also tears this transport down.
-        do {
-            try await transport.start(mode: mode, dynamicVariables: contextProvider())
-        } catch {
-            VoiceMuxLog.error(.agent, "start.failed", ["mode": "\(mode)"], error: error)
-            if conversation == launchConversation { phase = .failed(message: error.localizedDescription) }
-        }
+        return transport
     }
 
     /// Sends a message the user wrote. One that can't go, the conversation not live or the send failing, goes back
@@ -315,23 +330,6 @@ import Foundation
         phase = .ended(reason: reason)
         mode = nil
         await teardownTransport()
-    }
-
-    /// Ends the conversation as its red X does, for the app going to the background: a full-screen one goes back to
-    /// the dock, whose end line says it ended. Set first, as `end` bumps `conversation` before its teardown.
-    func endForBackground() async {
-        endedForBackground = conversation + 1
-        if presentation != .hidden { presentation = .docked }
-        await end()
-    }
-
-    /// Back from the background: the end line of the conversation it ended shows for its while again, as its timer
-    /// ran out while the app was away. Nothing once another conversation has started.
-    func showEndLineAfterBackground() {
-        guard let ended = endedForBackground else { return }
-        endedForBackground = nil
-        guard ended == conversation, case .ended = phase else { return }
-        if presentation == .docked { hideAfterEnding() } else { presentation = .docked }
     }
 
     func toggleMic() async {
@@ -414,7 +412,7 @@ import Foundation
         hideTask = Task { [weak self, sleep] in
             await sleep(Self.endedLineDuration())
             guard let self, !Task.isCancelled, self.conversation == endedConversation,
-                  self.presentation == .docked else { return }
+                  self.presentation == .docked, self.holdsDockAfterEnding?() != true else { return }
             switch self.phase {
             case .ended, .failed: self.presentation = .hidden
             case .idle, .connecting, .live: break
@@ -436,7 +434,7 @@ import Foundation
     /// Keeps the transcript of the text conversation a voice one carries on, under a divider, and what the
     /// voice one is to be told of it. A call still awaiting approval can no longer be answered. The kept
     /// items take ids of their own, so the new conversation's items never replace them.
-    private func carryOverTranscript() {
+    private func carryOverTranscript(_ carryOn: AgentCarryOn) {
         failAwaitingApprovals()
         let messages = transcript.compactMap { item -> String? in
             switch item {
@@ -446,7 +444,7 @@ import Foundation
             }
         }.suffix(Self.carriedMessageLimit)
         carriedContext = messages.isEmpty ? nil : (
-            ["The user switched from text to voice. The conversation so far, oldest first:"] + messages
+            [carryOn.introduction + " The conversation so far, oldest first:"] + messages
         ).joined(separator: "\n")
         guard !transcript.isEmpty else { return }
         let prefix = "earlier-\(conversation)-"
@@ -464,7 +462,7 @@ import Foundation
                 return .tool(AgentToolRecord(
                     id: prefix + record.id, name: record.name, summary: record.summary, status: record.status))
             }
-        } + [.divider(id: "divider-\(conversation)", text: Self.switchedToVoice)]
+        } + [.divider(id: "divider-\(conversation)", text: carryOn.divider)]
     }
 
     private static func contextLine(_ speaker: String, _ text: String) -> String? {
@@ -559,6 +557,7 @@ extension AgentSession {
             AgentViewTools.endName: { [unowned self] _ in endAfterGoodbye() }
         ]
         if let history { tools[AgentHistoryRecall.name] = { history.recall($0.arguments) } }
+        tools.merge(checkInTools) { $1 }
         return tools
     }
 

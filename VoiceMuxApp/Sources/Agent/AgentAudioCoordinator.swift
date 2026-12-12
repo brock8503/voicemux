@@ -146,6 +146,9 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
             .store(in: &observations)
     }
 
+    /// What a voice start carries on while the agent stands by after silence (`AgentCheckInScheduler`); nil else.
+    var carryOnStandby: (@MainActor () -> AgentCarryOn?)?
+
     /// Starts a voice conversation on the voice screen, or brings a live one back to it. Every way into voice
     /// mode comes here. Dictation that is running is finished first, its words kept in the draft, and the
     /// conversation starts only once dictation has let go of the microphone (or `dictationFinishLimit` has
@@ -154,7 +157,12 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     ///
     /// The voice screen is the agent's sheet at full height, so from the drawer this only changes its height
     /// (`AgentStartVoiceAction`).
-    func startVoice() async {
+    ///
+    /// A check-in (`AgentCheckInScheduler`) starts it on the dock, carrying on the quiet conversation; without the
+    /// microphone it starts nothing rather than a text conversation nobody asked for.
+    func startVoice(presentation: AgentPresentation = .voice, carryingOn carried: AgentCarryOn? = nil) async {
+        // The orb in standby is Talk now: the quiet conversation carries on.
+        let carried = carried ?? carryOnStandby?()
         guard isAgentSetUp() else {
             // The launch fails at once with "Set up the agent in Settings first."
             VoiceMuxLog.info(.agent, "voice.needsSetup")
@@ -169,10 +177,10 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
             VoiceMuxLog.warning(.audio, "microphone.denied")
             dictation.isDictationBlocked = false
             banner = Self.microphoneDeniedBanner
-            await session.launch(mode: .text, presentation: .expanded)
+            if carried == nil { await session.launch(mode: .text, presentation: .expanded) }
             return
         }
-        await session.launch(mode: .voice, presentation: .voice)
+        await session.launch(mode: .voice, presentation: presentation, carryingOn: carried)
     }
 
     /// Clears the banner, as its close button does.

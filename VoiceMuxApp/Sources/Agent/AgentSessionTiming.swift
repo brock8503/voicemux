@@ -20,7 +20,7 @@ extension AgentSession {
     static let voiceConnectTimeoutMessage = "Couldn't connect. Check the microphone and try again."
     static let textConnectTimeoutMessage = "Couldn't connect to the agent. Try again."
     /// The divider's words, where a text conversation carries on by voice.
-    static let switchedToVoice = "Switched to voice"
+    static let switchedToVoice = AgentCarryOn.switchedToVoice.divider
     /// How many of the text conversation's latest messages the voice one is told of.
     static let carriedMessageLimit = 10
 }

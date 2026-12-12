@@ -7,6 +7,8 @@ extension VoiceMuxRootModel {
     /// Going to the background (a locked screen too) ends the conversation. A voice one ends as its red X ends it,
     /// so its end line is there on return; a text one also hides at once, so the dock doesn't flash its end line.
     func endAgentConversationForBackground() {
+        // Standby, and a check-in on its way, end too: the app doesn't come back on by itself.
+        agentCheckIn.stop()
         guard agent.phase == .live || agent.phase == .connecting else { return }
         guard agent.mode == .text else {
             Task { [agent] in await agent.endForBackground() }
@@ -121,6 +123,21 @@ extension VoiceMuxRootModel {
               let session = VoiceMuxActiveSessionCollection.session(id, in: activeSessions)
         else { return nil }
         return (session, terminalRuntimes[TerminalRuntimeAttemptKey(session: session)])
+    }
+
+    /// What a check-in compares to tell whether anything changed on screen since the quiet began: the shown
+    /// session, its output so far, and its panes' agent states. Zero on Home.
+    func agentScreenFingerprint() -> Int {
+        guard case .tmux(let model)? = shownTerminal()?.runtime else { return 0 }
+        var hasher = Hasher()
+        hasher.combine(ObjectIdentifier(model))
+        hasher.combine(model.session?.paneOutputCount ?? 0)
+        let states = model.terminalScreenAdapter.paneAgentStates
+        for pane in states.keys.sorted(by: { $0.rawValue < $1.rawValue }) {
+            hasher.combine(pane.rawValue)
+            hasher.combine(String(describing: states[pane]))
+        }
+        return hasher.finalize()
     }
 
     /// Follows the shown runtime's focused window and pane, so a move inside a session updates the context.

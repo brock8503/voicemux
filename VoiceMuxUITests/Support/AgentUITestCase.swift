@@ -17,6 +17,9 @@ class AgentUITestCase: VoiceMuxUITestCase {
     ///   - tmuxWindows: The simulated server's windows as JSON, for a server that answers what it is asked so
     ///     windows and panes can change (`SimulatedTmuxServer`), for example
     ///     `[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]`. Without it the server only attaches.
+    /// `AgentCheckInSettingsRow.isEnabledKey`.
+    static let checkInKey = "agent.checksInAfterSilence"
+
     func launchWithAgentScript(
         _ name: String,
         seedServer: Bool = true,
@@ -29,8 +32,11 @@ class AgentUITestCase: VoiceMuxUITestCase {
         typeFreely: Bool = false,
         tmuxWindows: String? = nil,
         hostServerName: String? = nil,
-        dockedLaunch: Bool = true
+        dockedLaunch: Bool = true,
+        checksInAfterSilence: Bool = false
     ) {
+        // Off unless a test is about check-ins: a long voice test would otherwise go to standby after 45 s of quiet.
+        app.launchArguments += ["-\(Self.checkInKey)", checksInAfterSilence ? "YES" : "NO"]
         if dockedLaunch { app.launchEnvironment["VOICEMUX_UI_TEST_DOCKED_LAUNCH"] = "1" }
         if let hostServerName {
             app.launchEnvironment["VOICEMUX_UI_TEST_AGENT_HOST_SERVER_NAME"] = hostServerName

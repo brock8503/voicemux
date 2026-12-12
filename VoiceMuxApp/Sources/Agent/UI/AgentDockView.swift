@@ -16,6 +16,7 @@ struct AgentDockView: View {
     @Environment(\.voicemuxAppTheme) private var theme
     @Environment(\.agentStartVoice) private var startVoice
     @Environment(\.agentAudio) private var audio
+    @Environment(\.agentCheckIn) private var checkIn
     /// What the agent does out of sight of the terminal, named in place of the caption, and how to go there.
     @Environment(\.agentOffscreenActivity) private var offscreenActivity
     @Environment(\.agentActivityJump) private var jump
@@ -43,14 +44,16 @@ struct AgentDockView: View {
         let line: String
         let mayFold: Bool
 
-        init(line: String, transcript: [AgentTranscriptItem], offscreen: AgentOffscreenActivity?) {
+        init(
+            line: String, transcript: [AgentTranscriptItem], offscreen: AgentOffscreenActivity?, standby: Bool = false
+        ) {
             self.line = line
             let start = transcript.lastIndex { if case .divider = $0 { true } else { false } }.map { $0 + 1 } ?? 0
             let isWorking = transcript[start...].contains { item in
                 guard case .tool(let record) = item else { return false }
                 return record.status == .running || record.status == .awaitingApproval
             }
-            mayFold = !isWorking && offscreen == nil
+            mayFold = !isWorking && offscreen == nil && !standby
         }
     }
 
@@ -92,7 +95,8 @@ struct AgentDockView: View {
 
     var body: some View {
         let summary = summary
-        let foldKey = FoldKey(line: summary.line, transcript: session.transcript, offscreen: offscreenActivity)
+        let foldKey = FoldKey(line: summary.line, transcript: session.transcript, offscreen: offscreenActivity,
+                              standby: checkIn?.isStandingBy == true)
         AgentPausedForCallReader(audio: audio) { isPaused in
             let captionLine = AgentDockCaptionLine.make(
                 isPausedForCall: isPaused, offscreen: offscreenActivity, caption: summary.caption
@@ -212,12 +216,7 @@ struct AgentDockView: View {
                 case .none:
                     EmptyView()
                 }
-                Text(summary.line)
-                    .font(VoiceMuxFont.font(.subheadline))
-                    .foregroundStyle(.primary)
-                    .lineLimit(1)
-                    .truncationMode(.tail)
-                    .accessibilityIdentifier("agent.dock.line")
+                AgentDockLine(line: summary.line, phase: session.phase)
         }
     }
 

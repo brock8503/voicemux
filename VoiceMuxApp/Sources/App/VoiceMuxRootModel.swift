@@ -114,6 +114,8 @@ final class VoiceMuxRootModel {
 
     /// Hands the microphone between `composer`'s dictation and the agent's voice conversation.
     let agentAudio: AgentAudioCoordinator
+    /// Closes a quiet voice conversation into standby and checks back in.
+    let agentCheckIn: AgentCheckInScheduler
 
     /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
     private(set) var agentConfiguration: AgentConfiguration?
@@ -299,8 +301,10 @@ final class VoiceMuxRootModel {
             dictation: composer,
             permission: dependencies.agentMicrophonePermission
         )
+        self.agentCheckIn = AgentCheckInScheduler(session: agent)
         agentSource.model = self
         networkRelay.model = self
+        configureAgentCheckIn()
         agentAudio.isAgentSetUp = { [weak self] in
             !(self?.agentConfiguration?.agentID.isEmpty ?? true)
         }

@@ -143,6 +143,7 @@ extension VoiceMuxWorkspaceShell {
         .environment(\.logExportSessions, { [model] in model.logExportSessionLines() })
         // Offers starting voice to the dock, the drawer and the Ask bar.
         .agentVoiceMode(audio: model.agentAudio, docking: agentDrawerDocking)
+        .environment(\.agentCheckIn, model.agentCheckIn)
         // Outside the agent's sheet, so the drawer and the voice screen see the calls too.
         .modifier(AgentActionsSource(tracker: model.router.activity))
         // The selected terminal screen's location, for the top of the agent's sheet, which is presented out here.

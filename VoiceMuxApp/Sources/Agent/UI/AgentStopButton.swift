@@ -44,6 +44,8 @@ struct AgentStopButton: View {
     /// Where its glyph's centre goes, in global points; nil leaves it in its slot.
     var column: CGFloat?
     @Environment(\.voicemuxAppTheme) private var theme
+    /// In standby the X stops the check-ins instead (`AgentCheckInScheduler`).
+    @Environment(\.agentCheckIn) private var checkIn
     @State private var slotMidX: CGFloat?
 
     static func isShown(_ phase: AgentPhase) -> Bool {
@@ -57,9 +59,10 @@ struct AgentStopButton: View {
     }
 
     var body: some View {
-        if Self.isShown(session.phase) {
+        let standingBy = checkIn?.isStandingBy == true && !Self.isShown(session.phase)
+        if Self.isShown(session.phase) || standingBy {
             Button {
-                Task { await session.end() }
+                if standingBy { checkIn?.stop() } else { Task { await session.end() } }
             } label: {
                 Image(systemName: "xmark")
                     .font(.system(size: 15, weight: .bold))
@@ -71,8 +74,8 @@ struct AgentStopButton: View {
             }
             .buttonStyle(.plain)
             .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { slotMidX = $0 }
-            .accessibilityLabel("End conversation")
-            .accessibilityIdentifier(identifier)
+            .accessibilityLabel(standingBy ? "Stop checking in" : "End conversation")
+            .accessibilityIdentifier(standingBy ? identifier + ".standby" : identifier)
         }
     }
 }
