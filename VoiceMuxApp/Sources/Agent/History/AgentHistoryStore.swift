@@ -1,4 +1,5 @@
 import Foundation
+import os
 
 /// Keeps `AgentHistory` in one JSON file in Application Support, excluded from backup and protected until the
 /// phone is first unlocked. Nothing of it is ever logged: a failure logs only its error domain and code, since an
@@ -14,6 +15,7 @@ final class AgentHistoryStore: Sendable {
 
     let directory: URL
     private let now: @Sendable () -> Date
+    private let clears = OSAllocatedUnfairLock(initialState: 0)
 
     init(directory: URL = AgentHistoryStore.defaultDirectory, now: @escaping @Sendable () -> Date = { Date() }) {
         self.directory = directory
@@ -60,8 +62,12 @@ final class AgentHistoryStore: Sendable {
         }
     }
 
+    /// How many times `clear` ran; a compaction that began before one doesn't save.
+    var clearCount: Int { clears.withLock { $0 } }
+
     /// Deletes every turn and the summary.
     func clear() {
+        clears.withLock { $0 += 1 }
         do {
             try FileManager.default.removeItem(at: fileURL)
         } catch {

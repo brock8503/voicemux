@@ -167,4 +167,33 @@ import XCTest
         keeper.clear()
         XCTAssertTrue(store.load().isEmpty)
     }
+
+    private final class GatedSummarizer: AgentHistorySummarizing, @unchecked Sendable {
+        let gate: AgentTestGate
+        init(gate: AgentTestGate) { self.gate = gate }
+        func summarize(previousSummary: String?, conversation: String) async throws -> String {
+            await gate.wait()
+            return "## Goal\nShip it"
+        }
+    }
+
+    /// Settings clears the store itself; a compaction summarizing then doesn't put the history back.
+    func testAClearWhileCompactingWins() async {
+        let padding = String(repeating: "x", count: 4000)
+        for index in 0..<6 {
+            seed("request \(index) \(padding)", at: Date().addingTimeInterval(Double(index - 10) * 60))
+        }
+        let gate = AgentTestGate()
+        let keeper = AgentHistoryKeeper(store: store, defaults: defaults, summarizer: { GatedSummarizer(gate: gate) })
+        keeper.record(AgentHistoryConversation(
+            id: UUID(), startedAt: Date(), server: nil, session: nil,
+            turns: [AgentHistoryTurn(id: "new:1", kind: .user, text: "hello", time: Date())]
+        ))
+        let summarizing = await agentWaitUntil { gate.arrivals == 1 }
+        XCTAssertTrue(summarizing)
+        store.clear()
+        gate.open()
+        await keeper.compaction?.value
+        XCTAssertTrue(store.load().isEmpty, "\(store.load().turns.count) turns came back")
+    }
 }

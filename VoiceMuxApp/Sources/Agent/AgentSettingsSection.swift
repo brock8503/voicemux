@@ -152,6 +152,7 @@ struct AgentSettingsSection: View {
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("agent.settings.type-freely")
                 }
+                AgentMemorySettingsRows()
             } header: {
                 VoiceMuxSectionHeader("Agent")
             } footer: {

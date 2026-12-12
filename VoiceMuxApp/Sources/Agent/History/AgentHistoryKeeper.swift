@@ -89,6 +89,7 @@ import Foundation
     }
 
     private func compact(since started: Int) async {
+        let clears = store.clearCount
         let history = store.load()
         let (compacted, outcome) = await AgentHistoryCompactor.compact(history, summarizer: summarizer(), now: now())
         let turns = history.turns.count
@@ -96,7 +97,7 @@ import Foundation
         case .notNeeded:
             return
         case .compacted:
-            guard generation == started, !Task.isCancelled else { return }
+            guard generation == started, store.clearCount == clears, !Task.isCancelled else { return }
             store.save(compacted)
             VoiceMuxLog.info(.agent, "history.compacted", [
                 "turns": turns, "covered": compacted.compaction?.coveredTurnCount ?? 0

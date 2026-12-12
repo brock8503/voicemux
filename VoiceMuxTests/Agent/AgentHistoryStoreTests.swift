@@ -156,4 +156,13 @@ import XCTest
         XCTAssertNil(store().load().compaction)
         XCTAssertTrue(store().load().isEmpty)
     }
+
+    /// A compaction checks the count before it saves, so a clear made while it summarized wins.
+    func testEachClearIsCounted() {
+        let history = store()
+        XCTAssertEqual(history.clearCount, 0)
+        history.clear()
+        history.clear()
+        XCTAssertEqual(history.clearCount, 2)
+    }
 }
