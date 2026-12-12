@@ -2488,10 +2488,7 @@ extension RedrawSmoothnessUITests {
             guard line.hasPrefix("! "),
                   !["dragJitter", "settle", "gridDrift"].contains(where: { line.hasPrefix("! \($0) ") })
             else { return false }
-            guard line.hasPrefix("! jumpUp ") || line.hasPrefix("! jumpToBottom ") else { return true }
-            // "from bottom line 1090 to line 1090": the place went into the history, or back, where it was.
-            let lines = line.components(separatedBy: " line ").dropFirst().map { $0.prefix { $0.isNumber } }
-            return Set(lines).count != 1
+            return !ScrollSoakUITests.isSameLineJump(line)
         }
         XCTAssertTrue(moves.isEmpty, "the picture moved under a rest in the grid:\n" + moves.joined(separator: "\n")
             + "\n\n\(report)")

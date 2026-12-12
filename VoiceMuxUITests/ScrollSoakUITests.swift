@@ -183,9 +183,9 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
         print("SOAK-RESULT \(name) \(summary)")
         XCTAssertNotNil(failures, "the oracle's report couldn't be read (\(name)): \(summary)")
         let violations = report.split(separator: "\n").filter { $0.hasPrefix("! ") }
-        let unknown = violations.filter { line in known[String(line.dropFirst(2).prefix { $0 != " " })] == nil }
+        let (unknown, sameLineJumps) = Self.unknownViolations(violations, known: known)
         XCTAssertEqual(
-            (failures ?? 0) - knownCount, 0,
+            (failures ?? 0) - knownCount - sameLineJumps, 0,
             "\(name): \(summary)\n" + unknown.prefix(12).joined(separator: "\n")
         )
         if knownCount > 0 {
@@ -336,5 +336,25 @@ struct SoakRandom {
 
     mutating func unit(_ low: Double, _ high: Double) -> Double {
         low + (high - low) * Double(next() >> 11) / Double(1 << 53)
+    }
+}
+
+extension ScrollSoakUITests {
+    /// A `jumpUp` or `jumpToBottom` whose top line stayed ("from bottom line 1090 to line 1090"): the place went into
+    /// the history, or back, where it was, as a pin moves Ghostty's viewport under a rest in the grid. No move the
+    /// user sees.
+    nonisolated static func isSameLineJump(_ line: some StringProtocol) -> Bool {
+        guard line.hasPrefix("! jumpUp ") || line.hasPrefix("! jumpToBottom ") else { return false }
+        let lines = line.components(separatedBy: " line ").dropFirst().map { $0.prefix { $0.isNumber } }
+        return lines.count == 2 && Set(lines).count == 1
+    }
+
+    /// The report's `violations` of no kind in `known`, but for the same-line jumps (`isSameLineJump`), which are
+    /// counted apart.
+    static func unknownViolations(
+        _ violations: [Substring], known: [String: String]
+    ) -> (unknown: [Substring], sameLineJumps: Int) {
+        let unknown = violations.filter { known[String($0.dropFirst(2).prefix { $0 != " " })] == nil }
+        return (unknown.filter { !isSameLineJump($0) }, unknown.filter { isSameLineJump($0) }.count)
     }
 }
