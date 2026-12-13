@@ -668,6 +668,7 @@
 		932FB7B4CDFAF3B2AEC11C3C /* GhosttyRemoteAttachmentPathBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B25CB9E001F5B84AAFEFA05E /* GhosttyRemoteAttachmentPathBuilderTests.swift */; };
 		93837766E035A7FD6CCF23F5 /* VoiceMuxProcessEnvironmentTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7E325C6471FD8F179737B053 /* VoiceMuxProcessEnvironmentTests.swift */; };
 		938A6353E1069D7A3402D05F /* TourSetupStep.swift in Sources */ = {isa = PBXBuildFile; fileRef = E40387961C0E85FEBEDC4889 /* TourSetupStep.swift */; };
+		83A47CE30447D6B71796CDBE /* TourSetupDemos.swift in Sources */ = {isa = PBXBuildFile; fileRef = D1AE7EB018723139C55977AE /* TourSetupDemos.swift */; };
 		93DE4AC6C1CB19F3B51A19D4 /* GhosttyHeldInputBufferTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BD077D01DE994CC3AF0207A1 /* GhosttyHeldInputBufferTests.swift */; };
 		942C71FC0169D25C10736EB3 /* TerminalImageLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1399174DDC1E5ACCDD9D90BD /* TerminalImageLiveUITests.swift */; };
 		95294D5022D16D7290A46E2B /* StarterVisibilityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A1A2F10E92D4D9DFCE3E357 /* StarterVisibilityTests.swift */; };
@@ -2135,6 +2136,7 @@
 		E3D82C7EA54821E4C87E47FE /* TmuxClearScannerOrderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxClearScannerOrderTests.swift; sourceTree = "<group>"; };
 		E3E80494781EA973D5F725A5 /* ConnectionSetupNotice.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionSetupNotice.swift; sourceTree = "<group>"; };
 		E40387961C0E85FEBEDC4889 /* TourSetupStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TourSetupStep.swift; sourceTree = "<group>"; };
+		D1AE7EB018723139C55977AE /* TourSetupDemos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TourSetupDemos.swift; sourceTree = "<group>"; };
 		E404ACFEB44D90AF623C1311 /* TerminalTapTargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalTapTargetTests.swift; sourceTree = "<group>"; };
 		E43CD59DA0256565995A7374 /* GhosttyPaneScrollRestingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyPaneScrollRestingTests.swift; sourceTree = "<group>"; };
 		E450480C85E2221E96BD557E /* TerminalWebLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalWebLink.swift; sourceTree = "<group>"; };
@@ -2556,6 +2558,7 @@
 				4392F0746DD17870A1F4FB3F /* TmuxPluginSetupPlan.swift */,
 				E275A2264DDD351AD9A18340 /* TmuxPluginSetupStep.swift */,
 				E40387961C0E85FEBEDC4889 /* TourSetupStep.swift */,
+				D1AE7EB018723139C55977AE /* TourSetupDemos.swift */,
 				4ABB2C192AE177674BC84BAA /* URLSessionHTTP.swift */,
 				CE3891BAD18B3448A7F7FFF7 /* VoiceSetupCall.swift */,
 				F2DC8AEC2B3EB4AD4B439B2B /* VoiceSetupClipboard.swift */,
@@ -4386,6 +4389,7 @@
 				7C48CD7D61BA5754385F1697 /* ToolbarMenuHost.swift in Sources */,
 				F49E658FA23B0FEF4AFFBF3A /* ToolbarPanelHost.swift in Sources */,
 				938A6353E1069D7A3402D05F /* TourSetupStep.swift in Sources */,
+				83A47CE30447D6B71796CDBE /* TourSetupDemos.swift in Sources */,
 				55A2E8A91E3498336583DF37 /* TrustedHostStore.swift in Sources */,
 				22932F9446DD8F845FC41F63 /* UITestLocalWebServer.swift in Sources */,
 				E521075FC15F86E7F74FA908 /* URLSessionHTTP.swift in Sources */,
