@@ -16,6 +16,7 @@ final class ListEditingUITests: VoiceMuxUITestCase {
         XCTAssertFalse(app.navigationBars["Shell"].buttons["Add Shortcut"].exists, "toolbar plus")
         let addShortcut = app.buttons["shortcuts.shortcuts.add"]
         XCTAssertTrue(revealInList(addShortcut), "no Add Shortcut row")
+        assertOneInk(addShortcut)
         addShortcut.tap()
         XCTAssertTrue(app.navigationBars["New Shortcut"].waitForExistence(timeout: 2))
     }
@@ -105,6 +106,24 @@ final class ListEditingUITests: VoiceMuxUITestCase {
     }
 
     /// The button's fill (under its glyph) is within ΔE 10 of the system's red, light or dark.
+    /// The row's plus and its title in one ink, the accent: a List button's title otherwise takes the system blue.
+    private func assertOneInk(_ row: XCUIElement, file: StaticString = #filePath, line: UInt = #line) {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
+        let image = app.screenshot().image
+        attachScreenshot(named: "add-row")
+        let frame = row.frame
+        let plus = CGRect(x: frame.minX, y: frame.minY, width: frame.width * 0.14, height: frame.height)
+        let title = CGRect(
+            x: frame.minX + frame.width * 0.16, y: frame.minY, width: frame.width * 0.5, height: frame.height
+        )
+        guard let plusInk = ScreenshotPixels(image, region: plus)?.ink(),
+              let titleInk = ScreenshotPixels(image, region: title)?.ink()
+        else { return XCTFail("no ink in the Add row at \(frame)", file: file, line: line) }
+        XCTAssertLessThanOrEqual(
+            Self.deltaE(plusInk, titleInk), 15, "the title is \(titleInk), the plus \(plusInk)", file: file, line: line
+        )
+    }
+
     private func assertRed(_ button: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(button.waitForExistence(timeout: 2), "\(what): no Delete", file: file, line: line)
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
