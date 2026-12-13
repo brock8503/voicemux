@@ -110,11 +110,11 @@ struct VoiceMuxNotice: View {
 
     @ViewBuilder private var actionButtons: some View {
         ForEach(Array(actions.enumerated()), id: \.offset) { index, action in
-            Button(action.title) { action.run() }
+            // The 44-point height is the label's, so it is the button's to the touch and to VoiceOver too.
+            Button { action.run() } label: { Text(action.title).frame(minHeight: 44).contentShape(Rectangle()) }
                 .font(VoiceMuxFont.font(.subheadline, weight: index == 0 ? .semibold : .regular))
                 .foregroundStyle(index == 0 ? AnyShapeStyle(VoiceMuxAccent.fill) : AnyShapeStyle(.primary))
                 .buttonStyle(.borderless)
-                .frame(minHeight: 44)
                 .fixedSize()
                 .accessibilityValue(action.value)
                 .accessibilityIdentifier(action.identifier ?? "\(identifier).action.\(index)")

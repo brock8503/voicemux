@@ -48,6 +48,31 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
         }
     }
 
+    /// A notice's actions are 44 points tall to the touch and to VoiceOver, not just their text's height: the
+    /// accessibility audit found Update Credentials too small to hit.
+    func testANoticesActionsAreTallEnoughToHit() {
+        launchSeeded(failure: "authentication", theme: "dracula")
+        openFirstServer()
+        let action = app.buttons["library.server.update-credentials"]
+        XCTAssertTrue(action.waitToExist(timeout: 5))
+        XCTAssertGreaterThanOrEqual(action.frame.height, 44, "Update Credentials is \(action.frame.height) pt tall")
+    }
+
+    /// Taller hit areas mustn't reach into a neighbouring action, side by side or stacked at the largest text,
+    /// where the 44-point frames abut.
+    func testANoticesActionsDoNotOverlap() {
+        for size in ["", "UICTContentSizeCategoryAccessibilityXXXL"] {
+            app.launchArguments = size.isEmpty ? [] : ["-UIPreferredContentSizeCategoryName", size]
+            launchSeeded(failure: "unreachable", theme: "dracula")
+            openFirstServer()
+            let retry = app.buttons["library.server.retry"], edit = app.buttons["library.server.check-failed.edit"]
+            XCTAssertTrue(retry.waitToExist(timeout: 5) && edit.waitToExist(timeout: 5), "no actions at \(size)")
+            let overlap = retry.frame.intersection(edit.frame)
+            XCTAssertTrue(overlap.isNull || overlap.width * overlap.height == 0, "overlap \(overlap) at \(size)")
+            XCTAssertGreaterThanOrEqual(edit.frame.height, 44, "Edit Server at \(size)")
+        }
+    }
+
     func testTerminalStates() {
         // By title: the panel's own identifier covers its buttons'.
         let actions = [
