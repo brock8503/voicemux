@@ -97,7 +97,7 @@ custom_rules:
     name: "Settings field"
     message: "Draw a Settings or setup field with ConnectionTextInputRow (textInputRow), not a bare TextField or SecureField"
     regex: '\b(TextField|SecureField)\('
-    included: 'VoiceMuxApp/Sources/(Setup/.*|Agent/AgentSettingsSection)\.swift'
+    included: 'VoiceMuxApp/Sources/(Setup/.*|Agent/AgentSettingsSection|Ghostty/ShortcutEditorForm)\.swift'
     severity: error
   settings_swipe_tint:
     name: "Settings swipe tint"

@@ -195,3 +195,66 @@ struct ShortcutCollectionEditorDraft: Equatable {
         )
     }
 }
+
+struct ShortcutEditorRequest: Identifiable {
+    let id = UUID()
+    let shortcut: Shortcut?
+    let defaultCollection: ShortcutCollectionID
+    let collections: [ShortcutCollection]
+    let favoriteOnSave: Bool
+    let nextSortIndexByCollection: [ShortcutCollectionID: Int]
+
+    static func new(
+        defaultCollection: ShortcutCollectionID,
+        favoriteOnSave: Bool = false,
+        snapshot: ShortcutStoreSnapshot
+    ) -> Self {
+        ShortcutEditorRequest(
+            shortcut: nil,
+            defaultCollection: defaultCollection,
+            collections: snapshot.collections,
+            favoriteOnSave: favoriteOnSave,
+            nextSortIndexByCollection: nextSortIndexes(in: snapshot)
+        )
+    }
+
+    static func edit(
+        _ shortcut: Shortcut,
+        snapshot: ShortcutStoreSnapshot
+    ) -> Self {
+        ShortcutEditorRequest(
+            shortcut: shortcut,
+            defaultCollection: shortcut.collection,
+            collections: snapshot.collections,
+            favoriteOnSave: false,
+            nextSortIndexByCollection: nextSortIndexes(in: snapshot)
+        )
+    }
+
+    private static func nextSortIndexes(in snapshot: ShortcutStoreSnapshot) -> [ShortcutCollectionID: Int] {
+        Dictionary(uniqueKeysWithValues: snapshot.collections.map { collection in
+            let next = (snapshot.shortcuts(in: collection.id).map(\.sortIndex).max() ?? -1) + 1
+            return (collection.id, next)
+        })
+    }
+}
+
+struct ShortcutCollectionEditorRequest: Identifiable {
+    let id = UUID()
+    let collection: ShortcutCollection?
+    let nextSortIndex: Int
+
+    static func new(snapshot: ShortcutStoreSnapshot) -> Self {
+        ShortcutCollectionEditorRequest(
+            collection: nil,
+            nextSortIndex: (snapshot.collections.map(\.sortIndex).max() ?? -1) + 1
+        )
+    }
+
+    static func edit(_ collection: ShortcutCollection) -> Self {
+        ShortcutCollectionEditorRequest(
+            collection: collection,
+            nextSortIndex: collection.sortIndex
+        )
+    }
+}

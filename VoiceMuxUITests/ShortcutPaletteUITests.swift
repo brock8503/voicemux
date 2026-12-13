@@ -156,7 +156,7 @@ final class ShortcutPaletteUITests: XCTestCase {
 
         let autoSend = app.switches["Auto-send Enter"]
         XCTAssertTrue(autoSend.exists)
-        autoSend.tap()
+        autoSend.switches.firstMatch.tap()
         XCTAssertTrue(app.staticTexts["x"].exists)
 
         app.buttons["Ctrl"].tap()
@@ -180,12 +180,12 @@ final class ShortcutPaletteUITests: XCTestCase {
         ).firstMatch
         XCTAssertTrue(tabOption.waitForExistence(timeout: 2))
         tabOption.tap()
-        app.scrollViews.firstMatch.swipeUp()
-        app.switches["Ctrl"].tap()
+        app.collectionViews.firstMatch.swipeUp()
+        app.switches["Ctrl"].switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(app.switches["Ctrl"], expected: "1"))
-        app.switches["Opt"].tap()
+        app.switches["Opt"].switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(app.switches["Opt"], expected: "1"))
-        app.switches["Shift"].tap()
+        app.switches["Shift"].switches.firstMatch.tap()
         XCTAssertTrue(waitForValue(app.switches["Shift"], expected: "1"))
         XCTAssertTrue(app.staticTexts["Ctrl-Opt-Shift-Tab"].waitForExistence(timeout: 2))
         XCTAssertTrue(save.isEnabled)
@@ -250,7 +250,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         appendText("2", to: app.textFields["Title"].firstMatch, expecting: "R2")
         appendText("2", to: app.textFields["Hint"].firstMatch, expecting: "h2")
         appendText("y", to: editorActionField(), expecting: "xy")
-        app.switches["Auto-send Enter"].tap()
+        app.switches["Auto-send Enter"].switches.firstMatch.tap()
         app.buttons["Save"].tap()
         XCTAssertFalse(shortcutRow(named: "R").exists)
         let reload = shortcutRow(named: "R2")
@@ -366,7 +366,7 @@ final class ShortcutPaletteUITests: XCTestCase {
 
     private func enterText(_ text: String, in field: XCUIElement) {
         if !field.waitForExistence(timeout: 1) {
-            app.scrollViews.firstMatch.swipeUp()
+            app.collectionViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(field.waitForExistence(timeout: 2))
         field.tap()
@@ -383,7 +383,7 @@ final class ShortcutPaletteUITests: XCTestCase {
 
     private func appendText(_ text: String, to field: XCUIElement, expecting expected: String) {
         if !field.waitForExistence(timeout: 1) {
-            app.scrollViews.firstMatch.swipeUp()
+            app.collectionViews.firstMatch.swipeUp()
         }
         XCTAssertTrue(field.waitForExistence(timeout: 2))
         field.tap()
@@ -392,7 +392,7 @@ final class ShortcutPaletteUITests: XCTestCase {
     }
 
     private func editorActionField() -> XCUIElement {
-        app.textFields.element(boundBy: 2)
+        app.textFields.matching(NSPredicate(format: "identifier MATCHES 'shortcut.editor.(text|control)'")).firstMatch
     }
 
     private func waitForValue(

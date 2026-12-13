@@ -22,6 +22,8 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
     /// and that prompt covers the form.
     var textContentType: UITextContentType?
     var submitLabel: SubmitLabel = .next
+    /// `.vertical` grows the field to more lines as it fills, for text that runs long (a shortcut's text).
+    var axis: Axis = .horizontal
     var isSecure = false
     var note: Note?
     let accessibilityIdentifier: String
@@ -97,7 +99,7 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
             SecureField(placeholder, text: $text, prompt: prompt)
                 .frame(minHeight: 28)
         } else {
-            TextField(placeholder, text: $text, prompt: prompt)
+            TextField(placeholder, text: $text, prompt: prompt, axis: axis)
         }
     }
 }

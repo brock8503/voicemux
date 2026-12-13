@@ -91,6 +91,11 @@ final class ShortcutEditorRoundTripTests: XCTestCase {
         XCTAssertEqual(preview, "Opt-Shift-\(ShortcutKey.arrowLeft.displayTitle)")
     }
 
+    func testOnlyTheTitleAndHintAreTypedAsProse() {
+        let prose = ShortcutEditorSheet.Field.allCases.filter(\.isProse)
+        XCTAssertEqual(prose, [.title, .hint], "the text and control key go to a shell as typed")
+    }
+
     func testEveryCollectionSavesUnchanged() {
         for collection in StarterShortcuts.collections + [custom] {
             let request = ShortcutCollectionEditorRequest.edit(collection)
