@@ -98,8 +98,7 @@ actor TmuxSessionLink {
                 for try await data in transport.receivedBytes {
                     // Once teardown starts, the remaining output only has to
                     // drain so tmux can finish the client.
-                    guard inbound.feedsController else { continue }
-                    controller.pump(data)
+                    inbound.route(data, to: controller, from: transport)
                 }
             } catch SSHTmuxControlTransportError.keepaliveTimeout {
                 detachReason = .keepaliveTimeout
@@ -219,5 +218,16 @@ private final class InboundRouting: Sendable {
 
     func stopFeedingController() {
         feeding.withLockedValue { $0 = false }
+    }
+
+    /// Feeds `data` to the controller until teardown starts, then only lets it drain; either way the transport
+    /// hears once it's done with, so it reads on (`SSHTmuxInboundFlow`).
+    func route(_ data: Data, to controller: TmuxSessionController, from transport: any TmuxControlTransport) {
+        let count = data.count
+        guard feedsController else {
+            transport.fed(byteCount: count)
+            return
+        }
+        controller.pump(data) { transport.fed(byteCount: count) }
     }
 }

@@ -3,6 +3,8 @@ import NIOConcurrencyHelpers
 
 final class SSHTmuxControlInboundStream: @unchecked Sendable {
     let receivedBytes: AsyncThrowingStream<Data, Error>
+    /// What has been yielded but not yet fed, kept under a high-water mark.
+    let flow = SSHTmuxInboundFlow()
 
     private let continuation: AsyncThrowingStream<Data, Error>.Continuation
     private let lock = NIOLock()
@@ -18,6 +20,7 @@ final class SSHTmuxControlInboundStream: @unchecked Sendable {
 
     func yield(_ data: Data) {
         guard !data.isEmpty else { return }
+        flow.delivered(data.count)
 
         lock.withLock {
             guard !didFinish else { return }

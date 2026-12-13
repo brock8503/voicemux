@@ -13,6 +13,9 @@ protocol TmuxControlTransport: Sendable {
     func close(disposition: TmuxControlTransportCloseDisposition) async
     /// After `start`: the tmux server and session the channel attached to, when the transport can tell.
     func serverIdentity() async -> TmuxServerIdentity?
+    /// The session has fed `byteCount` bytes of what `receivedBytes` gave it, so a transport that bounds what is
+    /// read but not yet fed can read on.
+    func fed(byteCount: Int)
 }
 
 protocol TmuxControlTransportLivenessChecking: Sendable {
@@ -43,4 +46,5 @@ enum TmuxControlTransportCloseDisposition: Equatable, Sendable {
 extension TmuxControlTransport {
     func prepare() async {}
     func serverIdentity() async -> TmuxServerIdentity? { nil }
+    func fed(byteCount: Int) {}
 }

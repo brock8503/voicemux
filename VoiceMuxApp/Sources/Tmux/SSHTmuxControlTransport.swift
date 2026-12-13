@@ -257,7 +257,7 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
     nonisolated let receivedBytes: AsyncThrowingStream<Data, Error>
 
     private let configuration: SSHTmuxControlConfiguration
-    private let inboundStream: SSHTmuxControlInboundStream
+    let inboundStream: SSHTmuxControlInboundStream
     private let sshRootService: VoiceMuxSSHRootService?
 
     private var pendingWrites: [Data] = []
@@ -327,9 +327,7 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
                 using: claimedConnection,
                 request: .init(viewport: startupViewport, command: tmuxAttachCommand(viewport: startupViewport),
                                controlNoResponseTimeout: configuration.controlNoResponseTimeout, trace: startupTrace),
-                onOutput: { [inboundStream] data in
-                    inboundStream.yield(data)
-                },
+                inbound: inboundStream,
                 onFinish: { [inboundStream, claimedConnection] error in
                     inboundStream.finish(
                         Self.finishError(closeCause: claimedConnection.sshRoot.closeCause, error: error)
@@ -679,7 +677,7 @@ private enum SSHTmuxControlBootstrap {
     static func activateControlSession(
         using claimedConnection: VoiceMuxSSHClaimedRoot,
         request: SSHTmuxControlRequest,
-        onOutput: @escaping @Sendable (Data) -> Void,
+        inbound: SSHTmuxControlInboundStream,
         onFinish: @escaping @Sendable (Error?) -> Void
     ) async throws -> SSHTmuxControlConnection {
         let viewportTraceState = SSHTmuxControlViewportTraceState(viewport: request.viewport)
@@ -702,8 +700,9 @@ private enum SSHTmuxControlBootstrap {
         // size comes from refresh-client, not the pty.
         let execConnection = try await VoiceMuxSSHExecSession.open(
             using: claimedConnection,
-            request: VoiceMuxSSHExecRequest(command: request.command, pseudoTerminal: true, trace: request.trace),
+            request: .tmuxControl(request.command, trace: request.trace),
             onData: { type, data in
+                defer { inbound.flow.readOn() }
                 switch router.route(type: type, data: data) {
                 case .controlOutput(let output, let isFirst):
                     traceControlByteChunk(
@@ -717,15 +716,9 @@ private enum SSHTmuxControlBootstrap {
                     )
                     if isFirst {
                         firstOutputGate.succeed()
-                        request.trace.event(
-                            "firstOutput",
-                            fields: [
-                                "bytes": "\(output.count)",
-                                "preview": GhosttyRuntimeTrace.tracePreview(output, limit: 80),
-                            ]
-                        )
+                        request.trace.firstOutput(output)
                     }
-                    onOutput(output)
+                    inbound.yield(output)
                 case .startupOutput:
                     GhosttyRuntimeTrace.latency(
                         "ssh.channelRead.startup bytes=\(data.count) preview=\(GhosttyRuntimeTrace.tracePreview(data, limit: 160))"
@@ -760,6 +753,7 @@ private enum SSHTmuxControlBootstrap {
             }
         )
 
+        inbound.flow.start { execConnection.requestRead() }
         let firstOutputTimeout = claimedConnection.sshRoot.rootChannel.eventLoop.scheduleTask(
             deadline: .now() + request.controlNoResponseTimeout
         ) { [firstOutputGate] in

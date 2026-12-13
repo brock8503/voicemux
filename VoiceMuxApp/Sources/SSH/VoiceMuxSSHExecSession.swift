@@ -84,9 +84,11 @@ final class VoiceMuxSSHExecConnection: @unchecked Sendable {
 
     /// Asks for the next inbound data on a channel opened with `readsOnDemand`. The channel window
     /// refills only as data is delivered, so with no read pending the server stops once the current
-    /// window is used.
+    /// window is used. The read happens on the event loop's next turn: SSH delivers what it buffered within
+    /// `read()`, so a read asked for from inside a delivery would recurse once per buffered message.
     func requestRead() {
-        sessionChannel.read()
+        let channel = sessionChannel
+        channel.eventLoop.execute { channel.read() }
     }
 
     func finishInput() async throws {

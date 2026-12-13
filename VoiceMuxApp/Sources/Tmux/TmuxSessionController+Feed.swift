@@ -3,9 +3,11 @@ import GhosttyKit
 import OSLog
 
 extension TmuxSessionController {
-    func pump(_ received: Data) {
+    /// Feeds `received` on the session's queue, then calls `onFed`, however the feed ends.
+    func pump(_ received: Data, onFed: (@Sendable () -> Void)? = nil) {
         let enqueuedAt = GhosttyRuntimeTrace.perfStart()
         queue.async { [self, received] in
+            defer { onFed?() }
             guard let client, !shuttingDown else { return }
             let applyStart = GhosttyRuntimeTrace.perfStart()
             var stages = FeedStages()
