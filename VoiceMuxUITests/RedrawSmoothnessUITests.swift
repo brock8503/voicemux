@@ -2688,16 +2688,19 @@ extension RedrawSmoothnessUITests {
         let before = try XCTUnwrap(windowTopLine(start, try readDocument(), cell: cell), "no line on top: \(start)")
         let frame = terminal.frame
         let from = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.3)
+        var held: (rows: Rows, document: [String: Double])?
         try TouchPath.play([TouchPath.Touch(start: from, segments: [
             .move(to: CGPoint(x: from.x, y: from.y + 3 * CGFloat(cell)), over: 0.3),
             .hold(3),
-        ])])
-        let rows = try readRows()
-        let document = try readDocument()
+        ])], during: (at: 1.5, run: {
+            if let rows = try? self.readRows(), let document = try? self.readDocument() { held = (rows, document) }
+        }))
+        let (rows, document) = try XCTUnwrap(held, "no read while the finger held the pane")
         let after = try XCTUnwrap(windowTopLine(rows, document, cell: cell), "no line on top: \(rows)")
         attachScreenshot("lifted")
-        // Held, the top line is up to three rows above the one before, give or take the lines that came before the
-        // finger did; followed, it is about 24 lines below it.
+        // Read with the finger still down: once it lifts, the scroll can carry on a few rows, further on a slow
+        // simulator before the reads come. Held, the top line is up to three rows above the one before, give or take
+        // the lines that came before the finger did; followed, it is about 24 lines below it.
         XCTAssertLessThanOrEqual(after - before, 6,
                                  "the output moved the lines under the finger: line \(before) to \(after) \(rows) \(document)")
         XCTAssertGreaterThanOrEqual(after - before, -6, "the drag went further than three rows: \(before) to \(after)")

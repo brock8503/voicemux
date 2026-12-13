@@ -47,9 +47,11 @@ enum TouchPath {
         try play([Touch(start: start, segments: segments)])
     }
 
-    /// Plays the touches together, each on its own finger, and returns once the last has lifted.
+    /// Plays the touches together, each on its own finger, and returns once the last has lifted. `during`, if given,
+    /// runs once `at` seconds after the touches begin, while they play: a read of the app with the finger still down.
+    /// A read that finishes after the touches have lifted throws, as it read the app after the lift.
     @MainActor
-    static func play(_ touches: [Touch]) throws {
+    static func play(_ touches: [Touch], during: (at: TimeInterval, run: () -> Void)? = nil) throws {
         let record = try instance(
             of: "XCSynthesizedEventRecord", "initWithName:interfaceOrientation:", as: InitWithName.self
         ) { $0($1, $2, "touch path" as NSString, UIInterfaceOrientation.portrait.rawValue) }
@@ -60,7 +62,7 @@ enum TouchPath {
             addPath.call(record, addPath.selector, path)
             end = max(end, lift)
         }
-        try synthesize(record, lasting: end)
+        try synthesize(record, lasting: end, during: during)
     }
 
     /// The touch's event path, and when it lifts.
@@ -97,7 +99,9 @@ enum TouchPath {
     }
 
     @MainActor
-    private static func synthesize(_ record: AnyObject, lasting offset: TimeInterval) throws {
+    private static func synthesize(
+        _ record: AnyObject, lasting offset: TimeInterval, during: (at: TimeInterval, run: () -> Void)?
+    ) throws {
         let getSynthesizer = try method(XCUIDevice.shared, "eventSynthesizer", as: Getter.self)
         guard let synthesizerPointer = getSynthesizer.call(XCUIDevice.shared, getSynthesizer.selector) else {
             throw Failure(description: "XCUIDevice has no event synthesizer")
@@ -108,8 +112,17 @@ enum TouchPath {
         synthesize.call(synthesizer, synthesize.selector, record) { delivered, error in
             outcome.finish(delivered: delivered, error: error)
         }
-        let deadline = Date().addingTimeInterval(offset + 15)
+        let began = Date()
+        let deadline = began.addingTimeInterval(offset + 15)
+        var pending = during
         while outcome.result == nil, Date() < deadline {
+            if let due = pending, Date().timeIntervalSince(began) >= due.at {
+                pending = nil
+                due.run()
+                guard outcome.result == nil else {
+                    throw Failure(description: "the read during the touch finished after it lifted")
+                }
+            }
             RunLoop.current.run(until: Date().addingTimeInterval(0.005))
         }
         guard let (delivered, error) = outcome.result else {
