@@ -27,46 +27,62 @@ extension VoiceMuxRootModel {
                 ))
                 return nil
             }
-            let identity = identityCredential.identity
-            let server = submission.savedServer(identityID: identity.id)
-            do {
-                let sshAuth = try resolvedSSHAuth(
-                    from: submission,
-                    identityCredential: identityCredential
+            return await verifyAndPersistNewServer(
+                submission,
+                identityCredential: identityCredential,
+                setup: setup,
+                action: action
+            )
+        }
+    }
+
+    /// Checks the new server's SSH sign-in, then saves it; nil, with the form saying why, when either fails or the
+    /// setup was left meanwhile.
+    private func verifyAndPersistNewServer(
+        _ submission: ValidatedTmuxServerDraft,
+        identityCredential: SSHIdentityCredentialPair,
+        setup: ConnectionSetupState,
+        action: SetupAction
+    ) async -> SavedServer.ID? {
+        let identity = identityCredential.identity
+        let server = submission.savedServer(identityID: identity.id)
+        do {
+            let sshAuth = try resolvedSSHAuth(
+                from: submission,
+                identityCredential: identityCredential
+            )
+            // Only SSH is checked: a server is valid before tmux is installed.
+            try await dependencies.verifySSHAccess(
+                for: target(
+                    server: server,
+                    workspace: SavedWorkspace(serverID: server.id, sessionName: ""),
+                    sshAuth: sshAuth
                 )
-                // Only SSH is checked: a server is valid before tmux is installed.
-                try await dependencies.verifySSHAccess(
-                    for: target(
-                        server: server,
-                        workspace: SavedWorkspace(serverID: server.id, sessionName: ""),
-                        sshAuth: sshAuth
-                    )
-                )
-                guard isCurrentSetupAction(action) else { return nil }
-                return await persistVerifiedNewServer(
-                    server,
-                    identityCredential: identityCredential,
-                    setup: setup,
-                    action: action
-                )
-            } catch is CancellationError {
-                return nil
-            } catch TrustedHostStoreError.hostKeyTrustRequired(let challenge) {
-                guard isCurrentSetupAction(action) else { return nil }
-                setConnectionSetup(setupWithSubmissionIssue(
-                    .hostKeyTrustRequired(challenge),
-                    from: setup
-                ))
-                return nil
-            } catch {
-                guard isCurrentSetupAction(action) else { return nil }
-                VoiceMuxLog.warning(.settings, "server.verifyFailed", [:], error: error)
-                setConnectionSetup(setupWithSubmissionIssue(
-                    .verificationFailed(Self.newServerVerificationMessage(for: error)),
-                    from: setup
-                ))
-                return nil
-            }
+            )
+            guard isCurrentSetupAction(action) else { return nil }
+            return await persistVerifiedNewServer(
+                server,
+                identityCredential: identityCredential,
+                setup: setup,
+                action: action
+            )
+        } catch is CancellationError {
+            return nil
+        } catch TrustedHostStoreError.hostKeyTrustRequired(let challenge) {
+            guard isCurrentSetupAction(action) else { return nil }
+            setConnectionSetup(setupWithSubmissionIssue(
+                .hostKeyTrustRequired(challenge),
+                from: setup
+            ))
+            return nil
+        } catch {
+            guard isCurrentSetupAction(action) else { return nil }
+            VoiceMuxLog.warning(.settings, "server.verifyFailed", [:], error: error)
+            setConnectionSetup(setupWithSubmissionIssue(
+                .verificationFailed(Self.newServerVerificationMessage(for: error)),
+                from: setup
+            ))
+            return nil
         }
     }
 
