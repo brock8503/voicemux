@@ -102,6 +102,8 @@ final class TmuxScreenModel: ObservableObject {
     var configUsesPaneProfiles = false
     /// Receives the `@voicemux-*` options each time the monitor reads them.
     var onTmuxOptions: (@MainActor ([String: String]) -> Void)?
+    /// Each tmux config read's outcome, as `TmuxConfigMonitor.onReadResult` reports it.
+    var onTmuxConfigReadResult: (@MainActor (Result<Void, any Error>) -> Void)?
     /// Whether the session has moved past its initial `.detached(nil)`; until then it has not been connected.
     var hasLeftInitialState = false
     var initialViewport: TmuxControlViewport?

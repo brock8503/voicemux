@@ -371,8 +371,8 @@ struct SimulatedTmuxServer: Sendable {
     /// How far `resize-pane -L/-R` moved each window's first border, in cells, by window id; left is negative.
     var borderShifts: [UInt64: Int] = [:]
     private var commandNumber = 1
-    /// Commands tmux refuses, by name, with an `%error` reply (`VOICEMUX_UI_TEST_TMUX_FAIL`, comma-separated).
-    var failingCommands: Set<String> = []
+    /// What tmux refuses, and the config reads that work before the rest fail (`SimulatedTmuxServer+Failures`).
+    var failingCommands: Set<String> = [], configReads: (work: Int, done: Int)?
 
     /// The session `windows` describes, the first one active.
     init(windows: [Window]) {
@@ -389,7 +389,7 @@ struct SimulatedTmuxServer: Sendable {
         line.components(separatedBy: " ; ").map { command in
             let text = command.trimmingCharacters(in: .whitespaces)
             commandNumber += 1
-            if let name = text.split(separator: " ").first, failingCommands.contains(String(name)) {
+            if refuses(text) {
                 return "%begin 1 \(commandNumber) 1\nsimulated failure\n%error 1 \(commandNumber) 1\n"
             }
             let (notifications, output) = run(text)

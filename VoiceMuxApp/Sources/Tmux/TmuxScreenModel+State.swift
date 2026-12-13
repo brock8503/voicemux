@@ -77,10 +77,16 @@ extension TmuxScreenModel {
         }
     }
 
+    /// Settings' Try Again on a tmux config that couldn't be read. Nothing without a running monitor.
+    func readTmuxConfigAgain() {
+        configMonitor?.readAgain()
+    }
+
     private func startConfigMonitor() {
         guard configMonitor == nil, usesTmuxConfig, !stopped, let controller = session?.controller else { return }
         let monitor = TmuxConfigMonitor(run: { try await controller.run($0) })
         monitor.onOptions = { [weak self] options in self?.onTmuxOptions?(options) }
+        monitor.onReadResult = { [weak self] result in self?.onTmuxConfigReadResult?(result) }
         configMonitor = monitor
         if appLifecyclePhase == .background { monitor.appDidEnterBackground() }
         monitor.start()

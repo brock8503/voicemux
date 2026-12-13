@@ -20,6 +20,10 @@ final class TmuxConfigMonitor {
     nonisolated static let unsubscribeCommand = "refresh-client -B '\(subscriptionName)'"
 
     var onOptions: (@MainActor ([String: String]) -> Void)?
+    /// Every options read that wasn't dropped: success, or a failure while the revision fetch worked (a dead
+    /// link fails both, and an ordinary reconnect shouldn't read as a config that can't be read). Not filtered
+    /// like the log, so a failure shows until any good read.
+    var onReadResult: (@MainActor (Result<Void, any Error>) -> Void)?
 
     /// What made a read look at the revision, as the log names it.
     private enum Trigger: String {
@@ -254,12 +258,26 @@ final class TmuxConfigMonitor {
             reply = try await run(Self.readCommand)
         } catch {
             guard token == generation, !(error is CancellationError) else { return }
-            readFailures.failed(error)
+            reportReadFailure(error, revisionFetched: revision != nil)
             return
         }
         guard token == generation else { return }
         readFailures.recovered()
         lastRevision = revision
         onOptions?(TmuxOptionLineParser.voiceMuxOptions(fromShowOptionsReply: reply))
+        onReadResult?(.success(()))
+    }
+
+    /// Logged once per run; shown only when the revision fetch worked and the link held, since a link lost on
+    /// an ordinary reconnect isn't a config that can't be read.
+    private func reportReadFailure(_ error: any Error, revisionFetched: Bool) {
+        readFailures.failed(error)
+        if revisionFetched, !Self.isLinkLoss(error) { onReadResult?(.failure(error)) }
+    }
+
+    /// The controller fails outstanding replies with these on a transport close or `%exit`.
+    nonisolated static func isLinkLoss(_ error: any Error) -> Bool {
+        guard let error = error as? TmuxCommandError else { return false }
+        return error == .connectionLost || error == .sessionUnavailable
     }
 }

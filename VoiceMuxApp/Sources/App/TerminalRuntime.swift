@@ -78,6 +78,12 @@ enum TerminalRuntime {
         }
     }
 
+    func readTmuxConfigAgain() {
+        switch self {
+        case .tmux(let model): model.readTmuxConfigAgain()
+        }
+    }
+
     /// Follows the server's config for the session's panes' apps (`@voicemux-app-format` and its profiles).
     func applyPaneAppConfig(_ config: TmuxVoiceMuxConfig?) {
         switch self {

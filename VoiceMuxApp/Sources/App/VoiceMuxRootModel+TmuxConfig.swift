@@ -25,6 +25,7 @@ extension VoiceMuxRootModel {
         }
         let entry = TmuxConfigCacheEntry(options: options, readAt: Date())
         writeTmuxConfigCache { await $0.save(entry, serverID: serverID) }
+        tmuxConfigReads.noteCopy(readAt: entry.readAt, serverID: serverID)
         let config = TmuxVoiceMuxConfig.parse(options)
         logTmuxConfigApplied(config, optionCount: options.count, server: server, source: "live")
         setTmuxConfig(config, serverID: serverID)
@@ -45,6 +46,7 @@ extension VoiceMuxRootModel {
               (library.server(id: server.id) ?? server).usesTmuxConfig
         else { return }
         let config = TmuxVoiceMuxConfig.parse(entry.options)
+        tmuxConfigReads.noteCopy(readAt: entry.readAt, serverID: server.id)
         logTmuxConfigApplied(config, optionCount: entry.options.count, server: server, source: "cache")
         setTmuxConfig(config, serverID: server.id)
         loadWordsFile(config.wordsFile, server: server, again: false)
@@ -139,6 +141,19 @@ extension VoiceMuxRootModel {
         }
     }
 
+    /// Whether a session on the server is open to read its tmux config with.
+    func canReadTmuxConfigAgain(serverID: SavedServer.ID) -> Bool {
+        activeSessions.contains { $0.target.server.id == serverID }
+    }
+
+    /// Settings' Try Again: the server's open sessions read its tmux config at once.
+    func readTmuxConfigAgain(serverID: SavedServer.ID) {
+        VoiceMuxLog.info(.settings, "tmuxConfig.readAgain")
+        for session in activeSessions where session.target.server.id == serverID {
+            terminalRuntimes[TerminalRuntimeAttemptKey(session: session)]?.readTmuxConfigAgain()
+        }
+    }
+
     /// A server whose tmux config is switched off stops reading and watching it in its open sessions; one
     /// switched back on reads it at once.
     func applyTmuxConfigSwitches(since previous: ConnectionLibrarySnapshot) {
@@ -157,6 +172,7 @@ extension VoiceMuxRootModel {
 
     private func forgetTmuxConfig(serverID: SavedServer.ID, reason: TmuxConfigForgetReason) {
         writeTmuxConfigCache { await $0.delete(serverID: serverID) }
+        tmuxConfigReads.forget(serverID: serverID)
         guard tmuxConfigs[serverID] != nil else { return }
         logger.log(.info, .settings, "tmuxConfig.forgotten", [
             "server_id": serverID.uuidString,

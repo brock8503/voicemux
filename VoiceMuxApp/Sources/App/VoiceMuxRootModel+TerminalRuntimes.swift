@@ -239,6 +239,9 @@ extension VoiceMuxRootModel {
         screen.onTmuxOptions = { [weak self] options in
             self?.receiveTmuxOptions(options, serverID: serverID)
         }
+        screen.onTmuxConfigReadResult = { [weak self] result in
+            self?.tmuxConfigReads.noteRead(result, serverID: serverID)
+        }
         screen.onSessionsChanged = { [weak self] in self?.tmuxSessionsChanged(serverID: serverID) }
         screen.onSessionRenamed = { [weak self] name in self?.followSessionRename(workspaceID, to: name) }
         // From the start, not once the screen is drawn: a refusal that comes first would be lost.

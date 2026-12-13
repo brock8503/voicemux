@@ -134,8 +134,13 @@ struct TerminalSettingsView: View {
         if let server = tmuxServer {
             let config = model.tmuxConfigs[server.id]
             let problems = model.tmuxConfigProblems(serverID: server.id)
+            let warning = model.tmuxConfigReads.warning(serverID: server.id)
+            let summary = Self.tmuxProblemsSummary(problems.count, of: model.tmuxConfigReads.copy(serverID: server.id))
             Section {
                 tmuxServerHeader(server)
+                if let warning {
+                    tmuxConfigReadWarning(warning, serverID: server.id)
+                }
                 if config?.isNewerSchema == true {
                     Text(TmuxConfigProblemsView.newerSchemaMessage)
                         .font(VoiceMuxFont.footnote)
@@ -146,13 +151,11 @@ struct TerminalSettingsView: View {
                     TmuxConfigProblemsView(problems: problems, isNewerSchema: config?.isNewerSchema == true)
                 } label: {
                     LabeledContent("tmux config") {
-                        Text(problems.isEmpty ? "No problems" : "\(problems.count)")
+                        Text(summary.shown)
                             .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     }
                 }
-                .accessibilityValue(
-                    problems.isEmpty ? "No problems" : "\(problems.count) problem\(problems.count == 1 ? "" : "s")"
-                )
+                .accessibilityValue(summary.spoken)
                 .accessibilityIdentifier("settings.tmuxProblems")
             } footer: {
                 Text("Settings you change here stay on this iPhone and win over the server's.")

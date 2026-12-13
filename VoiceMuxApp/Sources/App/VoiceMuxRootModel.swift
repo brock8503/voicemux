@@ -46,6 +46,9 @@ final class VoiceMuxRootModel {
     /// The settings the last save failed on, for Try Again.
     @ObservationIgnored var unsavedTerminalSettings: TerminalSettings?
 
+    /// Whose tmux config read failed, and how old the copy in use is.
+    let tmuxConfigReads = TmuxConfigReadState()
+
     /// Each server's `@voicemux-*` tmux options, parsed, by server ID: the cached ones until the session's first
     /// read, then the live ones. A server that opts out (`usesTmuxConfig` off) has none.
     private(set) var tmuxConfigs: [UUID: TmuxVoiceMuxConfig] = [:] {

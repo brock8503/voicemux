@@ -35,6 +35,7 @@ extension SimulatedTmuxServer {
         // size whatever the client sends, as another client would.
         followsClientSize = environment["VOICEMUX_UI_TEST_TMUX_FIXED_SIZE"] != "1"
         failingCommands = Set((environment["VOICEMUX_UI_TEST_TMUX_FAIL"] ?? "").split(separator: ",").map(String.init))
+        configReads = environment["VOICEMUX_UI_TEST_TMUX_CONFIG_READS_THAT_WORK"].flatMap(Int.init).map { ($0, 0) }
     }
 
     /// How the connection goes: its drops and aborts, what a reconnect finds, a session made elsewhere and the link.
