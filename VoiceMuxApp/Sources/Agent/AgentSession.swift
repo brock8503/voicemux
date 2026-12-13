@@ -2,12 +2,11 @@ import Foundation
 
 /// Owns one agent conversation at a time and exposes its state to the UI.
 ///
-/// Transport seam: the session installs a wrapper as `transport.toolHandler` on every
-/// launch. When the transport delivers a tool call, the wrapper adds a running
-/// `AgentToolRecord`, runs `toolHandler`, updates the record from the reply, and RETURNS
-/// the reply to the transport, which delivers it. `sendToolResult` is used only by
-/// `resolvePendingTool` to answer a call that earlier returned `.pending`. Calls from a
-/// transport that is no longer current are ignored.
+/// Transport seam: the session installs a wrapper as `transport.toolHandler` on every launch. When the transport
+/// delivers a tool call, the wrapper adds a running `AgentToolRecord`, runs `toolHandler`, updates the record from the
+/// reply, and RETURNS the reply to the transport, which delivers it. `sendToolResult` is used only by
+/// `resolvePendingTool` to answer a call that earlier returned `.pending`. Calls from a transport that is no longer
+/// current are ignored.
 ///
 /// MCP calls the agent's host server holds for approval come as `.mcpApprovalRequested`. The session adds an
 /// awaiting record under `AgentMCP.recordID` of the call id, hands `mcpApprovalHandler` the request for it, and
@@ -34,6 +33,7 @@ import Foundation
                     for id in pendingHistoryIDs { composerHistory?.setOutcome(isMissingAgent ? .rejected : .failed, for: id) }
                     pendingHistoryIDs = []
                 }
+                failRunningHostCalls { setStatus($0, .failed(Self.endedMessage)) }
                 history?.record(transcript, noted: &historyRecording)
                 hideAfterEnding()
             case .live:
@@ -51,10 +51,9 @@ import Foundation
     @Published private(set) var isMicMuted = false
     /// The agent's speech is stopped and kept quiet (`setAgentSpeechPaused`), as when the headphones went.
     @Published private(set) var isAgentSpeechPaused = false
-    /// What the drawer's composer holds and hasn't sent. It lives here rather than in the composer, whose
-    /// view goes with the drawer's sheet each time the drawer docks. Emptied on send and when a new
-    /// conversation starts, except one that carries on a text conversation by voice; a draft left when a
-    /// conversation stops stays until then.
+    /// What the drawer's composer holds and hasn't sent. It lives here rather than in the composer, whose view goes
+    /// with the drawer's sheet each time the drawer docks. Emptied on send and when a new conversation starts, except
+    /// one that carries on a text conversation by voice; a draft left when a conversation stops stays until then.
     @Published var composerDraft = ""
     /// Asks the drawer's composer to take the keyboard as soon as it can (it is up and the conversation live),
     /// as the Ask bar on Home does; the composer clears it once it has. It is dropped when the drawer goes
@@ -133,7 +132,7 @@ import Foundation
     /// Telling the live conversation the style, then what it carries on; every other update waits for it.
     private var opening: (conversation: Int, task: Task<Void, Never>)?
     /// The record ids of this conversation's MCP calls.
-    private var mcpRecordIDs: Set<String> = []
+    private(set) var mcpRecordIDs: Set<String> = []
     /// The conversation whose calls' records the transcript holds under the calls' own ids: the current one, or
     /// the last one while its end line shows.
     private var transcriptConversation = 0
@@ -436,6 +435,8 @@ import Foundation
     /// items take ids of their own, so the new conversation's items never replace them.
     private func carryOverTranscript(_ carryOn: AgentCarryOn) {
         failAwaitingApprovals()
+        // A text conversation switched to voice never ends, but its host calls are no longer heard from.
+        failRunningHostCalls { setStatus($0, .failed(Self.endedMessage)) }
         let messages = transcript.compactMap { item -> String? in
             switch item {
             case .user(_, let text): return Self.contextLine("User", text)
@@ -463,11 +464,6 @@ import Foundation
                     id: prefix + record.id, name: record.name, summary: record.summary, status: record.status))
             }
         } + [.divider(id: "divider-\(conversation)", text: carryOn.divider)]
-    }
-
-    private static func contextLine(_ speaker: String, _ text: String) -> String? {
-        let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
-        return text.isEmpty ? nil : "\(speaker): \(text)"
     }
 
     private func teardownTransport() async {
