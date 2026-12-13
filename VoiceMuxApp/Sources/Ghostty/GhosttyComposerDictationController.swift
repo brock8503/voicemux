@@ -682,7 +682,7 @@ final class GhosttyComposerDictationController: ObservableObject {
         if let configuration = GhosttyDebugComposerDictationConfiguration.current() {
             return GhosttyComposerDictationController(
                 backend: GhosttyDebugComposerDictationBackend(configuration: configuration),
-                authorizationClient: .debugAuthorized
+                authorizationClient: configuration.microphoneDenied ? .debugMicrophoneDenied : .debugAuthorized
             )
         }
 #endif
@@ -854,13 +854,13 @@ final class GhosttyComposerDictationController: ObservableObject {
         case .speechRecognitionDenied:
             fail(
                 sessionID: requestedSessionID,
-                message: "Allow speech recognition in Settings to use dictation."
+                message: Self.speechRecognitionDeniedMessage
             )
 
         case .microphoneDenied:
             fail(
                 sessionID: requestedSessionID,
-                message: "Allow microphone access in Settings to use dictation."
+                message: Self.microphoneDeniedMessage
             )
 
         case .cancelled:

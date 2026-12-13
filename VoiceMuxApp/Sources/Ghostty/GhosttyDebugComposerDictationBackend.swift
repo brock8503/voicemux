@@ -3,10 +3,15 @@ import Foundation
 
 struct GhosttyDebugComposerDictationConfiguration: Sendable {
     let transcript: String?
+    /// The microphone is off: dictation fails before it starts, with the toast that opens Settings.
+    var microphoneDenied = false
 
     static func current(
         environment: [String: String] = VoiceMuxProcessEnvironment.current
     ) -> GhosttyDebugComposerDictationConfiguration? {
+        if environment["VOICEMUX_DEBUG_DICTATION_MIC_DENIED"] == "1" {
+            return GhosttyDebugComposerDictationConfiguration(transcript: nil, microphoneDenied: true)
+        }
         if environment["VOICEMUX_DEBUG_DICTATION_NO_SPEECH"] == "1" {
             return GhosttyDebugComposerDictationConfiguration(transcript: nil)
         }
@@ -23,6 +28,12 @@ extension GhosttyComposerDictationAuthorizationClient {
         knownResult: { _ in .authorized },
         requestSpeechAuthorization: { .authorized },
         requestMicrophoneAuthorization: { true }
+    )
+
+    static let debugMicrophoneDenied = Self(
+        knownResult: { _ in .microphoneDenied },
+        requestSpeechAuthorization: { .authorized },
+        requestMicrophoneAuthorization: { false }
     )
 }
 
