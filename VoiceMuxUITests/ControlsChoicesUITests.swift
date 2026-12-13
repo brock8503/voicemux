@@ -67,6 +67,32 @@ final class ControlsChoicesUITests: VoiceMuxUITestCase {
         XCTAssertLessThanOrEqual(theme.frame.maxX, app.windows.firstMatch.frame.maxX + 0.5, "the picker runs off")
     }
 
+    /// On its side the row is wide enough for the segments' ideal width, but at AX5 UIKit then shrinks their
+    /// labels far below the text size; the picker is a menu at every accessibility size instead.
+    @MainActor
+    func testThemePickerIsAMenuOnItsSideAtAX5() {
+        // Turned before the launch: turned after it, the page sometimes laid out upright in a landscape window.
+        XCUIDevice.shared.orientation = .landscapeLeft
+        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
+        launchLookPage(contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let primary = app.buttons["setup.primary"]
+        let turned = XCTNSPredicateExpectation(
+            predicate: NSPredicate { _, _ in primary.frame.width > 3 * primary.frame.height }, object: nil
+        )
+        guard XCTWaiter().wait(for: [turned], timeout: 10) == .completed else {
+            return XCTFail("the page didn't lay out on its side: primary \(primary.frame)")
+        }
+        let theme = element("settings.theme")
+        let window = app.windows.firstMatch
+        for _ in 0..<8 where !(theme.exists && window.frame.contains(theme.frame)) {
+            let origin = window.coordinate(withNormalizedOffset: .zero)
+            origin.withOffset(CGVector(dx: 300, dy: primary.frame.minY - 8))
+                .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: 300, dy: 100)))
+        }
+        XCTAssertTrue(theme.exists, "no theme picker")
+        XCTAssertFalse(app.segmentedControls["settings.theme"].exists, "segments shrink their labels at AX5")
+    }
+
     func testTheShortcutActionIsASegmentedPicker() {
         launchSeededSimulatorTerminal()
         let control = app.buttons["terminal.toolbar-key.0"]
