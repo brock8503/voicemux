@@ -51,8 +51,8 @@ extension VoiceMuxAppUITests {
         XCTAssertTrue(misses.isEmpty, "taps on teh that missed:\n" + misses.joined(separator: "\n"))
     }
 
-    /// A quick double tap on the word the row offers: its first tap is the composer's, so iOS's double tap never
-    /// starts, and its second must not land on the caret either. The row stays and no menu comes.
+    /// A quick double tap on the word the row offers leaves the row up with no menu over it. Its first tap is the
+    /// composer's; under XCUITest its second, a tap count of 2 left to the text view, brings no menu either.
     func testDoubleTappingTheOfferedWordShowsNoEditMenuOverTheRow() {
         XCUIDevice.shared.orientation = .portrait
         launchSimulatedTerminalForLayout()

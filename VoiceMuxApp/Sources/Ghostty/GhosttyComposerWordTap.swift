@@ -2,9 +2,9 @@ import UIKit.UIGestureRecognizerSubclass
 
 /// Takes a quick tap on the word the spelling row already offers: that row is the tap's answer, and left to the text
 /// view the tap lands on its caret, where iOS shows its edit menu over the row. Every other touch goes on as before:
-/// it fails at once off that word's letters, on a double tap that didn't start here, on a drag, or once the touch
-/// outlasts a tap, so a press or a double tap still gets iOS's menu, and the text view's own gestures only wait
-/// while a touch on that word might be a tap.
+/// it fails at once off that word's letters, on a second tap, on a drag, or once the touch outlasts a tap, so a
+/// press or a double tap still gets iOS's menu, and the text view's own gestures only wait while a touch on that
+/// word might be a tap.
 final class ComposerCaretTapRecognizer: UIGestureRecognizer, UIGestureRecognizerDelegate {
     /// Longer than this is a press.
     static let quickTap: TimeInterval = 0.35
@@ -15,9 +15,6 @@ final class ComposerCaretTapRecognizer: UIGestureRecognizer, UIGestureRecognizer
     /// How far past the word's letters a fingertip still counts as on it.
     static let reach = CGSize(width: 6, height: 12)
     private var start: CGPoint?
-    /// Whether the last touch was taken: a quick next one on the word arrives as a second tap, and is taken too,
-    /// for iOS's double tap never saw the first.
-    private var tookLast = false
     /// Counts touches, so a timer left from one never fails the next.
     private var touchNumber = 0
 
@@ -29,9 +26,7 @@ final class ComposerCaretTapRecognizer: UIGestureRecognizer, UIGestureRecognizer
 
     override func touchesBegan(_ touches: Set<UITouch>, with event: UIEvent) {
         super.touchesBegan(touches, with: event)
-        let follows = tookLast
-        tookLast = false
-        guard touches.count == 1, let touch = touches.first, touch.tapCount == 1 || follows,
+        guard touches.count == 1, let touch = touches.first, touch.tapCount == 1,
               let textView = view as? UITextView, let word = offeredWord() else { return state = .failed }
         let point = touch.location(in: textView)
         guard Self.touch(at: point, isOn: word, in: textView) else { return state = .failed }
@@ -53,7 +48,6 @@ final class ComposerCaretTapRecognizer: UIGestureRecognizer, UIGestureRecognizer
         super.touchesEnded(touches, with: event)
         if state == .possible {
             VoiceMuxLog.info(.app, "spelling.tapTaken")
-            tookLast = true
             state = .ended
         }
     }
