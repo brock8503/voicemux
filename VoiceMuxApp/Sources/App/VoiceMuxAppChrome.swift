@@ -113,7 +113,7 @@ extension View {
         let caret = VoiceMuxAccent.uiColor(for: theme)
         UITextField.appearance().tintColor = caret
         UITextView.appearance().tintColor = caret
-        return modifier(VoiceMuxLegacyBarTint())
+        return modifier(VoiceMuxLegacyBarTint()).toggleStyle(VoiceMuxSwitchStyle())
             .environment(\.voicemuxAppTheme, theme)
             .preferredColorScheme(theme.isLight ? .light : .dark)
     }
