@@ -23,6 +23,8 @@ extension TmuxSessionController {
     /// write as the switch instead, so tmux captures the pane right after switching, the replies come with the layout,
     /// and the reprint draws as it arrives. When the client can't recapture the pane yet (a resize or the pane's own
     /// recapture in flight), the switch goes alone and the client recaptures the pane after the layout, as before.
+    /// The recapture takes the pane's screens first and keeps its own history, so the switch shows after one round
+    /// trip; tmux's history follows without holding the pane, as long as it joins the pane's own cleanly.
     func submitPaneSelectionOnWriter(
         _ paneID: TmuxPaneID,
         in window: WindowInfo,
@@ -31,7 +33,7 @@ extension TmuxSessionController {
     ) {
         guard admitCommandOnWriter(command: Self.selectPaneCommand(paneID), request: request) else { return }
         if window.zoomed, let client {
-            let result = ghostty_tmux_client_refresh_pane(client, paneID.rawValue)
+            let result = ghostty_tmux_client_refresh_pane_screen_first(client, paneID.rawValue)
             if result != GHOSTTY_TMUX_RESULT_OK {
                 VoiceMuxLog.info(.tmux, "pane.switchRecaptureDeferred", [
                     "pane": paneID.rawValue, "result": String(describing: result),
