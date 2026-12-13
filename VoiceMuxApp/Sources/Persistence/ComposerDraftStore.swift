@@ -373,8 +373,7 @@ struct ComposerDraftStore: Sendable {
             return
         }
         if leftPaneIsGone {
-            // Nothing will show the pane left again: its text stays on screen, for the pane now focused. When that
-            // pane has a draft of its own, neither is lost: its draft, a newline, then the closed pane's text.
+            // Nothing shows the pane left again: its text stays, joined to the focused pane's own draft (`join`).
             let previousUnread = ownerUnread
             adopt(key)
             if !previousUnread { queue.async { [store] in store.delete(previous) } }
@@ -383,6 +382,7 @@ struct ComposerDraftStore: Sendable {
             case .none:
                 write(text, for: key)
             case .draft(let own):
+                composer.stopDictationImmediately() // Its next words would overwrite the joined drafts.
                 join(own, with: text, for: key)
             case .unreadable:
                 // Kept on screen; saved for the pane once its own draft can be read and so isn't written over.
