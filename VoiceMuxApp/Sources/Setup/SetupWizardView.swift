@@ -54,6 +54,7 @@ struct SetupWizardView: View {
             ToolbarItem(placement: .topBarLeading) {
                 Button(action: run.back) {
                     Image(systemName: "chevron.backward")
+                        .setupBarTouchTarget()
                 }
                 .accessibilityLabel("Back")
                 .accessibilityIdentifier("setup.back")
@@ -63,6 +64,7 @@ struct SetupWizardView: View {
             ToolbarItem(placement: .cancellationAction) {
                 Button(action: run.close) {
                     Image(systemName: "xmark")
+                        .setupBarTouchTarget()
                 }
                 .accessibilityLabel("Close")
                 .accessibilityIdentifier("setup.close")
@@ -116,11 +118,15 @@ struct SetupWizardView: View {
 
 /// The primary button, full width in the accent, and the text link under it.
 private struct SetupButtons: View {
+    /// Apple's smallest touch target.
+    static let touchTarget: CGFloat = 44
+
     let primary: SetupButton
     let secondary: SetupButton?
 
     var body: some View {
-        VStack(spacing: 12) {
+        // The text button's 44 pt touch target stands in for the gap above it and most of the padding below.
+        VStack(spacing: secondary == nil ? 12 : 0) {
             Button {
                 primary.action()
             } label: {
@@ -137,7 +143,11 @@ private struct SetupButtons: View {
             .accessibilityIdentifier("setup.primary")
 
             if let secondary {
-                Button(secondary.title) { secondary.action() }
+                Button { secondary.action() } label: {
+                    Text(secondary.title)
+                        .frame(minWidth: Self.touchTarget, minHeight: Self.touchTarget)
+                        .contentShape(Rectangle())
+                }
                     .font(VoiceMuxFont.font(.subheadline))
                     .foregroundStyle(VoiceMuxAccent.fill)
                     .disabled(!secondary.isEnabled)
@@ -146,7 +156,7 @@ private struct SetupButtons: View {
         }
         .padding(.horizontal, 24)
         .padding(.top, 12)
-        .padding(.bottom, 16)
+        .padding(.bottom, secondary == nil ? 16 : 4)
         .background(VoiceMuxAppPalette.background)
     }
 }
@@ -210,5 +220,14 @@ private struct SetupWizardPresentation: ViewModifier {
             .onChange(of: run?.isClosed ?? false) { _, closed in
                 if closed { run = nil }
             }
+    }
+}
+
+private extension View {
+    /// A bar button's glyph takes most of its glass circle, not just its own few points: 36 high, as high as iOS 26
+    /// lets a bar button be, and 32 wide, which the bar's padding makes its 44 point circle like the other bar
+    /// buttons'.
+    func setupBarTouchTarget() -> some View {
+        frame(width: 32, height: 36).contentShape(Rectangle())
     }
 }
