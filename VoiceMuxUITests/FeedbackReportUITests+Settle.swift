@@ -20,9 +20,11 @@ extension FeedbackReportUITests {
         button.tap()
     }
 
-    /// Waits until the element's frame holds still for a tenth of a second.
+    /// Waits until the element exists and its frame holds still for a tenth of a second. A missing element's frame
+    /// reads as zero each time, which would pass for settled.
     func waitToSettle(_ element: XCUIElement, timeout: TimeInterval = 3) -> Bool {
         let deadline = Date().addingTimeInterval(timeout)
+        guard element.waitToExist(timeout: timeout) else { return false }
         var last = element.frame
         while Date() < deadline {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
