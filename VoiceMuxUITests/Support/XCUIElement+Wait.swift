@@ -37,6 +37,19 @@ extension XCUIElement {
         return true
     }
 
+    /// For the `terminal.pane.rows` probe: waits until the pane's top row starts with the first 16 characters of
+    /// `text`, checking every tenth of a second. The probe's first line is the pane's scroll state; its rows follow.
+    func waitForTopRow(_ text: String, timeout: TimeInterval = 10) -> Bool {
+        let prefix = String(text.prefix(16))
+        let deadline = Date().addingTimeInterval(timeout)
+        repeat {
+            let lines = (exists ? value as? String : nil)?.split(separator: "\n", omittingEmptySubsequences: false)
+            if let top = lines?.dropFirst().first, top.hasPrefix(prefix) { return true }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
+        } while Date() < deadline
+        return false
+    }
+
     /// Types `text`, then waits until the value is `value`. A field that drops a character shows it for a frame
     /// first, so typing on before it has gone races the drop.
     func typeText(_ text: String, thenValue value: String, timeout: TimeInterval = 3) -> Bool {

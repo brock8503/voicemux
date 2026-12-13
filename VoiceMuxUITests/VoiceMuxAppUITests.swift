@@ -4574,8 +4574,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         hideKeyboardIfPresent()
         let terminal = app.otherElements["terminal.screen"].firstMatch
         XCTAssertTrue(terminal.waitForExistence(timeout: 10))
-        // The pane prints the copies a moment after it attaches.
-        RunLoop.current.run(until: Date().addingTimeInterval(4))
+        // The pane prints its copies a moment after it attaches, in one output: once its top row has one, all are.
+        XCTAssertTrue(elementWithIdentifier("terminal.pane.rows").waitForTopRow(text ?? Self.wrappedPathFolder))
         return terminal
     }
 
