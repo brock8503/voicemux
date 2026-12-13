@@ -7,7 +7,7 @@ final class KeyboardShowBodyEvaluationUITests: VoiceMuxUITestCase {
     func testTheKeyboardShowAndHideRunTheScreenBodyAsFewTimesAsTheyNeed() {
         launchSeededSimulatorTerminal()
         let keyboardButton = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboardButton.waitForExistence(timeout: 10))
+        XCTAssertTrue(keyboardButton.waitToExist(timeout: 10))
         if app.keyboards.firstMatch.exists {
             keyboardButton.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5))
@@ -18,7 +18,7 @@ final class KeyboardShowBodyEvaluationUITests: VoiceMuxUITestCase {
         for _ in 0..<3 {
             let beforeShow = settledBodyEvaluations()
             keyboardButton.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard didn't come up")
+            XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "the keyboard didn't come up")
             let afterShow = settledBodyEvaluations()
             keyboardButton.tap()
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard didn't go away")
@@ -36,7 +36,7 @@ final class KeyboardShowBodyEvaluationUITests: VoiceMuxUITestCase {
     /// The screen's body runs so far, once they have stopped changing for a second.
     private func settledBodyEvaluations(timeout: TimeInterval = 10) -> Int {
         let marker = app.descendants(matching: .any)["terminal.perf.bodyEvals"].firstMatch
-        XCTAssertTrue(marker.waitForExistence(timeout: 5), "no body evaluation probe")
+        XCTAssertTrue(marker.waitToExist(timeout: 5), "no body evaluation probe")
         let deadline = Date().addingTimeInterval(timeout)
         var last = evaluations(in: marker)
         var stableSince = Date()

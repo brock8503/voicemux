@@ -45,7 +45,7 @@ extension RedrawSmoothnessUITests {
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
         // The pane's probes are gone while the connection is down, so sampling starts once it is back.
         let reconnect = try sampleHeldCoverage(for: 8, untilHoldEnds: true) {
-            XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+            XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
             XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         }
         assertHeldFramesCover([("reconnect", reconnect)], mustHold: false)

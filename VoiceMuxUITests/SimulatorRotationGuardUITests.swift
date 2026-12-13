@@ -10,7 +10,7 @@ final class SimulatorRotationGuardUITests: VoiceMuxUITestCase {
     func testTheSimulatorTurnsTheAppBothWaysAndLeavesItUpright() {
         XCUIDevice.shared.orientation = .portrait
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10), "no terminal")
+        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitToExist(timeout: 10), "no terminal")
         // Let an app brought up on its side finish turning, as it does a while after launch.
         RunLoop.current.run(until: Date().addingTimeInterval(3))
 

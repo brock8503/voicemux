@@ -45,7 +45,7 @@ extension RedrawSmoothnessUITests {
         let paneTop = (document["screenY"] ?? 0) + (document["surfaceY"] ?? 0) - (document["offsetY"] ?? 0)
         let lastRowBottom = paneTop + (document["contentBottom"] ?? 0) - Double(tallRows - altRows) * cell
         let key = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(key.waitForExistence(timeout: 5), "no toolbar key")
+        XCTAssertTrue(key.waitToExist(timeout: 5), "no toolbar key")
         // The left half, down to the toolbar's keys, or the agent's bar if it reaches in there.
         var band = CGRect(
             x: 8, y: lastRowBottom + 2, width: first.size.width / 2, height: key.frame.minY - lastRowBottom - 4

@@ -108,7 +108,7 @@ extension VoiceMuxAppUITests {
         RunLoop.current.run(until: Date().addingTimeInterval(1))
 
         let mark = layoutMark()
-        XCTAssertTrue(button.waitForExistence(timeout: 3), "↓ went away when the composer came up")
+        XCTAssertTrue(button.waitToExist(timeout: 3), "↓ went away when the composer came up")
         button.tap()
         // The snap-back in the user's video came 0.7 s after the bottom showed.
         RunLoop.current.run(until: Date().addingTimeInterval(2))
@@ -205,7 +205,7 @@ extension VoiceMuxAppUITests {
             if (try? waitForRows { !$0.isAtBottom })?.isAtBottom == false { break }
         }
         let button = app.buttons["terminal.scrollToBottom"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show ↓", file: file, line: line)
+        XCTAssertTrue(button.waitToExist(timeout: 5), "scrolling up did not show ↓", file: file, line: line)
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let rows = try? readRows()
         XCTAssertFalse(rows?.isAtBottom ?? true, "the drags didn't scroll the pane up: \(String(describing: rows))",
@@ -225,7 +225,7 @@ extension VoiceMuxAppUITests {
     /// The keyboard from the toolbar's keyboard button, with the composer closed.
     private func showKeyboardFromToolbar(file: StaticString = #filePath, line: UInt = #line) {
         let toggle = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "no keyboard button", file: file, line: line)
+        XCTAssertTrue(toggle.waitToExist(timeout: 5), "no keyboard button", file: file, line: line)
         toggle.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the keyboard didn't come up", file: file, line: line)
         continuePastKeyboardTutorial()

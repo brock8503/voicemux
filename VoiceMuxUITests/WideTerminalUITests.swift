@@ -48,7 +48,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     func testOverTheScreensWidthASidewaysDragPansAndKeepsTheWindow() throws {
         launch(widthPercent: 150, windows: 2)
         let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitToExist(timeout: 5))
         XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
         _ = try waitForPan { $0.maxOffset > 0 }
 
@@ -231,7 +231,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     func testAtTheScreensWidthASidewaysDragStillSwitchesWindows() throws {
         launch(widthPercent: 100, windows: 2)
         let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitToExist(timeout: 5))
         XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
 
         terminal.swipeLeft(velocity: .slow)
@@ -249,7 +249,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     func testADiagonalDragPansAndScrollsTheHistoryTogether() throws {
         launch(widthPercent: 150, windows: 2, scrollback: 300)
         let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitToExist(timeout: 5))
         _ = try waitForPan { $0.maxOffset > 0 }
         let before = try scrollIntoHistory()
 
@@ -426,7 +426,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertGreaterThanOrEqual(hidden, width, "the cursor isn't off the screen's right edge: \(hidden)")
 
         let arrow = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(arrow.waitForExistence(timeout: 5), "no toolbar key")
+        XCTAssertTrue(arrow.waitToExist(timeout: 5), "no toolbar key")
         XCTAssertEqual(arrow.label, "Left Arrow")
         arrow.tap()
         let (shown, cursorX) = try waitForCursorInView { $0.offset > 0 }
@@ -496,7 +496,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertFalse(app.descendants(matching: .any)["terminal.status.reconnecting"].exists, "dropped before the drag")
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let after = try readPan()
@@ -643,7 +643,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         let slider = app.sliders["settings.terminal-width"]
         XCTAssertTrue(scrollSettings { isTappableInSettings(slider) }, "no terminal width slider in Settings")
         let value = element("settings.terminal-width.value")
-        XCTAssertTrue(value.waitForExistence(timeout: 5), "no terminal width label")
+        XCTAssertTrue(value.waitToExist(timeout: 5), "no terminal width label")
         XCTAssertEqual(value.label, "100% \u{00B7} \(columns) columns")
 
         let widened = "200% \u{00B7} \(2 * columns) columns"
@@ -695,9 +695,9 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
             app.buttons["terminal.keyboard"].tap()
             _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
         }
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(3))
-        XCTAssertTrue(element("terminal.log.events").waitForExistence(timeout: 5), "no log events probe")
+        XCTAssertTrue(element("terminal.log.events").waitToExist(timeout: 5), "no log events probe")
     }
 
     /// Brings the keyboard up for typing into the terminal.
@@ -705,23 +705,23 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     private func showKeyboard() {
         guard !app.keyboards.firstMatch.exists else { return }
         let button = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "no keyboard button")
+        XCTAssertTrue(button.waitToExist(timeout: 5), "no keyboard button")
         button.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard didn't come up")
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "the keyboard didn't come up")
     }
 
     /// Opens Settings from the terminal's navigation, over the open session.
     @MainActor
     private func openSettingsFromTerminal() {
         let button = app.buttons["terminal.navigation"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "no terminal navigation")
+        XCTAssertTrue(button.waitToExist(timeout: 5), "no terminal navigation")
         button.tap()
         let back = app.buttons["terminal.navigation.back"]
-        while back.waitForExistence(timeout: 1) { back.tap() }
+        while back.waitToExist(timeout: 1) { back.tap() }
         let settings = app.buttons["terminal.navigation.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 2), "no Settings on the servers")
+        XCTAssertTrue(settings.waitToExist(timeout: 2), "no Settings on the servers")
         settings.tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 5), "Settings didn't open")
     }
 
     // MARK: Instruments
@@ -747,7 +747,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     @MainActor
     private func readDocument(_ key: String) throws -> CGFloat {
         let probe = element("terminal.pane.document")
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no pane document probe")
+        XCTAssertTrue(probe.waitToExist(timeout: 5), "no pane document probe")
         let text = try XCTUnwrap(probe.value as? String, "the pane document probe has no value")
         let field = text.split(separator: ";").first { $0.hasPrefix(key + "=") }
         let value = try XCTUnwrap(field.flatMap { Double($0.dropFirst(key.count + 1)) }, "no \(key) in \(text)")
@@ -759,7 +759,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     @MainActor
     private func waitForTopRow(timeout: TimeInterval = 15, where matches: (String) -> Bool) throws -> String {
         let probe = element("terminal.pane.rows")
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no pane rows probe")
+        XCTAssertTrue(probe.waitToExist(timeout: 5), "no pane rows probe")
         let deadline = Date().addingTimeInterval(timeout)
         var rows: [String] = []
         repeat {
@@ -822,7 +822,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     @MainActor
     private func readScrollPosition() throws -> String {
         let probe = element("terminal.scroll.position")
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no scroll position probe")
+        XCTAssertTrue(probe.waitToExist(timeout: 5), "no scroll position probe")
         return try XCTUnwrap(probe.value as? String, "the scroll position probe has no value")
     }
 
@@ -868,7 +868,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     @MainActor
     private func readPan() throws -> Pan {
         let probe = element("terminal.pan")
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no pan probe")
+        XCTAssertTrue(probe.waitToExist(timeout: 5), "no pan probe")
         let text = try XCTUnwrap(probe.value as? String, "the pan probe has no value")
         return try XCTUnwrap(Pan(text), "the pan probe's value isn't <offset>/<maxOffset>: \(text)")
     }
@@ -926,7 +926,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     @MainActor
     private func readEvents() throws -> [Event] {
         let probe = element("terminal.log.events")
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no log events probe")
+        XCTAssertTrue(probe.waitToExist(timeout: 5), "no log events probe")
         let text = try XCTUnwrap(probe.value as? String, "the log events probe has no value")
         return text.split(separator: "\n").compactMap { line -> Event? in
             let words = line.split(separator: " ").map(String.init)

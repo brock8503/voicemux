@@ -149,8 +149,8 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
         }
         launchSeededSimulatorTerminal()
         if app.keyboards.firstMatch.exists != condition.keyboardUp { toggleKeyboard() }
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10), "no terminal: \(name)")
-        XCTAssertTrue(oracleProbe.waitForExistence(timeout: 10), "no scroll oracle probe: \(name)")
+        XCTAssertTrue(terminal.waitToExist(timeout: 10), "no terminal: \(name)")
+        XCTAssertTrue(oracleProbe.waitToExist(timeout: 10), "no scroll oracle probe: \(name)")
         // The scrollback arrives and the redraws start.
         RunLoop.current.run(until: Date().addingTimeInterval(4))
 
@@ -293,13 +293,13 @@ final class ScrollSoakUITests: VoiceMuxUITestCase {
     @MainActor
     private func toggleKeyboard() {
         let keyboard = app.buttons["terminal.keyboard"]
-        guard keyboard.waitForExistence(timeout: 3) else { return }
+        guard keyboard.waitToExist(timeout: 3) else { return }
         let wasUp = app.keyboards.firstMatch.exists
         keyboard.tap()
         if wasUp {
             _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
         } else {
-            _ = app.keyboards.firstMatch.waitForExistence(timeout: 5)
+            _ = app.keyboards.firstMatch.waitToExist(timeout: 5)
         }
     }
 

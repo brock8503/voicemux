@@ -70,9 +70,9 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         let button = app.buttons["terminal.scrollToBottom"]
         XCTAssertFalse(button.exists, "the button shows at the bottom")
         let screen = app.otherElements["terminal.screen"]
-        XCTAssertTrue(screen.waitForExistence(timeout: 5), "no terminal screen")
+        XCTAssertTrue(screen.waitToExist(timeout: 5), "no terminal screen")
         screen.swipeDown(velocity: .slow)
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
+        XCTAssertTrue(button.waitToExist(timeout: 5), "scrolling up did not show the button")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         attachScreenshot(named: "scroll-to-bottom-shown")
 
@@ -132,7 +132,7 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "\(tool)-inline")
 
         let screen = app.otherElements["terminal.screen"]
-        XCTAssertTrue(screen.waitForExistence(timeout: 5), "no terminal screen")
+        XCTAssertTrue(screen.waitToExist(timeout: 5), "no terminal screen")
         let frame = screen.frame
         // The image is 240 px, at least 80 points on any simulator, and eight rows are under 200 points.
         app.coordinate(withNormalizedOffset: .zero)
@@ -140,12 +140,12 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
             .tap()
 
         let preview = app.descendants(matching: .any)["terminal.imagePreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 5), "tapping the \(tool) image did not open the preview")
+        XCTAssertTrue(preview.waitToExist(timeout: 5), "tapping the \(tool) image did not open the preview")
         attachScreenshot(named: "\(tool)-preview")
 
         // The drawer closes with a swipe down from its header.
         let title = app.descendants(matching: .any)["terminal.imagePreview.title"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 3), "the preview has no header")
+        XCTAssertTrue(title.waitToExist(timeout: 3), "the preview has no header")
         title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
         let gone = NSPredicate(format: "exists == false")
@@ -188,7 +188,7 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         app.launch()
 
         let saved = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(saved.waitForExistence(timeout: 15), "the seeded session is missing")
+        XCTAssertTrue(saved.waitToExist(timeout: 15), "the seeded session is missing")
         saved.tap()
         waitForTerminalInput(timeout: 60, expectedHostKey: fields["expectedHostKey"])
         return (ssh, session)
@@ -224,7 +224,7 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         let trust = app.buttons["terminal.status.hostKey.updateTrust"].exists
             ? app.buttons["terminal.status.hostKey.updateTrust"]
             : app.buttons["Trust Server"]
-        guard trust.waitForExistence(timeout: 2) else { return false }
+        guard trust.waitToExist(timeout: 2) else { return false }
         trust.tap()
         acceptedHostKey = true
         return true
@@ -268,9 +268,9 @@ final class TerminalImageLiveUITests: VoiceMuxUITestCase {
         waitForLiveTerminalInputReady(timeout: 10)
         if !app.keyboards.firstMatch.exists {
             let keyboard = app.buttons["terminal.keyboard"]
-            XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+            XCTAssertTrue(keyboard.waitToExist(timeout: 10))
             keyboard.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         }
         // A leading space keeps the command out of the shell's history.
         app.typeText(" \(command)\n")

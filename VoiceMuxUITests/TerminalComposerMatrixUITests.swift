@@ -20,7 +20,7 @@ extension VoiceMuxAppUITests {
         let keyboardButton = app.buttons["terminal.keyboard"]
 
         var mark = layoutMark()
-        XCTAssertTrue(keyboardButton.waitForExistence(timeout: 5), "no keyboard button")
+        XCTAssertTrue(keyboardButton.waitToExist(timeout: 5), "no keyboard button")
         keyboardButton.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the toolbar's button brought no keyboard")
         continuePastKeyboardTutorial()
@@ -137,9 +137,9 @@ extension VoiceMuxAppUITests {
         mark = layoutMark()
         let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
         tapCharacter(4, in: field)
-        if !firstGuess.waitForExistence(timeout: 3) { tapCharacter(4, in: field) }
+        if !firstGuess.waitToExist(timeout: 3) { tapCharacter(4, in: field) }
         XCTAssertTrue(
-            firstGuess.waitForExistence(timeout: 3),
+            firstGuess.waitToExist(timeout: 3),
             "tapping teh showed no spelling row: field \(field.frame) \(field.value ?? "") flagged \(flagged.value ?? "")"
         )
         check("spelling_row_shown", mark, composerOpen: true, keyboardUp: true)
@@ -200,9 +200,9 @@ extension VoiceMuxAppUITests {
             .withOffset(CGVector(dx: 4 + Self.matrixCharacterWidth * 1.5, dy: field.frame.height / 2))
         let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
         word.tap()
-        if !firstGuess.waitForExistence(timeout: 3) { word.tap() }
+        if !firstGuess.waitToExist(timeout: 3) { word.tap() }
         XCTAssertTrue(
-            firstGuess.waitForExistence(timeout: 3),
+            firstGuess.waitToExist(timeout: 3),
             "tapping teh showed no spelling row in landscape: field \(field.frame) \(field.value ?? "")"
         )
         // With the spelling row up in landscape no row fits under the title bar, so the pane slides up under it.
@@ -270,7 +270,7 @@ extension VoiceMuxAppUITests {
 
     private func grabber() -> XCUIElement {
         let grabber = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"].firstMatch
-        XCTAssertTrue(grabber.waitForExistence(timeout: 3), "no composer grabber")
+        XCTAssertTrue(grabber.waitToExist(timeout: 3), "no composer grabber")
         return grabber
     }
 

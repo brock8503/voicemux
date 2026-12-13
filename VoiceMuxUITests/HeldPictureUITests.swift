@@ -21,7 +21,7 @@ final class HeldPictureUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "40"
         launchSeededSimulatorTerminal()
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         // The upload starts three seconds into the connection and ends a second later; the check for a missing
         // picture waits 0.3 s after its placeholders.
         RunLoop.current.run(until: Date().addingTimeInterval(8))

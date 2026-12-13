@@ -61,7 +61,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
         launchSimulatorApp()
         app.buttons["library.settings"].tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 2))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 2))
         // Below the setup rows at the top of Settings.
         let useDefault = app.switches["settings.use-default-font"]
         XCTAssertTrue(scrollSettings { isTappableInSettings(useDefault) }, "Use default size isn't reachable")
@@ -78,11 +78,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // Clear of the screen's bottom edge, where a tap on a half-shown row doesn't reach it.
         let bottom = app.windows.firstMatch.frame.maxY - 80
         scrollSettings { theme.isHittable && theme.frame.maxY < bottom }
-        XCTAssertTrue(theme.waitForExistence(timeout: 3))
+        XCTAssertTrue(theme.waitToExist(timeout: 3))
         XCTAssertTrue(theme.label.hasPrefix("Terminal theme, "), "read as \(theme.label)")
         theme.tap()
         let latte = app.buttons["Latte"]
-        XCTAssertTrue(latte.waitForExistence(timeout: 2), "the menu didn't open")
+        XCTAssertTrue(latte.waitToExist(timeout: 2), "the menu didn't open")
         latte.tap()
         XCTAssertTrue(waitForLabel(theme, "Terminal theme, Latte"))
     }
@@ -95,7 +95,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["library.settings"].firstMatch.tap()
         let typeface = app.buttons["settings.typeface"]
         scrollSettings { typeface.isHittable }
-        XCTAssertTrue(typeface.waitForExistence(timeout: 3))
+        XCTAssertTrue(typeface.waitToExist(timeout: 3))
         // Under its title it starts at the row's leading edge; beside it, it started past the middle.
         XCTAssertLessThan(
             typeface.frame.minX, app.windows.firstMatch.frame.width * 0.25,
@@ -109,11 +109,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         app.buttons["library.settings"].firstMatch.tap()
         let typeface = app.buttons["settings.typeface"]
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 3))
         XCTAssertTrue(scrollSettings { isTappableInSettings(typeface) }, "Typeface isn't reachable")
         XCTAssertEqual(typeface.label, "Typeface, JetBrains Mono (default)")
         typeface.tap()
-        XCTAssertTrue(app.buttons["JetBrains Mono (default)"].waitForExistence(timeout: 2), "the menu didn't open")
+        XCTAssertTrue(app.buttons["JetBrains Mono (default)"].waitToExist(timeout: 2), "the menu didn't open")
     }
 
     /// At the largest text size the terminal's location title still fits the capsule it's drawn in, which
@@ -123,7 +123,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         let title = app.buttons["terminal.navigation.title.session"]
         let navigation = app.buttons["terminal.navigation"]
-        XCTAssertTrue(app.buttons["terminal.navigation.title.pane"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["terminal.navigation.title.pane"].waitToExist(timeout: 10))
         XCTAssertTrue(title.exists)
         XCTAssertGreaterThanOrEqual(title.frame.minY, navigation.frame.minY - 1, "the title rose out of its capsule")
         XCTAssertLessThanOrEqual(title.frame.maxY, navigation.frame.maxY + 1, "the title spilled out of its capsule")
@@ -142,7 +142,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testServerFormFieldsAreNamedForVoiceOver() {
         launchSimulatorApp()
         openConnectionSetup()
-        XCTAssertTrue(app.textFields["connection.name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["connection.name"].waitToExist(timeout: 5))
         XCTAssertEqual(app.textFields["connection.name"].label, "Name")
         XCTAssertEqual(app.textFields["connection.host"].label, "IP or Hostname")
         XCTAssertEqual(app.textFields["connection.port"].label, "Port")
@@ -155,7 +155,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         openConnectionSetup()
         let name = app.textFields["connection.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(name.waitToExist(timeout: 5))
         XCTAssertTrue(waitForKeyboardFocus(name), "New Server opened without Name focused")
     }
 
@@ -169,11 +169,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         for _ in 0..<4 where !method.isHittable {
             app.swipeUp()
         }
-        XCTAssertTrue(method.waitForExistence(timeout: 3))
+        XCTAssertTrue(method.waitToExist(timeout: 3))
         XCTAssertEqual(method.label, "Method, Password")
         method.tap()
         let privateKey = app.buttons["Private Key"]
-        XCTAssertTrue(privateKey.waitForExistence(timeout: 2), "the menu didn't open")
+        XCTAssertTrue(privateKey.waitToExist(timeout: 2), "the menu didn't open")
         privateKey.tap()
         XCTAssertTrue(waitForLabel(method, "Method, Private Key"))
         // The key rows follow the method; at this size they start below the fold, where a Form makes no rows.
@@ -181,7 +181,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         for _ in 0..<4 where !importKey.exists {
             app.swipeUp()
         }
-        XCTAssertTrue(importKey.waitForExistence(timeout: 2), "choosing Private Key didn't show its rows")
+        XCTAssertTrue(importKey.waitToExist(timeout: 2), "choosing Private Key didn't show its rows")
     }
 
     /// At the largest text size a recent session's time moves under its name, beside the server's, so the name
@@ -203,7 +203,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launch()
 
         let row = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitToExist(timeout: 5))
         let subtitle = row.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "devbox, Opened")).firstMatch
         XCTAssertTrue(subtitle.exists, "the time isn't under the name: \(row.debugDescription)")
         XCTAssertTrue(row.staticTexts["workbench"].exists)
@@ -225,10 +225,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launch()
         openFirstServerDetail()
         let newSession = app.buttons["library.server.new-session.toolbar"]
-        XCTAssertTrue(newSession.waitForExistence(timeout: 5))
+        XCTAssertTrue(newSession.waitToExist(timeout: 5))
         newSession.tap()
         let session = app.textFields["connection.session"]
-        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        XCTAssertTrue(session.waitToExist(timeout: 5))
         XCTAssertTrue(waitForKeyboardFocus(session), "New Session opened without its name focused")
     }
 
@@ -242,7 +242,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         openConnectionSetup()
         let footer = app.staticTexts["connection.server.footer"]
-        XCTAssertTrue(footer.waitForExistence(timeout: 5))
+        XCTAssertTrue(footer.waitToExist(timeout: 5))
         XCTAssertEqual(footer.label, "Enter a name, a host, a user and a password.")
         XCTAssertEqual(app.textFields["connection.host"].placeholderValue, "Required")
 
@@ -255,7 +255,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         tapFormField(app.textFields["connection.username"])
         typeTextThenReturn("demo", into: app.textFields["connection.username"])
         let password = app.secureTextFields["connection.password"]
-        XCTAssertTrue(password.waitForExistence(timeout: 2))
+        XCTAssertTrue(password.waitToExist(timeout: 2))
         password.typeText("demo-password")
         XCTAssertTrue(footer.waitForNonExistence(timeout: 3), "the line stayed once the form could be added")
     }
@@ -281,7 +281,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         pullFormDown()
         // An alert: an action sheet at the X traps in UIKit as it closes with the keyboard up.
         let discard = app.buttons["connection.discard"].firstMatch
-        XCTAssertTrue(discard.waitForExistence(timeout: 5), "Pulling down the typed-in form didn't ask first.")
+        XCTAssertTrue(discard.waitToExist(timeout: 5), "Pulling down the typed-in form didn't ask first.")
         XCTAssertTrue(app.staticTexts["Discard Changes?"].exists, "The dialog's title is missing.")
         XCTAssertTrue(app.staticTexts["The new server won't be saved."].exists, "The dialog's message is missing.")
         app.buttons["connection.keep-editing"].firstMatch.tap()
@@ -289,10 +289,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(name.value as? String, "Draft server", "Keeping on editing lost the typing.")
 
         pullFormDown()
-        XCTAssertTrue(discard.waitForExistence(timeout: 5), "The second pull didn't ask either.")
+        XCTAssertTrue(discard.waitToExist(timeout: 5), "The second pull didn't ask either.")
         discard.tap()
         XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Discard didn't close the form.")
-        XCTAssertTrue(app.buttons["library.empty.add-server"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.empty.add-server"].waitToExist(timeout: 5))
     }
 
     /// An untouched Edit Server form holds the saved password; a pull closes it without asking, and without iOS
@@ -312,17 +312,17 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openFirstServerDetail()
         let edit = app.buttons["library.server.edit"]
         let name = app.textFields["connection.name"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(edit.waitToExist(timeout: 5))
         edit.tap()
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(name.waitToExist(timeout: 5))
 
         pullFormDown()
         XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Pulling down the untouched form didn't close it.")
         XCTAssertFalse(app.buttons["connection.discard"].firstMatch.exists, "The untouched form asked to discard.")
         assertNoPasswordSaveOffer(after: "pulling Edit Server down")
-        XCTAssertTrue(edit.waitForExistence(timeout: 5))
+        XCTAssertTrue(edit.waitToExist(timeout: 5))
         edit.tap()
-        XCTAssertTrue(name.waitForExistence(timeout: 5), "Edit Server didn't open again after the pull.")
+        XCTAssertTrue(name.waitToExist(timeout: 5), "Edit Server didn't open again after the pull.")
     }
 
     /// Tapping the X again right after keeping on editing asks again, once iOS has closed the first question, rather
@@ -344,7 +344,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let x = app.buttons["connection.cancel"]
         x.tap()
         let discard = app.buttons["connection.discard"].firstMatch
-        XCTAssertTrue(discard.waitForExistence(timeout: 5), "The X didn't ask.")
+        XCTAssertTrue(discard.waitToExist(timeout: 5), "The X didn't ask.")
 
         let outside = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6))
         let xAgain = x.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
@@ -352,7 +352,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             outside.tap()
             xAgain.tap()
         }
-        XCTAssertTrue(discard.waitForExistence(timeout: 5), "The X tapped right after keeping on editing was lost.")
+        XCTAssertTrue(discard.waitToExist(timeout: 5), "The X tapped right after keeping on editing was lost.")
         XCTAssertEqual(name.value as? String, "Draft server", "Keeping on editing lost the typing.")
     }
 
@@ -375,18 +375,18 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let name = app.textFields["connection.session"]
         let discard = app.buttons["connection.discard"].firstMatch
 
-        XCTAssertTrue(newSession.waitForExistence(timeout: 5))
+        XCTAssertTrue(newSession.waitToExist(timeout: 5))
         newSession.tap()
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(name.waitToExist(timeout: 5))
         name.tap()
         name.typeText("draft")
         pullSheetDown(titled: "New Session")
         XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Pulling down the typed-in session form didn't close it.")
         XCTAssertFalse(discard.exists, "The session form asked before discarding.")
 
-        XCTAssertTrue(newSession.waitForExistence(timeout: 5))
+        XCTAssertTrue(newSession.waitToExist(timeout: 5))
         newSession.tap()
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(name.waitToExist(timeout: 5))
         name.tap()
         name.typeText("draft")
         app.buttons["connection.cancel"].tap()
@@ -414,12 +414,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let discard = app.buttons["connection.discard"].firstMatch
 
         for closesWithX in [false, true] {
-            XCTAssertTrue(session.waitForExistence(timeout: 5))
+            XCTAssertTrue(session.waitToExist(timeout: 5))
             session.swipeLeft()
             let edit = app.buttons["Edit"]
-            XCTAssertTrue(edit.waitForExistence(timeout: 2), "The session row offered no Edit.")
+            XCTAssertTrue(edit.waitToExist(timeout: 2), "The session row offered no Edit.")
             edit.tap()
-            XCTAssertTrue(name.waitForExistence(timeout: 5))
+            XCTAssertTrue(name.waitToExist(timeout: 5))
             name.tap()
             name.typeText("-renamed")
             if closesWithX {
@@ -435,7 +435,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// Pulls a sheet down from its navigation bar, wherever its height puts the bar.
     private func pullSheetDown(titled title: String) {
         let bar = app.navigationBars[title]
-        XCTAssertTrue(bar.waitForExistence(timeout: 2), "No \(title) sheet to pull down.")
+        XCTAssertTrue(bar.waitToExist(timeout: 2), "No \(title) sheet to pull down.")
         bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
             forDuration: 0.05,
             thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)),
@@ -481,16 +481,16 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         fillConnectionForm()
         app.buttons["connection.cancel"].tap()
         let discard = app.buttons["connection.discard"].firstMatch
-        XCTAssertTrue(discard.waitForExistence(timeout: 5), "Closing a filled form didn't ask before discarding it.")
+        XCTAssertTrue(discard.waitToExist(timeout: 5), "Closing a filled form didn't ask before discarding it.")
         discard.tap()
-        XCTAssertTrue(app.buttons["library.empty.add-server"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.empty.add-server"].waitToExist(timeout: 5))
         assertNoPasswordSaveOffer(after: "Cancel")
 
         openConnectionSetup()
         fillConnectionForm()
         app.buttons["connection.save"].tap()
         XCTAssertTrue(
-            app.descendants(matching: .any)["library.server.detail"].waitForExistence(timeout: 5)
+            app.descendants(matching: .any)["library.server.detail"].waitToExist(timeout: 5)
         )
         assertNoPasswordSaveOffer(after: "Save")
     }
@@ -510,7 +510,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.secureTextFields["connection.password"].typeText("\n")
 
         XCTAssertTrue(
-            app.descendants(matching: .any)["library.server.detail"].waitForExistence(timeout: 5),
+            app.descendants(matching: .any)["library.server.detail"].waitToExist(timeout: 5),
             "Return on the password should save the server."
         )
     }
@@ -521,7 +521,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         openConnectionSetup()
         let name = app.textFields["connection.name"]
-        XCTAssertTrue(name.waitForExistence(timeout: 5))
+        XCTAssertTrue(name.waitToExist(timeout: 5))
         XCTAssertTrue(waitForKeyboardFocus(name), "New Server opened without the keyboard")
 
         let host = app.textFields["connection.host"]
@@ -543,7 +543,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(advanced.waitForValue("Expanded", timeout: 2), "Advanced didn't open")
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "the keyboard stayed up over Advanced")
         let executable = app.textFields["connection.tmux-executable"]
-        XCTAssertTrue(executable.waitForExistence(timeout: 2))
+        XCTAssertTrue(executable.waitToExist(timeout: 2))
         let inView = NSPredicate { _, _ in executable.isHittable && executable.frame.maxY <= self.app.windows.firstMatch.frame.maxY }
         XCTAssertEqual(
             XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: inView, object: nil)], timeout: 3), .completed,
@@ -564,11 +564,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
         advanced.tap()
         let executable = app.textFields["connection.tmux-executable"]
-        XCTAssertTrue(executable.waitForExistence(timeout: 2))
+        XCTAssertTrue(executable.waitToExist(timeout: 2))
         tapFormField(executable)
         typeTextAndConfirm("~/bin/tmux", into: executable)
         let problem = app.staticTexts["Enter an absolute path beginning with /."]
-        XCTAssertTrue(problem.waitForExistence(timeout: 2), "The path's problem should show as it is typed.")
+        XCTAssertTrue(problem.waitToExist(timeout: 2), "The path's problem should show as it is typed.")
         XCTAssertFalse(app.buttons["connection.save"].isEnabled)
 
         advanced.tap()
@@ -580,7 +580,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // clear button empties it back to Automatic.
         tapFormField(executable)
         let clear = app.buttons["connection.tmux-executable.clear"]
-        XCTAssertTrue(clear.waitForExistence(timeout: 2), "A filled, focused path should offer its clear button.")
+        XCTAssertTrue(clear.waitToExist(timeout: 2), "A filled, focused path should offer its clear button.")
         clear.tap()
         let emptied = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == '' OR value == 'Automatic'"),
@@ -607,7 +607,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
 
         openHomeFromTerminal()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         XCTAssertLessThan(
             averageLuminance(app.screenshot()) ?? 1,
             0.5,
@@ -633,14 +633,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
                 try assertBarInk(app.buttons[id].firstMatch, theme: theme)
             }
             let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-            XCTAssertTrue(server.waitForExistence(timeout: 5))
+            XCTAssertTrue(server.waitToExist(timeout: 5))
             server.tap()
             for id in ["library.server.edit", "library.server.new-session.toolbar"] {
                 try assertBarInk(app.buttons[id].firstMatch, theme: theme)
             }
             app.navigationBars.buttons.firstMatch.tap()
             let add = app.buttons["library.add-server"].firstMatch
-            XCTAssertTrue(add.waitForExistence(timeout: 5))
+            XCTAssertTrue(add.waitToExist(timeout: 5))
             add.tap()
             try assertBarInk(app.buttons["connection.cancel"].firstMatch, theme: theme)
             fillConnectionForm()
@@ -659,7 +659,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         line: UInt = #line
     ) throws {
         let id = button.identifier
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "no \(id)", file: file, line: line)
+        XCTAssertTrue(button.waitToExist(timeout: 5), "no \(id)", file: file, line: line)
         // The bar's buttons settle a moment after they appear: glass, then the glyph.
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         let shot = button.screenshot()
@@ -722,7 +722,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(app.buttons["library.settings"].label, "Settings")
         app.buttons["library.settings"].tap()
         let toolbarKeys = app.buttons["settings.toolbar-keys"]
-        if !toolbarKeys.waitForExistence(timeout: 1) {
+        if !toolbarKeys.waitToExist(timeout: 1) {
             scrollSettings { toolbarKeys.exists }
         }
         toolbarKeys.tap()
@@ -736,13 +736,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.navigationBars["Settings"].buttons.firstMatch.tap()
 
         let retainedSession = app.buttons["library.active-session.show"].firstMatch
-        XCTAssertTrue(retainedSession.waitForExistence(timeout: 5))
+        XCTAssertTrue(retainedSession.waitToExist(timeout: 5))
         retainedSession.tap()
 
         let first = app.buttons["terminal.toolbar-key.0"]
         let control = app.buttons["terminal.toolbar-key.1"]
         let third = app.buttons["terminal.toolbar-key.2"]
-        XCTAssertTrue(first.waitForExistence(timeout: 5))
+        XCTAssertTrue(first.waitToExist(timeout: 5))
         XCTAssertEqual(first.label, "Page Down")
         XCTAssertEqual(control.label, "Control")
         XCTAssertEqual(third.label, "Home")
@@ -752,12 +752,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalInputReady(timeout: 10)
         first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToExist(timeout: 2))
         attachScreenshot(named: "toolbar-keys-first-slot-shortcuts")
         app.otherElements["terminal.screen"]
             .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
             .tap()
-        XCTAssertFalse(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 1))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToDisappear(timeout: 1))
     }
 
     /// Dictation keeps the screen from locking with Keep Screen On off, and stopping it lets the screen sleep
@@ -766,15 +766,15 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = "Run the focused tests"
         launchSeededSimulatorTerminal(attachesTmux: false)
         let awake = app.descendants(matching: .any)["screen.awake"]
-        XCTAssertTrue(awake.waitForExistence(timeout: 5))
+        XCTAssertTrue(awake.waitToExist(timeout: 5))
         XCTAssertTrue(awake.waitForValue("off", timeout: 3), "the screen is held on before dictating")
 
         app.buttons["terminal.composer.toggle"].tap()
         let mic = app.buttons["terminal.composer.mic"]
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertTrue(mic.waitToExist(timeout: 3))
         mic.tap()
         let stop = app.buttons["terminal.composer.dictation.stop"]
-        XCTAssertTrue(stop.waitForExistence(timeout: 3))
+        XCTAssertTrue(stop.waitToExist(timeout: 3))
         XCTAssertTrue(awake.waitForValue("on", timeout: 3), "dictation let the screen lock")
 
         stop.tap()
@@ -789,18 +789,18 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal(attachesTmux: false)
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         field.typeText("please refacter, teh grep kubectl rg ")
 
         let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
-        XCTAssertTrue(flagged.waitForExistence(timeout: 3))
+        XCTAssertTrue(flagged.waitToExist(timeout: 3))
         XCTAssertTrue(flagged.waitForValue("refacter teh", timeout: 3), "underlined \(flagged.value ?? "")")
         let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
         XCTAssertFalse(firstGuess.exists, "the row showed before a word was tapped")
 
         tapCharacter(11, in: field)
-        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        XCTAssertTrue(firstGuess.waitToExist(timeout: 3), "tapping the word offered nothing")
         let key = app.keyboards.keys.element(boundBy: 0)
         XCTAssertGreaterThanOrEqual(firstGuess.frame.minY, field.frame.maxY, "the row isn't below the composer")
         XCTAssertLessThanOrEqual(firstGuess.frame.maxY, key.frame.minY, "the row isn't above the keys")
@@ -824,7 +824,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         tapCharacter(40, in: field)
         RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         tapCharacter(18, in: field)
-        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3))
+        XCTAssertTrue(firstGuess.waitToExist(timeout: 3))
         let fourth = app.buttons["terminal.composer.spelling.guess.3"]
         XCTAssertTrue(fourth.exists, "fewer than four replacements for teh")
         XCTAssertGreaterThan(fourth.frame.maxX, app.frame.maxX, "the fourth replacement fit without scrolling")
@@ -850,11 +850,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal(attachesTmux: false)
 
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         composerToggle.tap()
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer opened without keyboard"))
         let composer = app.otherElements["terminal.composer.bounds"]
-        XCTAssertTrue(composer.waitForExistence(timeout: 3))
+        XCTAssertTrue(composer.waitToExist(timeout: 3))
         let editingComposerFrame = composer.frame
         let editingTerminalFrame = app.otherElements["terminal.screen"].frame
         guard let editingContinuity = waitForKeyboardContinuity(owner: "none") else {
@@ -874,16 +874,16 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(placeholder.exists)
 
         let mic = app.buttons["terminal.composer.mic"]
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertTrue(mic.waitToExist(timeout: 3))
         mic.tap()
 
         let cancel = app.buttons["terminal.composer.dictation.cancel"]
         let stop = app.buttons["terminal.composer.dictation.stop"]
         let meter = app.descendants(matching: .any)["terminal.composer.dictation.meter"]
         let keyboardDismiss = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
-        XCTAssertTrue(stop.waitForExistence(timeout: 3))
-        XCTAssertTrue(meter.waitForExistence(timeout: 3))
+        XCTAssertTrue(cancel.waitToExist(timeout: 3))
+        XCTAssertTrue(stop.waitToExist(timeout: 3))
+        XCTAssertTrue(meter.waitToExist(timeout: 3))
         XCTAssertFalse(placeholder.exists)
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "dictation started with keyboard hidden"))
         XCTAssertFalse(keyboardDismiss.exists)
@@ -913,7 +913,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         stop.tap()
 
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         XCTAssertEqual(field.value as? String, transcript)
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "dictation stopped with keyboard hidden"))
         attachScreenshot(named: "composer-dictation-result")
@@ -927,7 +927,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             return
         }
         mic.tap()
-        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
+        XCTAssertTrue(cancel.waitToExist(timeout: 3))
         XCTAssertFalse(placeholder.exists)
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "dictation kept keyboard visible"))
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
@@ -936,28 +936,28 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         cancel.tap()
 
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         XCTAssertEqual(field.value as? String, originalDraft)
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "dictation cancelled with keyboard visible"))
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
-        XCTAssertTrue(keyboardDismiss.waitForExistence(timeout: 3))
+        XCTAssertTrue(keyboardDismiss.waitToExist(timeout: 3))
         attachScreenshot(named: "composer-dictation-cancelled")
 
         mic.tap()
-        XCTAssertTrue(stop.waitForExistence(timeout: 3))
+        XCTAssertTrue(stop.waitToExist(timeout: 3))
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "second dictation kept keyboard visible"))
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
         XCTAssertFalse(keyboardDismiss.exists)
         stop.tap()
 
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "dictation stopped with keyboard visible"))
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
-        XCTAssertTrue(keyboardDismiss.waitForExistence(timeout: 3))
+        XCTAssertTrue(keyboardDismiss.waitToExist(timeout: 3))
 
         closeComposer()
-        XCTAssertFalse(
-            composer.waitForExistence(timeout: 1),
+        XCTAssertTrue(
+            composer.waitToDisappear(timeout: 1),
             "Close must dismiss the composer when terminal keyboard handoff is unavailable."
         )
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer close fallback"))
@@ -967,10 +967,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal(attachesTmux: true)
 
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 10))
         composerToggle.tap()
         let placeholder = app.descendants(matching: .any)["terminal.composer.placeholder"].firstMatch
-        XCTAssertTrue(placeholder.waitForExistence(timeout: 5))
+        XCTAssertTrue(placeholder.waitToExist(timeout: 5))
         placeholder.tap()
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer keyboard before grabber drag"))
 
@@ -981,7 +981,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         dragComposerGrabber()
         XCTAssertTrue(composer.waitForNonExistence(timeout: 5), "The second drag must close the composer.")
-        XCTAssertTrue(app.descendants(matching: .any)["terminal.toolbar-key.0"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.toolbar-key.0"].firstMatch.waitToExist(timeout: 5))
         XCTAssertFalse(
             app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "Close composer")).firstMatch.exists,
             "The chevron close button must be gone."
@@ -993,10 +993,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal(attachesTmux: false)
 
         let terminal = app.otherElements["terminal.screen"]
-        XCTAssertTrue(terminal.waitForExistence(timeout: 5))
+        XCTAssertTrue(terminal.waitToExist(timeout: 5))
 
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         // Exercise the allocated button cell outside the inscribed circular
         // feedback. The full cell must remain interactive even though only
         // the circle is rendered when the control is pressed. The cell runs
@@ -1010,7 +1010,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             .tap()
 
         let composer = app.otherElements["terminal.composer.bounds"]
-        XCTAssertTrue(composer.waitForExistence(timeout: 3))
+        XCTAssertTrue(composer.waitToExist(timeout: 3))
         let keyboardToggle = app.buttons["terminal.keyboard"]
         XCTAssertFalse(keyboardToggle.exists, "Composer mode must not expose a keyboard button.")
         let composerWidth = composer.frame.width
@@ -1021,13 +1021,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
 
         let mic = app.buttons["terminal.composer.mic"]
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertTrue(mic.waitToExist(timeout: 3))
         mic.tap()
 
         let cancel = app.buttons["terminal.composer.dictation.cancel"]
         let meter = app.descendants(matching: .any)["terminal.composer.dictation.meter"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 3))
-        XCTAssertTrue(meter.waitForExistence(timeout: 3))
+        XCTAssertTrue(cancel.waitToExist(timeout: 3))
+        XCTAssertTrue(meter.waitToExist(timeout: 3))
         XCTAssertEqual(
             composer.frame.width,
             composerWidth,
@@ -1037,7 +1037,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "composer-dictation-width-stable")
 
         cancel.tap()
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertTrue(mic.waitToExist(timeout: 3))
         XCTAssertEqual(composer.frame.width, composerWidth, accuracy: 1)
     }
 
@@ -1046,28 +1046,28 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal(attachesTmux: false)
 
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         composerToggle.tap()
 
         let mic = app.buttons["terminal.composer.mic"]
         let stop = app.buttons["terminal.composer.dictation.stop"]
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertTrue(mic.waitToExist(timeout: 3))
 
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         field.typeText("Can you check my Gmail?")
         attachScreenshot(named: "composer-compact-polished")
 
         mic.tap()
-        XCTAssertTrue(stop.waitForExistence(timeout: 3))
+        XCTAssertTrue(stop.waitToExist(timeout: 3))
         stop.tap()
 
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertTrue(mic.waitToExist(timeout: 3))
         XCTAssertTrue(app.staticTexts["No speech detected. Try again."].exists)
 
         mic.tap()
-        XCTAssertTrue(stop.waitForExistence(timeout: 3))
+        XCTAssertTrue(stop.waitToExist(timeout: 3))
         XCTAssertFalse(app.staticTexts["No speech detected. Try again."].exists)
     }
 
@@ -1078,13 +1078,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testTheNavigationMenuLeavesTheKeyboardUp() {
         launchSeededSimulatorTerminal()
         let terminal = app.otherElements["terminal.screen"]
-        XCTAssertTrue(terminal.waitForExistence(timeout: 5))
+        XCTAssertTrue(terminal.waitToExist(timeout: 5))
         terminal.tap()
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard before the menu"))
 
         app.buttons["terminal.navigation"].tap()
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
-        XCTAssertTrue(menu.waitForExistence(timeout: 3))
+        XCTAssertTrue(menu.waitToExist(timeout: 3))
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.window.' AND identifier ENDSWITH '.connect'")).firstMatch.tap()
         XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard after the menu"))
@@ -1095,7 +1095,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
 
         let terminal = app.otherElements["terminal.screen"]
-        XCTAssertTrue(terminal.waitForExistence(timeout: 5))
+        XCTAssertTrue(terminal.waitToExist(timeout: 5))
 
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "terminal keyboard hidden before composer toggle"))
 
@@ -1103,10 +1103,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             return
         }
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         composerToggle.tap()
         let composerField = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(composerField.waitForExistence(timeout: 3))
+        XCTAssertTrue(composerField.waitToExist(timeout: 3))
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer opened with keyboard hidden"))
         guard let hiddenOpenContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
@@ -1116,7 +1116,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertNotEqual(hiddenOpenContinuity.bottomChrome, hiddenContinuity.bottomChrome)
 
         closeComposer()
-        XCTAssertFalse(composerField.waitForExistence(timeout: 1))
+        XCTAssertTrue(composerField.waitToDisappear(timeout: 1))
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer closed with keyboard hidden"))
         guard let hiddenClosedContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
@@ -1137,7 +1137,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         composerToggle.tap()
-        XCTAssertTrue(composerField.waitForExistence(timeout: 3))
+        XCTAssertTrue(composerField.waitToExist(timeout: 3))
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer keyboard after terminal handoff"))
         guard let composerContinuity = waitForKeyboardContinuity(owner: "composer") else {
             return
@@ -1160,7 +1160,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // The grabber hides the keyboard before it closes, so the composer closes with the keyboard down and
         // the terminal's viewport is as it was.
         closeComposer()
-        XCTAssertFalse(composerField.waitForExistence(timeout: 1))
+        XCTAssertTrue(composerField.waitToDisappear(timeout: 1))
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard stays hidden after composer close", stableFor: 0.75))
         guard let closedContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
@@ -1169,7 +1169,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "composer-toggle-dock-closed")
 
         composerToggle.tap()
-        XCTAssertTrue(composerField.waitForExistence(timeout: 3))
+        XCTAssertTrue(composerField.waitToExist(timeout: 3))
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer reopened with keyboard hidden"))
         guard let reopenedContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
@@ -1178,7 +1178,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(reopenedContinuity.effectiveViewport, hiddenOpenContinuity.effectiveViewport)
 
         closeComposer()
-        XCTAssertFalse(composerField.waitForExistence(timeout: 1))
+        XCTAssertTrue(composerField.waitToDisappear(timeout: 1))
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard hidden after second composer close", stableFor: 0.75))
         guard let reclosedContinuity = waitForKeyboardContinuity(owner: "none") else {
             return
@@ -1191,10 +1191,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         hideKeyboardIfPresent()
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         composerToggle.tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         if app.keyboards.firstMatch.exists { dragComposerGrabber() }
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard down before the swipe", stableFor: 0.5))
 
@@ -1212,7 +1212,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         dragComposerGrabber()
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard down before the grabber swipe", stableFor: 0.5))
         let grabber = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"].firstMatch
-        XCTAssertTrue(grabber.waitForExistence(timeout: 3))
+        XCTAssertTrue(grabber.waitToExist(timeout: 3))
         swipeUp(on: grabber)
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "keyboard after a swipe up on the grabber"))
         XCTAssertTrue(field.exists, "a swipe up on the grabber closed the composer")
@@ -1229,11 +1229,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         hideKeyboardIfPresent()
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         composerToggle.tap()
 
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer keyboard before handle drag"))
         guard let visibleContinuity = waitForKeyboardContinuity(owner: "composer") else {
@@ -1241,7 +1241,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         let handle = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"]
-        XCTAssertTrue(handle.waitForExistence(timeout: 3))
+        XCTAssertTrue(handle.waitToExist(timeout: 3))
         attachScreenshot(named: "composer-keyboard-dismiss-hint")
         let dragStart = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let dragEnd = dragStart.withOffset(CGVector(dx: 0, dy: 14))
@@ -1258,23 +1258,23 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         field.tap()
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer keyboard after editor retap"))
         XCTAssertNotNil(waitForKeyboardContinuity(owner: "composer"))
-        XCTAssertTrue(handle.waitForExistence(timeout: 3))
+        XCTAssertTrue(handle.waitToExist(timeout: 3))
     }
 
     func testComposerMultilineKeepsWidthAndKeyboardStable() {
         launchSeededSimulatorTerminal()
 
         let terminal = app.otherElements["terminal.screen"]
-        XCTAssertTrue(terminal.waitForExistence(timeout: 5))
+        XCTAssertTrue(terminal.waitToExist(timeout: 5))
         hideKeyboardIfPresent()
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard hidden before composer send"))
 
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         composerToggle.tap()
 
         let composerField = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(composerField.waitForExistence(timeout: 3))
+        XCTAssertTrue(composerField.waitToExist(timeout: 3))
         composerField.tap()
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer keyboard before send"))
         XCTAssertTrue(
@@ -1288,7 +1288,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(composerField.value as? String, initialText)
 
         let composerBounds = app.otherElements["terminal.composer.bounds"]
-        XCTAssertTrue(composerBounds.waitForExistence(timeout: 3))
+        XCTAssertTrue(composerBounds.waitToExist(timeout: 3))
         let composerWidthBeforeWrapping = composerBounds.frame.width
         XCTAssertGreaterThan(
             composerWidthBeforeWrapping,
@@ -1337,11 +1337,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testATallComposerStaysAboveTheKeyboard() {
         XCUIDevice.shared.orientation = .portrait
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
         hideKeyboardIfPresent()
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
         field.typeText("several")
@@ -1362,11 +1362,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testATallComposerStaysAboveTheSpellingRow() {
         XCUIDevice.shared.orientation = .portrait
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
         hideKeyboardIfPresent()
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
         field.typeText("teh several")
@@ -1383,7 +1383,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             .withOffset(CGVector(dx: 4 + characterWidth * 1.5, dy: 13)).tap()
         let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
-        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        XCTAssertTrue(firstGuess.waitToExist(timeout: 3), "tapping the word offered nothing")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
 
         let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
@@ -1404,11 +1404,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testAComposerOfSeveralLinesRisesOverTheSpellingRow() {
         XCUIDevice.shared.orientation = .portrait
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
         hideKeyboardIfPresent()
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
         pasteSolidPicture(.red, into: field)
@@ -1425,7 +1425,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             .withOffset(CGVector(dx: 4 + characterWidth * 1.5, dy: 13)).tap()
         let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
-        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        XCTAssertTrue(firstGuess.waitToExist(timeout: 3), "tapping the word offered nothing")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
 
         let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
@@ -1444,7 +1444,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         turnToLandscape()
         let keyboard = app.keyboards.firstMatch
         let toggle = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 3))
+        XCTAssertTrue(toggle.waitToExist(timeout: 3))
         attachScreenshot(named: "landscape-toolbar-keyboard-up")
         XCTAssertLessThanOrEqual(
             toggle.frame.maxY, keyboard.frame.minY + 0.5,
@@ -1478,7 +1478,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             .withOffset(CGVector(dx: 4 + Self.composerCharacterWidth * 1.5, dy: 13)).tap()
         let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
-        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        XCTAssertTrue(firstGuess.waitToExist(timeout: 3), "tapping the word offered nothing")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
         XCTAssertTrue(bar.exists, "no spelling row")
@@ -1509,7 +1509,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0))
             .withOffset(CGVector(dx: 4 + Self.composerCharacterWidth * 1.5, dy: 13)).tap()
         let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
-        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "tapping the word offered nothing")
+        XCTAssertTrue(firstGuess.waitToExist(timeout: 3), "tapping the word offered nothing")
         let bar = app.descendants(matching: .any)["terminal.composer.spelling"].firstMatch
         let bounds = app.otherElements["terminal.composer.bounds"]
 
@@ -1543,10 +1543,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCUIDevice.shared.orientation = .portrait
         addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
         if !waitForSoftwareKeyboardOnScreen(timeout: 2) {
             let toggle = app.buttons["terminal.keyboard"]
-            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            XCTAssertTrue(toggle.waitToExist(timeout: 5))
             toggle.tap()
         }
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the software keyboard didn't come up")
@@ -1555,7 +1555,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func openComposerAndType(_ text: String) -> XCUIElement {
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
         field.typeText(text)
@@ -1592,7 +1592,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let send = app.buttons["terminal.composer.send"]
         let attach = app.buttons["terminal.composer.attachments"]
         let bounds = app.otherElements["terminal.composer.bounds"]
-        XCTAssertTrue(bounds.waitForExistence(timeout: 3), file: file, line: line)
+        XCTAssertTrue(bounds.waitToExist(timeout: 3), file: file, line: line)
         let frames = "top=\(top) keyboard=\(app.keyboards.firstMatch.frame) composer=\(bounds.frame) "
             + "field=\(field.frame) send=\(send.frame) attach=\(attach.frame) screen=\(app.frame)"
         XCTAssertLessThanOrEqual(send.frame.maxY, top + 0.5, "the send button is under \(name): \(frames)", file: file, line: line)
@@ -1613,13 +1613,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     func testComposerAttachmentMenuOpensWithKeyboardUpAndKeepsIt() {
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
         hideKeyboardIfPresent()
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         composerToggle.tap()
         let composerField = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(composerField.waitForExistence(timeout: 3))
+        XCTAssertTrue(composerField.waitToExist(timeout: 3))
         composerField.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
 
@@ -1630,7 +1630,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let composerBounds = app.descendants(matching: .any)["terminal.composer.bounds"].firstMatch
 
         attachmentButton.tap()
-        XCTAssertTrue(photosRow.waitForExistence(timeout: 2))
+        XCTAssertTrue(photosRow.waitToExist(timeout: 2))
         XCTAssertEqual(photosRow.label, "Photos")
         XCTAssertEqual(filesRow.label, "Files")
         XCTAssertLessThan(photosRow.frame.maxY, filesRow.frame.maxY)
@@ -1659,7 +1659,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             )
             XCTAssertTrue(keyboard.exists)
             attachmentButton.tap()
-            XCTAssertTrue(photosRow.waitForExistence(timeout: 2))
+            XCTAssertTrue(photosRow.waitToExist(timeout: 2))
         }
 
         // A tap or a drag on the terminal closes it too.
@@ -1667,7 +1667,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(photosRow.waitForNonExistence(timeout: 2))
         XCTAssertTrue(keyboard.exists)
         attachmentButton.tap()
-        XCTAssertTrue(photosRow.waitForExistence(timeout: 2))
+        XCTAssertTrue(photosRow.waitToExist(timeout: 2))
         let terminalDrag = app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15))
         terminalDrag.press(forDuration: 0.05, thenDragTo: terminalDrag.withOffset(CGVector(dx: 0, dy: 120)))
         XCTAssertTrue(photosRow.waitForNonExistence(timeout: 2), "A drag outside the menu closes it.")
@@ -1675,10 +1675,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         // Photos opens the picker; cancelling it gives the keyboard back to the composer.
         attachmentButton.tap()
-        XCTAssertTrue(photosRow.waitForExistence(timeout: 2))
+        XCTAssertTrue(photosRow.waitToExist(timeout: 2))
         photosRow.tap()
         let cancelPicker = app.buttons["Cancel"].firstMatch
-        XCTAssertTrue(cancelPicker.waitForExistence(timeout: 10))
+        XCTAssertTrue(cancelPicker.waitToExist(timeout: 10))
         cancelPicker.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5))
         XCTAssertFalse(photosRow.exists)
@@ -1686,12 +1686,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // With the keyboard down the menu is drawn in the composer, above the bottom of the screen, and a tap on the
         // terminal closes it without bringing the keyboard back.
         let handle = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"]
-        XCTAssertTrue(handle.waitForExistence(timeout: 3))
+        XCTAssertTrue(handle.waitToExist(timeout: 3))
         let dragStart = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         dragStart.press(forDuration: 0.05, thenDragTo: dragStart.withOffset(CGVector(dx: 0, dy: 14)))
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "attachment menu, keyboard down"))
         attachmentButton.tap()
-        XCTAssertTrue(photosRow.waitForExistence(timeout: 2))
+        XCTAssertTrue(photosRow.waitToExist(timeout: 2))
         XCTAssertLessThanOrEqual(filesRow.frame.maxY, app.frame.maxY, "The menu fits above the bottom of the screen.")
         if Self.showsTheAppsOwnAttachmentMenu {
             XCTAssertEqual(filesRow.frame.minX, composerBounds.frame.minX, accuracy: 1)
@@ -1713,11 +1713,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// can name one attachment while another is shown.
     func testAttachmentViewerActsOnTheAttachmentItShows() {
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
         hideKeyboardIfPresent()
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         field.typeText("draft")
         pasteSolidPicture(.red, into: field)
@@ -1732,7 +1732,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // A touch at the chip: XCUITest counts it as not hittable after the pastes, though a finger opens it.
         secondChip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let markup = app.buttons["terminal.attachments.preview.markup-selected"]
-        XCTAssertTrue(markup.waitForExistence(timeout: 5))
+        XCTAssertTrue(markup.waitToExist(timeout: 5))
         XCTAssertEqual(solidPictureInView(), .blue, "Opening the second chip shows the second picture.")
         attachScreenshot(named: "attachment-drawer")
 
@@ -1744,9 +1744,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         markup.tap()
         let cancel = app.buttons["terminal.attachments.markup.cancel"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 5))
+        XCTAssertTrue(cancel.waitToExist(timeout: 5))
         cancel.tap()
-        XCTAssertTrue(markup.waitForExistence(timeout: 5))
+        XCTAssertTrue(markup.waitToExist(timeout: 5))
         XCTAssertEqual(solidPictureInView(), .blue, "Cancelling markup keeps the same picture in view.")
 
         // A stroke away from the middle, saved.
@@ -1754,17 +1754,17 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let undo = app.buttons["terminal.attachments.markup.undo"]
         let done = app.buttons["terminal.attachments.markup.done"]
         markup.tap()
-        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        XCTAssertTrue(canvas.waitToExist(timeout: 5))
         drawStroke(on: canvas)
         XCTAssertTrue(waitUntil(undo, isEnabled: true, timeout: 3), "A stroke can be undone.")
         attachScreenshot(named: "attachment-markup-palette")
         done.tap()
-        XCTAssertTrue(markup.waitForExistence(timeout: 5))
+        XCTAssertTrue(markup.waitToExist(timeout: 5))
         XCTAssertEqual(solidPictureInView(), .blue, "Saving markup keeps the same picture in view.")
 
         // Undo reaches only this markup's strokes: not the one saved before, nor the draft typed before it.
         markup.tap()
-        XCTAssertTrue(canvas.waitForExistence(timeout: 5))
+        XCTAssertTrue(canvas.waitToExist(timeout: 5))
         drawStroke(on: canvas)
         XCTAssertTrue(waitUntil(undo, isEnabled: true, timeout: 3))
         undo.tap()
@@ -1773,7 +1773,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             "With its one stroke undone, markup has nothing left to undo."
         )
         done.tap()
-        XCTAssertTrue(markup.waitForExistence(timeout: 5))
+        XCTAssertTrue(markup.waitToExist(timeout: 5))
         XCTAssertEqual(solidPictureInView(), .blue)
 
         app.buttons["terminal.attachments.preview.remove"].tap()
@@ -1789,12 +1789,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testAVideoAttachmentShowsAStillWithItsLength() {
         app.launchEnvironment["VOICEMUX_UI_TEST_COMPOSER_VIDEO"] = "1"
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
         hideKeyboardIfPresent()
         app.buttons["terminal.composer.toggle"].tap()
 
         let chip = app.buttons["Preview Video"]
-        XCTAssertTrue(chip.waitForExistence(timeout: 10))
+        XCTAssertTrue(chip.waitToExist(timeout: 10))
         let hasLength = expectation(for: NSPredicate(format: "value == %@", "0:13"), evaluatedWith: chip)
         wait(for: [hasLength], timeout: 15)
         XCTAssertEqual(chip.frame.width, chip.frame.height, accuracy: 2, "A still fills a square chip, as a photo's does.")
@@ -1822,7 +1822,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         UIPasteboard.general.setData(png, forPasteboardType: "public.png")
         field.press(forDuration: 1.0)
         let paste = app.menuItems["Paste"]
-        XCTAssertTrue(paste.waitForExistence(timeout: 3))
+        XCTAssertTrue(paste.waitToExist(timeout: 3))
         paste.tap()
     }
 
@@ -1893,30 +1893,30 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openHomeFromTerminal()
 
         let firstOpenSession = activeSessionRows.firstMatch
-        XCTAssertTrue(firstOpenSession.waitForExistence(timeout: 5))
+        XCTAssertTrue(firstOpenSession.waitToExist(timeout: 5))
         if firstOpenSession.isHittable {
             firstOpenSession.tap()
         } else {
             firstOpenSession.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         }
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
         openHomeFromTerminal()
 
         openNewSessionFromLibrary()
 
         let sessionName = app.textFields["connection.session"]
-        XCTAssertTrue(sessionName.waitForExistence(timeout: 2))
+        XCTAssertTrue(sessionName.waitToExist(timeout: 2))
         XCTAssertFalse(app.textFields["connection.name"].waitForExistence(timeout: 0.5))
         XCTAssertFalse(app.secureTextFields["connection.password"].exists)
         sessionName.tap()
         typeTextAndConfirm("logs", into: sessionName)
         app.swipeUp()
-        XCTAssertTrue(app.buttons["connection.save"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["connection.save"].waitToExist(timeout: 2))
         saveConnectionAndWaitForTerminal()
         openHomeFromTerminal()
 
         let runningSessions = activeSessionRows
-        XCTAssertTrue(runningSessions.element(boundBy: 1).waitForExistence(timeout: 5))
+        XCTAssertTrue(runningSessions.element(boundBy: 1).waitToExist(timeout: 5))
     }
 
     /// At every font size the terminal runs to the screen's bottom edge under the toolbar: the rows drawn under it
@@ -1931,10 +1931,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             if steps > 0 {
                 openHomeFromTerminal()
                 app.buttons["library.settings"].tap()
-                XCTAssertTrue(settingsForm.waitForExistence(timeout: 2))
-                if !app.steppers["settings.font-size.stepper"].waitForExistence(timeout: 1) { tapFontDefaultToggle() }
+                XCTAssertTrue(settingsForm.waitToExist(timeout: 2))
+                if !app.steppers["settings.font-size.stepper"].waitToExist(timeout: 1) { tapFontDefaultToggle() }
                 let stepper = app.steppers["settings.font-size.stepper"]
-                XCTAssertTrue(stepper.waitForExistence(timeout: 2))
+                XCTAssertTrue(stepper.waitToExist(timeout: 2))
                 for _ in 0..<steps { stepper.buttons.element(boundBy: 1).tap() }
                 size += steps
                 app.navigationBars["Settings"].buttons.firstMatch.tap()
@@ -1942,7 +1942,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
                 waitForLiveTerminalReady(timeout: 10)
                 hideKeyboardIfPresent()
             }
-            XCTAssertTrue(bottom.waitForExistence(timeout: 5))
+            XCTAssertTrue(bottom.waitToExist(timeout: 5))
             let screenBottom = app.windows.firstMatch.frame.maxY
             let onTheEdge = NSPredicate { _, _ in Self.aRowEndsOnTheEdge(probe: bottom, screenBottom: screenBottom) }
             let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: onTheEdge, object: nil)], timeout: 3)
@@ -1965,17 +1965,17 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     func testSettingsExposeFontAndThemeControls() {
         launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
 
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 2))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Settings"].waitToExist(timeout: 2))
         tapFontDefaultToggle()
         let fontSize = app.descendants(matching: .any)["settings.font-size"]
-        XCTAssertTrue(fontSize.waitForExistence(timeout: 2))
+        XCTAssertTrue(fontSize.waitToExist(timeout: 2))
         XCTAssertEqual(fontSize.label, "Font size, 10")
         let stepper = app.steppers["settings.font-size.stepper"]
-        XCTAssertTrue(stepper.waitForExistence(timeout: 2))
+        XCTAssertTrue(stepper.waitToExist(timeout: 2))
         stepper.buttons.element(boundBy: 1).tap()
         let incremented = expectation(
             for: NSPredicate(format: "label == %@", "Font size, 11"),
@@ -1986,29 +1986,29 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let themeButton = app.descendants(matching: .any)["settings.theme"]
         // Below the setup rows at the top of Settings.
         XCTAssertTrue(scrollSettings { isTappableInSettings(app.buttons["Latte"]) }, "the theme picker isn't on screen")
-        XCTAssertTrue(themeButton.waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["Mocha"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["Latte"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.descendants(matching: .any)["settings.theme.preview"].waitForExistence(timeout: 2))
+        XCTAssertTrue(themeButton.waitToExist(timeout: 2))
+        XCTAssertTrue(app.buttons["Mocha"].waitToExist(timeout: 2))
+        XCTAssertTrue(app.buttons["Latte"].waitToExist(timeout: 2))
+        XCTAssertTrue(app.descendants(matching: .any)["settings.theme.preview"].waitToExist(timeout: 2))
         app.buttons["Mocha"].tap()
-        XCTAssertTrue(app.staticTexts["Catppuccin Mocha"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Catppuccin Mocha"].waitToExist(timeout: 2))
 
         let legacyRSAHostKeys = app.switches["settings.allow-insecure-rsa"]
         scrollSettings { legacyRSAHostKeys.exists }
-        XCTAssertTrue(legacyRSAHostKeys.waitForExistence(timeout: 2))
+        XCTAssertTrue(legacyRSAHostKeys.waitToExist(timeout: 2))
         XCTAssertEqual(legacyRSAHostKeys.label, "Allow older RSA host keys")
     }
 
     func testSettingsShowHapticsSwitchesOnByDefault() {
         launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
 
         let bellsAndAgents = app.switches["settings.haptics.bells-and-agents"]
         let keysAndButtons = app.switches["settings.haptics.keys-and-buttons"]
         scrollSettings { keysAndButtons.isHittable }
-        XCTAssertTrue(bellsAndAgents.waitForExistence(timeout: 2))
-        XCTAssertTrue(keysAndButtons.waitForExistence(timeout: 2))
+        XCTAssertTrue(bellsAndAgents.waitToExist(timeout: 2))
+        XCTAssertTrue(keysAndButtons.waitToExist(timeout: 2))
         XCTAssertEqual(bellsAndAgents.value as? String, "1")
         XCTAssertEqual(keysAndButtons.value as? String, "1")
         attachScreenshot(named: "settings-haptics")
@@ -2017,22 +2017,22 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// Keep screen on starts off, and once turned on it stays on when Settings is opened again.
     func testKeepScreenOnIsOffByDefaultAndStaysOn() {
         launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
 
         let keepScreenOn = app.switches["settings.keep-screen-on"]
         scrollSettings { isTappableInSettings(keepScreenOn) }
-        XCTAssertTrue(keepScreenOn.waitForExistence(timeout: 2))
+        XCTAssertTrue(keepScreenOn.waitToExist(timeout: 2))
         XCTAssertEqual(keepScreenOn.label, "Keep screen on")
         XCTAssertEqual(keepScreenOn.value as? String, "0")
         keepScreenOn.switches.firstMatch.tap()
         XCTAssertEqual(keepScreenOn.value as? String, "1")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
         scrollSettings { keepScreenOn.isHittable }
-        XCTAssertTrue(keepScreenOn.waitForExistence(timeout: 2))
+        XCTAssertTrue(keepScreenOn.waitToExist(timeout: 2))
         XCTAssertEqual(keepScreenOn.value as? String, "1", "the setting didn't stay on")
     }
 
@@ -2040,18 +2040,18 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// share sheet.
     func testExportLogsOffersAFileWithTheHeaderAndTheLaunch() {
         launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
 
         let export = app.buttons["settings.export-logs"]
         scrollSettings { isTappableInSettings(export) }
-        XCTAssertTrue(export.waitForExistence(timeout: 2))
+        XCTAssertTrue(export.waitToExist(timeout: 2))
         export.tap()
 
         let shareSheet = app.descendants(matching: .any).matching(
             NSPredicate(format: "identifier == 'ActivityListView' OR identifier == 'UIActivityContentView'")
         ).firstMatch
-        let sheetOrCopy = shareSheet.waitForExistence(timeout: 8) || app.buttons["Copy"].waitForExistence(timeout: 2)
+        let sheetOrCopy = shareSheet.waitToExist(timeout: 8) || app.buttons["Copy"].waitToExist(timeout: 2)
         attachScreenshot(named: "export-logs-share-sheet")
         XCTAssertTrue(sheetOrCopy, "no share sheet")
         XCTAssertEqual(export.value as? String, "VoiceMux logs; launch")
@@ -2059,7 +2059,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     func testFreshPhoneInstallShowsMultipaneZoomDefaultEnabled() {
         launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
 
         // Below the fold on a smaller phone, where the form makes no row until it is scrolled to.
@@ -2070,7 +2070,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     func testSettingsOpenShortcutCollections() {
         launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
 
         // Wholly on screen: Settings is long enough now that the row can exist half under the bottom edge, where a
@@ -2079,8 +2079,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(scrollSettings { shortcuts.exists && settingsForm.frame.contains(shortcuts.frame) }, "\(shortcuts.frame)")
         shortcuts.tap()
 
-        XCTAssertTrue(app.navigationBars["Shortcuts"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.staticTexts["Collections"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Shortcuts"].waitToExist(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Collections"].waitToExist(timeout: 2))
         XCTAssertTrue(app.buttons["Edit"].exists)
         XCTAssertTrue(app.buttons["Add Collection"].exists)
         XCTAssertFalse(app.buttons["Close Shortcuts"].exists)
@@ -2117,7 +2117,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // Alt brings the keyboard up, as Control does.
         keys[8].tap()
         XCTAssertEqual(keys[8].value as? String, "Armed")
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5))
         keys[8].tap()
         swipeToolbarKeys(from: keys[7], toLeft: false)
         XCTAssertTrue(waitUntilOnShownPage(keys[0]))
@@ -2126,7 +2126,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         swipeToolbarKeys(from: keys[1], toLeft: true)
         XCTAssertTrue(waitUntilOnShownPage(keys[second]))
         keys[second].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToExist(timeout: 2))
         attachScreenshot(named: "toolbar-key-pages-2-first-key-shortcuts")
     }
 
@@ -2135,7 +2135,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testToolbarSwipeFromEveryKeyTurnsPage() {
         launchWithTwoPagesOfToolbarKeys()
         let keys = (0..<12).map { app.buttons["terminal.toolbar-key.\($0)"] }
-        XCTAssertTrue(keys[0].waitForExistence(timeout: 5))
+        XCTAssertTrue(keys[0].waitToExist(timeout: 5))
         let second = secondKeyPageStart(keys)
         for slot in 0..<3 {
             swipeToolbarKeys(from: keys[slot], toLeft: true)
@@ -2151,7 +2151,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testToolbarKeyCornersOutsideTheDiscStillTap() {
         launchSeededSimulatorTerminal()
         let ctrl = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(ctrl.waitForExistence(timeout: 5))
+        XCTAssertTrue(ctrl.waitToExist(timeout: 5))
         let frame = ctrl.frame
         let inset: CGFloat = 1.5
         XCTAssertGreaterThan(hypot(frame.width / 2 - inset, frame.height / 2 - inset), 16, "The corners aren't outside the disc")
@@ -2173,7 +2173,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = "{}"
         launchSeededSimulatorTerminal()
         let keys = (0..<6).map { app.buttons["terminal.toolbar-key.\($0)"] }
-        XCTAssertTrue(keys[5].waitForExistence(timeout: 5))
+        XCTAssertTrue(keys[5].waitToExist(timeout: 5))
         XCTAssertEqual(keys.map { $0.label }, ["Control", "Escape", "Alt", "Shift", "Tab", "Shell History"])
         XCTAssertFalse(app.buttons["terminal.toolbar-key.6"].exists, "a seventh default key")
         let screen = app.windows.firstMatch.frame
@@ -2216,7 +2216,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
             XCUIDevice.shared.orientation = orientation
             let group = app.otherElements["terminal.toolbar-key-group"]
-            XCTAssertTrue(group.waitForExistence(timeout: 5))
+            XCTAssertTrue(group.waitToExist(timeout: 5))
             Thread.sleep(forTimeInterval: 1)
             let keys = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.toolbar-key.'"))
                 .allElementsBoundByIndex
@@ -2248,8 +2248,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
                 (app.buttons["agent.dock.voice"], app.buttons["terminal.keyboard"]),
             ]
             for (upper, lower) in pairs {
-                XCTAssertTrue(upper.waitForExistence(timeout: 5), "\(orientation.rawValue): no \(upper)")
-                XCTAssertTrue(lower.waitForExistence(timeout: 5), "\(orientation.rawValue): no \(lower)")
+                XCTAssertTrue(upper.waitToExist(timeout: 5), "\(orientation.rawValue): no \(upper)")
+                XCTAssertTrue(lower.waitToExist(timeout: 5), "\(orientation.rawValue): no \(lower)")
             }
             Thread.sleep(forTimeInterval: 1)
             for (upper, lower) in pairs {
@@ -2266,8 +2266,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] = Self.twoPagesOfToolbarKeys
         launchSeededSimulatorTerminal()
         let group = app.otherElements["terminal.toolbar-key-group"]
-        XCTAssertTrue(group.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.scrollViews["terminal.toolbar-keys"].waitForExistence(timeout: 5), "the keys don't page")
+        XCTAssertTrue(group.waitToExist(timeout: 5))
+        XCTAssertTrue(app.scrollViews["terminal.toolbar-keys"].waitToExist(timeout: 5), "the keys don't page")
         let composer = app.buttons["terminal.composer.toggle"].firstMatch
         // The row's gap (6 or 10 points), less what the composer button's touch area reaches into it.
         let gap = composer.frame.minX - group.frame.maxX
@@ -2298,7 +2298,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
         app.launch()
         let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        XCTAssertTrue(session.waitToExist(timeout: 5))
         session.tap()
 
         // Sampled from the tap on, with no waits, which would let the glide pass unseen; it starts once the
@@ -2331,19 +2331,19 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     func testSettingsConfigureAndResetToolbarKeys() {
         launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
 
         let toolbarKeys = app.buttons["settings.toolbar-keys"]
-        if !toolbarKeys.waitForExistence(timeout: 1) {
+        if !toolbarKeys.waitToExist(timeout: 1) {
             scrollSettings { toolbarKeys.exists }
         }
-        XCTAssertTrue(toolbarKeys.waitForExistence(timeout: 2))
+        XCTAssertTrue(toolbarKeys.waitToExist(timeout: 2))
         XCTAssertEqual(toolbarKeys.value as? String, "Control, Escape, Alt, Shift, Tab, Shell History")
         attachScreenshot(named: "settings-toolbar-keys-row-default")
         toolbarKeys.tap()
 
-        XCTAssertTrue(app.navigationBars["Toolbar & Composer"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Toolbar & Composer"].waitToExist(timeout: 2))
         let first = app.buttons["settings.toolbar-keys.slot.0"]
         let second = app.buttons["settings.toolbar-keys.slot.1"]
         let third = app.buttons["settings.toolbar-keys.slot.2"]
@@ -2353,38 +2353,38 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "settings-toolbar-keys-default")
 
         first.tap()
-        XCTAssertTrue(app.navigationBars["Key 1"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Key 1"].waitToExist(timeout: 2))
         attachScreenshot(named: "settings-toolbar-keys-picker")
         selectToolbarKey("Page Down")
         XCTAssertEqual(first.value as? String, "Page Down")
 
         second.tap()
-        XCTAssertTrue(app.navigationBars["Key 2"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Key 2"].waitToExist(timeout: 2))
         selectToolbarKey("Page Down")
         XCTAssertEqual(second.value as? String, "Page Down")
 
         third.tap()
-        XCTAssertTrue(app.navigationBars["Key 3"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Key 3"].waitToExist(timeout: 2))
         selectToolbarKey("Home")
         XCTAssertEqual(third.value as? String, "Home")
         attachScreenshot(named: "settings-toolbar-keys-customized")
 
         let add = app.buttons["settings.toolbar-keys.add"]
-        if !add.waitForExistence(timeout: 1) { app.swipeUp() }
+        if !add.waitToExist(timeout: 1) { app.swipeUp() }
         add.tap()
         let shift = app.buttons["settings.toolbar-keys.add.shift"]
-        XCTAssertTrue(shift.waitForExistence(timeout: 2))
+        XCTAssertTrue(shift.waitToExist(timeout: 2))
         shift.tap()
         let added = app.buttons["settings.toolbar-keys.slot.6"]
-        XCTAssertTrue(added.waitForExistence(timeout: 2))
+        XCTAssertTrue(added.waitToExist(timeout: 2))
         XCTAssertEqual(added.value as? String, "Shift")
         added.swipeLeft()
-        XCTAssertTrue(app.buttons["Delete"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Delete"].waitToExist(timeout: 2))
         app.buttons["Delete"].tap()
-        XCTAssertFalse(added.waitForExistence(timeout: 1))
+        XCTAssertTrue(added.waitToDisappear(timeout: 1))
 
         let reset = app.buttons["settings.toolbar-keys.reset"]
-        XCTAssertTrue(reset.waitForExistence(timeout: 2))
+        XCTAssertTrue(reset.waitToExist(timeout: 2))
         reset.tap()
 
         XCTAssertEqual(first.value as? String, "Control")
@@ -2400,33 +2400,33 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openConnectionSetup()
         fillPublicKeyInstallationServerFields()
 
-        if !app.buttons["Private Key"].waitForExistence(timeout: 1) {
+        if !app.buttons["Private Key"].waitToExist(timeout: 1) {
             app.swipeUp()
         }
-        XCTAssertTrue(app.buttons["Private Key"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Private Key"].waitToExist(timeout: 2))
         app.buttons["Private Key"].tap()
 
-        XCTAssertTrue(app.buttons["connection.private-key.import"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["connection.private-key.paste"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["connection.private-key.generate"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["connection.private-key.import"].waitToExist(timeout: 2))
+        XCTAssertTrue(app.buttons["connection.private-key.paste"].waitToExist(timeout: 2))
+        XCTAssertTrue(app.buttons["connection.private-key.generate"].waitToExist(timeout: 2))
         XCTAssertFalse(app.staticTexts["Use a private key to sign in"].exists)
 
         app.buttons["connection.private-key.generate"].tap()
 
-        XCTAssertTrue(app.staticTexts["Generated ED25519 key"].waitForExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["connection.private-key.copy-public"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.staticTexts["Generated ED25519 key"].waitToExist(timeout: 2))
+        XCTAssertTrue(app.buttons["connection.private-key.copy-public"].waitToExist(timeout: 2))
         let install = app.buttons["connection.private-key.install"]
-        XCTAssertTrue(install.waitForExistence(timeout: 2))
+        XCTAssertTrue(install.waitToExist(timeout: 2))
         install.tap()
 
         let password = app.secureTextFields["connection.private-key.install-password"]
-        XCTAssertTrue(password.waitForExistence(timeout: 2))
+        XCTAssertTrue(password.waitToExist(timeout: 2))
         password.tap()
         password.typeText("one-time-password")
         app.buttons["connection.private-key.install-confirm"].tap()
 
         let inlineStatus = app.staticTexts["connection.private-key.install-status"]
-        XCTAssertTrue(inlineStatus.waitForExistence(timeout: 5))
+        XCTAssertTrue(inlineStatus.waitToExist(timeout: 5))
         XCTAssertEqual(inlineStatus.label, "Installed")
         XCTAssertFalse(app.navigationBars["Install on Server"].exists)
         XCTAssertFalse(app.buttons["connection.private-key.install-cancel"].exists)
@@ -2441,7 +2441,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             "Editing the host should invalidate the install confirmation."
         )
 
-        XCTAssertTrue(app.buttons["connection.private-key.change"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["connection.private-key.change"].waitToExist(timeout: 2))
         XCTAssertFalse(app.staticTexts["Ready"].exists)
         XCTAssertFalse(app.staticTexts["Add the public key to your server"].exists)
     }
@@ -2453,7 +2453,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         selectAuthentication("Tailscale SSH")
 
         let tailscaleInfo = app.descendants(matching: .any)["connection.authentication.tailscale-info"]
-        XCTAssertTrue(tailscaleInfo.waitForExistence(timeout: 2))
+        XCTAssertTrue(tailscaleInfo.waitToExist(timeout: 2))
         XCTAssertTrue(
             waitForElementToDisappear(
                 app.secureTextFields["connection.password"],
@@ -2475,7 +2475,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["connection.save"].tap()
 
         let alert = app.alerts["Verify Tailscale SSH"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.waitToExist(timeout: 5))
         let openBrowser = alert.buttons["Open Browser"]
         XCTAssertTrue(openBrowser.isHittable)
         attachScreenshot(named: "tailscale-check-verification")
@@ -2484,10 +2484,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let browser = app.descendants(matching: .any)["tailscale-check.browser"]
         XCTAssertTrue(
-            browser.waitForExistence(timeout: 5),
+            browser.waitToExist(timeout: 5),
             "Verification should open in an in-app browser instead of a universal-link handler."
         )
-        XCTAssertTrue(browser.buttons["Done"].waitForExistence(timeout: 5))
+        XCTAssertTrue(browser.buttons["Done"].waitToExist(timeout: 5))
         XCTAssertEqual(app.state, .runningForeground)
         attachScreenshot(named: "tailscale-check-browser")
     }
@@ -2504,7 +2504,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.buttons["connection.save"].tap()
 
         let alert = app.alerts["Verify Tailscale SSH"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5))
+        XCTAssertTrue(alert.waitToExist(timeout: 5))
         alert.buttons["Cancel Connection"].tap()
 
         XCTAssertTrue(waitForElementToDisappear(alert, timeout: 2))
@@ -2524,19 +2524,19 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openConnectionSetup()
         fillPublicKeyInstallationServerFields()
 
-        if !app.buttons["Private Key"].waitForExistence(timeout: 1) {
+        if !app.buttons["Private Key"].waitToExist(timeout: 1) {
             app.swipeUp()
         }
-        XCTAssertTrue(app.buttons["Private Key"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["Private Key"].waitToExist(timeout: 2))
         app.buttons["Private Key"].tap()
         app.buttons["connection.private-key.generate"].tap()
 
         let install = app.buttons["connection.private-key.install"]
-        XCTAssertTrue(install.waitForExistence(timeout: 2))
+        XCTAssertTrue(install.waitToExist(timeout: 2))
         install.tap()
 
         let inlineStatus = app.staticTexts["connection.private-key.install-status"]
-        XCTAssertTrue(inlineStatus.waitForExistence(timeout: 5))
+        XCTAssertTrue(inlineStatus.waitToExist(timeout: 5))
         XCTAssertEqual(inlineStatus.label, "Already installed")
         XCTAssertFalse(app.navigationBars["Install on Server"].exists)
         XCTAssertFalse(app.buttons["connection.private-key.install-cancel"].exists)
@@ -2573,7 +2573,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 60)
         waitForLiveTerminalInputReady(timeout: 10)
         if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         continuePastKeyboardTutorial()
         // A program names its pane with the title sequence, which tmux keeps as the pane's title.
         sendTerminalCommand("printf '\\033]2;VOICEMUXPANENAME\\033\\\\'")
@@ -2583,10 +2583,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let window = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'"
         )).firstMatch
-        XCTAssertTrue(window.waitForExistence(timeout: 5))
+        XCTAssertTrue(window.waitToExist(timeout: 5))
         window.tap()
         let named = app.descendants(matching: .any).matching(NSPredicate(format: "label CONTAINS 'VOICEMUXPANENAME'")).firstMatch
-        XCTAssertTrue(named.waitForExistence(timeout: 5), "the pane row doesn't show tmux's pane name")
+        XCTAssertTrue(named.waitToExist(timeout: 5), "the pane row doesn't show tmux's pane name")
         attach(XCUIScreen.main.screenshot(), named: "pane-name-in-menu")
     }
 
@@ -2604,7 +2604,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalInputReady(timeout: 10)
         // Open the keyboard first: its first-run card appears with it and would swallow the Return.
         if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         continuePastKeyboardTutorial()
         sendTerminalCommand("clear; seq -f 'OVERSCAN%06g' 1 600")
         // tmux itself must hold the output, whatever the app draws.
@@ -2616,7 +2616,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1))
 
         let key = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(key.waitForExistence(timeout: 5))
+        XCTAssertTrue(key.waitToExist(timeout: 5))
         // The strip from just below the toolbar keys to the screen's bottom edge: only overscan rows draw there.
         let strip = CGRect(
             x: app.frame.minX, y: key.frame.maxY + 12,
@@ -2654,7 +2654,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 60)
         waitForLiveTerminalInputReady(timeout: 10)
         let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitToExist(timeout: 5))
         // From the screen's top edge to the top bar's bottom: only rows above tmux's grid draw there.
         let bars = CGRect(x: app.frame.minX, y: app.frame.minY, width: app.frame.width,
                           height: max(1, title.frame.maxY + 4 - app.frame.minY))
@@ -2666,7 +2666,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertGreaterThan(freshRows.distinctColors, 10, "A fresh prompt should be in view below the top bar. \(freshRows)")
 
         if !app.keyboards.firstMatch.exists { app.buttons["terminal.keyboard"].tap() }
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         continuePastKeyboardTutorial()
         let history = "seq 1 300 | awk '{ printf \"%s TOPHIST%06d\\n\", substr(\"" + String(repeating: "#", count: 31)
             + "\", 1, $1 * 7 % 31 + 1), $1 }'"
@@ -2725,32 +2725,32 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalInputReady(timeout: 10)
 
         let control = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(control.waitForExistence(timeout: 5))
+        XCTAssertTrue(control.waitToExist(timeout: 5))
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 1.2)
 
-        XCTAssertTrue(app.buttons["terminal.shortcuts.add"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.add"].waitToExist(timeout: 2))
         app.buttons["terminal.shortcuts.add"].tap()
-        XCTAssertTrue(app.navigationBars["New Shortcut"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["New Shortcut"].waitToExist(timeout: 2))
 
         let titleField = app.textFields["Title"].firstMatch
-        XCTAssertTrue(titleField.waitForExistence(timeout: 2))
+        XCTAssertTrue(titleField.waitToExist(timeout: 2))
         titleField.tap()
         titleField.typeText("E2E")
 
         let textField = app.textFields["Text"].firstMatch
-        XCTAssertTrue(textField.waitForExistence(timeout: 2))
+        XCTAssertTrue(textField.waitToExist(timeout: 2))
         textField.tap()
         textField.typeText("echo VOICEMUXS")
         app.buttons["Save"].tap()
-        XCTAssertFalse(app.navigationBars["New Shortcut"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["New Shortcut"].waitToDisappear(timeout: 2))
 
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 1.2)
         let shortcut = app.buttons["E2E"]
-        XCTAssertTrue(shortcut.waitForExistence(timeout: 2))
+        XCTAssertTrue(shortcut.waitToExist(timeout: 2))
         shortcut.tap()
-        XCTAssertFalse(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToDisappear(timeout: 2))
 
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         recordLiveTmuxPaneCaptureExpectation(
@@ -2773,7 +2773,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 60)
         let keys = (0..<6).map { app.buttons["terminal.toolbar-key.\($0)"] }
-        XCTAssertTrue(keys[0].waitForExistence(timeout: 5))
+        XCTAssertTrue(keys[0].waitToExist(timeout: 5))
 
         // Each check reads what arrives within a few seconds in raw mode and prints a marker it builds at run
         // time, which the harness then finds in the pane.
@@ -2814,7 +2814,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
         expectBytes("HOLD_SENDS_NOTHING", "b\"\"") {
             keys[0].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
-            XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 2))
+            XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToExist(timeout: 2))
             app.otherElements["terminal.screen"]
                 .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
                 .tap()
@@ -2832,16 +2832,16 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 60)
 
         let initialFirst = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(initialFirst.waitForExistence(timeout: 5))
+        XCTAssertTrue(initialFirst.waitToExist(timeout: 5))
         XCTAssertEqual(initialFirst.label, "Control")
 
         openHomeFromTerminal()
         app.buttons["library.settings"].tap()
         let toolbarKeys = app.buttons["settings.toolbar-keys"]
-        if !toolbarKeys.waitForExistence(timeout: 1) {
+        if !toolbarKeys.waitToExist(timeout: 1) {
             scrollSettings { toolbarKeys.exists }
         }
-        XCTAssertTrue(toolbarKeys.waitForExistence(timeout: 2))
+        XCTAssertTrue(toolbarKeys.waitToExist(timeout: 2))
         toolbarKeys.tap()
 
         let firstSetting = app.buttons["settings.toolbar-keys.slot.0"]
@@ -2857,14 +2857,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.navigationBars["Toolbar & Composer"].buttons.firstMatch.tap()
         app.navigationBars["Settings"].buttons.firstMatch.tap()
         let retainedSession = app.buttons["library.active-session.show"].firstMatch
-        XCTAssertTrue(retainedSession.waitForExistence(timeout: 5))
+        XCTAssertTrue(retainedSession.waitToExist(timeout: 5))
         retainedSession.tap()
         waitForLiveTerminalReady(timeout: 10)
 
         let escape = app.buttons["terminal.toolbar-key.0"]
         let control = app.buttons["terminal.toolbar-key.1"]
         let arrowUp = app.buttons["terminal.toolbar-key.2"]
-        XCTAssertTrue(escape.waitForExistence(timeout: 5))
+        XCTAssertTrue(escape.waitToExist(timeout: 5))
         XCTAssertEqual(escape.label, "Escape")
         XCTAssertEqual(control.label, "Control")
         XCTAssertEqual(arrowUp.label, "Up Arrow")
@@ -2877,11 +2877,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
         escape.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
             .press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToExist(timeout: 2))
         app.otherElements["terminal.screen"]
             .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
             .tap()
-        XCTAssertFalse(app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 1))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToDisappear(timeout: 1))
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         recordLiveTmuxPaneCaptureExpectation(
             sessionName: sessionName,
@@ -2940,7 +2940,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openHomeFromTerminal()
         app.buttons["library.settings"].tap()
         let changedToolbarKeys = app.buttons["settings.toolbar-keys"]
-        if !changedToolbarKeys.waitForExistence(timeout: 1) {
+        if !changedToolbarKeys.waitToExist(timeout: 1) {
             scrollSettings { changedToolbarKeys.exists }
         }
         changedToolbarKeys.tap()
@@ -2977,19 +2977,19 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launch()
 
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertTrue(server.waitToExist(timeout: 5))
         XCTAssertFalse(app.buttons["library.servers.edit"].exists, "Home still offers to reorder servers")
 
         server.swipeRight()
         let newSession = app.buttons["New Session"]
-        XCTAssertTrue(newSession.waitForExistence(timeout: 2), "no New Session on the leading edge")
+        XCTAssertTrue(newSession.waitToExist(timeout: 2), "no New Session on the leading edge")
         XCTAssertFalse(app.staticTexts["New Session"].exists, "the leading swipe shows its title")
         server.swipeLeft()
         XCTAssertTrue(newSession.waitForNonExistence(timeout: 2))
 
         server.swipeLeft()
         let delete = app.buttons["Delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 2), "no Delete on the trailing edge")
+        XCTAssertTrue(delete.waitToExist(timeout: 2), "no Delete on the trailing edge")
         XCTAssertTrue(app.buttons["Resume"].exists, "no Resume on the trailing edge")
         XCTAssertFalse(app.staticTexts["Delete"].exists, "the trailing swipe shows its titles")
     }
@@ -3008,14 +3008,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launch()
 
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertTrue(server.waitToExist(timeout: 5))
         let alert = app.alerts.firstMatch
 
         server.swipeLeft()
         let delete = app.buttons["Delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 2))
+        XCTAssertTrue(delete.waitToExist(timeout: 2))
         delete.tap()
-        XCTAssertTrue(alert.waitForExistence(timeout: 2), "Deleting a server should ask first.")
+        XCTAssertTrue(alert.waitToExist(timeout: 2), "Deleting a server should ask first.")
         XCTAssertTrue(server.exists, "The server should stay until the deletion is confirmed.")
 
         alert.buttons["Cancel"].tap()
@@ -3023,12 +3023,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(server.exists, "Cancelling should keep the server.")
 
         server.swipeLeft()
-        XCTAssertTrue(delete.waitForExistence(timeout: 2))
+        XCTAssertTrue(delete.waitToExist(timeout: 2))
         delete.tap()
-        XCTAssertTrue(alert.waitForExistence(timeout: 2))
+        XCTAssertTrue(alert.waitToExist(timeout: 2))
         alert.buttons["Delete"].tap()
         XCTAssertTrue(
-            app.buttons["library.empty.add-server"].waitForExistence(timeout: 5),
+            app.buttons["library.empty.add-server"].waitToExist(timeout: 5),
             "Confirming should delete the only server."
         )
     }
@@ -3047,12 +3047,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
         app.launch()
         openFirstServerDetail()
-        XCTAssertTrue(noBackendRow().waitForExistence(timeout: 5))
+        XCTAssertTrue(noBackendRow().waitToExist(timeout: 5))
 
         let edit = app.buttons["library.server.edit"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 2))
+        XCTAssertTrue(edit.waitToExist(timeout: 2))
         edit.tap()
-        XCTAssertTrue(app.textFields["connection.name"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.textFields["connection.name"].waitToExist(timeout: 5))
         let executable = app.textFields["connection.tmux-executable"]
         for _ in 0..<4 where !executable.isHittable {
             app.swipeUp()
@@ -3086,7 +3086,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             "The server page should check its sessions again after the edit."
         )
         XCTAssertTrue(
-            noBackendRow().waitForExistence(timeout: 2),
+            noBackendRow().waitToExist(timeout: 2),
             "The edited path still finds no tmux."
         )
     }
@@ -3118,7 +3118,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let title = app.buttons["terminal.navigation.title.session"]
         openMenuOnSessions()
         let available = app.buttons["terminal.navigation.session.\(availableSessionName).connect"]
-        XCTAssertTrue(available.waitForExistence(timeout: 15), "The new tmux session should be in the menu's sessions.")
+        XCTAssertTrue(available.waitToExist(timeout: 15), "The new tmux session should be in the menu's sessions.")
         attachScreenshot(named: "live-menu-sessions")
         available.tap()
         XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 5))
@@ -3127,7 +3127,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         openMenuOnSessions()
         let primary = app.buttons["terminal.navigation.session.\(primarySessionName).connect"]
-        XCTAssertTrue(primary.waitForExistence(timeout: 10), "The first session should still be in the menu.")
+        XCTAssertTrue(primary.waitToExist(timeout: 10), "The first session should still be in the menu.")
         primary.tap()
         XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 5))
         waitForLiveTerminalReady(timeout: 60)
@@ -3163,7 +3163,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 60)
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 5))
+        XCTAssertTrue(terminal.waitToExist(timeout: 5))
         XCTAssertFalse(app.keyboards.firstMatch.exists)
         terminal.tap()
         XCTAssertNotNil(
@@ -3177,7 +3177,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         assertLiveTerminalScreenshotContainsRenderedContent()
 
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 5))
         keyboard.tap()
         XCTAssertNotNil(
             waitForKeyboardPresence(false, label: "system hide")
@@ -3267,9 +3267,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 90)
 
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 10))
         keyboard.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
 
         let payload = String(repeating: "x", count: 80)
         sendTerminalCommand(
@@ -3293,7 +3293,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         closeMenuIfOpen()
 
         openHomeFromTerminal()
-        XCTAssertTrue(activeSessionRows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(activeSessionRows.firstMatch.waitToExist(timeout: 5))
     }
 
     func testLiveTerminalScrollbackGestureWhenConfigured() throws {
@@ -3319,7 +3319,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         terminal.swipeDown(velocity: .slow)
         terminal.swipeDown(velocity: .slow)
         guard let after = waitForStableLiveTerminalScreenshot(
@@ -3370,7 +3370,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         terminal.swipeUp(velocity: .slow)
         terminal.swipeUp(velocity: .fast)
         terminal.swipeDown(velocity: .slow)
@@ -3416,7 +3416,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         // Five fast flicks in a row. XCUITest waits for each deceleration
         // to end before the next swipe.
         terminal.swipeUp(velocity: .fast)
@@ -3494,12 +3494,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         assertLiveTerminalScreenshotContainsRenderedContent(minNonBackgroundPixels: 2_500)
 
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 10))
         keyboard.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
 
         openHomeFromTerminal()
-        XCTAssertTrue(activeSessionRows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(activeSessionRows.firstMatch.waitToExist(timeout: 5))
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 60)
     }
@@ -3522,21 +3522,21 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 90)
 
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 10))
         composerToggle.tap()
-        XCTAssertTrue(app.otherElements["terminal.composer.bounds"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["terminal.composer.bounds"].waitToExist(timeout: 5))
 
         // The marker lives in the composer bar, which re-renders on every
         // keystroke even when the screen body does not.
         let probe = app.otherElements["terminal.composer.perf"]
-        XCTAssertTrue(probe.waitForExistence(timeout: 5))
+        XCTAssertTrue(probe.waitToExist(timeout: 5))
 
         // Dictation hypothesis path: the debug backend emits one audio level
         // per meter bar, then one hypothesis that writes the draft. Screen body
         // evals in this window show how much of dictation invalidates the whole
         // screen.
         let mic = app.buttons["terminal.composer.mic"]
-        XCTAssertTrue(mic.waitForExistence(timeout: 5))
+        XCTAssertTrue(mic.waitToExist(timeout: 5))
         settleComposerPerfProbe()
         guard let beforeDictation = bodyEvalProbeMetrics(probe) else {
             XCTFail("Body eval probe unreadable before dictation")
@@ -3544,12 +3544,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
         mic.tap()
         let stop = app.buttons["terminal.composer.dictation.stop"]
-        XCTAssertTrue(stop.waitForExistence(timeout: 5))
+        XCTAssertTrue(stop.waitToExist(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1.2))
         stop.tap()
 
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.waitToExist(timeout: 5))
         let transcriptDeadline = Date().addingTimeInterval(6)
         while Date() < transcriptDeadline, (field.value as? String) != transcript {
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
@@ -3568,7 +3568,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // to append to it, short of the clear button's target at the field's
         // trailing end.
         field.coordinate(withNormalizedOffset: CGVector(dx: 1, dy: 0.5)).withOffset(CGVector(dx: -56, dy: 0)).tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         settleComposerPerfProbe()
         guard let beforeTyping = bodyEvalProbeMetrics(probe) else {
             XCTFail("Body eval probe unreadable before typing")
@@ -3587,7 +3587,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // restores the placeholder. The reversed token only appears in the
         // pane when the pasted command actually executed remotely.
         let send = app.buttons["terminal.composer.send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        XCTAssertTrue(send.waitToExist(timeout: 5))
         let placeholder = app.staticTexts["terminal.composer.placeholder"]
         let submitStart = Date()
         send.tap()
@@ -3729,7 +3729,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         app.buttons["terminal.navigation"].tap()
         let back = app.buttons["terminal.navigation.back"]
-        while back.waitForExistence(timeout: 1) { back.tap() }
+        while back.waitToExist(timeout: 1) { back.tap() }
         app.buttons["terminal.navigation.settings"].tap()
         let export = app.buttons["settings.export-logs"]
         XCTAssertTrue(scrollSettings { isTappableInSettings(export) }, "Export Logs isn't whole on screen")
@@ -3738,7 +3738,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(summary.hasSuffix("; 0 markers"), summary)
         // A live run shows the real share sheet; close it so teardown can go home.
         let closeSheet = app.buttons["Close"].firstMatch
-        if closeSheet.waitForExistence(timeout: 8) { closeSheet.tap() }
+        if closeSheet.waitToExist(timeout: 8) { closeSheet.tap() }
         app.buttons["terminal.settings.done"].tap()
         closeMenuIfOpen()
     }
@@ -3784,7 +3784,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         openMenuOnWindows()
         let renamedWindow = menuRows("window").element(boundBy: 0)
-        XCTAssertTrue(renamedWindow.waitForExistence(timeout: 10))
+        XCTAssertTrue(renamedWindow.waitToExist(timeout: 10))
         wait(
             for: [
                 expectation(
@@ -3963,7 +3963,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 30)
 
         openHomeFromTerminal()
-        XCTAssertTrue(activeSessionRows.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(activeSessionRows.firstMatch.waitToExist(timeout: 5))
         openFirstSavedSession()
         waitForLiveTerminalReady(timeout: 60)
     }
@@ -3991,7 +3991,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.18, dy: 0.02))
             .press(forDuration: 0.70)
 
@@ -4032,7 +4032,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// Swipes the preview sheet away by its header, as a person closes it; returns the header to wait on.
     private func swipePreviewSheetDown(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
         let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "The preview sheet should be up.", file: file, line: line)
+        XCTAssertTrue(title.waitToExist(timeout: 5), "The preview sheet should be up.", file: file, line: line)
         let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 600)))
         return title
@@ -4046,9 +4046,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let terminal = try launchWithAWrappedPath(wrapsItself: false)
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
         let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened")
+        XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened")
         let content = elementWithIdentifier("terminal.preview.content")
-        XCTAssertTrue(content.waitForExistence(timeout: 5))
+        XCTAssertTrue(content.waitToExist(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let top = title.frame.minY
         XCTAssertGreaterThan(top, terminal.frame.height * 0.3, "The drawer opens at half height.")
@@ -4082,10 +4082,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let terminal = try launchWithAWrappedPath(wrapsItself: false)
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
         let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened")
+        XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened")
         let content = elementWithIdentifier("terminal.preview.content")
         let firstLine = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'stand-in line 001'")).firstMatch
-        XCTAssertTrue(firstLine.waitForExistence(timeout: 5), "the long preview didn't load")
+        XCTAssertTrue(firstLine.waitToExist(timeout: 5), "the long preview didn't load")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let top = title.frame.minY
         let firstLineTop = firstLine.frame.minY
@@ -4134,7 +4134,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         for dy in [0.22, 0.245, 0.27, 0.295] {
             terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: dy)).tap()
             let title = elementWithIdentifier("terminal.preview.title")
-            XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened for a tap at \(dy)")
+            XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened for a tap at \(dy)")
             XCTAssertTrue(title.label.contains("mock.png"), "a tap at \(dy) opened \(title.label)")
             XCTAssertTrue(
                 title.label.contains("~/Development/scratch/voicemux-mocks/window-agent-dot"),
@@ -4172,7 +4172,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         hideKeyboardIfPresent()
         XCTAssertTrue(waitForMissingPictureLogs(atLeast: 1), "the lost picture wasn't logged before the drop")
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         let before = missingPictureLogLines().count
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         let kept = app.descendants(matching: .any)["terminal.reconnect.kept"].firstMatch
@@ -4192,7 +4192,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "10"
         try reconnectWithAPicture {
             let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-            XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+            XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
             XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         }
     }
@@ -4204,9 +4204,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ABORT_AFTER"] = "10"
         try reconnectWithAPicture {
             let failed = app.descendants(matching: .any)["terminal.status.failed"].firstMatch
-            XCTAssertTrue(failed.waitForExistence(timeout: 30), "the session never broke")
+            XCTAssertTrue(failed.waitToExist(timeout: 30), "the session never broke")
             let reconnect = app.buttons["Reconnect"]
-            XCTAssertTrue(reconnect.waitForExistence(timeout: 5), "no Reconnect")
+            XCTAssertTrue(reconnect.waitToExist(timeout: 5), "no Reconnect")
             reconnect.tap()
             XCTAssertTrue(failed.waitForNonExistence(timeout: 30), "the session never reconnected")
         }
@@ -4388,8 +4388,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"\#(theme)"}"#
             let terminal = try launchWithAWrappedPath(wrapsItself: true)
             terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
-            XCTAssertTrue(elementWithIdentifier("terminal.preview.title").waitForExistence(timeout: 5))
-            XCTAssertTrue(elementWithIdentifier("terminal.preview.content").waitForExistence(timeout: 5))
+            XCTAssertTrue(elementWithIdentifier("terminal.preview.title").waitToExist(timeout: 5))
+            XCTAssertTrue(elementWithIdentifier("terminal.preview.content").waitToExist(timeout: 5))
             // The page draws a moment after its view is there.
             RunLoop.current.run(until: Date().addingTimeInterval(3))
             attach(app.screenshot(), named: "drawer-file-\(theme)")
@@ -4401,7 +4401,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let address = "https://example.com/voicemux/docs/guides/previews/opening-a-printed-address?tab=drawer&step=2"
         let terminal = try launchWithAWrappedPath(wrapsItself: true, text: address)
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
-        XCTAssertTrue(elementWithIdentifier("terminal.preview.urlBar").waitForExistence(timeout: 5))
+        XCTAssertTrue(elementWithIdentifier("terminal.preview.urlBar").waitToExist(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         attach(app.screenshot(), named: "drawer-address-dracula")
         offSize += drawerButtonsOffSize(
@@ -4417,10 +4417,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let localTerminal = try launchWithAWrappedPath(wrapsItself: true, text: local)
         localTerminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
         let bar = elementWithIdentifier("terminal.preview.urlBar")
-        XCTAssertTrue(bar.waitForExistence(timeout: 5), "no address bar in the localhost drawer")
+        XCTAssertTrue(bar.waitToExist(timeout: 5), "no address bar in the localhost drawer")
         XCTAssertEqual(bar.label, local)
         let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitToExist(timeout: 5))
         let titled = expectation(for: NSPredicate(format: "label CONTAINS %@", "Local test page"), evaluatedWith: title)
         XCTAssertEqual(XCTWaiter().wait(for: [titled], timeout: 10), .completed, "the page's title: \(title.label)")
         XCTAssertTrue(title.label.contains("localhost:8765"), "the host and port under it: \(title.label)")
@@ -4440,7 +4440,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func drawerButtonsOffSize(_ identifiers: [String], in drawer: String) -> [String] {
         identifiers.compactMap { identifier in
             let button = elementWithIdentifier(identifier)
-            guard button.waitForExistence(timeout: 5) else { return "\(identifier) missing in the \(drawer) drawer" }
+            guard button.waitToExist(timeout: 5) else { return "\(identifier) missing in the \(drawer) drawer" }
             let size = button.frame.size
             drawerButtonSizes.insert(Int((size.width * 10).rounded()))
             guard abs(size.width - size.height) > 0.5 || size.width > 36.5 || size.width < 30 else { return nil }
@@ -4464,7 +4464,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "hold-on-a-path-before-an-operator")
         // The selection ends on the path's last cell, column 23 (8 points a column), not on the `&&` at 25 and 26.
         let end = app.otherElements["terminal.selection.end"].firstMatch
-        XCTAssertTrue(end.waitForExistence(timeout: 3), "no selection end handle")
+        XCTAssertTrue(end.waitToExist(timeout: 3), "no selection end handle")
         XCTAssertLessThan(end.frame.midX, 8 * 24.5, "the selection runs past the path: \(end.frame)")
         XCTAssertGreaterThan(end.frame.midX, 8 * 22.5, "the selection stops short of the path: \(end.frame)")
         copy.tap()
@@ -4473,10 +4473,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         path.press(forDuration: 1.0)
         let preview = app.menuItems["Preview"]
-        XCTAssertTrue(preview.waitForExistence(timeout: 5), "no menu for the second hold")
+        XCTAssertTrue(preview.waitToExist(timeout: 5), "no menu for the second hold")
         preview.tap()
         let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened")
+        XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened")
         XCTAssertTrue(title.label.contains("scratch, ~/Development"), title.label)
         XCTAssertFalse(title.label.contains("&"), "the preview took the operator: \(title.label)")
     }
@@ -4487,13 +4487,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let terminal = try launchWithAWrappedPath(wrapsItself: true)
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).press(forDuration: 1.0)
         let preview = app.menuItems["Preview"]
-        XCTAssertTrue(preview.waitForExistence(timeout: 5))
+        XCTAssertTrue(preview.waitToExist(timeout: 5))
         XCTAssertTrue(app.menuItems["Copy"].exists)
         XCTAssertEqual(app.menuItems.count, 2, "only Preview and Copy")
         attach(app.screenshot(), named: "hold-on-a-wrapped-path")
         preview.tap()
         let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitToExist(timeout: 5))
         XCTAssertTrue(title.label.contains(Self.wrappedPathName), title.label)
         XCTAssertTrue(title.label.contains(Self.wrappedPathFolder), title.label)
     }
@@ -4505,7 +4505,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let terminal = try launchWithAWrappedPath(wrapsItself: true, text: address)
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
         let bar = elementWithIdentifier("terminal.preview.urlBar")
-        XCTAssertTrue(bar.waitForExistence(timeout: 5), "no web view opened")
+        XCTAssertTrue(bar.waitToExist(timeout: 5), "no web view opened")
         XCTAssertEqual(bar.label, address)
         XCTAssertTrue(elementWithIdentifier("terminal.preview.openInSafari").exists)
         XCTAssertTrue(elementWithIdentifier("terminal.preview.share").exists)
@@ -4540,7 +4540,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         for cell in cells.prefix(2) {
             tapCell(cell, in: terminal)
             let title = elementWithIdentifier("terminal.preview.title")
-            XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened for a tap on \(cell)")
+            XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened for a tap on \(cell)")
             XCTAssertTrue(title.label.contains("a-600.png"), "a tap on \(cell) opened \(title.label)")
             XCTAssertTrue(
                 title.label.contains("/Users/kylemcfarland/Development/scratch/voicemux-security"),
@@ -4573,7 +4573,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         // The pane prints its copies a moment after it attaches, in one output: once its top row has one, all are.
         XCTAssertTrue(elementWithIdentifier("terminal.pane.rows").waitForTopRow(text ?? Self.wrappedPathFolder))
         return terminal
@@ -4586,14 +4586,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let terminal = try launchWithAWrappedPath(wrapsItself: false)
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         pasteSolidPicture(.red, into: field)
         let chip = app.buttons["Preview Pasted image"]
         XCTAssertTrue(waitUntil(chip, isEnabled: true, timeout: 10))
         chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let pager = app.descendants(matching: .any)["terminal.attachments.preview.pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertTrue(pager.waitToExist(timeout: 5))
         XCTAssertGreaterThan(pager.frame.minY, terminal.frame.height * 0.3, "The drawer is at half height.")
 
         let path = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.22))
@@ -4607,7 +4607,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertFalse(title.waitForExistence(timeout: 3), "The tap's preview opened once the drawer closed.")
 
         path.tap()
-        XCTAssertTrue(title.waitForExistence(timeout: 5), "With no drawer up, the path previews.")
+        XCTAssertTrue(title.waitToExist(timeout: 5), "With no drawer up, the path previews.")
     }
 
     /// The same for a tap on a picture: with an attachment drawer up it opens nothing, then or once the drawer
@@ -4620,20 +4620,20 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = "23"
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
-        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         let picture = app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 176))
 
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         pasteSolidPicture(.red, into: field)
         let chip = app.buttons["Preview Pasted image"]
         XCTAssertTrue(waitUntil(chip, isEnabled: true, timeout: 10))
         chip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let pager = app.descendants(matching: .any)["terminal.attachments.preview.pager"].firstMatch
-        XCTAssertTrue(pager.waitForExistence(timeout: 5))
+        XCTAssertTrue(pager.waitToExist(timeout: 5))
         XCTAssertGreaterThan(pager.frame.minY, 300, "The drawer is at half height, below the picture.")
 
         picture.tap()
@@ -4647,7 +4647,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         picture.tap()
         attach(app.screenshot(), named: "picture-tapped")
-        XCTAssertTrue(preview.waitForExistence(timeout: 5), "With no drawer up, the picture previews.")
+        XCTAssertTrue(preview.waitToExist(timeout: 5), "With no drawer up, the picture previews.")
     }
 
     /// With the keyboard up the image drawer is squeezed above it. A tall picture spans the drawer's width, its top
@@ -4661,7 +4661,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE_TALL"] = "1"
         launchSeededSimulatorTerminal()
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         if !waitForSoftwareKeyboardOnScreen(timeout: 2) {
             app.buttons["terminal.keyboard"].tap()
@@ -4670,13 +4670,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 176)).tap()
         let preview = app.descendants(matching: .any)["terminal.imagePreview"].firstMatch
-        XCTAssertTrue(preview.waitForExistence(timeout: 5), "The picture previews.")
+        XCTAssertTrue(preview.waitToExist(timeout: 5), "The picture previews.")
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         attach(app.screenshot(), named: "tall-picture-squished")
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 2), "The keyboard stayed up.")
 
         let picture = app.images["terminal.imagePreview.picture"].firstMatch
-        XCTAssertTrue(picture.waitForExistence(timeout: 3))
+        XCTAssertTrue(picture.waitToExist(timeout: 3))
         let keyboardTop = app.keyboards.firstMatch.frame.minY
         XCTAssertGreaterThanOrEqual(
             picture.frame.width, preview.frame.width * 0.9,
@@ -4702,7 +4702,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         for dy in [0.22, 0.30, 0.38] {
             terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: dy)).tap()
             let title = elementWithIdentifier("terminal.preview.title")
-            XCTAssertTrue(title.waitForExistence(timeout: 5), "no preview opened for a tap at \(dy)")
+            XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened for a tap at \(dy)")
             XCTAssertTrue(title.label.contains(name), "a tap at \(dy) opened \(title.label)")
             XCTAssertTrue(title.label.contains(folder), "a tap at \(dy) opened \(title.label)")
             attach(app.screenshot(), named: "preview-\(dy)")
@@ -4731,14 +4731,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         let relativeFileCoordinate = terminal.coordinate(
             withNormalizedOffset: CGVector(dx: 0.12, dy: 0.02)
         )
         terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.75, dy: 0.60)).tap()
         let softwareKeyboard = app.keyboards.firstMatch
         XCTAssertTrue(
-            softwareKeyboard.waitForExistence(timeout: 5),
+            softwareKeyboard.waitToExist(timeout: 5),
             "The Preview regression run must begin from a visible software keyboard."
         )
         XCTAssertTrue(
@@ -4819,7 +4819,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalInputReady(timeout: 10)
         XCTAssertTrue(terminal.exists)
         XCTAssertTrue(
-            softwareKeyboard.waitForExistence(timeout: 5),
+            softwareKeyboard.waitToExist(timeout: 5),
             "Returning from Preview should restore the visible software keyboard."
         )
         XCTAssertTrue(
@@ -4842,7 +4842,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         fflush(stdout)
         rapidPreview.tap()
         XCTAssertTrue(
-            elementWithIdentifier("terminal.preview.title").waitForExistence(timeout: 2),
+            elementWithIdentifier("terminal.preview.title").waitToExist(timeout: 2),
             "Preview chrome should appear immediately while the file is loading."
         )
         let rapidTitle = swipePreviewSheetDown()
@@ -4915,15 +4915,15 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
                     || scenario.name == "live-localhost" {
                     let firstLoad = app.staticTexts["Reload count 1"].firstMatch
                     XCTAssertTrue(
-                        firstLoad.waitForExistence(timeout: 10),
+                        firstLoad.waitToExist(timeout: 10),
                         "\(scenario.token) should execute its first page load."
                     )
                     let refresh = app.buttons["terminal.preview.refresh"].firstMatch
-                    XCTAssertTrue(refresh.waitForExistence(timeout: 5))
+                    XCTAssertTrue(refresh.waitToExist(timeout: 5))
                     refresh.tap()
                     XCTAssertTrue(
                         app.staticTexts["Reload count 2"].firstMatch
-                            .waitForExistence(timeout: 10),
+                            .waitToExist(timeout: 10),
                         "Refresh should reload \(scenario.token) in the existing web view."
                     )
                 }
@@ -5013,7 +5013,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 90)
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         sendTerminalCommand(arrowKeyCollector(name: "STEER", passes: "l == 4 && r + u + d == 0"))
         hideKeyboardIfPresent()
 
@@ -5052,7 +5052,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 90)
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         sendTerminalCommand(arrowKeyCollector(name: "TURN", passes: "d == 4 && u + l + r == 0"))
         hideKeyboardIfPresent()
 
@@ -5088,7 +5088,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         waitForLiveTerminalReady(timeout: 90)
 
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         sendTerminalCommand(arrowKeyCollector(name: "REGRIP", passes: "d == 5 && u + l + r == 0"))
         hideKeyboardIfPresent()
 
@@ -5189,7 +5189,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(4))
 
         let position = app.otherElements["terminal.scroll.position"].firstMatch
@@ -5201,12 +5201,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), named: "before-\(before)")
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         if historyComesLate {
             // The last screen gives way only once the new terminal is at the same lines, so the first lines the
             // user sees of it are those.
             let kept = app.descendants(matching: .any)["terminal.reconnect.kept"].firstMatch
-            XCTAssertTrue(kept.waitForExistence(timeout: 10), "no last screen was kept")
+            XCTAssertTrue(kept.waitToExist(timeout: 10), "no last screen was kept")
             XCTAssertTrue(kept.waitForNonExistence(timeout: 30), "the last screen was kept for good")
             let shown = position.value as? String
             let shownTop = shown?.split(separator: "|", maxSplits: 1).dropFirst().first.map(String.init) ?? ""
@@ -5248,7 +5248,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testAReconnectAtAnotherClientsWidthKeepsTheLastScreenUntilTheWindowIsBack() throws {
         launchReconnectingAtAnotherClientsWidth()
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         attachLogEvents()
@@ -5274,9 +5274,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func testAWindowHeldWideTooLongIsVeiledUntilItFits() throws {
         launchReconnectingAtAnotherClientsWidth(returnAfterMilliseconds: 6000)
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         let veil = app.descendants(matching: .any)["terminal.reconnect.fitting"]
-        XCTAssertTrue(veil.waitForExistence(timeout: 15), "no veil once the hold ran out")
+        XCTAssertTrue(veil.waitToExist(timeout: 15), "no veil once the hold ran out")
         attach(app.screenshot(), named: "veiled")
         XCTAssertTrue(veil.waitForNonExistence(timeout: 10), "the veil stayed once the window fit")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
@@ -5302,7 +5302,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
-        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.otherElements["terminal.screen"].firstMatch.waitToExist(timeout: 10))
     }
 
     /// Every event the app logged, for whoever reads a failure.
@@ -5335,12 +5335,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         let position = app.otherElements["terminal.scroll.position"].firstMatch
-        XCTAssertTrue(position.waitForExistence(timeout: 10))
+        XCTAssertTrue(position.waitToExist(timeout: 10))
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         // "rows above the bottom/rows|top row": the rows the reconnected pane holds.
         let deadline = Date().addingTimeInterval(10)
@@ -5408,7 +5408,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         app.buttons["terminal.composer.toggle"].tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let opened = position.value as? String
         attach(app.screenshot(), named: "composer-open-\(opened ?? "?")")
@@ -5433,14 +5433,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
         XCTAssertTrue(button.waitForNonExistence(timeout: 3), "the keyboard didn't go to the cursor")
         terminal.swipeDown(velocity: .slow)
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up with the keyboard up did not show the button")
+        XCTAssertTrue(button.waitToExist(timeout: 5), "scrolling up with the keyboard up did not show the button")
         let position = app.otherElements["terminal.scroll.position"].firstMatch
-        XCTAssertTrue(position.waitForExistence(timeout: 5))
+        XCTAssertTrue(position.waitToExist(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let before = try XCTUnwrap(position.value as? String)
 
         app.buttons["terminal.composer.toggle"].tap()
-        XCTAssertTrue(app.textViews["terminal.composer.field"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.textViews["terminal.composer.field"].waitToExist(timeout: 3))
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard went away")
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let after = position.value as? String
@@ -5473,7 +5473,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         keyboardButton.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
-        XCTAssertTrue(cover.waitForExistence(timeout: 3), "not covered with the keyboard up and the experiment on")
+        XCTAssertTrue(cover.waitToExist(timeout: 3), "not covered with the keyboard up and the experiment on")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let keyboard = app.keyboards.firstMatch.frame
         XCTAssertEqual(cover.frame.maxY, app.frame.maxY, accuracy: 1, "the cover doesn't reach the screen's bottom: \(cover.frame)")
@@ -5497,12 +5497,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(3))
 
         terminal.swipeDown(velocity: .slow)
         let button = app.buttons["terminal.scrollToBottom"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
+        XCTAssertTrue(button.waitToExist(timeout: 5), "scrolling up did not show the button")
         button.tap()
         XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane did not go to the bottom")
 
@@ -5530,7 +5530,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         sendTerminalCommand(arrowKeyCollector(name: "SPACE", passes: "r >= 3 && l + u + d == 0"))
         let space = app.keyboards.keys["space"].firstMatch
-        XCTAssertTrue(space.waitForExistence(timeout: 8))
+        XCTAssertTrue(space.waitToExist(timeout: 8))
         let start = CGPoint(x: space.frame.midX, y: space.frame.midY)
         try TouchPath.play(from: start, [
             .hold(1.0),
@@ -5585,12 +5585,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         hideKeyboardIfPresent()
 
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 10))
         keyboard.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
 
         let ctrl = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(ctrl.waitForExistence(timeout: 5))
+        XCTAssertTrue(ctrl.waitToExist(timeout: 5))
         ctrl.tap()
         waitForLiveTerminalInputReady(timeout: 10)
         app.typeText(liveHarness.tmuxPrefixLetter())
@@ -5628,7 +5628,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let savedSession = app.descendants(matching: .any)
             .matching(identifier: "library.session.resume")
             .firstMatch
-        XCTAssertTrue(savedSession.waitForExistence(timeout: 5))
+        XCTAssertTrue(savedSession.waitToExist(timeout: 5))
         RunLoop.current.run(until: Date().addingTimeInterval(2.5))
 
         savedSession.tap()
@@ -5882,16 +5882,16 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     private func closeActiveSessionFromLibraryIfPossible() {
-        if app.buttons["terminal.navigation"].waitForExistence(timeout: 2) {
+        if app.buttons["terminal.navigation"].waitToExist(timeout: 2) {
             goHomeThroughMenu()
         }
 
         let activeSession = app.buttons["library.active-session.show"].firstMatch
-        guard activeSession.waitForExistence(timeout: 5) else { return }
+        guard activeSession.waitToExist(timeout: 5) else { return }
 
         activeSession.swipeLeft()
         let disconnect = app.buttons["Disconnect"].firstMatch
-        guard disconnect.waitForExistence(timeout: 3) else { return }
+        guard disconnect.waitToExist(timeout: 3) else { return }
 
         disconnect.tap()
         RunLoop.current.run(until: Date().addingTimeInterval(2))
@@ -6017,7 +6017,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func selectToolbarKey(_ title: String) {
         let option = app.collectionViews.buttons[title].firstMatch
         var swipes = 0
-        while !(option.waitForExistence(timeout: 1) && option.isHittable), swipes < 3 {
+        while !(option.waitToExist(timeout: 1) && option.isHittable), swipes < 3 {
             app.collectionViews.firstMatch.swipeUp()
             swipes += 1
         }
@@ -6031,7 +6031,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         var lines: [String] = []
         for duration in durations {
             first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: duration)
-            let opened = app.buttons["terminal.shortcuts.settings"].waitForExistence(timeout: 0.8)
+            let opened = app.buttons["terminal.shortcuts.settings"].waitToExist(timeout: 0.8)
             lines.append(String(format: "%.2f s: %@", duration, opened ? "opened" : "no"))
             if opened {
                 app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12)).tap()
@@ -6250,7 +6250,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let trustButton = identifiedTrustButton.exists
             ? identifiedTrustButton
             : app.buttons["Trust Server"]
-        guard trustButton.waitForExistence(timeout: 2) else {
+        guard trustButton.waitToExist(timeout: 2) else {
             XCTFail("Expected the Trust Server action for a verified unknown host key.")
             return false
         }
@@ -6567,7 +6567,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let tileIdentifiers = tiles.map { $0.identifier }
         for (identifier, tile) in zip(tileIdentifiers, tiles) {
             XCTAssertTrue(
-                tile.waitForExistence(timeout: 5),
+                tile.waitToExist(timeout: 5),
                 "Missing preview tile \(identifier)",
                 file: file,
                 line: line
@@ -6755,9 +6755,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     private func openConnectionSetup() {
-        XCTAssertTrue(app.buttons["library.empty.add-server"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.empty.add-server"].waitToExist(timeout: 5))
         app.buttons["library.empty.add-server"].tap()
-        XCTAssertTrue(app.textFields["connection.name"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.textFields["connection.name"].waitToExist(timeout: 2))
     }
 
     private func fillConnectionForm() {
@@ -6771,10 +6771,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         typeTextThenReturn("demo", into: app.textFields["connection.username"])
 
         let password = app.secureTextFields["connection.password"]
-        XCTAssertTrue(password.waitForExistence(timeout: 2))
+        XCTAssertTrue(password.waitToExist(timeout: 2))
         password.typeText("demo-password")
 
-        XCTAssertTrue(app.buttons["connection.save"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.buttons["connection.save"].waitToExist(timeout: 2))
     }
 
     private func fillTailscaleConnectionForm() {
@@ -6878,20 +6878,20 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     private func saveConnectionAndWaitForTerminal() {
         app.buttons["connection.save"].tap()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 10))
     }
 
     private func saveServerAndStartSession() {
         app.buttons["connection.save"].tap()
 
         let serverDetail = app.descendants(matching: .any)["library.server.detail"]
-        XCTAssertTrue(serverDetail.waitForExistence(timeout: 5))
+        XCTAssertTrue(serverDetail.waitToExist(timeout: 5))
         let newSessionButton = app.buttons["library.server.new-session.empty"]
-        XCTAssertTrue(newSessionButton.waitForExistence(timeout: 2))
+        XCTAssertTrue(newSessionButton.waitToExist(timeout: 2))
         newSessionButton.tap()
 
         let sessionName = app.textFields["connection.session"]
-        XCTAssertTrue(sessionName.waitForExistence(timeout: 2))
+        XCTAssertTrue(sessionName.waitToExist(timeout: 2))
         sessionName.tap()
         typeTextAndConfirm("base", into: sessionName)
         saveConnectionAndWaitForTerminal()
@@ -6910,7 +6910,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func openHomeFromTerminal() {
         goHomeThroughMenu()
 
-        XCTAssertTrue(app.descendants(matching: .any)["library.list"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["library.list"].waitToExist(timeout: 5))
     }
 
     private func waitForTerminalHomeButton(timeout: TimeInterval = 2) -> XCUIElement {
@@ -6984,7 +6984,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     private func openNewSessionFromLibrary() {
         let detailButton = app.buttons["library.server.new-session.toolbar"]
-        if detailButton.waitForExistence(timeout: 1) {
+        if detailButton.waitToExist(timeout: 1) {
             detailButton.tap()
             return
         }
@@ -6992,7 +6992,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         openFirstServerDetail()
 
         let serverButton = app.buttons["library.server.new-session.toolbar"]
-        XCTAssertTrue(serverButton.waitForExistence(timeout: 2))
+        XCTAssertTrue(serverButton.waitToExist(timeout: 2))
         if serverButton.isHittable {
             serverButton.tap()
         } else {
@@ -7028,7 +7028,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let savedSession = app.descendants(matching: .any)
             .matching(identifier: "library.session.resume")
             .firstMatch
-        if savedSession.waitForExistence(timeout: 2) {
+        if savedSession.waitToExist(timeout: 2) {
             savedSession.tap()
             return
         }
@@ -7038,7 +7038,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let serverSession = app.descendants(matching: .any)
             .matching(identifier: "library.session.resume")
             .firstMatch
-        XCTAssertTrue(serverSession.waitForExistence(timeout: 3))
+        XCTAssertTrue(serverSession.waitToExist(timeout: 3))
         serverSession.tap()
     }
 
@@ -7064,22 +7064,22 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// The menu, open on the session's windows: the level it opens on, or back up to it.
     private func openMenuOnWindows(file: StaticString = #filePath, line: UInt = #line) {
         if !navigationMenu.exists { app.buttons["terminal.navigation"].firstMatch.tap() }
-        XCTAssertTrue(navigationMenu.waitForExistence(timeout: 5), "the menu didn't open", file: file, line: line)
+        XCTAssertTrue(navigationMenu.waitToExist(timeout: 5), "the menu didn't open", file: file, line: line)
         let newWindow = app.buttons["terminal.navigation.new-window"]
         let back = app.buttons["terminal.navigation.back"]
-        for _ in 0..<3 where !newWindow.waitForExistence(timeout: 1) && back.exists { back.tap() }
-        XCTAssertTrue(newWindow.waitForExistence(timeout: 3), "the menu isn't on the windows", file: file, line: line)
+        for _ in 0..<3 where !newWindow.waitToExist(timeout: 1) && back.exists { back.tap() }
+        XCTAssertTrue(newWindow.waitToExist(timeout: 3), "the menu isn't on the windows", file: file, line: line)
     }
 
     /// The menu, open on the panes of the window at `index` (in the menu's order).
     private func openMenuOnPanes(ofWindowAt index: Int = 0, file: StaticString = #filePath, line: UInt = #line) {
         openMenuOnWindows(file: file, line: line)
         let window = menuRows("window").element(boundBy: index)
-        XCTAssertTrue(window.waitForExistence(timeout: 10), "no window \(index) in the menu", file: file, line: line)
+        XCTAssertTrue(window.waitToExist(timeout: 10), "no window \(index) in the menu", file: file, line: line)
         for _ in 0..<6 where !window.isHittable { navigationMenu.swipeUp() }
         window.tap()
         XCTAssertTrue(
-            app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 5),
+            app.buttons["terminal.navigation.split-right"].waitToExist(timeout: 5),
             "the menu didn't show the window's panes", file: file, line: line
         )
     }
@@ -7088,12 +7088,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func openMenuOnSessions(file: StaticString = #filePath, line: UInt = #line) {
         openMenuOnWindows(file: file, line: line)
         let back = app.buttons["terminal.navigation.back"]
-        for _ in 0..<3 where back.waitForExistence(timeout: 1) { back.tap() }
+        for _ in 0..<3 where back.waitToExist(timeout: 1) { back.tap() }
         let server = menuRows("server").firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5), "no server in the menu", file: file, line: line)
+        XCTAssertTrue(server.waitToExist(timeout: 5), "no server in the menu", file: file, line: line)
         server.tap()
         XCTAssertTrue(
-            app.buttons["terminal.navigation.new-session"].waitForExistence(timeout: 5),
+            app.buttons["terminal.navigation.new-session"].waitToExist(timeout: 5),
             "the menu didn't show the sessions", file: file, line: line
         )
     }
@@ -7112,7 +7112,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// Goes to the row of `kind` at `index` through its Go to end, which closes the menu.
     private func goToMenuRow(_ kind: String, at index: Int, file: StaticString = #filePath, line: UInt = #line) {
         let connect = menuConnects(kind).element(boundBy: index)
-        XCTAssertTrue(connect.waitForExistence(timeout: 10), "no \(kind) \(index) to go to", file: file, line: line)
+        XCTAssertTrue(connect.waitToExist(timeout: 10), "no \(kind) \(index) to go to", file: file, line: line)
         connect.tap()
         XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 5), "the menu stayed open", file: file, line: line)
     }
@@ -7120,7 +7120,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// Runs one of the menu's own actions (a split, a new window) and waits for the terminal.
     private func runMenuAction(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         let action = app.buttons[identifier]
-        XCTAssertTrue(action.waitForExistence(timeout: 5), "no \(identifier) in the menu", file: file, line: line)
+        XCTAssertTrue(action.waitToExist(timeout: 5), "no \(identifier) in the menu", file: file, line: line)
         action.tap()
         closeMenuIfOpen()
         waitForLiveTerminalReady(timeout: 30)
@@ -7129,36 +7129,36 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// Closes the pane at `index` of the open panes level from its row's actions, confirming.
     private func closeMenuPane(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
         let row = menuRows("pane").element(boundBy: index)
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "no pane \(index) in the menu", file: file, line: line)
+        XCTAssertTrue(row.waitToExist(timeout: 5), "no pane \(index) in the menu", file: file, line: line)
         row.tap()
         let close = app.buttons["terminal.navigation.pane-action.close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "no Close in the pane's actions", file: file, line: line)
+        XCTAssertTrue(close.waitToExist(timeout: 5), "no Close in the pane's actions", file: file, line: line)
         close.tap()
         let alert = app.alerts["Close this pane?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5), "Close didn't ask", file: file, line: line)
+        XCTAssertTrue(alert.waitToExist(timeout: 5), "Close didn't ask", file: file, line: line)
         alert.buttons["Close Pane"].tap()
     }
 
     /// Closes the window at `index` of the open windows level from its row's actions, confirming.
     private func closeMenuWindow(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
         let row = menuRows("window").element(boundBy: index)
-        XCTAssertTrue(row.waitForExistence(timeout: 5), "no window \(index) in the menu", file: file, line: line)
+        XCTAssertTrue(row.waitToExist(timeout: 5), "no window \(index) in the menu", file: file, line: line)
         // A window's own actions are behind Edit, which a swipe left shows; a tap goes into its panes.
         row.swipeLeft()
         let edit = app.buttons["\(row.identifier).edit"]
-        XCTAssertTrue(edit.waitForExistence(timeout: 5), "a swipe left didn't show Edit", file: file, line: line)
+        XCTAssertTrue(edit.waitToExist(timeout: 5), "a swipe left didn't show Edit", file: file, line: line)
         edit.tap()
         let close = app.buttons["terminal.navigation.window-action.close"]
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "no Close in the window's actions", file: file, line: line)
+        XCTAssertTrue(close.waitToExist(timeout: 5), "no Close in the window's actions", file: file, line: line)
         close.tap()
         let alert = app.alerts["Close Window?"]
-        XCTAssertTrue(alert.waitForExistence(timeout: 5), "closing the window didn't ask", file: file, line: line)
+        XCTAssertTrue(alert.waitToExist(timeout: 5), "closing the window didn't ask", file: file, line: line)
         alert.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Close Window '")).firstMatch.tap()
     }
 
     /// A tap outside closes the menu: beside it, above where the keyboard would be.
     private func closeMenuIfOpen() {
-        guard navigationMenu.waitForExistence(timeout: 1) else { return }
+        guard navigationMenu.waitToExist(timeout: 1) else { return }
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.1, dy: 0.45)).tap()
         XCTAssertTrue(navigationMenu.waitForNonExistence(timeout: 3), "a tap outside didn't close the menu")
     }
@@ -7213,9 +7213,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         if !app.keyboards.firstMatch.exists {
             let keyboard = app.buttons["terminal.keyboard"]
-            XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+            XCTAssertTrue(keyboard.waitToExist(timeout: 10))
             keyboard.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         }
 
         app.typeText("\(keepingInHistory ? "" : " ")\(command)\n")
@@ -7226,13 +7226,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     func goToPane(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
         app.buttons["terminal.navigation"].tap()
         let window = app.buttons["terminal.navigation.window.window-0"]
-        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu", file: file, line: line)
+        XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu", file: file, line: line)
         window.tap()
         let panes = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
         ))
         let pane = panes.element(boundBy: index)
-        XCTAssertTrue(pane.waitForExistence(timeout: 3), "no pane \(index) in the menu", file: file, line: line)
+        XCTAssertTrue(pane.waitToExist(timeout: 3), "no pane \(index) in the menu", file: file, line: line)
         pane.tap()
         XCTAssertTrue(
             app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 3),
@@ -7248,12 +7248,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         hideKeyboardIfPresent()
         let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(3))
 
         terminal.swipeDown(velocity: .slow)
         let button = app.buttons["terminal.scrollToBottom"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "scrolling up did not show the button")
+        XCTAssertTrue(button.waitToExist(timeout: 5), "scrolling up did not show the button")
         return (terminal, button)
     }
 
@@ -7265,7 +7265,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         var value = ""
         for _ in 0..<5 {
             terminal.swipeDown(velocity: .slow)
-            XCTAssertTrue(position.waitForExistence(timeout: 5))
+            XCTAssertTrue(position.waitToExist(timeout: 5))
             RunLoop.current.run(until: Date().addingTimeInterval(1))
             value = try XCTUnwrap(position.value as? String)
             if (value.split(separator: "/").first.flatMap { Int($0) } ?? 0) > 0 { break }
@@ -7277,7 +7277,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         guard app.keyboards.firstMatch.exists else { return }
 
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 5))
         keyboard.tap()
         _ = waitForKeyboardPresence(false, label: "selection copy hide", timeout: 5)
     }
@@ -7333,12 +7333,12 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func pasteIntoEmptyComposer(timeout: TimeInterval = 5) -> String? {
         let field = app.textViews["terminal.composer.field"]
         if !field.exists {
-            XCTAssertTrue(app.buttons["terminal.composer.toggle"].waitForExistence(timeout: 10))
+            XCTAssertTrue(app.buttons["terminal.composer.toggle"].waitToExist(timeout: 10))
             app.buttons["terminal.composer.toggle"].tap()
         }
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.waitToExist(timeout: 5))
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         XCTAssertEqual(field.value as? String ?? "", "", "the composer wasn't empty before the paste")
         field.press(forDuration: 0.8)
         waitForSelectionMenuItem("Paste", timeout: timeout).tap()
@@ -7405,10 +7405,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let server = app.descendants(matching: .any)
             .matching(identifier: "library.server.row")
             .firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 3))
+        XCTAssertTrue(server.waitToExist(timeout: 3))
         if !server.isHittable {
             app.swipeUp()
-            XCTAssertTrue(server.waitForExistence(timeout: 2))
+            XCTAssertTrue(server.waitToExist(timeout: 2))
         }
 
         server.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.5)).tap()

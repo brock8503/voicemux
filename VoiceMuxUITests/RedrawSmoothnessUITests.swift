@@ -319,9 +319,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         try step("keyboard_down") { hideKeyboard() }
         try step("composer_open") {
             let toggle = app.buttons["terminal.composer.toggle"]
-            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            XCTAssertTrue(toggle.waitToExist(timeout: 5))
             toggle.tap()
-            XCTAssertTrue(app.textViews["terminal.composer.field"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.textViews["terminal.composer.field"].waitToExist(timeout: 5))
         }
         try step("composer_close") { closeComposer() }
         record("KeyboardAndComposer", metrics)
@@ -577,7 +577,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "300"
             launchSeededSimulatorTerminal()
             hideKeyboard()
-            XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+            XCTAssertTrue(terminal.waitToExist(timeout: 10))
             RunLoop.current.run(until: Date().addingTimeInterval(4))
         }
         for index in 0..<count {
@@ -589,12 +589,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             case ("split", _):
                 app.buttons["terminal.navigation"].tap()
                 let window = app.buttons["terminal.navigation.window.window-0"]
-                XCTAssertTrue(window.waitForExistence(timeout: 3))
+                XCTAssertTrue(window.waitToExist(timeout: 3))
                 window.tap()
                 let pane = app.buttons.matching(NSPredicate(
                     format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
                 )).element(boundBy: target)
-                XCTAssertTrue(pane.waitForExistence(timeout: 3))
+                XCTAssertTrue(pane.waitToExist(timeout: 3))
                 tapped = Date()
                 pane.tap()
             case (_, "swipe"):
@@ -603,7 +603,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             default:
                 app.buttons["terminal.navigation"].tap()
                 let connect = app.buttons["terminal.navigation.window.window-\(target).connect"]
-                XCTAssertTrue(connect.waitForExistence(timeout: 3))
+                XCTAssertTrue(connect.waitToExist(timeout: 3))
                 tapped = Date()
                 connect.tap()
             }
@@ -647,13 +647,13 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "300"
         launchUpright()
         hideKeyboard()
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(4))
 
         let mark = try eventMark()
         app.buttons["terminal.navigation"].tap()
         let connect = app.buttons["terminal.navigation.window.window-1.connect"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 3), "no window-1 in the menu")
+        XCTAssertTrue(connect.waitToExist(timeout: 3), "no window-1 in the menu")
         connect.tap()
         let samples = sampleScreens(for: 2)
         let tops = samples.compactMap(\.top)
@@ -790,7 +790,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":1,"name":"window-1","panes":[1,2]}]"#
         launchSeededSimulatorTerminal()
         hideKeyboard()
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(4))
 
         let mark = try eventMark()
@@ -1005,12 +1005,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             // As goToPane, timed from the pane's own tap rather than the menu's.
             app.buttons["terminal.navigation"].tap()
             let window = app.buttons["terminal.navigation.window.window-0"]
-            XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+            XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
             window.tap()
             let pane = app.buttons.matching(NSPredicate(
                 format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
             )).element(boundBy: target)
-            XCTAssertTrue(pane.waitForExistence(timeout: 3), "no pane \(target) in the menu")
+            XCTAssertTrue(pane.waitToExist(timeout: 3), "no pane \(target) in the menu")
             let tapped = Date()
             pane.tap()
             let samples = sampleScreens(for: sampleSeconds)
@@ -1043,7 +1043,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let mark = try eventMark()
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         let back = Date()
         let samples = sampleScreens(for: 8)
@@ -1078,7 +1078,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let mark = try eventMark()
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         let shown = try readRows()
         RunLoop.current.run(until: Date().addingTimeInterval(3))
@@ -1129,9 +1129,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let mark = try eventMark()
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         let kept = element("terminal.reconnect.kept")
-        XCTAssertTrue(kept.waitForExistence(timeout: 30), "no last screen was kept")
+        XCTAssertTrue(kept.waitToExist(timeout: 30), "no last screen was kept")
         XCTAssertTrue(kept.waitForNonExistence(timeout: 30), "the last screen was kept for good")
         let gone = try readRows()
         XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
@@ -1314,7 +1314,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let up = try readDocument()
         let toolbarKey = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(toolbarKey.waitForExistence(timeout: 5))
+        XCTAssertTrue(toolbarKey.waitToExist(timeout: 5))
         XCTAssertGreaterThan(up["cursorScreenBottom"] ?? -1, 0, "the fitted pane shows no cursor: \(up)")
         XCTAssertLessThanOrEqual(
             up["cursorScreenBottom"] ?? .infinity, Double(toolbarKey.frame.minY) + 0.5,
@@ -1376,9 +1376,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         if scrollback > 0 { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(scrollback)" }
         launchSeededSimulatorTerminal()
         hideKeyboard()
-        XCTAssertTrue(isThere(terminal, within: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         settleUpright(for: settle)
-        XCTAssertTrue(isThere(element("terminal.log.events"), within: 5), "no log events probe")
+        XCTAssertTrue(element("terminal.log.events").waitToExist(timeout: 5), "no log events probe")
         XCTAssertTrue(element("terminal.pane.rows").exists, "no pane rows probe")
         XCTAssertTrue(element("terminal.pane.document").exists, "no pane document probe")
     }
@@ -1387,16 +1387,16 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     func showKeyboard(timeout: TimeInterval = 8) {
         guard !app.keyboards.firstMatch.exists else { return }
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(isThere(keyboard, within: 5))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 5))
         keyboard.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: timeout), "the keyboard didn't come up")
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: timeout), "the keyboard didn't come up")
     }
 
     @MainActor
     func hideKeyboard() {
         guard app.keyboards.firstMatch.exists else { return }
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 5))
         keyboard.tap()
         _ = app.keyboards.firstMatch.waitForNonExistence(timeout: 5)
     }
@@ -1406,15 +1406,15 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     func togglePaneZoom(at index: Int) {
         app.buttons["terminal.navigation"].tap()
         let window = app.buttons["terminal.navigation.window.window-0"]
-        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
         let pane = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
         )).element(boundBy: index)
-        XCTAssertTrue(pane.waitForExistence(timeout: 3), "no pane \(index) in the menu")
+        XCTAssertTrue(pane.waitToExist(timeout: 3), "no pane \(index) in the menu")
         pane.tap()
         let zoom = app.buttons["terminal.navigation.pane-action.zoom"]
-        XCTAssertTrue(zoom.waitForExistence(timeout: 3), "no Zoom action for pane \(index)")
+        XCTAssertTrue(zoom.waitToExist(timeout: 3), "no Zoom action for pane \(index)")
         zoom.tap()
     }
 
@@ -1424,12 +1424,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     func currentPaneIndex() -> Int? {
         app.buttons["terminal.navigation"].tap()
         let window = app.buttons["terminal.navigation.window.window-0"]
-        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
         let rows = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
         ))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 3), "no panes in the menu")
+        XCTAssertTrue(rows.firstMatch.waitToExist(timeout: 3), "no panes in the menu")
         let index = rows.allElementsBoundByIndex.firstIndex { $0.value as? String == "Current" }
         let connects = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
@@ -1443,12 +1443,12 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     func goToPane(at index: Int, in windowName: String = "window-0") {
         app.buttons["terminal.navigation"].tap()
         let window = app.buttons["terminal.navigation.window.\(windowName)"]
-        XCTAssertTrue(window.waitForExistence(timeout: 3), "no window in the menu")
+        XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
         let pane = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND identifier ENDSWITH '.connect'"
         )).element(boundBy: index)
-        XCTAssertTrue(pane.waitForExistence(timeout: 3), "no pane \(index) in the menu")
+        XCTAssertTrue(pane.waitToExist(timeout: 3), "no pane \(index) in the menu")
         pane.tap()
     }
 
@@ -1456,13 +1456,6 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
 
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
-    }
-
-    /// Whether `element` exists, waiting up to `timeout` for it only when it doesn't yet: XCTest's wait checks first
-    /// after about a second even for an element already there, and the probes are read over a hundred times a class.
-    @MainActor
-    func isThere(_ element: XCUIElement, within timeout: TimeInterval) -> Bool {
-        element.exists || element.waitForExistence(timeout: timeout)
     }
 
     /// One line of `terminal.log.events`: its number, its event and its fields.
@@ -1490,7 +1483,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     @MainActor
     private func readKeptEvents() throws -> [Event] {
         let probe = element("terminal.log.events")
-        XCTAssertTrue(isThere(probe, within: 5), "no log events probe")
+        XCTAssertTrue(probe.waitToExist(timeout: 5), "no log events probe")
         let text = try XCTUnwrap(probe.value as? String, "the log events probe has no value")
         return text.split(separator: "\n").compactMap { line -> Event? in
             let words = line.split(separator: " ").map(String.init)
@@ -1709,13 +1702,13 @@ extension RedrawSmoothnessUITests {
         let field = app.textViews["terminal.composer.field"]
         try step("composer_open") {
             let toggle = app.buttons["terminal.composer.toggle"]
-            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            XCTAssertTrue(toggle.waitToExist(timeout: 5))
             toggle.tap()
-            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            XCTAssertTrue(field.waitToExist(timeout: 5))
         }
         try step("composer_two_lines") {
             field.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer took no keyboard")
+            XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "the composer took no keyboard")
             field.typeText("first line\nsecond line")
             XCTAssertEqual(field.value as? String, "first line\nsecond line")
         }
@@ -1725,7 +1718,7 @@ extension RedrawSmoothnessUITests {
         }
 
         let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 5), "no agent bar")
+        XCTAssertTrue(dock.waitToExist(timeout: 5), "no agent bar")
         try step("dock_live") {
             dock.tap()
             let placeholder = element("agent.dock.placeholder")
@@ -1734,18 +1727,18 @@ extension RedrawSmoothnessUITests {
         let voice = app.otherElements["agent.voice"]
         try step("dock_hidden") {
             let orb = app.buttons["agent.dock.voice"]
-            XCTAssertTrue(orb.waitForExistence(timeout: 5))
+            XCTAssertTrue(orb.waitToExist(timeout: 5))
             orb.tap()
-            XCTAssertTrue(voice.waitForExistence(timeout: 5), "no voice screen")
+            XCTAssertTrue(voice.waitToExist(timeout: 5), "no voice screen")
             XCTAssertTrue(dock.waitForNonExistence(timeout: 5), "the agent's bar stayed under the voice screen")
         }
         try step("dock_shown") {
             dragSheetDown(voice, toY: 0.6)
             let drawer = element("agent.drawer")
-            XCTAssertTrue(drawer.waitForExistence(timeout: 4), "swiping the voice screen down showed no drawer")
+            XCTAssertTrue(drawer.waitToExist(timeout: 4), "swiping the voice screen down showed no drawer")
             dragSheetDown(drawer, toY: 0.98)
             XCTAssertTrue(drawer.waitForNonExistence(timeout: 4), "swiping the drawer down kept it")
-            XCTAssertTrue(dock.waitForExistence(timeout: 5), "the agent's bar didn't come back")
+            XCTAssertTrue(dock.waitToExist(timeout: 5), "the agent's bar didn't come back")
         }
     }
 
@@ -1771,7 +1764,7 @@ extension RedrawSmoothnessUITests {
             return paneTop + surfaceTop + row
         }
         let toolbarKey = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(toolbarKey.waitForExistence(timeout: 5), "no toolbar key")
+        XCTAssertTrue(toolbarKey.waitToExist(timeout: 5), "no toolbar key")
         let restingSlide = resting["slide"] ?? -1
         let dock = element("agent.dock")
         /// The top of what covers the terminal: `tops`, and the agent's bar when it is there.
@@ -1860,9 +1853,9 @@ extension RedrawSmoothnessUITests {
         let field = app.textViews["terminal.composer.field"]
         let composer = try step("composer_open") {
             let toggle = app.buttons["terminal.composer.toggle"]
-            XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+            XCTAssertTrue(toggle.waitToExist(timeout: 5))
             toggle.tap()
-            XCTAssertTrue(field.waitForExistence(timeout: 5))
+            XCTAssertTrue(field.waitToExist(timeout: 5))
         }
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the composer brought the keyboard up")
         assertSlid("composer_open", composer, above: coverTop(field.frame.minY))
@@ -1885,11 +1878,11 @@ extension RedrawSmoothnessUITests {
         launch(redraw: "reprint_on_resize", scrollback: Self.endRoundingScrollback)
         let field = app.textViews["terminal.composer.field"]
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.waitToExist(timeout: 5))
         toggle.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        XCTAssertTrue(field.waitToExist(timeout: 5), "the composer didn't open")
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer took no keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "the composer took no keyboard")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         let start = try readRows()
         XCTAssertEqual(start.rowsAboveBottom, 0, "the pane didn't start at its bottom: \(start)")
@@ -1914,7 +1907,7 @@ extension RedrawSmoothnessUITests {
         let upDocument = try readDocument()
         XCTAssertGreaterThan(up.rowsAboveBottom, 0, "the flings didn't scroll the pane up: \(up) \(upDocument)")
         assertTodaysDocument(upDocument, atBottom: false, "scrolled up")
-        XCTAssertTrue(element("terminal.scrollToBottom").waitForExistence(timeout: 3), "no ↓ button while scrolled up")
+        XCTAssertTrue(element("terminal.scrollToBottom").waitToExist(timeout: 3), "no ↓ button while scrolled up")
 
         // Down the history to its end and past it with flings, until one moves nothing.
         var last = (try readRows().offset, try readDocument()["offsetY"] ?? 0)
@@ -2011,7 +2004,7 @@ extension RedrawSmoothnessUITests {
                                "\(name): not a whole row up from the slid bottom: \(rested)")
                 XCTAssertEqual(rested["slideRest"] ?? -1, slidBottom - offsetY, accuracy: 0.5,
                                "\(name): the pane didn't keep the rest in the slide: \(rested)")
-                XCTAssertTrue(element("terminal.scrollToBottom").waitForExistence(timeout: 2), "\(name): no ↓ button")
+                XCTAssertTrue(element("terminal.scrollToBottom").waitToExist(timeout: 2), "\(name): no ↓ button")
                 // The spinner redraws the cursor's row about 24 times meanwhile.
                 RunLoop.current.run(until: Date().addingTimeInterval(2))
                 let held = try readDocument()
@@ -2053,7 +2046,7 @@ extension RedrawSmoothnessUITests {
         assertTodaysDocument(try readDocument(), atBottom: false, "scrolled up")
         let mark = try eventMark()
         let button = element("terminal.scrollToBottom")
-        XCTAssertTrue(button.waitForExistence(timeout: 3), "no ↓ button while scrolled up")
+        XCTAssertTrue(button.waitToExist(timeout: 3), "no ↓ button while scrolled up")
         button.tap()
         XCTAssertTrue(button.waitForNonExistence(timeout: 3), "the ↓ button stayed after its tap")
         let tapped = Date()
@@ -2296,7 +2289,7 @@ extension RedrawSmoothnessUITests {
         attachScreenshot("vim")
         let cell = try XCTUnwrap(document["cellHeight"], "the pane document probe has no row height")
         let key = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(key.waitForExistence(timeout: 5), "no toolbar key")
+        XCTAssertTrue(key.waitToExist(timeout: 5), "no toolbar key")
         let lastRow = onScreen(document, "contentBottom")
         XCTAssertLessThanOrEqual(lastRow, Double(key.frame.minY) + 0.5,
                                  "the program's last row ends under the toolbar's keys: \(document)")
@@ -2443,7 +2436,7 @@ extension RedrawSmoothnessUITests {
         RunLoop.current.run(until: Date().addingTimeInterval(36))
         attachScreenshot("entries")
         let oracle = app.descendants(matching: .any)["terminal.scroll.oracle"].firstMatch
-        XCTAssertTrue(oracle.waitForExistence(timeout: 5), "no scroll oracle probe")
+        XCTAssertTrue(oracle.waitToExist(timeout: 5), "no scroll oracle probe")
         let report = (oracle.value as? String) ?? ""
         let summary = report.split(separator: "\n").first.map(String.init) ?? ""
         XCTAssertTrue(summary.contains(" altEntry="), "the oracle's report couldn't be read: \(summary)")
@@ -2469,7 +2462,7 @@ extension RedrawSmoothnessUITests {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = "seed=7,coalesce=1,stall=1:2500-2500"
         launch(redraw: "appends=60", scrollback: 600)
         let oracle = element("terminal.scroll.oracle")
-        XCTAssertTrue(oracle.waitForExistence(timeout: 5), "no scroll oracle probe")
+        XCTAssertTrue(oracle.waitToExist(timeout: 5), "no scroll oracle probe")
         func drag(_ from: Double, _ to: Double, velocity: XCUIGestureVelocity) {
             let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: from))
             let end = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.4, dy: to))
@@ -2618,7 +2611,7 @@ extension RedrawSmoothnessUITests {
         launch(redraw: "appends=8", scrollback: 400)
         try scrollUpIntoHistory(atLeast: 40, maxSwipes: 5)
         let button = app.buttons["terminal.scrollToBottom"]
-        XCTAssertTrue(button.waitForExistence(timeout: 3), "scrolling up didn't show the button")
+        XCTAssertTrue(button.waitToExist(timeout: 3), "scrolling up didn't show the button")
         let first = newLines()
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let second = newLines()
@@ -2639,7 +2632,7 @@ extension RedrawSmoothnessUITests {
         XCTAssertEqual(try readRows().rowsAboveBottom, 0, "the pane didn't follow the output at its bottom")
 
         try scrollUpIntoHistory(atLeast: 40, maxSwipes: 5)
-        XCTAssertTrue(button.waitForExistence(timeout: 3), "scrolling up again didn't show the button")
+        XCTAssertTrue(button.waitToExist(timeout: 3), "scrolling up again didn't show the button")
         let again = newLines()
         XCTAssertLessThan(again, second, "the count didn't start again from the bottom: \(again)")
         app.buttons["terminal.toolbar-key.0"].tap()
@@ -2712,7 +2705,7 @@ extension RedrawSmoothnessUITests {
                                  "the output moved the lines under the finger: line \(before) to \(after) \(rows) \(document)")
         XCTAssertGreaterThanOrEqual(after - before, -6, "the drag went further than three rows: \(before) to \(after)")
         let button = app.buttons["terminal.scrollToBottom"]
-        XCTAssertTrue(button.waitForExistence(timeout: 2), "the view left off the bottom has no button")
+        XCTAssertTrue(button.waitToExist(timeout: 2), "the view left off the bottom has no button")
 
         // Lifted, the view stays where the finger left it while more lines come. The synthesized hold sends no event
         // while the finger rests, so the lift can carry the move's velocity on as a deceleration: the scroll's, not
@@ -2813,7 +2806,7 @@ extension RedrawSmoothnessUITests {
     @MainActor
     private func coverTop() -> Double {
         let key = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(key.waitForExistence(timeout: 5), "no toolbar key")
+        XCTAssertTrue(key.waitToExist(timeout: 5), "no toolbar key")
         let dock = element("agent.dock")
         return ([Double(key.frame.minY)] + (dock.exists ? [Double(dock.frame.minY)] : [])).min() ?? 0
     }
