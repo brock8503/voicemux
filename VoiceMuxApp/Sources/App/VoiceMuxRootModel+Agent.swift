@@ -4,6 +4,39 @@ import SwiftUI
 
 // The agent: its configuration, secret, control, approvals and the SDK widget.
 extension VoiceMuxRootModel {
+    /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the agent's router, policy and highlights read, from the
+    /// dependencies; none in Release.
+    var agentTestEnvironment: [String: String] {
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+        dependencies.agentTestEnvironment
+#else
+        [:]
+#endif
+    }
+
+    /// The end of `init`: the agent's check-ins, set-up check, live-phase context, tool handler and host name, and
+    /// the lazy coordinators, made in this order as their own subscriptions start when they are.
+    func wireAgentSession() {
+        configureAgentCheckIn()
+        agentAudio.isAgentSetUp = { [weak self] in
+            !(self?.agentConfiguration?.agentID.isEmpty ?? true)
+        }
+        // What changed while the conversation was connecting is told once it is live. The publisher
+        // announces the phase before it lands, so the update is sent without checking it again.
+        agentPhaseObservation = agent.$phase
+            .removeDuplicates()
+            .sink { [weak self] phase in
+                if phase == .live { self?.tellAgentContext() }
+            }
+        let router = self.router
+        agent.toolHandler = { await router.handle($0) }
+        agent.hostServerName = { [weak self] in self?.agentConfiguration?.hostServerName }
+        _ = approvalCoordinator
+        _ = approvalCards
+        _ = agentHighlights
+        _ = agentAnnouncer
+    }
+
     /// Shows where an action the agent runs out of sight acts, for the chip that names it
     /// (`AgentOffscreenActivity.show`).
     func showAgentActivity(_ activity: AgentOffscreenActivity) async {

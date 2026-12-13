@@ -5,19 +5,8 @@ import SwiftUI
 @MainActor
 @Observable
 final class VoiceMuxRootModel {
-    private static let libraryPrewarmServerLimit = 3
-
     private(set) var state: State = .loading {
-        didSet {
-            reconcileRuntimeSelection()
-            refreshAgentContext()
-            refreshComposerDraftPane()
-            followOnScreenTerminalSettings()
-            rememberShownServer()
-            if case .terminal(let id) = state, oldValue != state {
-                offerHeldInputIfSelected(id)
-            }
-        }
+        didSet { stateDidChange(from: oldValue) }
     }
 
     private(set) var connectionSetup: ConnectionSetupState?
@@ -134,17 +123,8 @@ final class VoiceMuxRootModel {
     /// The newest context update, which the next one waits for.
     var agentContextPush: Task<Void, Never>?
 
-    private var agentPhaseObservation: AnyCancellable?
-
-    /// The UI-test settings (`VOICEMUX_UI_TEST_AGENT_*`) the agent's router, policy and highlights read, from the
-    /// dependencies; none in Release.
-    var agentTestEnvironment: [String: String] {
-#if DEBUG || VOICEMUX_LIVE_UI_TESTING
-        dependencies.agentTestEnvironment
-#else
-        [:]
-#endif
-    }
+    /// Tells the agent what changed while it connected, once it is live; set only by `wireAgentSession()`.
+    var agentPhaseObservation: AnyCancellable?
 
     /// The tool calls waiting for the user, for the approval UI.
     let approvals = AgentApprovalCenter()
@@ -183,12 +163,6 @@ final class VoiceMuxRootModel {
         session: agent,
         screen: { [weak self] in self?.router.control.screen ?? .home }
     )
-
-    /// Whether the terminal can be seen: the app is in the foreground and the voice screen doesn't cover it. A
-    /// pane draws its first frame, and so takes input, only then; one already drawn keeps taking input.
-    var terminalIsOnScreen: Bool {
-        (currentAppLifecyclePhase ?? .active) == .active && agent.presentation != .voice
-    }
 
     /// Counts the focused panes' app changes, which `focusedProfile(for:)` reads so its views follow them.
     var focusedPaneAppRevision = 0
@@ -274,18 +248,7 @@ final class VoiceMuxRootModel {
         self.preparedTransportCoordinator = VoiceMuxPreparedTransportCoordinator { target in
             dependencies.makeTransport(for: target)
         }
-        self.librarySSHPrewarmCoordinator = VoiceMuxLibrarySSHPrewarmCoordinator(
-            limit: Self.libraryPrewarmServerLimit,
-            authResolver: { server, snapshot in
-                try await SSHAuthResolver(
-                    credentialStore: dependencies.credentialStore
-                ).resolve(server: server, in: snapshot)
-            },
-            sshConnectionPrewarmer: { target in
-                await dependencies.prewarmSSHConnection(for: target)
-            },
-            logger: logger
-        )
+        librarySSHPrewarmCoordinator = Self.makeLibraryPrewarmCoordinator(dependencies: dependencies, logger: logger)
         self.terminalScreenModelFactory = terminalScreenModelFactory ?? Self.makeDefaultTerminalScreenModel
         let agentSource = AgentSessionSource()
         let agent = AgentSession(
@@ -304,24 +267,7 @@ final class VoiceMuxRootModel {
         self.agentCheckIn = AgentCheckInScheduler(session: agent)
         agentSource.model = self
         networkRelay.model = self
-        configureAgentCheckIn()
-        agentAudio.isAgentSetUp = { [weak self] in
-            !(self?.agentConfiguration?.agentID.isEmpty ?? true)
-        }
-        // What changed while the conversation was connecting is told once it is live. The publisher
-        // announces the phase before it lands, so the update is sent without checking it again.
-        agentPhaseObservation = agent.$phase
-            .removeDuplicates()
-            .sink { [weak self] phase in
-                if phase == .live { self?.tellAgentContext() }
-            }
-        let router = self.router
-        agent.toolHandler = { await router.handle($0) }
-        agent.hostServerName = { [weak self] in self?.agentConfiguration?.hostServerName }
-        _ = approvalCoordinator
-        _ = approvalCards
-        _ = agentHighlights
-        _ = agentAnnouncer
+        wireAgentSession()
     }
 
     deinit {

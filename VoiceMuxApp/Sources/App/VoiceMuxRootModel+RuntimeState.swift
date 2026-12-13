@@ -4,6 +4,25 @@ import SwiftUI
 
 // The app's lifecycle phase and the runtimes' state updates, and their logs.
 extension VoiceMuxRootModel {
+    /// What follows the state (`state`'s didSet): the runtimes shown, the agent's context, the composer's draft, the
+    /// settings on screen and the server last shown, and input held for a terminal that just came on screen.
+    func stateDidChange(from oldValue: State) {
+        reconcileRuntimeSelection()
+        refreshAgentContext()
+        refreshComposerDraftPane()
+        followOnScreenTerminalSettings()
+        rememberShownServer()
+        if case .terminal(let id) = state, oldValue != state {
+            offerHeldInputIfSelected(id)
+        }
+    }
+
+    /// Whether the terminal can be seen: the app is in the foreground and the voice screen doesn't cover it. A
+    /// pane draws its first frame, and so takes input, only then; one already drawn keeps taking input.
+    var terminalIsOnScreen: Bool {
+        (currentAppLifecyclePhase ?? .active) == .active && agent.presentation != .voice
+    }
+
     func handleTerminalRuntimeStateUpdate(
         _ update: TerminalRuntimeStateUpdate
     ) -> ActiveSessionRuntimeTransitionOutcome {
