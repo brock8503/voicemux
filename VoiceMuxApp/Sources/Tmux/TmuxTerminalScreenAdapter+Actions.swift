@@ -30,6 +30,8 @@ extension TmuxTerminalScreenAdapter {
             )
             return .missingTarget(.pane(id))
         }
+        // A switch's start, for a log read later: tmux's reply logs `pane.switched`, the hold `redraw.settled`.
+        VoiceMuxLog.info(.terminal, "pane.switchRequested", ["pane": paneID.rawValue])
         GhosttyRuntimeTrace.flowEventIfActive(
             GhosttyRuntimeTrace.paneSwitchFlow,
             event: "adapter.resolve.ready",
