@@ -15,6 +15,9 @@ struct AgentCheckInPlan {
     static let afterRequest: TimeInterval = 3
     /// How long a call a check-in opened waits for the user before going back to standby.
     static let unansweredCheckIn: TimeInterval = 20
+    /// How long a conversation must have been quiet for the agent's hang-up to be the server's silence timeout
+    /// (after ~45 s of quiet) rather than the agent ending the call (`end_call`, a few seconds after its last word).
+    static let silenceHangUpQuiet: TimeInterval = 10
     static let firstCheckIn: TimeInterval = 120
     static let factor: Double = 2
     static let longestWait: TimeInterval = 30 * 60
@@ -92,6 +95,16 @@ struct AgentCheckInPlan {
     mutating func cancelRequest() -> Bool {
         defer { request = nil }
         return request != nil
+    }
+
+    /// Whether the agent hanging up at `now` goes to standby: after 10 s or more of quiet it's the silence timeout,
+    /// which standby stands for. Sooner, the agent ended the call itself and check-ins stop, as for the user's X;
+    /// but a check-in's call, or one the agent asked to come back from, goes back to standby however soon.
+    func agentHangUpGoesToStandby(at now: Date) -> Bool {
+        guard case .live(let quietSince, let isCheckInCall) = state else { return false }
+        if isCheckInCall || request != nil { return true }
+        guard let quietSince else { return false }
+        return now.timeIntervalSince(quietSince) >= Self.silenceHangUpQuiet
     }
 
     /// When the live conversation goes to standby if nothing more happens; nil while something is under way.

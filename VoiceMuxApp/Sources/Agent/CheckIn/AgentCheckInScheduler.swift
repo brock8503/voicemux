@@ -167,7 +167,8 @@ final class AgentCheckInScheduler {
             plan.stop()
         case .ended where closingForStandby:
             closingForStandby = false
-        case .ended(let reason) where reason == AgentCheckIn.agentHungUp && plan.standbyDue != nil && !isFinalCall:
+        case .ended(let reason) where reason == AgentCheckIn.agentHungUp && !isFinalCall
+            && plan.agentHangUpGoesToStandby(at: now()):
             // The server's silence timeout hung up first: the same as our own standby.
             enterStandby(closing: false)
         case .ended, .failed:
