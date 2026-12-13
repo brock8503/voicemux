@@ -473,7 +473,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         var pan = start
         for _ in 0..<4 where pan.offset < pan.maxOffset {
             terminal.swipeLeft(velocity: .slow)
-            pan = try waitForPan(timeout: 5) { $0.offset >= $0.maxOffset }
+            pan = try waitForPanToRest()
         }
         let shown = try markerSpan()
         attachScreenshot("table-panned-to-its-right-end")
@@ -491,7 +491,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         launch(widthPercent: 200)
         _ = try waitForPan { $0.maxOffset > 0 }
         terminal.swipeLeft(velocity: .slow)
-        let before = try waitForPan { $0.offset > 0 }
+        let before = try waitForPanToRest()
         XCTAssertGreaterThan(before.offset, 0, "the drag didn't pan: \(before)")
         XCTAssertFalse(app.descendants(matching: .any)["terminal.status.reconnecting"].exists, "dropped before the drag")
 
