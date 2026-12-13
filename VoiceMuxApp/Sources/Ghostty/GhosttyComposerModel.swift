@@ -541,7 +541,7 @@ final class GhosttyComposerModel: ObservableObject {
                 )
             } catch {
                 finishBeforeDelivery(
-                    status: attachmentPreparationMessage(for: session.attachments)
+                    status: attachmentsNotReady(session.attachments, error: error)
                 )
                 return
             }
@@ -561,7 +561,7 @@ final class GhosttyComposerModel: ObservableObject {
                     for: result
                 )
             } catch {
-                finishBeforeDelivery(status: attachmentSendFailureMessage(for: error))
+                finishBeforeDelivery(status: attachmentSendFailed(error))
                 return
             }
             attachmentTransferState = nil
@@ -655,7 +655,7 @@ final class GhosttyComposerModel: ObservableObject {
         case .notStarted:
             break
         case .pasteRejected:
-            toasts.post(.error, "Couldn’t send. Message kept.")
+            pasteWasRejected()
         case .submitted:
             statusMessage = nil
         case .pastedAwaitingSubmit:
@@ -789,7 +789,7 @@ final class GhosttyComposerModel: ObservableObject {
             if let stagedURL {
                 GhosttyAttachmentStagingStore.cleanupSynchronously([stagedURL])
             }
-            failAttachmentPreparation(attachmentID, attemptID: attemptID)
+            failAttachmentPreparation(attachmentID, attemptID: attemptID, error: error)
         }
     }
 
@@ -829,7 +829,7 @@ final class GhosttyComposerModel: ObservableObject {
             if let stagedURL {
                 GhosttyAttachmentStagingStore.cleanupSynchronously([stagedURL])
             }
-            failAttachmentPreparation(attachmentID, attemptID: attemptID)
+            failAttachmentPreparation(attachmentID, attemptID: attemptID, error: error)
         }
     }
 
@@ -873,7 +873,7 @@ final class GhosttyComposerModel: ObservableObject {
             if let stagedURL {
                 GhosttyAttachmentStagingStore.cleanupSynchronously([stagedURL])
             }
-            failAttachmentPreparation(attachmentID, attemptID: attemptID)
+            failAttachmentPreparation(attachmentID, attemptID: attemptID, error: error)
         }
     }
 
@@ -920,9 +920,11 @@ final class GhosttyComposerModel: ObservableObject {
     private func failAttachmentPreparation(
         _ attachmentID: GhosttyPendingAttachment.ID,
         attemptID: UUID,
-        detail: String = "Couldn’t load"
+        detail: String = "Couldn’t load",
+        error: (any Error)? = nil
     ) {
         guard attachmentPreparationJobs[attachmentID]?.attemptID == attemptID else { return }
+        VoiceMuxLog.error(.terminal, "composer.attachmentPrepareFailed", error: error)
         guard attachments.contains(where: { $0.id == attachmentID }) else {
             attachmentPreparationJobs.removeValue(forKey: attachmentID)
             return
@@ -950,40 +952,5 @@ final class GhosttyComposerModel: ObservableObject {
             detail: detail,
             preparationState: preparationState
         )
-    }
-
-    private func attachmentPreparationMessage(
-        for attachments: [GhosttyPendingAttachment]
-    ) -> String {
-        if attachments.contains(where: \.didFailPreparingTransferSource) {
-            return "An attachment couldn’t load. Retry or remove it."
-        }
-        if attachments.contains(where: \.isPreparingTransferSource) {
-            return "An attachment is still preparing."
-        }
-        return "An attachment isn’t ready yet."
-    }
-
-    private func attachmentSendFailureMessage(for error: Error) -> String {
-        guard let transferError = error as? GhosttyAttachmentTransferError else {
-            return "Couldn’t send the attachment."
-        }
-
-        switch transferError {
-        case .noSources, .localSourceUnavailable:
-            return "An attachment isn’t ready yet."
-        case .securityScopedSourceUnavailable:
-            return "Choose the file again to send it."
-        case .remoteDirectoryCreationFailed, .uploadFailed, .remoteRenameFailed:
-            return "Server couldn’t save the attachment."
-        case .remoteOperationTimedOut:
-            return "Upload stalled. Check network or VPN."
-        case .remotePathResolutionFailed:
-            return "Couldn’t start the upload. Try again."
-        case .cancelled:
-            return "Upload canceled."
-        case .terminalInsertionFailed:
-            return "Couldn’t send the attachment."
-        }
     }
 }
