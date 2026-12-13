@@ -51,7 +51,7 @@ extension RedrawSmoothnessUITests {
         print("waitForPaneContent: the pane didn't fill in 5 s: \(last.map(String.init(describing:)) ?? "no rows")")
     }
 
-    /// A tenth of a second off main, between reads of a probe that had no rows.
+    /// A tenth of a second on the main run loop, which keeps serving XCTest, between reads of a probe that had no rows.
     @MainActor
     func pauseBriefly() {
         RunLoop.current.run(until: Date().addingTimeInterval(0.1))
