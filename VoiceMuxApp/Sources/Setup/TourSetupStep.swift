@@ -82,6 +82,15 @@ private struct TourSetupPage: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
 
     private var isShort: Bool { verticalSizeClass == .compact }
+    /// The tallest card's words at the pager's width. At large text sizes they need more than the pager's 300
+    /// points leave once the demo has its share, so the pager grows: the page scrolls.
+    @State private var wordsHeight: CGFloat = 0
+
+    /// 300 points, or more when the words need it: a demo keeps 170, what the composer demo's draft row needs at
+    /// the largest text size.
+    private var pagerHeight: CGFloat {
+        isShort ? 150 : max(300, 170 + TourCardView.spacing + wordsHeight)
+    }
 
     init(context: SetupContext) {
         self.context = context
@@ -107,7 +116,15 @@ private struct TourSetupPage: View {
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: .never))
-            .frame(height: isShort ? 150 : 300)
+            .frame(height: pagerHeight)
+            .background {
+                ZStack(alignment: .top) {
+                    ForEach(TourCard.allCases) { TourCardWords(card: $0) }
+                }
+                .padding(.horizontal, 2)
+                .hidden()
+                .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { wordsHeight = $0 }
+            }
             .accessibilityElement(children: .contain)
             .accessibilityIdentifier("setup.tour.pager")
             .accessibilityValue("\(index + 1) of \(TourCard.allCases.count)")
@@ -123,10 +140,12 @@ private struct TourCardView: View {
     let settings: TerminalSettings
     var isSideways = false
 
+    static let spacing: CGFloat = 10
+
     var body: some View {
         let layout = isSideways
-            ? AnyLayout(HStackLayout(alignment: .top, spacing: 10))
-            : AnyLayout(VStackLayout(alignment: .leading, spacing: 10))
+            ? AnyLayout(HStackLayout(alignment: .top, spacing: Self.spacing))
+            : AnyLayout(VStackLayout(alignment: .leading, spacing: Self.spacing))
         layout {
             TourTerminal(theme: settings.theme) {
                 switch card {
@@ -138,15 +157,24 @@ private struct TourCardView: View {
                 }
             }
             .frame(maxHeight: .infinity)
-            VStack(alignment: .leading, spacing: 4) {
-                Text(card.title)
-                    .font(VoiceMuxFont.headline)
-                Text(card.body)
-                    .font(VoiceMuxFont.subheadline)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .fixedSize(horizontal: false, vertical: true)
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
+            TourCardWords(card: card)
         }
+    }
+}
+
+/// A card's title and words, under its demo (or beside it, sideways).
+private struct TourCardWords: View {
+    let card: TourCard
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(card.title)
+                .font(VoiceMuxFont.headline)
+            Text(card.body)
+                .font(VoiceMuxFont.subheadline)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                .fixedSize(horizontal: false, vertical: true)
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
     }
 }
