@@ -75,7 +75,11 @@ struct AgentChatLogView: View {
                 ForEach(Self.days(log.entries), id: \.start) { day in
                     Section(voiceMuxHeader: day.title) {
                         ForEach(day.entries) { entry in
-                            AgentChatLogRow(entry: entry)
+                            NavigationLink {
+                                AgentChatLogTranscriptView(entry: entry, store: log.store)
+                            } label: {
+                                AgentChatLogRow(entry: entry)
+                            }
                         }
                     }
                     .homeListRowSurface()
