@@ -149,6 +149,7 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
     }
 
     /// What a voice start carries on while the agent stands by after silence (`AgentCheckInScheduler`); nil else.
+    /// Not a plain query: asked only on the user's own start, it also hands them a check-in's call still starting.
     var carryOnStandby: (@MainActor () -> AgentCarryOn?)?
 
     /// Starts a voice conversation on the voice screen, or brings a live one back to it. Every way into voice
