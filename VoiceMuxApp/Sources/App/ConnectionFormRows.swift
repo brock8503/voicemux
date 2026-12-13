@@ -34,8 +34,7 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
             Text(title)
                 .font(VoiceMuxFont.font(.footnote, weight: .semibold))
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                // The field carries the title as its label; read here too, VoiceOver would say it twice.
-                .accessibilityHidden(true)
+                .captionHiddenFromVoiceOver()
 
             HStack(spacing: 8) {
                 inputField(placeholder: placeholder)
@@ -147,5 +146,20 @@ struct ConnectionActionRowLabel: View {
             Spacer(minLength: 12)
         }
         .contentShape(Rectangle())
+    }
+}
+
+private extension View {
+    /// The field carries the caption's title as its label; read here too, VoiceOver would say it twice. Only from
+    /// iOS 26: on iOS 18 any hiding of the caption (accessibilityHidden, or an empty representation) left the
+    /// field's frame where the keyboard had pushed it, so once the keyboard had gone a tap or VoiceOver went to the
+    /// row above. There the title is read twice instead.
+    @ViewBuilder
+    func captionHiddenFromVoiceOver() -> some View {
+        if #available(iOS 26.0, *) {
+            accessibilityHidden(true)
+        } else {
+            self
+        }
     }
 }
