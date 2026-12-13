@@ -506,9 +506,8 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.buttons["agent.dock"].exists)
     }
 
-    /// The session switcher's New Session button fills the bar at the sheet's foot and opens the new session form,
-    /// and Back comes to the switcher with the button ready again. Its style differs before iOS 26 (bordered, not
-    /// glass: `TerminalSelectionSheetActionButton`), so the iOS 18 runs check it too.
+    /// The switcher's New Session button (bordered before iOS 26) fills the bar at the sheet's foot and opens the
+    /// form; Back brings it back. On iOS 18 the form's keyboard lifts the sheet, and a tap while it rises is lost.
     func testTheSessionSwitchersNewSessionButtonFillsItsBarAndOpensTheForm() {
         launchWithAgentScript("live-on-start")
         app.buttons["agent.debug.show-sessions"].tap()
@@ -535,7 +534,8 @@ final class AgentUITests: AgentUITestCase {
         newSession.tap()
         XCTAssertTrue(app.textFields["connection.session"].waitToExist(timeout: 3), "the form didn't open")
         let back = app.navigationBars["New Session"].buttons["Sessions"]
-        XCTAssertTrue(back.waitToExist(timeout: 3))
+        _ = app.keyboards.firstMatch.waitToExist(timeout: 2)
+        XCTAssertTrue(back.waitToSettle(), "Back never came to rest")
         back.tap()
         XCTAssertTrue(switcher.waitToExist(timeout: 3))
         XCTAssertTrue(newSession.waitToExist(timeout: 3))
