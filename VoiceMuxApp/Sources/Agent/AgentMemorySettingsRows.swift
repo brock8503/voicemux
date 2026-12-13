@@ -1,16 +1,18 @@
 import SwiftUI
 
-/// Settings' memory rows in the Agent section: "Remember conversations" and "Clear Conversation History". Shown in
-/// every build.
+/// Settings' memory rows in the Agent section: "Remember conversations", "Clear Conversation History" and
+/// Conversations, the user's own chat history. Shown in every build.
 struct AgentMemorySettingsRows: View {
     static let rememberTitle = "Remember conversations"
     static let rememberHelp =
         "The agent remembers the last 7 days of conversations on this iPhone and can search them. Off, it neither "
-        + "keeps nor uses them, and nothing is deleted."
+        + "keeps nor uses them, and nothing is deleted. Conversations you can read back are under Conversations."
     static let clearTitle = "Clear Conversation History"
-    static let clearMessage = "This deletes every remembered conversation and its summary from this iPhone."
+    static let clearMessage = "This deletes every remembered conversation and its summary from this iPhone. "
+        + "Your chat history in Conversations isn't changed."
 
     var store: AgentHistoryStore = .shared
+    @ObservedObject var chatLog: AgentChatLog = .shared
 
     @AppStorage(AgentHistoryKeeper.isEnabledKey) private var remembers = true
     @State private var isConfirmingClear = false
@@ -38,6 +40,21 @@ struct AgentMemorySettingsRows: View {
             } message: {
                 Text(Self.clearMessage)
             }
+
+        NavigationLink {
+            AgentChatLogView(log: chatLog)
+        } label: {
+            Label {
+                Text("Conversations")
+            } icon: {
+                Image(systemName: "bubble.left.and.text.bubble.right")
+                    .foregroundStyle(VoiceMuxAccent.fill)
+            }
+        }
+        .font(VoiceMuxFont.body)
+        .badge(chatLog.entries.count)
+        .accessibilityIdentifier("agent.settings.conversations")
+        .onAppear { chatLog.reload() }
     }
 
     /// Deletes the turns and the summary. A compaction running then sees the clear and doesn't save.
