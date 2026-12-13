@@ -64,7 +64,8 @@ struct HomeIndicatorInsetReader: View {
         }
         .ignoresSafeArea(.keyboard)
         .allowsHitTesting(false)
-        .accessibilityHidden(true)
+        // Nothing for VoiceOver: the reader stayed in reach with only `accessibilityHidden`.
+        .accessibilityRepresentation { EmptyView() }
     }
 }
 

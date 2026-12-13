@@ -63,6 +63,7 @@ struct TerminalEdgeFade: View {
             .frame(height: max(0, height))
             .ignoresSafeArea(.container, edges: edge == .top ? .top : .bottom)
             .allowsHitTesting(false)
-            .accessibilityHidden(true)
+            // Nothing for VoiceOver: the material's view stayed in reach with only `accessibilityHidden`.
+            .accessibilityRepresentation { EmptyView() }
     }
 }
