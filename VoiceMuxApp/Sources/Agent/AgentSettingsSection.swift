@@ -171,7 +171,9 @@ struct AgentSettingsSection: View {
         return ConnectionTextInputRow(
             title: title, placeholder: placeholder, text: text(for: field), focus: $focusedField, field: field,
             validationMessage: isEndpoint && endpointIsInvalid ? "Use an https:// address." : nil,
-            keyboardType: isEndpoint ? .URL : .default, textContentType: isEndpoint ? .URL : nil,
+            keyboardType: isEndpoint ? .URL : .default,
+            // iOS offers to save a SecureField as a password, but not a one-time code.
+            textContentType: isEndpoint ? .URL : field == .appSecret ? .oneTimeCode : nil,
             submitLabel: .done, isSecure: field == .appSecret,
             accessibilityIdentifier: "agent.settings.\(field.rawValue)",
             onSubmit: { focusedField = nil }

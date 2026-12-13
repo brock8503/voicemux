@@ -105,6 +105,8 @@ struct ElevenLabsSettingsSection: View {
                 .accessibilityHidden(true)
             SecureField("Not set", text: $key, prompt: VoiceMuxAppPalette.placeholderText("Not set"))
                 .focused($isKeyFocused)
+                // iOS offers to save a SecureField as a password, but not a one-time code.
+                .textContentType(.oneTimeCode)
                 .font(VoiceMuxFont.body)
                 .textInputAutocapitalization(.never)
                 .autocorrectionDisabled()
