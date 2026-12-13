@@ -252,6 +252,9 @@ enum FeedbackReporter {
 
     /// The window as it is now, as a PNG; nil when nothing could be drawn.
     private static func snapshot(of window: UIWindow) -> Data? {
+#if DEBUG
+        if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_FEEDBACK_SNAPSHOT"] == "fail" { return nil }
+#endif
         let bounds = window.bounds
         var drew = false
         if !bounds.isEmpty {
@@ -355,6 +358,8 @@ struct FeedbackSheet: View {
     @State private var note = ""
     @State private var screenshotPNG: Data?
     @State private var thumbnail: UIImage?
+    /// The screen couldn't be taken when the sheet opened (not removed since).
+    @State private var snapshotFailed: Bool
     @State private var attachLogs = false
     @State private var phase: Phase = .editing
     @State private var markupURL: URL?
@@ -389,6 +394,7 @@ struct FeedbackSheet: View {
         self.onHoldsChange = onHoldsChange
         _screenshotPNG = State(initialValue: screenshotPNG)
         _thumbnail = State(initialValue: screenshotPNG.flatMap(UIImage.init(data:)))
+        _snapshotFailed = State(initialValue: screenshotPNG == nil)
     }
 
     var body: some View {
@@ -582,8 +588,7 @@ struct FeedbackSheet: View {
                 .disabled(isBusy)
                 .accessibilityIdentifier("feedback.screenshot.remove")
             } else {
-                Text("No screenshot.")
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                FeedbackScreenshotMissing(snapshotFailed: snapshotFailed)
             }
         } header: {
             VoiceMuxSectionHeader("Screenshot")
@@ -691,7 +696,10 @@ struct FeedbackSheet: View {
         Haptic.error()
         phase = .failed(FeedbackSendFailure.message(for: error))
     }
+}
 
+// Sharing the report and marking up its screenshot.
+extension FeedbackSheet {
     /// Shares what Send would: the note with the device's details, the screenshot and, when on, the logs.
     private func share() {
         isNoteFocused = false
@@ -721,6 +729,7 @@ struct FeedbackSheet: View {
             }
         } catch {
             VoiceMuxLog.error(.app, "feedback.shareFailed", error: error)
+            return FeedbackScreenshotMissing.postFailure(FeedbackScreenshotMissing.shareFailed) { share() }
         }
         shareItems = FeedbackShareItems(items: items)
     }
@@ -736,6 +745,7 @@ struct FeedbackSheet: View {
             markupURL = url
         } catch {
             VoiceMuxLog.error(.app, "feedback.markupFailed", error: error)
+            FeedbackScreenshotMissing.postFailure(FeedbackScreenshotMissing.markupFailed) { openMarkup() }
         }
     }
 
@@ -756,40 +766,4 @@ struct FeedbackSheet: View {
         }
         markupURL = nil
     }
-}
-
-/// The sheet's temporary files (the shared copies and the picture Mark Up reads), removed when it closes.
-private final class FeedbackTempFiles {
-    private var urls: [URL] = []
-
-    func add(_ url: URL) {
-        urls.append(url)
-    }
-
-    func removeAll() {
-        for url in urls {
-            try? FileManager.default.removeItem(at: url)
-        }
-        urls = []
-    }
-
-    deinit {
-        removeAll()
-    }
-}
-
-private struct FeedbackShareItems: Identifiable {
-    let id = UUID()
-    let items: [Any]
-}
-
-/// The system share sheet for the report's parts.
-private struct FeedbackActivitySheet: UIViewControllerRepresentable {
-    let items: [Any]
-
-    func makeUIViewController(context: Context) -> UIActivityViewController {
-        UIActivityViewController(activityItems: items, applicationActivities: nil)
-    }
-
-    func updateUIViewController(_ controller: UIActivityViewController, context: Context) {}
 }
