@@ -30,8 +30,14 @@ final class LibraryServerMenuUITests: VoiceMuxUITestCase {
         let alert = app.alerts.firstMatch
         XCTAssertTrue(alert.waitToExist(timeout: 2), "Delete Server should ask first.")
         XCTAssertTrue(server.exists, "The server should stay until the deletion is confirmed.")
-        alert.buttons["Cancel"].tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 2))
+        // On iOS 18 the alert fades in over the closing menu, and a tap before it has settled is lost.
+        let cancel = alert.buttons["Cancel"]
+        XCTAssertTrue(cancel.waitToSettle(), "the alert's Cancel never came to rest")
+        for _ in 0..<3 where alert.exists {
+            cancel.tap()
+            _ = alert.waitForNonExistence(timeout: 2)
+        }
+        XCTAssertFalse(alert.exists, "Cancel didn't close the alert")
         XCTAssertTrue(server.exists, "Cancelling should keep the server.")
     }
 }
