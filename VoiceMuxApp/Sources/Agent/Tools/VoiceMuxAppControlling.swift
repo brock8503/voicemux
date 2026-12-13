@@ -20,6 +20,9 @@ import Foundation
     func goHome() async
     func focusWindow(_ window: String) throws
     func focusPane(_ pane: String) throws
+    /// Waits, briefly, until the screen shows `window` (or `pane`) focused: tmux tells the app about a switch a round
+    /// trip after it was asked for. At once for a control that switches at once.
+    func waitForFocus(window: String?, pane: String?) async
     func setPaneZoomed(_ zoomed: Bool) throws
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText
     func typeText(_ text: String, submit: Bool, pane: String?) async throws
@@ -160,4 +163,8 @@ enum AgentControlError: LocalizedError, Equatable {
         case .failed(let message): return message
         }
     }
+}
+
+extension VoiceMuxAppControlling {
+    func waitForFocus(window: String?, pane: String?) async {}
 }

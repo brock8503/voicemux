@@ -84,6 +84,10 @@ final class RecordingVoiceMuxAppControl: VoiceMuxAppControlling {
         try wrapped.focusPane(pane)
     }
 
+    func waitForFocus(window: String?, pane: String?) async {
+        await wrapped.waitForFocus(window: window, pane: pane)
+    }
+
     func setPaneZoomed(_ zoomed: Bool) throws {
         record("setPaneZoomed(\(zoomed))")
         try wrapped.setPaneZoomed(zoomed)

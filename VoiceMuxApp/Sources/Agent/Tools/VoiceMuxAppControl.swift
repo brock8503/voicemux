@@ -794,7 +794,7 @@ import GhosttyKit
         }
     }
 
-    private func resolveTmuxWindow(_ argument: String, _ tmux: TmuxTerminal) throws -> TmuxWindowID {
+    func resolveTmuxWindow(_ argument: String, _ tmux: TmuxTerminal) throws -> TmuxWindowID {
         let window = try Self.resolveWindow(argument, in: tmuxWindows(tmux))
         guard let raw = UInt64(window.id.dropFirst()) else { throw AgentControlError.failed("Unexpected window id \(window.id).") }
         return TmuxWindowID(raw)

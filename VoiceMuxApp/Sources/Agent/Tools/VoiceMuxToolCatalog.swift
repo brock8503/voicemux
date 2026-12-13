@@ -88,8 +88,7 @@ enum VoiceMuxToolCatalog {
              needsTerminal: true,
              ["window": .string(description: "Window name, index or id from get_screen_state.")],
              required: ["window"]) { args, control in
-            try control.focusWindow(try args.string("window"))
-            return try screenOutput(control)
+            try await focusing(window: try args.string("window"), control)
         },
         tool("focus_pane",
              "Focuses a pane in the current window and returns the screen state. Use before type_text or read_pane when another pane is meant.",
@@ -97,8 +96,7 @@ enum VoiceMuxToolCatalog {
              needsTerminal: true,
              ["pane": .string(description: "Pane id such as %3 from get_screen_state.")],
              required: ["pane"]) { args, control in
-            try control.focusPane(try args.string("pane"))
-            return try screenOutput(control)
+            try await focusing(pane: try args.string("pane"), control)
         },
         tool("zoom_pane",
              "Zooms or unzooms the focused pane and returns the screen state. Use when the user wants a pane full screen or the normal layout back.",
@@ -258,7 +256,7 @@ enum VoiceMuxToolCatalog {
     }
 
     /// `{"ok":true}` plus the screen state the action left behind.
-    @MainActor private static func screenOutput(_ control: any VoiceMuxAppControlling) throws -> AgentToolOutput {
+    @MainActor static func screenOutput(_ control: any VoiceMuxAppControlling) throws -> AgentToolOutput {
         try object(control.screen, adding: ["ok": .bool(true)])
     }
 
