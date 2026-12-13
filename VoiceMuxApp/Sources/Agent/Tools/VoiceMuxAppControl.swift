@@ -374,17 +374,18 @@ import GhosttyKit
     func typeText(_ text: String, submit: Bool, pane: String?) async throws {
         switch try requireTerminal().backend {
         case .tmux(let tmux):
-            let surfaceID = try tmuxInputSurface(pane, tmux)
+            // Resolved once: the focus can move while the paste is awaited.
+            let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
+            let surfaceID = try tmuxInputSurface(Self.paneID(paneID), tmux)
             let adapter = tmux.adapter
             if !text.isEmpty, !(await adapter.sendPasteAwaitingCommandCompletion(text, to: surfaceID)) {
-                throw AgentControlError.failed("tmux didn't take the text.")
+                throw await inputRefused(by: paneID, tmux, else: "tmux didn't take the text.")
             }
             if submit {
                 guard await adapter.sendKeyEventAwaitingCommandCompletion(Self.enterPress, to: surfaceID) else {
                     guard !text.isEmpty else { throw AgentControlError.failed("tmux didn't take Enter.") }
                     // The text is at the prompt, which tmux keeps through a reconnect: typed again, it would
                     // be there twice.
-                    let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
                     throw AgentControlError.failed(
                         "Typed the text into \(Self.paneID(paneID)), but tmux didn't take Enter, so it waits at the "
                             + "prompt unsent. Send Enter with send_keys rather than typing it again."
@@ -428,7 +429,8 @@ import GhosttyKit
             let surfaceID = try await tmuxSurfaceShowing(paneID, tmux)
             try check(adapter.sendInput(Self.clearLine, to: surfaceID), "clear the prompt")
             guard await adapter.sendPasteAwaitingCommandCompletion(command, to: surfaceID) else {
-                throw AgentControlError.failed("Couldn't type the command into \(Self.paneID(paneID)).")
+                let fallback = "Couldn't type the command into \(Self.paneID(paneID))."
+                throw await inputRefused(by: paneID, tmux, else: fallback)
             }
             let before = try await capture(paneID, lines: 60, in: session, whileRunning: true)
             guard await adapter.sendKeyEventAwaitingCommandCompletion(Self.enterPress, to: surfaceID) else {
