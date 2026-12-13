@@ -1,7 +1,7 @@
 import XCTest
 
 final class ShortcutPaletteUITests: XCTestCase {
-    private var app: XCUIApplication!
+    var app: XCUIApplication!
 
     override func setUpWithError() throws {
         continueAfterFailure = false
@@ -131,7 +131,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         XCTAssertTrue(executed.waitToExist(timeout: 2))
         openContextMenu(for: executed)
         app.buttons["Delete"].tap()
-        XCTAssertTrue(app.buttons["Delete A2"].waitToExist(timeout: 2))
+        XCTAssertTrue(app.buttons["Delete A2"].waitToSettle(), "the delete confirmation never stopped moving")
         app.buttons["Delete A2"].tap()
         XCTAssertTrue(app.buttons["A2"].waitToDisappear(timeout: 2))
     }
@@ -438,8 +438,8 @@ final class ShortcutPaletteUITests: XCTestCase {
     private func dragCollectionRow(named source: String, to destination: String) {
         let sourceRow = collectionRow(named: source)
         let destinationRow = collectionRow(named: destination)
-        XCTAssertTrue(sourceRow.waitToExist(timeout: 2), "Missing source row \(source)")
-        XCTAssertTrue(destinationRow.waitToExist(timeout: 2), "Missing destination row \(destination)")
+        XCTAssertTrue(sourceRow.waitToSettle(), "Missing or moving source row \(source)")
+        XCTAssertTrue(destinationRow.waitToSettle(), "Missing or moving destination row \(destination)")
 
         sourceRow.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
             .press(
@@ -466,17 +466,7 @@ final class ShortcutPaletteUITests: XCTestCase {
             )
     }
 
-    private func deleteCollectionWithNativeControls(named title: String) {
-        let row = collectionRow(named: title)
-        XCTAssertTrue(row.waitToExist(timeout: 2))
-        row.coordinate(withNormalizedOffset: CGVector(dx: 0.08, dy: 0.5)).tap()
-
-        let deleteButton = app.buttons["Delete"].firstMatch
-        XCTAssertTrue(deleteButton.waitToExist(timeout: 2))
-        deleteButton.tap()
-    }
-
-    private func collectionRow(named title: String) -> XCUIElement {
+    func collectionRow(named title: String) -> XCUIElement {
         app.cells.containing(.staticText, identifier: title).firstMatch
     }
 
