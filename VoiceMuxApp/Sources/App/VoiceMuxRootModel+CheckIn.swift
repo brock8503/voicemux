@@ -9,9 +9,7 @@ extension VoiceMuxRootModel {
             await agentAudio?.startVoice(presentation: .docked, carryingOn: carryOn) ?? false
         }
         agentCheckIn.isDictating = { [weak agentAudio] in agentAudio?.isDictating == true }
-        agentAudio.carryOnStandby = { [weak agentCheckIn] in
-            agentCheckIn?.isStandingBy == true ? AgentCheckIn.carryOn : nil
-        }
+        agentAudio.carryOnStandby = { [weak agentCheckIn] in agentCheckIn?.userStartsVoice() }
         agentCheckIn.screenFingerprint = { [weak self] in self?.agentScreenFingerprint() ?? 0 }
         agentCheckIn.isEnabled = { AgentCheckInSettingsRow.isEnabled() }
     }

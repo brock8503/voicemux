@@ -107,6 +107,22 @@ final class AgentCheckInScheduler {
         if wasStandingBy, session.phase != .live, session.phase != .connecting { session.presentation = .hidden }
     }
 
+    /// The user starting voice themselves (Talk, the orb): standby's conversation carries on, and a check-in's call
+    /// still starting (waiting on the microphone prompt) becomes theirs, an ordinary one without the check-in's words.
+    func userStartsVoice() -> AgentCarryOn? {
+        guard isStandingBy else { return nil }
+        if openingCheckIn {
+            VoiceMuxLog.info(.agent, "checkIn.takenByUser")
+            openingCheckIn = false
+            pendingOpening = nil
+            isFinalCall = false
+            // Its launch, still waiting on the same prompt, would dock the voice screen the user asked for.
+            starting?.cancel()
+            starting = nil
+        }
+        return AgentCheckIn.carryOn
+    }
+
     /// The `remux_opening` for a conversation starting now: a check-in's words, once.
     func takeOpening() -> String? {
         defer { pendingOpening = nil }
