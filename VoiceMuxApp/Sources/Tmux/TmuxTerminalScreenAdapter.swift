@@ -23,6 +23,10 @@ final class TmuxTerminalScreenAdapter: ObservableObject {
     /// Whether a titles reply has been read since the terminal started, so the panes' names are known. It changes
     /// with the reply's own send, and sends alone only when the first reply changes nothing else.
     private(set) var hasPaneNames = false
+    /// Whether the first titles read failed, so the panes' names won't come from it: the location bar then stops
+    /// waiting for them (`GhosttyCarriedLocation`). It sends itself when set, and clears with a read that answers,
+    /// inside that read's send.
+    private(set) var paneNamesReadFailed = false
     /// Each agent pane's state (`#{@agent_active}`, set by `tmux-agent-status`), asked with the titles.
     private(set) var paneAgentStates: [TmuxPaneID: TerminalPaneAgentState] = [:] {
         willSet { objectWillChange.send() }
@@ -269,7 +273,12 @@ extension TmuxTerminalScreenAdapter {
             guard let self else { return }
             if reply != nil { self.queryFailures.recovered() }
             self.isRefreshingPaneTitles = false
-            if let reply { self.applyPaneTitles(reply) }
+            if let reply {
+                self.applyPaneTitles(reply)
+            } else if !self.hasPaneNames, !self.paneNamesReadFailed {
+                self.objectWillChange.send()
+                self.paneNamesReadFailed = true
+            }
             if self.needsPaneTitlesRefresh {
                 self.needsPaneTitlesRefresh = false
                 self.refreshPaneTitles()
@@ -288,6 +297,8 @@ extension TmuxTerminalScreenAdapter {
     private func applyPaneTitles(_ reply: String) {
         let namesWereUnknown = !hasPaneNames
         hasPaneNames = true
+        // Rides the send for the names becoming known, as hasPaneNames does.
+        paneNamesReadFailed = false
         let apps = Self.parsePaneApps(reply), indexes = Self.parsePaneIndexes(reply)
         let titles = Self.parsePaneTitles(reply), states = Self.parsePaneAgentStates(reply)
         let changes = apps != paneApps || indexes != paneIndexes || titles != paneTitles || states != paneAgentStates

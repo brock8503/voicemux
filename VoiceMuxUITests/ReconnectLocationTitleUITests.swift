@@ -6,6 +6,19 @@ import XCTest
 final class ReconnectLocationTitleUITests: VoiceMuxUITestCase {
     @MainActor
     func testTheLocationBarKeepsItsWindowThroughAReconnect() throws {
+        try assertTheWindowSegmentStaysThroughAReconnect(settlingFor: 4)
+    }
+
+    /// Over a slow link the new terminal learns its window and panes' names well after its screen is up, with
+    /// the reconnect's history: the bar keeps the last location until then, however long hydrating takes.
+    @MainActor
+    func testTheLocationBarKeepsItsWindowThroughASlowReconnect() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = "seed=3,latency=1200-1200"
+        try assertTheWindowSegmentStaysThroughAReconnect(settlingFor: 8)
+    }
+
+    @MainActor
+    private func assertTheWindowSegmentStaysThroughAReconnect(settlingFor settle: TimeInterval) throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"editor","panes":[0]}]"#
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "50"
         // The connection drops this long after the attach; the app reconnects by itself.
@@ -14,18 +27,18 @@ final class ReconnectLocationTitleUITests: VoiceMuxUITestCase {
         let window = app.buttons["terminal.navigation.title"]
         let named = NSPredicate(format: "label == %@", "editor")
         let shown = expectation(for: named, evaluatedWith: window)
-        wait(for: [shown], timeout: 10)
+        wait(for: [shown], timeout: 20)
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
         XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         // Every label the window segment shows from the drop until well after the reconnect.
         var labels: [String] = []
-        let end = Date().addingTimeInterval(30)
+        let end = Date().addingTimeInterval(60)
         var reconnectedAt: Date?
         while Date() < end {
             labels.append(window.exists ? window.label : "<none>")
             if reconnectedAt == nil, !reconnecting.exists { reconnectedAt = Date() }
-            if let reconnectedAt, Date().timeIntervalSince(reconnectedAt) > 4 { break }
+            if let reconnectedAt, Date().timeIntervalSince(reconnectedAt) > settle { break }
         }
         add(XCTAttachment(string: labels.joined(separator: "\n")))
         XCTAssertNotNil(reconnectedAt, "the session never reconnected")

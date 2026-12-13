@@ -320,6 +320,8 @@ protocol GhosttyTerminalSelectionModeling: ObservableObject {
     var supportsPaneOverview: Bool { get }
     /// Whether the panes' names have been read since the terminal started, so the title's pane is its own.
     var hasPaneNames: Bool { get }
+    /// Whether the first read of the panes' names failed, so they aren't coming from it.
+    var paneNamesReadFailed: Bool { get }
 
     // MARK: Selection sheets
 

@@ -24,6 +24,15 @@ final class GhosttyCarriedLocationTests: XCTestCase {
         XCTAssertEqual(shown(partial, known: false, waitEnded: true, carried: carried), partial)
     }
 
+    /// A window switched to while the new terminal still waits for the panes' names is shown at once: the carried
+    /// title names a window the terminal is no longer on.
+    func testAnotherWindowKnownBeforeTheNamesShowsTheLiveLocation() {
+        let otherWindow = TerminalLocationTitle(session: "work", window: "logs", pane: nil)
+        XCTAssertEqual(shown(otherWindow, known: false, carried: carried), otherWindow)
+        let sameWindow = TerminalLocationTitle(session: "work", window: "editor", pane: nil)
+        XCTAssertEqual(shown(sameWindow, known: false, carried: carried), carried, "the same window keeps waiting")
+    }
+
     func testWithNothingCarriedTheLiveLocationShows() {
         XCTAssertEqual(shown(partial, known: false, carried: nil), partial)
     }

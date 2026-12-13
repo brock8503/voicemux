@@ -89,7 +89,7 @@ extension GhosttySurfaceScreen {
         return GhosttyCarriedLocation.shown(
             live: live,
             liveKnown: GhosttyCarriedLocation.isKnown(live, hasPaneNames: model.hasPaneNames),
-            waitEnded: isLocationWaitOver,
+            waitEnded: isLocationWaitOver || model.paneNamesReadFailed,
             carried: reconnectCarryover.lastLocation
         )
     }

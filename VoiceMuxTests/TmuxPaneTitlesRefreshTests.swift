@@ -74,6 +74,29 @@ final class TmuxPaneTitlesRefreshTests: XCTestCase {
         XCTAssertTrue(known, "a read that answers, even with no titles, says what the names are")
     }
 
+    /// A first read that fails says the names won't come from it, so the location bar stops waiting for them
+    /// rather than keep a reconnect's carried location up to its safety cap; a read that answers later clears it.
+    func testAFailedFirstReadSaysTheNamesAreUnavailable() async throws {
+        let adapter = TmuxTerminalScreenAdapter()
+        let replies = HeldReplies()
+        adapter.paneTitlesQuery = { _ in try await replies.next() }
+        XCTAssertFalse(adapter.paneNamesReadFailed)
+
+        adapter.refreshPaneTitles()
+        try await replies.waitForAsks(1)
+        replies.answer(.failure(TmuxCommandError.sessionUnavailable))
+        let failed = await waitUntil { adapter.paneNamesReadFailed }
+        XCTAssertTrue(failed, "a failed first read leaves the names unavailable")
+        XCTAssertFalse(adapter.hasPaneNames)
+
+        adapter.refreshPaneTitles()
+        try await replies.waitForAsks(2)
+        replies.answer(.success(""))
+        let known = await waitUntil { adapter.hasPaneNames }
+        XCTAssertTrue(known)
+        XCTAssertFalse(adapter.paneNamesReadFailed, "names that came after all are no longer unavailable")
+    }
+
     func testAFirstReadThatChangesNothingElseStillTellsTheViewOnce() async throws {
         let adapter = TmuxTerminalScreenAdapter()
         adapter.paneTitlesQuery = { _ in "" }
