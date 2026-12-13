@@ -68,7 +68,7 @@ extension RedrawSmoothnessUITests {
 
     /// Waits for the app's window to be wider than tall (`wide`) or not.
     @MainActor
-    private func waitForWindow(wide: Bool, timeout: TimeInterval) -> Bool {
+    func waitForWindow(wide: Bool, timeout: TimeInterval) -> Bool {
         let window = app.windows.firstMatch
         let deadline = Date().addingTimeInterval(timeout)
         while (window.frame.width > window.frame.height) != wide {

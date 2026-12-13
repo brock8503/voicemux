@@ -165,7 +165,14 @@ extension RedrawSmoothnessUITests {
         launch(redraw: "reprint_on_resize", scrollback: 600)
         var transitions: [(name: String, held: HeldSamples)] = []
         for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeLeft), ("portrait", .portrait)] {
-            transitions.append((name, try sampleHeldCoverage(for: 4) { XCUIDevice.shared.orientation = orientation }))
+            let held = try sampleHeldCoverage(for: 4) { XCUIDevice.shared.orientation = orientation }
+            // An app that never turned has no hold to sample: said as the simulator's fault, which the pipeline
+            // erases the simulator and retries for.
+            guard !held.samples.isEmpty || waitForWindow(wide: orientation.isLandscape, timeout: 0) else {
+                return XCTFail("the simulator didn't rotate: the app stayed put after a turn to \(name), window "
+                    + "\(app.windows.firstMatch.frame)")
+            }
+            transitions.append((name, held))
         }
         assertHeldFramesCover(transitions, mustHold: true, cursorMustStay: true)
     }
