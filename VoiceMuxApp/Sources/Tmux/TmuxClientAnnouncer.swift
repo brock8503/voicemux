@@ -107,11 +107,13 @@ final class TmuxClientAnnouncer {
             do {
                 let client = try await self.run(Self.clientNameCommand)
                     .trimmingCharacters(in: .whitespacesAndNewlines)
-                guard !Task.isCancelled else { return }
+                // The option is this client's before its set goes out, so a stop that comes before the set's answer
+                // is back still unsets it, after the set on the same link.
                 for command in Self.announceCommands(client: client, build: build, connectedAt: connectedAt) {
+                    guard !Task.isCancelled else { return }
+                    if command.hasPrefix("set-option ") { self.announcedOption = Self.optionName(forClient: client) }
                     _ = try await self.run(command)
                 }
-                self.announcedOption = Self.optionName(forClient: client)
                 VoiceMuxLog.info(.tmux, "clientAnnouncer.announced", ["hasClientOption": self.announcedOption != nil])
             } catch is CancellationError {
                 return

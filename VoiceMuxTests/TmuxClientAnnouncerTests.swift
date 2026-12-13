@@ -86,6 +86,29 @@ final class TmuxClientAnnouncerTests: XCTestCase {
         XCTAssertEqual(phone.commands[0], TmuxClientAnnouncer.clientNameCommand)
     }
 
+    /// A stop that comes once tmux has taken the client's entry, before its answer is back, still takes it away.
+    func testALeaveBeforeTheEntrysAnswerIsBackStillTakesItAway() async throws {
+        let store = SimulatedTmuxServerStore()
+        let phone = Client(name: "/dev/pts/1", store: store)
+        var answer: CheckedContinuation<Void, Never>?
+        let announcer = TmuxClientAnnouncer(build: build, run: { command in
+            let output = try await phone.run(command)
+            if command.hasPrefix("set-option -s ") {
+                await withCheckedContinuation { answer = $0 }
+            }
+            return output
+        }, now: { self.connectedAt })
+        announcer.isAttached = true
+        try await waitUntil { answer != nil }
+        XCTAssertEqual(store.allServerOptions.count, 1)
+
+        await announcer.leave()
+        answer?.resume()
+        try await Task.sleep(for: .milliseconds(50))
+
+        XCTAssertTrue(store.allServerOptions.isEmpty, "the entry stayed after the stop")
+    }
+
     /// A link that's going may never answer: the stop waits a moment at most.
     func testALeaveTmuxNeverAnswersEndsAtItsLimit() async throws {
         var hangs = false
