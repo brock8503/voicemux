@@ -81,6 +81,7 @@ targets:
         ITSAppUsesNonExemptEncryption: false
         NSCameraUsageDescription: VoiceMux uses the camera so you can attach a photo you take.
         NSPhotoLibraryAddUsageDescription: VoiceMux saves images from the terminal to your photo library.
+        NSLocalNetworkUsageDescription: VoiceMux connects over SSH to tmux servers on your local network.
         NSMicrophoneUsageDescription: VoiceMux uses the microphone so you can dictate messages and talk to the agent.
         NSSpeechRecognitionUsageDescription: VoiceMux uses on-device speech recognition to turn your dictation into text.
         UIAppFonts:

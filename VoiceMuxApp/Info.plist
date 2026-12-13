@@ -24,6 +24,8 @@
 	<false/>
 	<key>NSCameraUsageDescription</key>
 	<string>VoiceMux uses the camera so you can attach a photo you take.</string>
+	<key>NSLocalNetworkUsageDescription</key>
+	<string>VoiceMux connects over SSH to tmux servers on your local network.</string>
 	<key>NSMicrophoneUsageDescription</key>
 	<string>VoiceMux uses the microphone so you can dictate messages and talk to the agent.</string>
 	<key>NSPhotoLibraryAddUsageDescription</key>
