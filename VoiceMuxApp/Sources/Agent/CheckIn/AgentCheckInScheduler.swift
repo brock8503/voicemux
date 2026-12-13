@@ -231,14 +231,18 @@ final class AgentCheckInScheduler {
             } else {
                 enterStandby(closing: true)
             }
-        } else if case .standby(_, let next, _, _, _) = plan.state, moment >= next, isDictating() {
-            // The user is dictating: the check-in waits rather than take the microphone from them.
+        } else if case .standby(_, let next, _, _, _) = plan.state, moment >= next, isDictating() || isUsersCall {
+            // The user is dictating, or starting their own call: the check-in waits rather than take the microphone
+            // or the call from them. A call that goes live ends standby; the check-in comes after it, if at all.
             heldUntil = moment + Self.dictationHold
         } else if let checkIn = plan.checkInDue(at: moment, changed: screenFingerprint() != fingerprintAtQuiet) {
             run(checkIn)
         }
         rearm()
     }
+
+    /// A call is connecting that a check-in didn't open: the user's own.
+    private var isUsersCall: Bool { session.phase == .connecting && !openingCheckIn }
 
     private func enterStandby(closing: Bool) {
         plan.enterStandby(at: now())
