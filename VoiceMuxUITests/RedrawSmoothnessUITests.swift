@@ -1376,9 +1376,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         if scrollback > 0 { app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "\(scrollback)" }
         launchSeededSimulatorTerminal()
         hideKeyboard()
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(isThere(terminal, within: 10))
         settleUpright(for: settle)
-        XCTAssertTrue(element("terminal.log.events").waitForExistence(timeout: 5), "no log events probe")
+        XCTAssertTrue(isThere(element("terminal.log.events"), within: 5), "no log events probe")
         XCTAssertTrue(element("terminal.pane.rows").exists, "no pane rows probe")
         XCTAssertTrue(element("terminal.pane.document").exists, "no pane document probe")
     }
@@ -1387,7 +1387,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     func showKeyboard(timeout: TimeInterval = 8) {
         guard !app.keyboards.firstMatch.exists else { return }
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        XCTAssertTrue(isThere(keyboard, within: 5))
         keyboard.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: timeout), "the keyboard didn't come up")
     }
@@ -1458,6 +1458,13 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         app.descendants(matching: .any)[identifier].firstMatch
     }
 
+    /// Whether `element` exists, waiting up to `timeout` for it only when it doesn't yet: XCTest's wait checks first
+    /// after about a second even for an element already there, and the probes are read over a hundred times a class.
+    @MainActor
+    func isThere(_ element: XCUIElement, within timeout: TimeInterval) -> Bool {
+        element.exists || element.waitForExistence(timeout: timeout)
+    }
+
     /// One line of `terminal.log.events`: its number, its event and its fields.
     struct Event {
         let number: Int
@@ -1483,7 +1490,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     @MainActor
     private func readKeptEvents() throws -> [Event] {
         let probe = element("terminal.log.events")
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no log events probe")
+        XCTAssertTrue(isThere(probe, within: 5), "no log events probe")
         let text = try XCTUnwrap(probe.value as? String, "the log events probe has no value")
         return text.split(separator: "\n").compactMap { line -> Event? in
             let words = line.split(separator: " ").map(String.init)
