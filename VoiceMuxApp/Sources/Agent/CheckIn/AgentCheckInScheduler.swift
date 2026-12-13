@@ -182,6 +182,8 @@ final class AgentCheckInScheduler {
             // A carried-on conversation's lines take `earlier-` ids (`AgentSession.carryOverTranscript`): not new.
             case .user(let id, _) where !id.hasPrefix("earlier-") && seenTranscript.insert(id).inserted:
                 plan.noteActivity(at: moment, byUser: true)
+                // An answer to the last check-in makes an ordinary conversation, which goes to standby again.
+                isFinalCall = false
             case .agent(let id, _, _) where !id.hasPrefix("earlier-") && seenTranscript.insert(id).inserted:
                 plan.noteActivity(at: moment, byUser: false)
             case .tool(let record):
