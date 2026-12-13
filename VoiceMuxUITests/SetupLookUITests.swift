@@ -13,7 +13,9 @@ final class SetupLookUITests: VoiceMuxUITestCase {
 
     /// An item in `preview` labelled `label`, whatever its element type.
     private func item(_ label: String, in preview: XCUIElement) -> XCUIElement {
-        preview.descendants(matching: .any).matching(NSPredicate(format: "label == %@", label)).firstMatch
+        // A preview's keys are one element, its value naming them: "ctrl, esc, alt".
+        let named = NSPredicate(format: "value MATCHES %@", "(.*, )?\\Q\(label)\\E(, .*)?")
+        return preview.descendants(matching: .any).matching(named).firstMatch
     }
 
     private func launch(_ key: String, _ value: String) {
@@ -157,6 +159,30 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         primary.tap()
         assertHeader("Setup · 4 of 6")
     }
+
+    /// The Look step's previews are pictures of the toolbar and composer: their keys aren't each a tiny control.
+    func testTheLookPreviewsKeysAreNotTinyControls() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_SETUP_START"] = "appearance"
+        launchSimulatorApp()
+        XCTAssertTrue(app.staticTexts["setup.header"].waitForExistence(timeout: 10), "no wizard")
+        for _ in 0..<2 { app.swipeUp(velocity: .slow) }
+        let keys = app.descendants(matching: .any)["setup.preview.toolbar.keys"].firstMatch
+        XCTAssertTrue(keys.waitForExistence(timeout: 3), "the toolbar preview's keys aren't one element")
+        XCTAssertTrue((keys.value as? String ?? "").contains("esc"), "the keys read \(keys.value ?? "nil")")
+
+        let small = TinyPreviewElements()
+        try app.performAccessibilityAudit(for: .hitRegion) { issue in
+            let identifier = issue.element?.identifier ?? ""
+            if identifier.hasPrefix("setup.preview") { small.identifiers.append(identifier) }
+            return true
+        }
+        XCTAssertEqual(small.identifiers, [], "tiny preview elements: \(small.identifiers)")
+    }
+}
+
+/// The audit's handler is Sendable; it fills this from the main thread the test runs on.
+private final class TinyPreviewElements: @unchecked Sendable {
+    var identifiers: [String] = []
 }
 
 private extension XCUIElement {

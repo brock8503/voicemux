@@ -54,3 +54,14 @@ struct SetupLivePreview: View {
         }
     }
 }
+
+extension View {
+    /// A preview's row of keys as one element that names them all ("ctrl, esc, alt"), not a tiny element per key:
+    /// the keys are a picture of the toolbar, with nothing to press.
+    func setupPreviewKeys(_ items: [InputSurfaceItem], identifier: String) -> some View {
+        accessibilityElement(children: .ignore)
+            .accessibilityLabel("Keys")
+            .accessibilityValue(items.map(\.label).joined(separator: ", "))
+            .accessibilityIdentifier(identifier)
+    }
+}

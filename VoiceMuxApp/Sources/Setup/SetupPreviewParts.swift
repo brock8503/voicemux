@@ -271,9 +271,9 @@ private struct SetupToolbarPreviewRow: View {
                         let item = items[index]
                         SetupPreviewItemLabel(item: item, isOpen: index == openItemIndex)
                             .frame(width: SetupPreviewSizing.width(of: item), height: SetupPreviewSizing.height)
-                            .accessibilityIdentifier("setup.preview.toolbar.item.\(index)")
                     }
                 }
+                .setupPreviewKeys(visible.map { items[$0] }, identifier: "setup.preview.toolbar.keys")
                 .padding(.horizontal, SetupPreviewSizing.padding)
                 .ghosttyToolbarGroupSurface()
                 Spacer(minLength: SetupPreviewSizing.gap)
@@ -317,9 +317,8 @@ struct SetupComposerPreview: View {
                     Image(systemName: "plus")
                         .font(.system(size: 18, weight: .regular))
                         .accessibilityHidden(true)
-                    ForEach(Array(items.enumerated()), id: \.element.id) { index, item in
+                    ForEach(items) { item in
                         SetupPreviewItemLabel(item: item)
-                            .accessibilityIdentifier("setup.preview.composer.item.\(index)")
                     }
                     Spacer(minLength: 0)
                     Image(systemName: "mic")
@@ -337,6 +336,7 @@ struct SetupComposerPreview: View {
                         .accessibilityHidden(true)
                 }
                 .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
+                .setupPreviewKeys(items, identifier: "setup.preview.composer.keys")
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 12)
