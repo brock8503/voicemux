@@ -126,12 +126,16 @@ extension SimulatedTmuxServer {
     func alternateScreen(of pane: UInt64, width: Int? = nil) -> String {
         "\\033[H\\033[2J" + alternateRows(of: pane, width: width).enumerated().map { index, text in
             "\\033[\(index + 1);1H" + text
-        }.joined()
+        }.joined() + (redraw.alternateBlankLastRow ? "\\033[H" : "")
     }
 
-    /// The text of each row of the full-screen program's screen, cut to the windows' width (or `width`).
+    /// The text of each row of the full-screen program's screen, cut to the windows' width (or `width`); the last
+    /// row blank with `Redraw.alternateBlankLastRow`.
     func alternateRows(of pane: UInt64, width: Int? = nil) -> [String] {
-        (1...max(rows, 1)).map { String("pane \(pane) alternate row \($0)".prefix(width ?? columns)) }
+        (1...max(rows, 1)).map { row in
+            redraw.alternateBlankLastRow && row == rows && rows > 1
+                ? "" : String("pane \(pane) alternate row \(row)".prefix(width ?? columns))
+        }
     }
 
     /// The busy pane's live region at its `tick`th frame (`Redraw.inkRows`): from the second frame on, up over the

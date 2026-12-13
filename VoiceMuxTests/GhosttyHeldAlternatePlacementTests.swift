@@ -67,4 +67,53 @@ final class GhosttyHeldAlternatePlacementTests: XCTestCase {
         )
         XCTAssertEqual(placement.picture.minY, 0, accuracy: 0.01)
     }
+
+    /// Portrait's screen ends at the last whole row above its window's followed bottom, 729.3: 41 rows down, at 724.3,
+    /// as measured on the simulated server (its content and cursor end there when it draws its last row).
+    func testAScreenEndsAtTheLastWholeRowAboveItsWindowsFollowedBottom() throws {
+        let bottom = try XCTUnwrap(Container.screenRowsBottom(followed: 729.3, cellHeight: cell))
+        XCTAssertEqual(bottom, 41 * cell, accuracy: 0.01)
+        XCTAssertNil(Container.screenRowsBottom(followed: nil, cellHeight: cell))
+        XCTAssertNil(Container.screenRowsBottom(followed: 729.3, cellHeight: 0))
+    }
+
+    /// Real vim's command line is blank once it clears and its cursor is at the top, so its content ends a row above
+    /// its screen's last row. Placed by the screen's bottom from the window's followed bottom, its picture shows its
+    /// first row where a program drawing every row would, not a row low.
+    func testAScreenWithABlankLastRowShowsItsFirstRowWhereAFullOnesWould() throws {
+        let full = Container.alternateHeldPlacement(
+            picture: CGSize(width: 400, height: 883.3), rows: GhosttyScreenRows(bottom: 41 * cell, count: 33),
+            window: CGSize(width: 744, height: 406.3), live: GhosttyScreenRows(bottom: 266.3, count: 10),
+            cellHeight: cell
+        )
+        let screenBottom = try XCTUnwrap(Container.screenRowsBottom(followed: 729.3, cellHeight: cell))
+        let blankLast = Container.alternateHeldPlacement(
+            picture: CGSize(width: 400, height: 883.3), rows: GhosttyScreenRows(bottom: screenBottom, count: 33),
+            window: CGSize(width: 744, height: 406.3), live: GhosttyScreenRows(bottom: 266.3, count: 10),
+            cellHeight: cell
+        )
+        XCTAssertEqual(blankLast.picture.minY, full.picture.minY, accuracy: 0.01)
+        // By its content's bottom, a row up, it would sit a row low.
+        let byContent = Container.alternateHeldPlacement(
+            picture: CGSize(width: 400, height: 883.3), rows: GhosttyScreenRows(bottom: 40 * cell, count: 33),
+            window: CGSize(width: 744, height: 406.3), live: GhosttyScreenRows(bottom: 266.3, count: 10),
+            cellHeight: cell
+        )
+        XCTAssertEqual(byContent.picture.minY - full.picture.minY, cell, accuracy: 0.01)
+    }
+
+    /// The followed bottom is kept for each of the surface's last few sizes, so a turn's picture, taken once the window
+    /// has turned, finds its own window's: the newest for a size, within half a point, and none for a size not seen.
+    func testTheFollowedBottomIsKeptForEachRecentSurfaceSize() {
+        var held = GhosttyHeldPicture()
+        held.remember(followedBottom: 729.3, surfaceSize: CGSize(width: 400, height: 883.3))
+        held.remember(followedBottom: 266.3, surfaceSize: CGSize(width: 744, height: 406.3))
+        held.remember(followedBottom: 700, surfaceSize: CGSize(width: 400, height: 883.3))
+        XCTAssertEqual(held.followedBottom(surfaceSize: CGSize(width: 400.2, height: 883.3)), 700)
+        XCTAssertEqual(held.followedBottom(surfaceSize: CGSize(width: 744, height: 406.3)), 266.3)
+        XCTAssertNil(held.followedBottom(surfaceSize: CGSize(width: 390, height: 844)))
+        for height in 1...4 { held.remember(followedBottom: 1, surfaceSize: CGSize(width: 10, height: height)) }
+        XCTAssertEqual(held.followedBottoms.count, 4)
+        XCTAssertNil(held.followedBottom(surfaceSize: CGSize(width: 744, height: 406.3)), "the oldest size went")
+    }
 }

@@ -906,7 +906,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// top left, so a frame from before a resize keeps its glyphs' size; a resize's, placed in it (`placeHeldPicture`).
     let redrawSettleImageView = UIImageView()
     let redrawSettlePictureLayer = CALayer()
-    var heldPictureRows: GhosttyHeldPictureRows?
+    var heldPicture = GhosttyHeldPicture()
 
     /// The viewport borrows the one retained pane surface it currently shows.
     /// `TmuxTerminalSession` owns that surface independently of UIKit attachment.

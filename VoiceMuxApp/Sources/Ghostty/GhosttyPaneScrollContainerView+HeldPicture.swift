@@ -18,6 +18,33 @@ struct GhosttyHeldPictureRows {
     let hasHistory: Bool
     let isAlternateScreen: Bool
     var screenRows = 0
+    /// A full-screen program's screen's last row's bottom, from the picture's top: the last whole row above the
+    /// followed bottom the window had at the picture's size. Its content's or cursor's (`usedBottom`) can end rows
+    /// above it, as real vim's blank command line does.
+    var screenBottom: CGFloat?
+}
+
+/// A pane's held picture, while one is held, and the followed bottom its surface had at each of its last few sizes:
+/// a resize's picture is taken once the window has turned, its own window's followed bottom gone.
+struct GhosttyHeldPicture {
+    var rows: GhosttyHeldPictureRows?
+    /// From the surface's top, newest last.
+    private(set) var followedBottoms: [(size: CGSize, bottom: CGFloat)] = []
+
+    /// Notes the followed bottom, from the surface's top, of a surface `size` big.
+    mutating func remember(followedBottom bottom: CGFloat, surfaceSize size: CGSize) {
+        guard bottom.isFinite else { return }
+        if let last = followedBottoms.last, last.size == size, last.bottom == bottom { return }
+        followedBottoms.removeAll { $0.size == size }
+        followedBottoms.append((size, bottom))
+        if followedBottoms.count > 4 { followedBottoms.removeFirst() }
+    }
+
+    /// The followed bottom last noted for a surface `size` big (within half a point), if any.
+    func followedBottom(surfaceSize size: CGSize) -> CGFloat? {
+        followedBottoms.last { abs($0.size.width - size.width) <= 0.5 && abs($0.size.height - size.height) <= 0.5 }?
+            .bottom
+    }
 }
 
 /// A full-screen program's rows in a surface: where its last row ends, from the surface's top (or the point they
@@ -28,6 +55,18 @@ struct GhosttyScreenRows: Equatable {
 }
 
 extension GhosttyPaneScrollContainerView {
+    var heldPictureRows: GhosttyHeldPictureRows? {
+        get { heldPicture.rows }
+        set { heldPicture.rows = newValue }
+    }
+
+    /// Where a full-screen program's screen ends under `followed`: at its last whole row above it, as the live
+    /// surface's does (`alternateHeldPlacement`).
+    nonisolated static func screenRowsBottom(followed: CGFloat?, cellHeight: CGFloat) -> CGFloat? {
+        guard let followed, followed.isFinite, cellHeight.isFinite, cellHeight > 0 else { return nil }
+        return (followed / cellHeight + GhosttyPaneScrollGeometry.slideRowTolerance).rounded(.down) * cellHeight
+    }
+
     /// Whether a held picture `picture` points big was taken at another size than the pane's surface now has: a
     /// rotation or a zoom's frame, taken before tmux's new size reached the surface.
     nonisolated static func isResizedPicture(_ picture: CGSize, viewport: CGSize) -> Bool {
@@ -116,6 +155,14 @@ extension GhosttyPaneScrollContainerView {
                 frame: frame, usedBottom: used, hasHistory: scroll.map { $0.total > $0.len } ?? false,
                 isAlternateScreen: attachedSurface?.isOnAlternateScreen ?? false, screenRows: Int(scroll?.len ?? 0)
             )
+            // A full-screen program's screen ends where its window's followed bottom put it, at the picture's size.
+            if let surface = attachedSurface, surface.isOnAlternateScreen {
+                let scale = displayScale
+                let size = CGSize(width: CGFloat(frame.width) / scale, height: CGFloat(frame.height) / scale)
+                heldPictureRows?.screenBottom = Self.screenRowsBottom(
+                    followed: heldPicture.followedBottom(surfaceSize: size), cellHeight: cellHeight(for: surface)
+                )
+            }
             // The held view's place depends on the picture's size (`placeHeldPicture`).
             setNeedsLayout()
         }
@@ -140,6 +187,11 @@ extension GhosttyPaneScrollContainerView {
     /// (`isResizedPicture`), over the window at `resizedHeldPlacement`.
     func placeHeldPicture(surface: GhosttyManagedSurface, viewportSize: CGSize, lift: CGFloat, held: CGRect) {
         let view = redrawSettleImageView
+        // In the surface, so the same bottom however far the slide lifts it. Not for a surface taller than the window:
+        // a program's first frames on the tall grid are drawn from its top, wherever the followed bottom is.
+        if viewportSize.height <= scrollWindowHeight + 0.5 {
+            heldPicture.remember(followedBottom: followedBottom + surfaceRise, surfaceSize: viewportSize)
+        }
         // A full-screen program's picture fading out follows the reprint's rows: the reprint that ended the hold can
         // come with tmux's last size, a row from the one the picture was placed by.
         if surface.redrawSettleFrame == nil, let rows = heldPictureRows, rows.isAlternateScreen,
@@ -182,9 +234,13 @@ extension GhosttyPaneScrollContainerView {
 
     /// The live surface's followed bottom (`GhosttyPaneScrollGeometry.gridTravel`'s target), lifted by the slide.
     private func heldRowsBottom(lift: CGFloat) -> CGFloat {
+        followedBottom - (lift.isFinite ? max(lift, 0) : 0)
+    }
+
+    /// The bottom of the part of the window the pane's rows end above: the cover's top, or the window's bottom.
+    private var followedBottom: CGFloat {
         let window = scrollWindowHeight
-        let follow = coverVisibleHeight > 0 ? min(coverVisibleHeight, window) : window
-        return follow - (lift.isFinite ? max(lift, 0) : 0)
+        return coverVisibleHeight > 0 ? min(coverVisibleHeight, window) : window
     }
 
     /// Where a full-screen program's held picture `rows` goes over the window (`alternateHeldPlacement`).
@@ -194,7 +250,7 @@ extension GhosttyPaneScrollContainerView {
         let scale = displayScale
         return Self.alternateHeldPlacement(
             picture: CGSize(width: CGFloat(rows.frame.width) / scale, height: CGFloat(rows.frame.height) / scale),
-            rows: GhosttyScreenRows(bottom: rows.usedBottom, count: rows.screenRows),
+            rows: GhosttyScreenRows(bottom: rows.screenBottom ?? rows.usedBottom, count: rows.screenRows),
             window: CGSize(width: viewport.width, height: scrollWindowHeight),
             live: GhosttyScreenRows(bottom: heldRowsBottom(lift: lift), count: Int(surface.scrollState.len)),
             cellHeight: cellHeight(for: surface)

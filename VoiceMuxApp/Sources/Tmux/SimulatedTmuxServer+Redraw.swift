@@ -29,6 +29,9 @@ extension SimulatedTmuxServer {
         /// `alternate_after=<s>`: the busy pane switches to its alternate screen and fills it, as a full-screen
         /// program like vim does, and `list-panes` reports it there.
         var alternateAfter: Duration?
+        /// `alternate_blank_last`: that screen leaves its last row blank and puts the cursor at its top left, as vim
+        /// does once its command line clears, so neither its content nor its cursor reaches its last row.
+        var alternateBlankLastRow = false
         /// `alternate_exit_after=<s>`: the busy pane leaves its alternate screen, as vim does on quitting, and
         /// `list-panes` reports it on the primary screen again.
         var alternateExitAfter: Duration?

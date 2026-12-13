@@ -17,6 +17,7 @@ extension SimulatedTmuxServer.Redraw {
         "spinner_sync": { redraw, _ in redraw.spinnerSync = true },
         "alternate_after": { $0.alternateAfter = seconds($1) },
         "alternate_exit_after": { $0.alternateExitAfter = seconds($1) },
+        "alternate_blank_last": { redraw, _ in redraw.alternateBlankLastRow = true },
         "wide_client_after": { $0.wideClientAfter = seconds($1) },
         "ink_live": { $0.inkRows = positive($1).map { max(Int($0), 5) } },
         "ink_hidden_cursor": { redraw, _ in redraw.inkHidesCursor = true },
