@@ -11,7 +11,9 @@ extension RedrawSmoothnessUITests {
     @MainActor
     func testAFullScreenProgramsFirstFrameShowsOnlyItsRows() throws {
         app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "1"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = "seed=1,latency=1500-1500"
+        // The reads from the first frame to its mark (rows, screenshot, document, events) can take over 1.5 s on a
+        // loaded simulator, so the link is slow enough that the program's rows come well after them.
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_NETWORK"] = "seed=1,latency=3000-3000"
         launch(redraw: "alternate_after=12", scrollback: 100)
         let mark = try eventMark()
         let deadline = Date().addingTimeInterval(30)
