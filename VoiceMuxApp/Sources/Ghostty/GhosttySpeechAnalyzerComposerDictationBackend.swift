@@ -278,8 +278,9 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                             }
                         }
                         let analyzerFormat = prepared.analyzerFormat
-                        // Off this actor, so the model loads while the audio session and engine start.
-                        return PendingCapture(run: run, start: Task {
+                        // Off this actor, so the model loads while the audio session and engine start. Weak, as are
+                        // the callbacks it passes on, which only report how the capture went.
+                        return PendingCapture(run: run, start: Task { [weak self] in
                             _ = try await captureSession.begin(
                                 makeConsumer: { recordingFormat in
                                     try GhosttySpeechAnalyzerAudioProcessor(
