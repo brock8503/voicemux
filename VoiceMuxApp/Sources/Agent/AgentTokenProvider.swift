@@ -59,6 +59,9 @@ struct AgentTokenProvider: Sendable {
         do {
             (data, response) = try await session.data(for: request, delegate: NoRedirectDelegate())
         } catch {
+            // The user's line is the same for no network, a timeout or a captive portal's broken TLS: the log tells
+            // them apart, by the error's domain and code only.
+            VoiceMuxLog.error(.agent, "token.unreachable", error: error)
             throw AgentConfigurationError.tokenRequestFailed(.unreachable)
         }
         guard let status = (response as? HTTPURLResponse)?.statusCode else {
