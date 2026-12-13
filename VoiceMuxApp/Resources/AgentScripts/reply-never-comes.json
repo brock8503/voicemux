@@ -1,0 +1,5 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","match":"status","emit":[{"type":"activity","activity":"thinking"}]},
+  {"on":"text","match":"again","emit":[]}
+]}

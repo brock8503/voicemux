@@ -89,7 +89,7 @@ struct AgentDockView: View {
     private var summary: AgentDockSummary {
         AgentDockSummary.make(
             phase: session.phase, activity: session.activity, transcript: session.transcript, approvals: approvals,
-            actions: actions
+            actions: actions, isUnanswered: session.replyWatchdog.unanswered != nil
         )
     }
 

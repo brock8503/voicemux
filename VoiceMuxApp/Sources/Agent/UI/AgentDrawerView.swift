@@ -47,6 +47,10 @@ struct AgentDrawerView: View {
                         .accessibilityIdentifier("agent.drawer.status")
                         .transition(Self.lineTransition)
                 }
+                if session.replyWatchdog.unanswered != nil {
+                    AgentUnansweredRow { Task { await session.replyWatchdog.tryAgain() } }
+                        .transition(Self.lineTransition)
+                }
                 AgentComposerView(
                     text: $session.composerDraft,
                     focusRequest: $session.composerFocusRequested,

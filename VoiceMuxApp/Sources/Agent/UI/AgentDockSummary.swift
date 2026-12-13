@@ -16,6 +16,7 @@ struct AgentDockSummary: Equatable {
         var running: Set<String> = []
     }
 
+    static let unansweredLine = "The agent hasn't answered. Open to try again."
     private static let summaryLimit = 60
     private static let recentWindow = 3
 
@@ -24,9 +25,12 @@ struct AgentDockSummary: Equatable {
         activity: AgentActivity,
         transcript: [AgentTranscriptItem],
         approvals: Approvals = Approvals(),
-        actions: [AgentAction] = []
+        actions: [AgentAction] = [],
+        isUnanswered: Bool = false
     ) -> AgentDockSummary {
         if let summary = phaseSummary(phase) { return summary }
+        // A message the agent never answered (`AgentReplyWatchdog`): the drawer has Try Again.
+        if isUnanswered { return AgentDockSummary(caption: nil, line: unansweredLine) }
         let names = Names(actions: actions)
         if let summary = approvalSummary(transcript, approvals: approvals, names: names) { return summary }
         if case .tool(let record)? = transcript.last,

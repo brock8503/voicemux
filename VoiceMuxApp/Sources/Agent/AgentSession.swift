@@ -43,6 +43,8 @@ import Foundation
         }
     }
     @Published private(set) var activity: AgentActivity = .listening
+    /// Notices a typed message the agent never answers (`AgentReplyWatchdog`); made at the first launch.
+    lazy var replyWatchdog = AgentReplyWatchdog(session: self)
     @Published private(set) var transcript: [AgentTranscriptItem] = []
     /// The audio level lives apart from the rest of the state, so a meter tick (up to 30 a second) redraws
     /// only the orbs that show it, not every view observing the session.
@@ -203,6 +205,7 @@ import Foundation
         }
         transcriptConversation = conversation
         mcpRecordIDs = []
+        _ = replyWatchdog
         activity = .listening
         meter.reset()
         isMicMuted = false
