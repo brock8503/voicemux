@@ -56,8 +56,7 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
     /// which isn't this server's prefix, until it reaches the pane with its Ctrl. A test's first Ctrl+A is then
     /// the prefix, not a plain a.
     private func warmUpHardwareKeyboard() {
-        app.typeKey("w", modifierFlags: [])
-        wait("the warm-up key didn't reach the pane") { self.receivedInput.hasSuffix("w") }
+        typePlainWarmUpKey()
         for _ in 0..<3 {
             app.typeKey("b", modifierFlags: .control)
             wait("the warm-up Ctrl+B didn't reach the pane: \(receivedInput)") {
@@ -66,6 +65,19 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
             if receivedInput.hasSuffix(#"\x02"#) { return }
         }
         XCTFail("XCTest kept dropping Ctrl: \(receivedInput)")
+    }
+
+    /// The plain key, typed again if it never arrives. On a loaded simulator one look at the input probe can take
+    /// 4 s, so a single 5 s wait saw it only twice.
+    private func typePlainWarmUpKey() {
+        for _ in 0..<3 {
+            app.typeKey("w", modifierFlags: [])
+            let arrived = XCTWaiter().wait(for: [expectation(
+                for: NSPredicate { [unowned self] _, _ in self.receivedInput.hasSuffix("w") }, evaluatedWith: nil
+            )], timeout: 15)
+            if arrived == .completed { return }
+        }
+        XCTFail("the warm-up key didn't reach the pane: \(receivedInput)")
     }
 
     private func save(_ name: String) {
