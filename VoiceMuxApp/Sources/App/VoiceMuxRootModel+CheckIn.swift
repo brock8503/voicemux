@@ -12,6 +12,7 @@ extension VoiceMuxRootModel {
         agentAudio.carryOnStandby = { [weak agentCheckIn] in agentCheckIn?.userStartsVoice() }
         agentCheckIn.screenFingerprint = { [weak self] in self?.agentScreenFingerprint() ?? 0 }
         agentCheckIn.isEnabled = { AgentCheckInSettingsRow.isEnabled() }
+        agentCheckIn.isOnPhoneCall = { AgentPhoneCalls.isActive }
     }
 
     /// The agent was switched or removed (Settings, the setup wizard): standby and its check-ins belonged to the

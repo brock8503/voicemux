@@ -26,6 +26,8 @@ final class AgentCheckInScheduler {
     @ObservationIgnored var startVoice: @MainActor (AgentCarryOn) async -> Bool = { _ in false }
     /// Whether the user is dictating in a composer: a check-in then waits rather than take the microphone.
     @ObservationIgnored var isDictating: @MainActor () -> Bool = { false }
+    /// Whether the user is on a phone call (`AgentPhoneCalls`): a check-in then waits for it to end.
+    @ObservationIgnored var isOnPhoneCall: @MainActor () -> Bool = { false }
     @ObservationIgnored var chime: @MainActor () -> Void = { AudioServicesPlaySystemSound(1_057) }
 
     @ObservationIgnored private let session: AgentSession
@@ -247,15 +249,17 @@ final class AgentCheckInScheduler {
             } else {
                 enterStandby(closing: true)
             }
-        } else if case .standby(_, let next, _, _, _) = plan.state, moment >= next, isDictating() || isUsersCall {
-            // The user is dictating, or starting their own call: the check-in waits rather than take the microphone
-            // or the call from them. A call that goes live ends standby; the check-in comes after it, if at all.
+        } else if case .standby(_, let next, _, _, _) = plan.state, moment >= next, isHeldBack {
+            // The user is dictating, on the phone, or starting their own call: the check-in waits rather than take
+            // the microphone or the call from them. A call that goes live ends standby; the check-in comes after it.
             heldUntil = moment + Self.dictationHold
         } else if let checkIn = plan.checkInDue(at: moment, changed: screenFingerprint() != fingerprintAtQuiet) {
             run(checkIn)
         }
         rearm()
     }
+
+    private var isHeldBack: Bool { isDictating() || isOnPhoneCall() || isUsersCall }
 
     /// A call is connecting that a check-in didn't open: the user's own.
     private var isUsersCall: Bool { session.phase == .connecting && !openingCheckIn }
