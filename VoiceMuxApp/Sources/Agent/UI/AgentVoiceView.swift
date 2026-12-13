@@ -34,7 +34,7 @@ struct AgentVoiceView: View {
     /// A landscape phone is short: the orb and the gaps shrink so the top row and the controls stay on screen.
     static let compactOrbDiameter: CGFloat = 72
     @Environment(\.verticalSizeClass) private var verticalSizeClass
-    private var isShort: Bool { verticalSizeClass == .compact }
+    var isShort: Bool { verticalSizeClass == .compact }
 
     var body: some View {
         let captions = AgentCaptions.make(session.transcript, actions: activity.actions)
@@ -90,7 +90,7 @@ struct AgentVoiceView: View {
 
     /// Where the terminal is, as its own top row shows it: each part, and the navigation button, opens the
     /// terminal's menu right here, over the sheet, which stays as it is. On Home, with no terminal, the context line as plain text. Swiping
-    /// the sheet down leaves the voice screen, so there is no button for that.
+    /// the sheet down leaves the voice screen; in landscape, where it can't, `showConversationButton` does.
     @ViewBuilder private var topBar: some View {
         if let locationBridge, let location = locationBridge.location {
             let opacity = sheetEdge?.chromeFade.sheet ?? 1
@@ -294,6 +294,7 @@ struct AgentVoiceView: View {
 
     private var controls: some View {
         HStack(spacing: 48) {
+            showConversationButton
             roundButton(
                 session.isMicMuted ? "mic.slash.fill" : "mic.fill",
                 label: session.isMicMuted ? "Unmute microphone" : "Mute microphone",
@@ -324,7 +325,7 @@ struct AgentVoiceView: View {
         }
     }
 
-    private func roundButton(
+    func roundButton(
         _ systemName: String,
         label: String,
         identifier: String,
