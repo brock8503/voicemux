@@ -160,6 +160,24 @@ struct AgentCheckInPlan {
         return .reopen(number: thisOne, reason: reason)
     }
 
+    /// A check-in held back (the user dictating, or on a phone call) for as long as its own wait: passed quietly,
+    /// with the next at the doubled wait and the agent's reason kept for it, or the give-up once 2 h are up. Nil
+    /// until then, so a short hold still ends in the check-in itself.
+    mutating func passHeld(at now: Date) -> CheckIn? {
+        guard case .standby(let since, let next, let wait, let number, let reason) = state, now >= next else {
+            return nil
+        }
+        let thisOne = number + 1
+        // The give-up first: the last check-in's `next` is clamped to the 2 h, its `wait` isn't.
+        if now.timeIntervalSince(since) >= Self.giveUpAfter - 1 {
+            state = .off
+            return .giveUp(number: thisOne)
+        }
+        guard now >= next + wait else { return nil }
+        schedule(after: Self.nextWait(after: wait), since: since, number: thisOne, reason: reason, now: now)
+        return .passQuietly(number: thisOne)
+    }
+
     /// The user tapped Stop, started a conversation, or the app went to the background.
     mutating func stop() {
         state = .off

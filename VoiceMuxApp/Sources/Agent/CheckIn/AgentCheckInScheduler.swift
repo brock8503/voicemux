@@ -253,7 +253,16 @@ final class AgentCheckInScheduler {
         } else if case .standby(_, let next, _, _, _) = plan.state, moment >= next, isHeldBack {
             // The user is dictating, on the phone, or starting their own call: the check-in waits rather than take
             // the microphone or the call from them. A call that goes live ends standby; the check-in comes after it.
-            heldUntil = moment + Self.dictationHold
+            // Held as long as its own wait, it passes quietly, so a hold with no end can't hold standby past 2 h.
+            switch plan.passHeld(at: moment) {
+            case .passQuietly(let number):
+                VoiceMuxLog.info(.agent, "checkIn.passedHeld", ["number": number, "why": heldBackReason])
+            case .giveUp(let number):
+                VoiceMuxLog.info(.agent, "checkIn.giveUp", ["number": number, "held": true])
+                return stop()
+            default:
+                heldUntil = moment + Self.dictationHold
+            }
         } else if let checkIn = plan.checkInDue(at: moment, changed: screenFingerprint() != fingerprintAtQuiet) {
             run(checkIn)
         }
@@ -312,5 +321,12 @@ final class AgentCheckInScheduler {
         pendingOpening = nil
         plan.wentLive(at: now(), isCheckInCall: true)
         if isFinalCall { stop() } else { enterStandby(closing: false) }
+    }
+}
+
+extension AgentCheckInScheduler {
+    /// What holds a due check-in back, for the log.
+    fileprivate var heldBackReason: String {
+        isDictating() ? "dictation" : isOnPhoneCall() ? "phoneCall" : "usersCall"
     }
 }
