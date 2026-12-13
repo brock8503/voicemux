@@ -1,6 +1,6 @@
 import XCTest
 
-// Scrolling the redraw tests' busy pane up into its history.
+// The redraw tests' busy pane: waiting for its content, and scrolling it up into its history.
 extension RedrawSmoothnessUITests {
     /// Slow swipes down the terminal, a second apart, until the pane's history is scrolled at least `rows` rows up
     /// (and `screens` times the pane's length) or `maxSwipes` are spent (the caller's assertion then fails with its
@@ -29,6 +29,32 @@ extension RedrawSmoothnessUITests {
                 + " offsetY=\(document["offsetY"] ?? -1) \(now)")
             if now.rowsAboveBottom >= want { return }
         }
+    }
+
+    /// Waits up to 5 s for the pane to show its content, so a test doesn't act on a pane still empty: launch returns
+    /// once the pane takes input, which can be before tmux's capture of the pane has drawn. Seeded with history
+    /// (`fromHistory`), the pane has it once its rows probe has rows above the viewport; without, once the screen's
+    /// rows are filled. A launch that waited a second on an element already there (`waitForExistence`) hid this; with
+    /// tenth-of-a-second waits, two swipes landed on the empty pane and scrolled nothing (train82). A pane that never
+    /// fills is left to the test's own assertions.
+    @MainActor
+    func waitForPaneContent(fromHistory: Bool) {
+        let probe = app.descendants(matching: .any)["terminal.pane.rows"].firstMatch
+        XCTAssertTrue(probe.exists, "no pane rows probe")
+        let deadline = Date().addingTimeInterval(5)
+        var last = (probe.value as? String).flatMap(Rows.init)
+        while Date() < deadline {
+            if let rows = last, fromHistory ? rows.maxRow > 0 : rows.filledRows >= rows.length { return }
+            pauseBriefly()
+            last = (probe.value as? String).flatMap(Rows.init)
+        }
+        print("waitForPaneContent: the pane didn't fill in 5 s: \(last.map(String.init(describing:)) ?? "no rows")")
+    }
+
+    /// A tenth of a second off main, between reads of a probe that had no rows.
+    @MainActor
+    func pauseBriefly() {
+        RunLoop.current.run(until: Date().addingTimeInterval(0.1))
     }
 
     /// The pane's rows once a swipe's scroll has settled: the viewport at one offset in two reads a quarter second

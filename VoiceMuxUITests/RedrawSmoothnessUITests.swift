@@ -264,7 +264,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         var bottomBefore = -1
         let gateDeadline = Date().addingTimeInterval(20)
         while Date() < gateDeadline {
-            guard let rows = (probe.value as? String).flatMap(Rows.init) else { continue }
+            guard let rows = (probe.value as? String).flatMap(Rows.init) else { pauseBriefly(); continue }
             samples.append(Sample(at: Date(), isHeld: rows.isHeld, top: rows.rows.first))
             bottomBefore = (rows.rows.first.flatMap(Self.lineNumber) ?? 0) + rows.length - 1
             if rows.isHeld || bottomBefore >= Self.clearBottomLine - 16 { break }
@@ -1379,7 +1379,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         XCTAssertTrue(terminal.waitToExist(timeout: 10))
         settleUpright(for: settle)
         XCTAssertTrue(element("terminal.log.events").waitToExist(timeout: 5), "no log events probe")
-        XCTAssertTrue(element("terminal.pane.rows").exists, "no pane rows probe")
+        waitForPaneContent(fromHistory: scrollback > 0)
         XCTAssertTrue(element("terminal.pane.document").exists, "no pane document probe")
     }
 
@@ -1599,7 +1599,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         let deadline = Date().addingTimeInterval(seconds)
         var samples: [Sample] = []
         while Date() < deadline {
-            guard let rows = (probe.value as? String).flatMap(Rows.init) else { continue }
+            guard let rows = (probe.value as? String).flatMap(Rows.init) else { pauseBriefly(); continue }
             samples.append(Sample(
                 at: Date(), isHeld: rows.isHeld, top: rows.rows.first, filled: rows.filledRows, length: rows.length
             ))
