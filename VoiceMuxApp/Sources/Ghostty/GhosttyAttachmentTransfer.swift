@@ -569,7 +569,7 @@ struct GhosttyAttachmentSFTPTransferService<Client: VoiceMuxSFTPUploadClient>: S
         do {
             try await client.removeFileIfExists(atPath: remotePath)
         } catch {
-            VoiceMuxLog.warning(.ssh, "attachment.tempCleanupFailed", ["path": remotePath], error: error)
+            VoiceMuxLog.warning(.ssh, "attachment.tempCleanupFailed", error: error) // No path: it names the file.
         }
     }
 }

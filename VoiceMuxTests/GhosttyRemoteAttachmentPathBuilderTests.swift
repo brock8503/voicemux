@@ -1606,7 +1606,7 @@ private actor FakeGhosttyAttachmentTransferService: GhosttyAttachmentTransferSer
     }
 }
 
-private enum FakeGhosttyAttachmentSFTPFailure: Error, Equatable, Sendable {
+enum FakeGhosttyAttachmentSFTPFailure: Error, Equatable, Sendable {
     case realPath
     case makeDirectoryTimeout
     case upload
@@ -1639,7 +1639,7 @@ private actor FakeGhosttyAttachmentSFTPLeaseState {
 
 /// The server's directories answer a mkdir as OpenSSH's do: no such file when the parent is missing, a generic
 /// failure when the directory already exists or is in `refusedDirectories`.
-private actor FakeGhosttyAttachmentSFTPClient: VoiceMuxSFTPUploadClient {
+actor FakeGhosttyAttachmentSFTPClient: VoiceMuxSFTPUploadClient {
     enum Event: Equatable, Sendable {
         case realPath(String)
         case makeDirectory(String)
