@@ -84,6 +84,12 @@ extension VoiceMuxRootModel {
         // with a dangling save and resurrect a removed profile.
         activate(server: server, workspace: openedWorkspace, sshAuth: sshAuth)
 
+        await saveOpenedWorkspace(openedWorkspace, server: server, flow: flow)
+    }
+
+    /// Saves the opened session's last-opened time and reloads the library, once the session is already active; a
+    /// failure leaves the session open.
+    private func saveOpenedWorkspace(_ openedWorkspace: SavedWorkspace, server: SavedServer, flow: String) async {
         do {
             try await dependencies.profileRepository.saveProfile(server: server, workspace: openedWorkspace)
             GhosttyRuntimeTrace.flowEvent(
