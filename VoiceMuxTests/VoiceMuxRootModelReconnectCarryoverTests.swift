@@ -195,8 +195,8 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         }
         // The connection drops, and its automatic retry starts.
         guard case .automaticReconnectStarted = try report(.runtime) else { return XCTFail("no retry") }
-        // That retry fails in the background; its source has had its one attempt.
-        guard case .automaticReconnectSkipped = try report(.runtime) else { return XCTFail("retried twice") }
+        try useUpAutomaticReconnectTries(a.id, harness, reason: lost) // Its retries fail in the background.
+        guard case .automaticReconnectSkipped = try report(.runtime) else { return XCTFail("retried past the cap") }
         XCTAssertTrue(carryover.hasFrozenFrame, "a retry still to come keeps the last screen")
 
         // The failed runtime's foreground report. (Driving the root to `.active` here would instead have the
@@ -228,9 +228,7 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         let carryover = harness.model.reconnectCarryover(for: a.id)
         carryover.keep(UIView())
         harness.model.handleAppLifecyclePhase(.background)
-        guard case .automaticReconnectStarted(.transportLoss, _) = try report(.disconnected(Self.lost), .runtime, a.id, harness) else {
-            return XCTFail("no retry")
-        }
+        try useUpAutomaticReconnectTries(a.id, harness, reason: Self.lost, used: 0)
         harness.model.handleAppLifecyclePhase(.active)
         // The harness runtime, which has no tmux session, reports that it failed to start when it is brought
         // to the foreground; a device's retry is still connecting then. Put back the screen that drops.
@@ -322,7 +320,7 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         harness.model.showActiveSession(a.id)
         let carryover = harness.model.reconnectCarryover(for: a.id)
         harness.model.handleAppLifecyclePhase(.background)
-        _ = try report(.disconnected(Self.lost), .runtime, a.id, harness)
+        try useUpAutomaticReconnectTries(a.id, harness, reason: Self.lost, used: 0)
         harness.model.handleAppLifecyclePhase(.active)
         carryover.keep(UIView())
         _ = try report(.disconnected(Self.lost), .runtime, a.id, harness)

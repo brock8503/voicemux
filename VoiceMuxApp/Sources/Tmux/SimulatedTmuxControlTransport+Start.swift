@@ -8,6 +8,11 @@ extension SimulatedTmuxControlTransport {
         guard !started else { return }
         started = true
         let connection = await connect()
+        if Self.dropsFirstReconnect, Self.history.takeReconnectDrop() {
+            continuation.yield(Data(server.greeting.utf8))
+            drop()
+            return
+        }
         if connection.number > 1 { attachAtAnotherClientsWidth() }
         continuation.yield(Data(server.greeting.utf8))
         if connection.number > 1 {
@@ -128,6 +133,7 @@ extension SimulatedTmuxControlTransport {
 
     /// The connection goes, as a network drop does: the stream ends with an error and tmux keeps running.
     private func drop() {
+        Self.history.markDropped()
         finished = true
         continuation.finish(throwing: SimulatedDrop())
     }
@@ -141,6 +147,10 @@ extension SimulatedTmuxControlTransport {
 
     /// What the simulated tmux server has done across this process's connections to it.
     private static let history = ConnectionHistory()
+    /// With `VOICEMUX_UI_TEST_TMUX_DROP_RECONNECT=1`, the first reconnect drops too, just after tmux's greeting and
+    /// before its screen draws: a link that fails again while the reconnect is still loading.
+    private static let dropsFirstReconnect =
+        ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_TMUX_DROP_RECONNECT"] == "1"
     /// The late session's window, numbered past any a test describes.
     private static let lateSessionWindowID = 900
 
@@ -148,6 +158,8 @@ extension SimulatedTmuxControlTransport {
         private let lock = NSLock()
         private var connections = 0
         private var printed = false
+        private var dropped = false
+        private var reconnectDropped = false
 
         func connect() -> (number: Int, hasPrinted: Bool) {
             lock.withLock {
@@ -158,6 +170,19 @@ extension SimulatedTmuxControlTransport {
 
         func markPrinted() {
             lock.withLock { printed = true }
+        }
+
+        func markDropped() {
+            lock.withLock { dropped = true }
+        }
+
+        /// True once: for the first connection after a drop.
+        func takeReconnectDrop() -> Bool {
+            lock.withLock {
+                guard dropped, !reconnectDropped else { return false }
+                reconnectDropped = true
+                return true
+            }
         }
     }
 

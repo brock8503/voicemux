@@ -4499,16 +4499,12 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertNotEqual(session.instanceID, firstInstanceID)
         XCTAssertEqual(session.runtimeState, .reconnecting(.transportLoss))
         XCTAssertTrue(session.automaticReconnectAttemptedSources.contains(.transportLoss))
+        try useUpAutomaticReconnectTries(workspace.id, harness, reason: reason)
 
-        let secondInstanceID = session.instanceID
-        let secondOutcome = harness.model.handleTerminalRuntimeStateUpdate(
-            TerminalRuntimeStateUpdate(
-                workspaceID: workspace.id,
-                instanceID: secondInstanceID,
-                state: .disconnected(reason),
-                source: .runtime
-            )
-        )
+        let secondInstanceID = try XCTUnwrap(harness.model.activeSessions.first).instanceID
+        let secondOutcome = harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
+            workspaceID: workspace.id, instanceID: secondInstanceID, state: .disconnected(reason), source: .runtime
+        ))
 
         session = try XCTUnwrap(harness.model.activeSessions.first)
         XCTAssertEqual(

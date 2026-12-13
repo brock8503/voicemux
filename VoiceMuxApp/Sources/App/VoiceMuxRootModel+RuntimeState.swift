@@ -265,6 +265,11 @@ extension VoiceMuxRootModel {
         case .automaticReconnectStarted(let source, _): "reconnect_started_\(source.traceLabel)"
         case .automaticReconnectSkipped(let source, _): "reconnect_skipped_\(source.traceLabel)"
         }
+        if case .automaticReconnectSkipped(let source, _) = outcome {
+            let tries = VoiceMuxActiveSessionCollection.session(update.workspaceID, in: activeSessions)?
+                .automaticReconnectTries[source] ?? 0
+            VoiceMuxLog.warning(.tmux, "reconnect.autoSkipped", ["source": source.traceLabel, "tries": tries])
+        }
         // Readiness reports come with every redraw while connecting; only those that change the outcome matter.
         if update.source == .readiness, case .applied = outcome, update.state != .connected { return }
         reconnectLog.record("runtimeState", [

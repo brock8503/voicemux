@@ -133,7 +133,9 @@ final class VoiceMuxActiveSessionRuntimeReducerTests: XCTestCase {
 
     func testAutomaticReconnectSkipsRepeatedSource() {
         var session = makeSession()
-        XCTAssertTrue(session.markAutomaticReconnectAttempted(source: .transportLoss))
+        for _ in 1...ActiveTerminalSession.automaticReconnectTriesBeforeFirstFrame {
+            XCTAssertTrue(session.markAutomaticReconnectAttempted(source: .transportLoss))
+        }
         var sessions = [session]
         let reason = transportDisconnectReason()
         let update = TerminalRuntimeStateUpdate(

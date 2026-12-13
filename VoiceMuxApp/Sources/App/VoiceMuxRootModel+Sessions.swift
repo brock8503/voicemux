@@ -236,15 +236,17 @@ extension VoiceMuxRootModel {
             let own: TerminalReconnectSource? = reason.allowsAutomaticReconnect
                 ? .afterRuntimeDisconnect(reason)
                 : nil
-            let attempted = VoiceMuxActiveSessionCollection.session(update.workspaceID, in: activeSessions)?
-                .automaticReconnectAttemptedSources ?? []
-            if let own, !attempted.contains(own) { return own }
+            let session = VoiceMuxActiveSessionCollection.session(update.workspaceID, in: activeSessions)
+            func hasTriesLeft(_ source: TerminalReconnectSource) -> Bool {
+                session?.hasAutomaticReconnectTriesLeft(source) ?? true
+            }
+            if let own, hasTriesLeft(own) { return own }
             // A retry that was still connecting when the app came back, failing now: the foreground retry it
             // missed.
             if currentAppLifecyclePhase == .active,
                foregroundReconnectOwed.contains(update.workspaceID),
                reason.allowsForegroundReconnect,
-               !attempted.contains(.foreground) {
+               hasTriesLeft(.foreground) {
                 return .foreground
             }
             return own
