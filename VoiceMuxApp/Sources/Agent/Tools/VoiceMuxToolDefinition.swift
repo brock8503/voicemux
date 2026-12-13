@@ -97,6 +97,17 @@ struct AgentToolArguments: Sendable {
         return AgentToolArguments(values: copy, budget: budget)
     }
 
+    /// A copy whose `pane` is written as the screen lists it: the agent may send `3` or ` %3` for `%3`, which app
+    /// control accepts, but approvals pin and check the pane by that id. Anything else is left as sent.
+    func withCanonicalPane() -> AgentToolArguments {
+        guard case .string(let raw)? = values["pane"] else { return self }
+        let trimmed = raw.trimmingCharacters(in: .whitespaces)
+        let digits = trimmed.hasPrefix("%") ? trimmed.dropFirst() : Substring(trimmed)
+        guard !digits.isEmpty, digits.allSatisfy({ $0.isASCII && $0.isNumber }) else { return self }
+        let canonical = "%" + digits
+        return canonical == raw ? self : setting("pane", to: .string(canonical))
+    }
+
     /// A copy whose `budget` is `budget`.
     func withBudget(_ budget: Duration) -> AgentToolArguments {
         AgentToolArguments(values: values, budget: budget)

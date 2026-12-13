@@ -541,7 +541,7 @@ extension VoiceMuxToolRouter {
     }
 
     private func parsedArguments(_ call: AgentToolCall) throws(Refusal) -> AgentToolArguments {
-        try refusing { try AgentToolArguments(call.arguments) }
+        try refusing { try AgentToolArguments(call.arguments) }.withCanonicalPane()
     }
 
     /// `arguments` pinned to what the user approved: the session must still be on screen for a pinned tool, and
