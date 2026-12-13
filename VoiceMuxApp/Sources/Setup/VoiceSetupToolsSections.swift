@@ -15,7 +15,7 @@ struct VoiceSyncSections: View {
             ConnectionTextInputRow(
                 title: "API Key", placeholder: step.hasSavedKey ? "Saved on this iPhone" : "API key",
                 text: $step.apiKey, focus: focus, field: .apiKey,
-                validationMessage: nil, submitLabel: .done, isSecure: true,
+                validationMessage: nil, textContentType: .oneTimeCode, submitLabel: .done, isSecure: true,
                 note: .init(text: Self.keyNote(hasSavedKey: step.hasSavedKey)),
                 accessibilityIdentifier: "setup.voice.apiKey", onSubmit: {}
             )

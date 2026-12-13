@@ -18,6 +18,8 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
     var textInputAutocapitalization: TextInputAutocapitalization = .never
     var autocorrectionDisabled = true
     var keyboardType: UIKeyboardType = .default
+    /// .oneTimeCode for a key: iOS offers to save any other secure field to Passwords once its row leaves the screen,
+    /// and that prompt covers the form.
     var textContentType: UITextContentType?
     var submitLabel: SubmitLabel = .next
     var isSecure = false

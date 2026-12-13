@@ -238,7 +238,8 @@ private struct VoiceAgentIDSection<Header: View>: View {
             )
             ConnectionTextInputRow(
                 title: "App Secret", placeholder: "App secret, if it has one", text: $step.appSecretText,
-                focus: focus, field: .appSecret, validationMessage: nil, submitLabel: .done, isSecure: true,
+                focus: focus, field: .appSecret, validationMessage: nil, textContentType: .oneTimeCode,
+                submitLabel: .done, isSecure: true,
                 accessibilityIdentifier: "setup.voice.appSecret", onSubmit: {}
             )
         }
