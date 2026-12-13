@@ -181,6 +181,8 @@ struct ServerLibraryRow: View {
     /// Why its sessions couldn't be listed, under the address; nil while it's fine.
     var status: ServerRowStatus?
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
             LibraryHomeRowIcon(systemName: "server.rack")
@@ -198,26 +200,31 @@ struct ServerLibraryRow: View {
                 if let status {
                     ServerStatusBadge(status: status)
                 }
+                // Beside the names at these sizes the count squeezed them into a narrow column: it goes under
+                // them, in words, as a recent session's time does.
+                if dynamicTypeSize.isAccessibilitySize, let sessionCount {
+                    Text(summary(sessionCount))
+                        .font(VoiceMuxFont.footnote)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                }
             }
 
             Spacer(minLength: 0)
 
             // The session count, as Mail counts a mailbox; VoiceOver reads the whole summary.
-            if let sessionCount {
+            if !dynamicTypeSize.isAccessibilitySize, let sessionCount {
                 Text("\(sessionCount)")
                     .font(VoiceMuxFont.callout)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .accessibilityLabel(
-                        serverSummary(
-                            sessionCount: sessionCount,
-                            connectedSessionCount: connectedSessionCount,
-                            latestWorkspace: nil
-                        )
-                    )
+                    .accessibilityLabel(summary(sessionCount))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private func summary(_ sessionCount: Int) -> String {
+        serverSummary(sessionCount: sessionCount, connectedSessionCount: connectedSessionCount, latestWorkspace: nil)
     }
 }
 
