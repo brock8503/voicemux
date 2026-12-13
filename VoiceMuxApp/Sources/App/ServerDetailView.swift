@@ -186,6 +186,8 @@ struct ServerDetailView: View {
                     Text("Edit")
                 }
                 .accessibilityLabel("Edit Server")
+                // Voice Control answers to what the button shows, as well as to its spoken name.
+                .accessibilityInputLabels(["Edit", "Edit Server"])
                 .accessibilityIdentifier("library.server.edit")
             }
             if #available(iOS 26.0, *) {
