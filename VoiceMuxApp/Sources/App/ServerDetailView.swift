@@ -23,6 +23,7 @@ struct ServerDetailView: View {
     let onTrustHostKey: (SSHHostKeyTrustChallenge) -> Void
     let onDeleteWorkspace: (SavedWorkspace.ID) -> Void
 
+    @Environment(\.openURL) private var openURL
     @State private var isReviewingHostKey = false
     @State private var showsAllWorkspaces = false
 
@@ -38,14 +39,22 @@ struct ServerDetailView: View {
                     Task { await onRefreshSessions(server.id) }
                 }
         ]
-        if failure == .unreachable {
+        // A refused Local Network permission looks like nothing answering: for a server on it, the second action
+        // is the way to allow it (a notice has two; Edit stays in the bar).
+        let isLocal = failure == .unreachable && LocalNetworkHost.contains(server.host)
+        if isLocal, let settings = URL(string: UIApplication.openSettingsURLString) {
+            actions.append(.init(title: "Open Settings", identifier: "library.server.check-failed.settings") {
+                openURL(settings)
+            })
+        } else if failure == .unreachable {
             actions.append(.init(title: "Edit Server", identifier: "library.server.check-failed.edit") {
                 onEditServer(server.id)
             })
         }
         return VoiceMuxNotice(
             severity: failure.severity, systemImage: failure.systemImage, title: failure.noticeTitle,
-            line: failure.noticeLine, actions: actions, identifier: "library.server.check-failed"
+            line: isLocal ? "\(failure.noticeLine) \(ErrorCopy.localNetworkHint)" : failure.noticeLine,
+            actions: actions, identifier: "library.server.check-failed"
         )
         .noticeListRow()
     }
