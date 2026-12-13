@@ -68,6 +68,7 @@ struct SetupWizardView: View {
                 }
                 .accessibilityLabel("Close")
                 .accessibilityIdentifier("setup.close")
+                .keyboardShortcut(.cancelAction)
                 .disabled(run.isBusy)
             }
         case .none:

@@ -39,6 +39,7 @@ extension VoiceMuxWorkspaceShell {
                         }
                         .accessibilityLabel("Cancel")
                         .accessibilityIdentifier("connection.cancel")
+                        .keyboardShortcut(.cancelAction)
                         .disabled(model.isSetupActionInProgress)
                         // On the X, so iOS presents the question from the button that closes the sheet, for a
                         // refused pull too.

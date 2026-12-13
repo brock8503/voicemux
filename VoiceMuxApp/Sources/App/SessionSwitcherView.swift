@@ -221,7 +221,7 @@ struct SessionSwitcherView<NewSessionContent: View>: View {
                     Image(systemName: "xmark")
                 }
                 .accessibilityLabel("Close Sessions")
-                .accessibilityIdentifier("terminal.sessions.close")
+                .accessibilityIdentifier("terminal.sessions.close").keyboardShortcut(.cancelAction)
             }
         }
     }

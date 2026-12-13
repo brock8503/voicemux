@@ -509,7 +509,7 @@ struct FeedbackSheet: View {
                 if !isSent {
                     Button("Cancel") { cancel() }
                         .disabled(phase == .sending)
-                        .accessibilityIdentifier("feedback.cancel")
+                        .accessibilityIdentifier("feedback.cancel").keyboardShortcut(.cancelAction)
                 }
             }
             ToolbarItem(placement: .confirmationAction) {
