@@ -140,6 +140,7 @@ struct ConnectionLibraryView: View {
                 }
                 .accessibilityLabel("Add Server")
                 .accessibilityIdentifier("library.add-server")
+                .keyboardShortcut("n", modifiers: .command)
             }
         }
         .navigationDestination(isPresented: presentedServerIsActive) {
