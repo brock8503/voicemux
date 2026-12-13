@@ -483,13 +483,11 @@ struct GhosttyComposeBar: View {
             isShowingKeyboardDismissHint = true
             hasShownKeyboardDismissHint = true
         }
-        // Behind the bar rather than over it: an element over the row's scroll view would answer an accessibility
-        // hit test at the row's items in their place.
-        .background {
-            Color.clear
-                .accessibilityElement()
-                .accessibilityIdentifier(options.identifier(".bounds"))
-        }
+        // For UI tests, behind the bar rather than over it: an element over the row's scroll view would answer an
+        // accessibility hit test at the row's items in their place. Not in Release, where it is an empty stop.
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+        .background { boundsProbe }
+#endif
 #if DEBUG
         .background {
             if GhosttySurfaceScreenPerfProbe.isEnabled {
@@ -2132,3 +2130,15 @@ struct GhosttyComposerAttachmentMenu: View {
             .map { model.items[$0] }
     }
 }
+
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+extension GhosttyComposeBar {
+    /// The bar's frame, for UI tests (`.bounds`), named so VoiceOver and the accessibility audit read it.
+    var boundsProbe: some View {
+        Color.clear
+            .accessibilityElement()
+            .accessibilityLabel("Composer")
+            .accessibilityIdentifier(options.identifier(".bounds"))
+    }
+}
+#endif
