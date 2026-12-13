@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 
 /// Where a composer message went: the terminal's compose bar (named by its session and window when known) or
 /// the agent's drawer.
@@ -61,8 +62,23 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     static let writeOptions: Data.WritingOptions = [.atomic, .completeFileProtection]
 
     @Published private(set) var entries: [ComposerHistoryEntry]
+    /// The earlier history couldn't be read. It is kept, in its file or the aside copy, until a read gets it
+    /// or `clearAll()` deletes it; new messages are kept meanwhile and go after it.
+    @Published private(set) var earlierHistoryUnreadable = false
+    /// The last save failed; the next good one clears it.
+    @Published private(set) var lastSaveFailed = false
 
     private let fileURL: URL
+    /// Where a history file that doesn't decode waits. One copy at most: a later bad file never replaces it.
+    private let asideURL: URL
+    /// The history file is there but couldn't be opened (the device locked, most often): it is left as it is,
+    /// and saves wait until it is read, so they don't write over it.
+    private var fileUnopened = false
+    /// The history file was read, or found not to decode: after that the file on disk is only this launch's
+    /// saves, so a retry never reads it again (it would bring back what a failed save left on disk, such as a
+    /// history the user cleared).
+    private var didReadFile = false
+    private var protectedDataObserver: NSObjectProtocol?
     private let defaults: UserDefaults
     private let now: () -> Date
 
@@ -75,14 +91,30 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 
     init(directory: URL, defaults: UserDefaults = .standard, now: @escaping () -> Date = Date.init) {
         fileURL = directory.appendingPathComponent("history.json")
+        asideURL = directory.appendingPathComponent("history.unread.json")
         self.defaults = defaults
         self.now = now
-        // A send still pending when the app last stopped never finished in that launch.
-        entries = Self.load(from: fileURL).map { entry in
-            var entry = entry
-            if entry.outcome == .pending { entry.outcome = .failed }
-            return entry
+        entries = []
+        readEarlierHistory(isRetry: false)
+        // The file is unreadable while the device is locked, so a launch before the unlock reads it once it opens.
+        protectedDataObserver = NotificationCenter.default.addObserver(
+            forName: UIApplication.protectedDataDidBecomeAvailableNotification, object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.tryAgainIfNeeded() }
         }
+    }
+
+    /// Composer History's Try Again: reads the earlier history again, and saves again.
+    func tryAgain() {
+        readEarlierHistory(isRetry: true)
+        save()
+    }
+
+    /// A quiet retry, for when Composer History opens or the device unlocks.
+    func tryAgainIfNeeded() {
+        guard earlierHistoryUnreadable || lastSaveFailed else { return }
+        readEarlierHistory(isRetry: false)
+        if lastSaveFailed { save() }
     }
 
     /// Whether new messages are kept; on unless turned off in Settings. Turning it off keeps what is there.
@@ -118,8 +150,14 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         save()
     }
 
+    /// Deletes the earlier history that couldn't be read too.
     func clearAll() {
         entries = []
+        // What the file held is discarded too, so a retry after a failed save never reads it back.
+        fileUnopened = false
+        didReadFile = true
+        remove(asideURL)
+        earlierHistoryUnreadable = false
         save()
     }
 
@@ -133,25 +171,114 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     }
 
     private func save() {
+        guard !fileUnopened else { return }
         do {
             try FileManager.default.createDirectory(
                 at: fileURL.deletingLastPathComponent(), withIntermediateDirectories: true
             )
             let data = try JSONEncoder().encode(entries)
             try data.write(to: fileURL, options: Self.writeOptions)
+            if lastSaveFailed { lastSaveFailed = false }
         } catch {
-            // The error only: the history's text never goes to the log.
-            VoiceMuxLog.error(.app, "composerHistory.saveFailed", ["entries": entries.count], error: error)
+            // The error only: the history's text never goes to the log. Once per run of failures.
+            if !lastSaveFailed {
+                VoiceMuxLog.error(.app, "composerHistory.saveFailed", ["entries": entries.count], error: error)
+            }
+            lastSaveFailed = true
         }
     }
 
-    private static func load(from url: URL) -> [ComposerHistoryEntry] {
-        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+    /// Reads the history file, if it isn't read yet, then the aside copy, putting what they hold in front of
+    /// this launch's entries, once each. A file that doesn't decode goes aside; one that doesn't open stays.
+    private func readEarlierHistory(isRetry: Bool) {
+        let wasUnreadable = earlierHistoryUnreadable
+        if !didReadFile {
+            do {
+                let wasUnopened = fileUnopened
+                prepend(try Self.read(fileURL))
+                fileUnopened = false
+                didReadFile = true
+                if wasUnopened { save() }
+            } catch is DecodingError {
+                if !wasUnreadable || isRetry {
+                    VoiceMuxLog.error(.app, "composerHistory.loadFailed", ["cause": "decode"])
+                }
+                fileUnopened = false
+                didReadFile = true
+                setAside()
+            } catch {
+                if !wasUnreadable || isRetry { VoiceMuxLog.error(.app, "composerHistory.loadFailed", error: error) }
+                fileUnopened = true
+            }
+        }
+        var asideUnread = false
+        if FileManager.default.fileExists(atPath: asideURL.path) {
+            do {
+                let earlier = try Self.read(asideURL)
+                prepend(earlier)
+                save()
+                if !lastSaveFailed, !fileUnopened {
+                    remove(asideURL)
+                    VoiceMuxLog.info(.app, "composerHistory.asideMerged", ["entries": earlier.count])
+                } else {
+                    asideUnread = FileManager.default.fileExists(atPath: asideURL.path)
+                }
+            } catch {
+                if isRetry { VoiceMuxLog.error(.app, "composerHistory.asideReadFailed", error: error) }
+                asideUnread = true
+            }
+        }
+        earlierHistoryUnreadable = fileUnopened || asideUnread
+    }
+
+    /// Adds `earlier` in date order, skipping entries already here, within the caps. Ties keep `earlier` first.
+    private func prepend(_ earlier: [ComposerHistoryEntry]) {
+        guard !earlier.isEmpty else { return }
+        let current = Set(entries.map(\.id))
+        let merged = earlier.filter { !current.contains($0.id) } + entries
+        entries = merged.enumerated()
+            .sorted { ($0.element.date, $0.offset) < ($1.element.date, $1.offset) }
+            .map(\.element)
+        trim()
+    }
+
+    /// Moves a history file that doesn't decode aside, so the next save doesn't write over it. An aside copy
+    /// already there is kept and the newer bad file dropped: the aside copy is the history from before the first
+    /// failure, while the newer file holds only what was saved since, and one copy at most keeps a run of bad
+    /// files from piling up.
+    private func setAside() {
+        let files = FileManager.default
         do {
-            return try JSONDecoder().decode([ComposerHistoryEntry].self, from: Data(contentsOf: url))
+            if files.fileExists(atPath: asideURL.path) {
+                try files.removeItem(at: fileURL)
+                VoiceMuxLog.warning(.app, "composerHistory.asideKept")
+            } else {
+                try files.moveItem(at: fileURL, to: asideURL)
+                VoiceMuxLog.info(.app, "composerHistory.setAside")
+            }
         } catch {
-            VoiceMuxLog.error(.app, "composerHistory.loadFailed", error: error)
-            return []
+            VoiceMuxLog.error(.app, "composerHistory.setAsideFailed", error: error)
+        }
+    }
+
+    private func remove(_ url: URL) {
+        guard FileManager.default.fileExists(atPath: url.path) else { return }
+        do {
+            try FileManager.default.removeItem(at: url)
+        } catch {
+            VoiceMuxLog.error(.app, "composerHistory.removeFailed", error: error)
+        }
+    }
+
+    /// The file's entries, none if it isn't there. A send still pending when the app last stopped never
+    /// finished in that launch, so it reads as failed.
+    private static func read(_ url: URL) throws -> [ComposerHistoryEntry] {
+        guard FileManager.default.fileExists(atPath: url.path) else { return [] }
+        let data = try Data(contentsOf: url)
+        return try JSONDecoder().decode([ComposerHistoryEntry].self, from: data).map { entry in
+            var entry = entry
+            if entry.outcome == .pending { entry.outcome = .failed }
+            return entry
         }
     }
 }
