@@ -5,6 +5,7 @@ extension GhosttySurfaceScreen {
     /// A last screen held for the fit fades into the reconnected one as it gives way.
     @ViewBuilder
     func keptScreenLayer(size terminalViewportSize: CGSize, layout: GhosttySurfaceScreenLayout) -> some View {
+        let behindCard = showsLastScreenBehindCard
         ZStack(alignment: .topLeading) {
             if isHoldingInput, let liveTerminal = reconnectCarryover.liveTerminal {
                 GhosttyKeptTerminalView(
@@ -23,19 +24,24 @@ extension GhosttySurfaceScreen {
                 )
                 .accessibilityHidden(true)
                 .transition(.opacity)
-            } else if isHoldingInput, let frozenFrame = reconnectCarryover.frozenFrame {
+            } else if isHoldingInput || behindCard, let frozenFrame = reconnectCarryover.frozenFrame {
                 GhosttyFrozenFrameView(frame: frozenFrame)
                     .allowsHitTesting(false)
                     .accessibilityHidden(true)
                     .transition(.opacity)
             }
         }
+        // Behind a failure's card the last screen is a still, dimmed and only read: taps go to the card.
+        .opacity(behindCard ? Self.lastScreenBehindCardOpacity : 1)
+        .allowsHitTesting(!behindCard)
         .animation(
             reconnectCarryover.fadesOut
                 ? .easeOut(duration: GhosttyReconnectCarryover.fadeDuration) : nil,
             value: isHoldingInput
         )
     }
+
+    static var lastScreenBehindCardOpacity: Double { 0.45 }
 
     @ViewBuilder
     func fittingVeilLayer(_ layout: GhosttySurfaceScreenLayout) -> some View {

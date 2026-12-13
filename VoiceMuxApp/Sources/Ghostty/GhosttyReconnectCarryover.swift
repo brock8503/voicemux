@@ -11,18 +11,21 @@ final class GhosttyKeptTerminal {
     private var onRelease: (() -> Void)?
     private let onAppActiveChange: (Bool) -> Void
     private let readScrollPositions: () -> [AnyHashable: GhosttyKeptScrollAnchor]
+    private let takeStill: (UIView) -> UIView?
 
     init(
         surfaceLookup: GhosttyManagedSurfaceLookup,
         viewport: GhosttyTerminalViewportPresentationProjection,
         onAppActiveChange: @escaping (Bool) -> Void = { _ in },
         scrollPositions: @escaping () -> [AnyHashable: GhosttyKeptScrollAnchor] = { [:] },
+        takeStill: @escaping (UIView) -> UIView? = { $0.snapshotView(afterScreenUpdates: false) },
         onRelease: @escaping () -> Void
     ) {
         self.surfaceLookup = surfaceLookup
         self.viewport = viewport
         self.onAppActiveChange = onAppActiveChange
         self.readScrollPositions = scrollPositions
+        self.takeStill = takeStill
         self.onRelease = onRelease
     }
 
@@ -34,6 +37,16 @@ final class GhosttyKeptTerminal {
     }
 
     var isReleased: Bool { onRelease == nil }
+
+    /// The view the kept terminal shows in, while it has one.
+    weak var shownView: UIView?
+
+    /// A picture of the kept terminal as it shows now, for a last screen that won't move again; nil when it isn't
+    /// on screen.
+    func still() -> UIView? {
+        guard !isReleased, let view = shownView, view.window != nil, !view.bounds.isEmpty else { return nil }
+        return takeStill(view)
+    }
 
     /// Where the user has scrolled each pane now, by the pane's id in its server, so the new terminal can open
     /// at the same place. Empty once released.
@@ -246,6 +259,17 @@ final class GhosttyReconnectCarryover: ObservableObject {
         frozenFrame = nil
         liveTerminal = terminal
         if previous !== terminal { previous?.release() }
+    }
+
+    /// Swaps a kept live terminal for a still of it and releases it, for a last screen that stays behind a card
+    /// waiting for the user: nothing in it moves, so nothing needs to draw it. False when there is no still to keep.
+    func settleToStill() -> Bool {
+        guard let terminal = liveTerminal else { return frozenFrame != nil }
+        guard let still = terminal.still() else { return false }
+        liveTerminal = nil
+        frozenFrame = still
+        terminal.release()
+        return true
     }
 
     /// Drops the last screen, releasing a kept terminal.

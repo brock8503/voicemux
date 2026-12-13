@@ -28,6 +28,14 @@ extension GhosttySurfaceScreen {
         statusOverlayProjection(model.terminalScreenPresentationProjection.statusOverlay) == .reconnecting
     }
 
+    /// A reconnect stopped for the user to act (`TerminalDisconnectReason.keepsLastScreen`) shows its last screen,
+    /// dimmed, behind its card; it holds no input.
+    var showsLastScreenBehindCard: Bool {
+        reconnectCarryover.hasFrozenFrame && GhosttyTerminalPresentationProjector.showsLastScreenBehind(
+            statusOverlayProjection(model.terminalScreenPresentationProjection.statusOverlay)
+        )
+    }
+
     /// Holds keyboard text typed while reconnecting. An armed modifier would make it a control key, so it is
     /// dropped along with the modifier.
     private func holdTerminalText(_ text: String) -> Bool {

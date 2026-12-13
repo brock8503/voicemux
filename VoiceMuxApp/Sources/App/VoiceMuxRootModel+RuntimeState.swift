@@ -93,7 +93,8 @@ extension VoiceMuxRootModel {
 
     /// A session that settles failed, with no retry coming, drops its last screen under the error panel. What
     /// was typed stays, for a manual reconnect to offer. In the background a retry is still to come: returning
-    /// to the foreground tries again, and that retry shows the last screen under its pill.
+    /// to the foreground tries again, and that retry shows the last screen under its pill. A failure waiting for
+    /// the user (`keepsLastScreen`) keeps it behind its card, as a still.
     private func thawLastScreenIfSettledFailure(
         _ update: TerminalRuntimeStateUpdate,
         outcome: ActiveSessionRuntimeTransitionOutcome
@@ -101,12 +102,26 @@ extension VoiceMuxRootModel {
         switch outcome {
         case .applied(.disconnected(let reason)), .automaticReconnectSkipped(_, .disconnected(let reason)):
             let foregroundRetryComing = currentAppLifecyclePhase != .active && reason.allowsForegroundReconnect
-            if !foregroundRetryComing {
+            if reason.keepsLastScreen {
+                keepLastScreenBehindCard(update.workspaceID)
+            } else if !foregroundRetryComing {
                 thawLastScreen(update.workspaceID, reason: "settled_failure")
             }
         default:
             break
         }
+    }
+
+    /// Swaps a kept live terminal behind the card for a still of it, releasing it; with no still to take (the app
+    /// not active, or the terminal off screen) the last screen goes, as for any other failure.
+    private func keepLastScreenBehindCard(_ id: SavedWorkspace.ID) {
+        guard let carryover = reconnectCarryovers[id], carryover.liveTerminal != nil else { return }
+        let active = currentAppLifecyclePhase == .active
+        guard !active || !carryover.settleToStill() else { return }
+        VoiceMuxLog.error(.reconnect, "lastScreen.noStillBehindCard", [
+            "reason": active ? "kept_terminal_not_on_screen" : "app_not_active"
+        ])
+        thawLastScreen(id, reason: "no_still_behind_card")
     }
 
     /// A foreground retry that started, or a session connected in the foreground, owes no retry on the return to

@@ -924,6 +924,13 @@ enum GhosttyTerminalPresentationProjector {
         )
     }
 
+    /// Whether a kept last screen shows, dimmed, behind the screen's status: only a failure that waits for the user
+    /// (`TerminalDisconnectReason.keepsLastScreen`).
+    static func showsLastScreenBehind(_ overlay: GhosttyTerminalStatusOverlayProjection) -> Bool {
+        guard case .failed(_, let reason) = overlay else { return false }
+        return reason?.keepsLastScreen == true
+    }
+
     /// The screen's own status, with a reconnect laid over the states that only say the session is opening.
     static func reconnectingStatusOverlay(
         _ overlay: GhosttyTerminalStatusOverlayProjection,

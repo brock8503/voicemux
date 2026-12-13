@@ -23,6 +23,12 @@ enum GhosttyCarriedLocation {
         return carried
     }
 
+    /// Whether the wait for the terminal's own location is over: it timed out or its pane names can't be read, unless
+    /// the last screen shows behind a failure's card, whose location stays with it.
+    static func isWaitOver(timedOut: Bool, namesUnreadable: Bool, lastScreenBehindCard: Bool) -> Bool {
+        (timedOut || namesUnreadable) && !lastScreenBehindCard
+    }
+
     /// Whether `title` is the terminal's whole location: its window is in and the panes' names have been read.
     static func isKnown(_ title: TerminalLocationTitle, hasPaneNames: Bool) -> Bool {
         title.window != nil && hasPaneNames

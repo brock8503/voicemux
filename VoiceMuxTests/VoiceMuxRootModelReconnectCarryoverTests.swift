@@ -165,7 +165,7 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
         carryover.holdText("abc")
         let instanceID = try XCTUnwrap(session(a.id, in: harness)?.instanceID)
 
-        let reason = TerminalDisconnectReason(kind: .authentication, message: "denied")
+        let reason = TerminalDisconnectReason(kind: .profile, message: "bad profile")
         _ = harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
             workspaceID: a.id, instanceID: instanceID, state: .disconnected(reason), source: .runtime
         ))
@@ -598,7 +598,7 @@ final class VoiceMuxRootModelReconnectCarryoverTests: XCTestCase {
 
         _ = harness.model.handleTerminalRuntimeStateUpdate(TerminalRuntimeStateUpdate(
             workspaceID: a.id, instanceID: instanceID,
-            state: .disconnected(TerminalDisconnectReason(kind: .authentication, message: "denied")),
+            state: .disconnected(TerminalDisconnectReason(kind: .profile, message: "bad profile")),
             source: .runtime
         ))
 

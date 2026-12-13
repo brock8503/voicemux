@@ -76,46 +76,7 @@ struct GhosttyCompositeViewportView: View {
     }
 }
 
-/// The previous terminal kept across a reconnect, at full strength under the reconnecting status. It scrolls
-/// through its history like the live terminal, and a tap brings up the keyboard for the held input; nothing in it
-/// reaches a session: keys, mouse reports and pane selection all go nowhere.
-struct GhosttyKeptTerminalView: View {
-    let terminal: GhosttyKeptTerminal
-    let terminalTheme: TerminalTheme
-    let onTap: (_ shouldShowKeyboard: Bool) -> Void
-    /// The screen's cover and position bar, as for its own viewport (`GhosttyCompositeViewportView.coverHeight`).
-    var coverHeight: CGFloat = 0
-    var positionBarBottom: CGFloat = 0
-    /// The screen's width factor and pan, as for its own viewport, so the kept panes sit where the live ones did.
-    var widthFactor: CGFloat = 1
-    var horizontalPan: GhosttyTerminalHorizontalPan? = nil
-
-    var body: some View {
-        GhosttyCompositeViewportRepresentable(
-            surfaceLookup: terminal.surfaceLookup,
-            projection: terminal.viewport,
-            terminalTheme: terminalTheme,
-            trackpadDriver: GhosttyKeyboardCursorTrackpadDriver(),
-            onSurfaceTap: { _, shouldShowKeyboard in onTap(shouldShowKeyboard) },
-            onPreviewSelection: nil,
-            onWindowSwipe: nil,
-            sendKeyEventToSurface: { _, _ in false },
-            isMouseCaptured: { _ in false },
-            submitMouseButton: nil,
-            submitMousePosition: nil,
-            submitMouseScroll: nil,
-            selectionSource: nil,
-            coverHeight: coverHeight,
-            positionBarBottom: positionBarBottom,
-            widthFactor: widthFactor,
-            horizontalPan: horizontalPan,
-            reclaimsSurfaces: true
-        )
-        .accessibilityIdentifier("terminal.keptTerminal")
-    }
-}
-
-private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
+struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     let surfaceLookup: GhosttyManagedSurfaceLookup
     let projection: GhosttyTerminalViewportPresentationProjection
     let terminalTheme: TerminalTheme
@@ -145,9 +106,12 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     /// Takes back pane views another viewport removes while handing them over, as the kept terminal's panes
     /// leave the screen's own viewport in the same update that shows them here.
     var reclaimsSurfaces = false
+    /// Hears of the view made, as the kept terminal does to take a still of it (`GhosttyKeptTerminal.still()`).
+    var onViewMade: ((UIView) -> Void)?
 
     func makeUIView(context: Context) -> GhosttyCompositeViewportContainerView {
         let view = GhosttyCompositeViewportContainerView()
+        onViewMade?(view)
         view.reclaimsSurfaces = reclaimsSurfaces
         view.backgroundColor = terminalTheme.terminalBackgroundUIColor
         view.updateSeparatorColor(terminalTheme.terminalCompositeSeparatorUIColor)
@@ -195,7 +159,7 @@ private struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     }
 }
 
-private final class GhosttyCompositeViewportContainerView: UIView,
+final class GhosttyCompositeViewportContainerView: UIView,
     UIGestureRecognizerDelegate,
     @preconcurrency UIEditMenuInteractionDelegate
 {
