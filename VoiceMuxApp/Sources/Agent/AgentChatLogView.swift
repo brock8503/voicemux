@@ -2,7 +2,12 @@ import SwiftUI
 
 /// The chat history as Settings shows it: the saved conversations' entries, read from `store` when a page appears.
 @MainActor final class AgentChatLog: ObservableObject {
-    static let shared = AgentChatLog(store: .shared)
+    static let shared: AgentChatLog = {
+        #if DEBUG
+        AgentChatLogUITestFixture.prepare(.shared)
+        #endif
+        return AgentChatLog(store: .shared)
+    }()
 
     let store: AgentChatLogStore
     @Published private(set) var entries: [AgentChatLogEntry] = []
