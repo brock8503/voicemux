@@ -254,6 +254,7 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// never more than one.
     func keep(live terminal: GhosttyKeptTerminal) {
         let previous = liveTerminal
+        if takesStillOnReturn { takesStillOnReturn = false }
         isFitVeiled = false
         fadesOut = false
         frozenFrame = nil
@@ -261,11 +262,19 @@ final class GhosttyReconnectCarryover: ObservableObject {
         if previous !== terminal { previous?.release() }
     }
 
+    /// A failure waiting for the user settled while the app was away, where no still can be taken: the kept
+    /// terminal stays, shown behind the card, until the app is back and it is on screen, and its still is taken then.
+    @Published var takesStillOnReturn = false
+
+    /// Counts the returns that try to take the owed still, so only the latest one's tries count.
+    var stillTries = 0
+
     /// Swaps a kept live terminal for a still of it and releases it, for a last screen that stays behind a card
     /// waiting for the user: nothing in it moves, so nothing needs to draw it. False when there is no still to keep.
     func settleToStill() -> Bool {
         guard let terminal = liveTerminal else { return frozenFrame != nil }
         guard let still = terminal.still() else { return false }
+        if takesStillOnReturn { takesStillOnReturn = false }
         liveTerminal = nil
         frozenFrame = still
         terminal.release()
@@ -274,6 +283,7 @@ final class GhosttyReconnectCarryover: ObservableObject {
 
     /// Drops the last screen, releasing a kept terminal.
     func thaw() {
+        if takesStillOnReturn { takesStillOnReturn = false }
         if isAwaitingAnchor { isAwaitingAnchor = false }
         if isAwaitingFit { isAwaitingFit = false }
         if frozenFrame != nil { frozenFrame = nil }

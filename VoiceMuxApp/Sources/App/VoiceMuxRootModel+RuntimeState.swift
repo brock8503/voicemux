@@ -112,16 +112,48 @@ extension VoiceMuxRootModel {
         }
     }
 
-    /// Swaps a kept live terminal behind the card for a still of it, releasing it; with no still to take (the app
-    /// not active, or the terminal off screen) the last screen goes, as for any other failure.
+    /// Swaps a kept live terminal behind the card for a still of it, releasing it. Away from the screen no still
+    /// can be taken, so the kept terminal stays until the app is back (`takeStillsOwedOnReturn`).
     private func keepLastScreenBehindCard(_ id: SavedWorkspace.ID) {
         guard let carryover = reconnectCarryovers[id], carryover.liveTerminal != nil else { return }
-        let active = currentAppLifecyclePhase == .active
-        guard !active || !carryover.settleToStill() else { return }
-        VoiceMuxLog.error(.reconnect, "lastScreen.noStillBehindCard", [
-            "reason": active ? "kept_terminal_not_on_screen" : "app_not_active"
-        ])
+        guard currentAppLifecyclePhase == .active else {
+            carryover.takesStillOnReturn = true
+            return
+        }
+        settleBehindCard(id, carryover)
+    }
+
+    /// With no still to take (the kept terminal off screen) the last screen goes, as for any other failure.
+    private func settleBehindCard(_ id: SavedWorkspace.ID, _ carryover: GhosttyReconnectCarryover) {
+        guard !carryover.settleToStill() else { return }
+        VoiceMuxLog.error(.reconnect, "lastScreen.noStillBehindCard", ["reason": "kept_terminal_not_on_screen"])
         thawLastScreen(id, reason: "no_still_behind_card")
+    }
+
+    /// Back in the foreground, the stills owed by cards that settled while the app was away are taken once the
+    /// kept terminals are on screen again, tried every tenth of a second for two seconds.
+    private func takeStillsOwedOnReturn() {
+        for (id, carryover) in reconnectCarryovers where carryover.takesStillOnReturn {
+            carryover.stillTries += 1
+            takeOwedStill(id, carryover, tries: carryover.stillTries, triesLeft: 20)
+        }
+    }
+
+    private func takeOwedStill(
+        _ id: SavedWorkspace.ID, _ carryover: GhosttyReconnectCarryover, tries: Int, triesLeft: Int
+    ) {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.1) { [weak self, weak carryover] in
+            // Gone away again, the next return tries anew; a later return's tries replace these.
+            guard let self, let carryover, carryover.takesStillOnReturn, carryover.liveTerminal != nil,
+                  carryover.stillTries == tries, self.reconnectCarryovers[id] === carryover,
+                  self.currentAppLifecyclePhase == .active
+            else { return }
+            if triesLeft > 0, !carryover.settleToStill() {
+                self.takeOwedStill(id, carryover, tries: tries, triesLeft: triesLeft - 1)
+            } else if triesLeft == 0 {
+                self.settleBehindCard(id, carryover)
+            }
+        }
     }
 
     /// A foreground retry that started, or a session connected in the foreground, owes no retry on the return to
@@ -190,6 +222,7 @@ extension VoiceMuxRootModel {
         for carryover in reconnectCarryovers.values {
             carryover.liveTerminal?.setAppActive(phase == .active)
         }
+        if phase == .active { takeStillsOwedOnReturn() }
 
         guard phase == .active,
               connectionSetup == nil,

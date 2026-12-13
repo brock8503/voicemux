@@ -54,25 +54,82 @@ final class LastScreenBehindFailureTests: XCTestCase {
         withExtendedLifetime(harness) {}
     }
 
-    /// With the app not active no still can be taken, so the kept terminal's last screen goes, as for any other
-    /// failure.
-    func testAKeptLiveTerminalWithTheAppInTheBackgroundLeavesNoLastScreenBehindTheCard() async throws {
+    /// With the app in the background no still can be taken, so the kept terminal stays until the app is back,
+    /// and the still is taken then: the card shows the last screen as it does in the foreground.
+    func testAKeptLiveTerminalWithTheAppInTheBackgroundBecomesAStillOnReturn() async throws {
         let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
         window.isHidden = false
         defer { window.isHidden = true }
         let shown = UIView(frame: window.bounds)
         window.addSubview(shown)
         var releases = 0
-        let terminal = GhosttyKeptTerminal(surfaceLookup: .empty, viewport: .empty) { releases += 1 }
+        let terminal = GhosttyKeptTerminal(
+            surfaceLookup: .empty, viewport: .empty, takeStill: { _ in UIView() }, onRelease: { releases += 1 }
+        )
         terminal.shownView = shown
 
         let (harness, carryover) = try await carryoverAfterFailing(
             with: .hostKey, keeping: { $0.keep(live: terminal) }, phase: .background
         )
+        XCTAssertTrue(carryover.liveTerminal === terminal, "the kept terminal went while the app was away")
+        XCTAssertEqual(releases, 0)
 
-        XCTAssertFalse(carryover.hasFrozenFrame)
+        harness.model.handleAppLifecyclePhase(.active)
+        try await waitUntil { carryover.frozenFrame != nil }
+
+        XCTAssertNil(carryover.liveTerminal, "the live terminal stayed up behind the card")
         XCTAssertEqual(releases, 1)
         withExtendedLifetime(harness) {}
+    }
+
+    /// Behind a card the kept terminal is shown only while its still is owed, so on the return it reaches the
+    /// screen a moment after the app is active: the still is taken once it has.
+    func testAnOwedStillIsTakenOnceTheKeptTerminalIsOnScreen() async throws {
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        window.isHidden = false
+        defer { window.isHidden = true }
+        let shown = UIView(frame: window.bounds)
+        var releases = 0
+        let terminal = GhosttyKeptTerminal(
+            surfaceLookup: .empty, viewport: .empty, takeStill: { _ in UIView() }, onRelease: { releases += 1 }
+        )
+        terminal.shownView = shown
+
+        let (harness, carryover) = try await carryoverAfterFailing(
+            with: .hostKey, keeping: { $0.keep(live: terminal) }, phase: .background
+        )
+        XCTAssertTrue(carryover.takesStillOnReturn, "the card shows no kept terminal to take the still from")
+        harness.model.handleAppLifecyclePhase(.active)
+        try await Task.sleep(for: .milliseconds(250))
+        window.addSubview(shown)
+        try await waitUntil { carryover.frozenFrame != nil }
+
+        XCTAssertEqual(releases, 1)
+        XCTAssertFalse(carryover.takesStillOnReturn)
+        withExtendedLifetime(harness) {}
+    }
+
+    /// Back from the background with the kept terminal off screen, no still can be taken: the last screen goes.
+    func testAKeptLiveTerminalOffScreenOnReturnLeavesNoLastScreenBehindTheCard() async throws {
+        var releases = 0
+        let terminal = GhosttyKeptTerminal(surfaceLookup: .empty, viewport: .empty) { releases += 1 }
+        terminal.shownView = UIView(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+
+        let (harness, carryover) = try await carryoverAfterFailing(
+            with: .authentication, keeping: { $0.keep(live: terminal) }, phase: .background
+        )
+        harness.model.handleAppLifecyclePhase(.active)
+        try await waitUntil { releases == 1 }
+
+        XCTAssertFalse(carryover.hasFrozenFrame)
+        withExtendedLifetime(harness) {}
+    }
+
+    private func waitUntil(_ condition: () -> Bool) async throws {
+        for _ in 0..<1000 where !condition() {
+            try await Task.sleep(for: .milliseconds(5))
+        }
+        XCTAssertTrue(condition())
     }
 
     func testAFailureThatWaitsForNoOneStillDropsTheLastScreen() async throws {

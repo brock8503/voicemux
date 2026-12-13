@@ -7,7 +7,9 @@ extension GhosttySurfaceScreen {
     func keptScreenLayer(size terminalViewportSize: CGSize, layout: GhosttySurfaceScreenLayout) -> some View {
         let behindCard = showsLastScreenBehindCard
         ZStack(alignment: .topLeading) {
-            if isHoldingInput, let liveTerminal = reconnectCarryover.liveTerminal {
+            // Behind a card the kept terminal shows only until its owed still is taken from it.
+            if isHoldingInput || (behindCard && reconnectCarryover.takesStillOnReturn),
+               let liveTerminal = reconnectCarryover.liveTerminal {
                 GhosttyKeptTerminalView(
                     terminal: liveTerminal,
                     terminalTheme: presentation.terminalTheme,
