@@ -14,9 +14,9 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: read, evaluatedWith: nil)], timeout: 10), .completed,
                        "the session never read the server's key bindings")
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 3))
         keyboard.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5))
     }
 
     /// The `event` lines of `terminal.log.events`, oldest first.
@@ -42,12 +42,12 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
     private func paneRows(of window: String) -> XCUIElementQuery {
         app.buttons["terminal.navigation"].tap()
         let row = app.buttons["terminal.navigation.window.\(window)"]
-        XCTAssertTrue(row.waitForExistence(timeout: 3), "no \(window) window in the menu")
+        XCTAssertTrue(row.waitToExist(timeout: 3), "no \(window) window in the menu")
         row.tap()
         let rows = app.buttons.matching(NSPredicate(
             format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
         ))
-        XCTAssertTrue(rows.firstMatch.waitForExistence(timeout: 3), "no panes in the menu")
+        XCTAssertTrue(rows.firstMatch.waitToExist(timeout: 3), "no panes in the menu")
         return rows
     }
 
@@ -121,7 +121,7 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
         app.typeKey("a", modifierFlags: .control)
         app.typeText("x")
         let close = app.buttons["tmuxBinding.close.confirm"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 5),
+        XCTAssertTrue(close.waitToExist(timeout: 5),
                       "Ctrl+A x didn't ask before closing the pane: \(receivedInput)")
         save("confirm")
         close.tap()
@@ -137,7 +137,7 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
         app.typeKey("a", modifierFlags: .control)
         app.typeText("d")
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5), "Ctrl+A d didn't go Home: \(receivedInput)")
+        XCTAssertTrue(server.waitToExist(timeout: 5), "Ctrl+A d didn't go Home: \(receivedInput)")
         XCTAssertFalse(app.buttons["terminal.keyboard"].exists, "the terminal is still up")
         save("home")
     }

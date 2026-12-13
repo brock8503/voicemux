@@ -25,9 +25,9 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = "{}"
         for (name, value) in environment { app.launchEnvironment[name] = value }
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitToExist(timeout: 10))
         if waitsForTheKey {
-            XCTAssertTrue(historyKey.waitForExistence(timeout: 15), "the history key never showed")
+            XCTAssertTrue(historyKey.waitToExist(timeout: 15), "the history key never showed")
         }
     }
 
@@ -97,7 +97,7 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         // Read ahead when the key appeared; a first open may still beat it, as a slow server's would.
         for _ in 0..<3 where !newest.exists {
             historyKey.tap()
-            if newest.waitForExistence(timeout: 3) { break }
+            if newest.waitToExist(timeout: 3) { break }
             dismissMenu()
             RunLoop.current.run(until: Date().addingTimeInterval(1))
         }
@@ -129,16 +129,16 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
 
         first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         let tab = app.buttons["terminal.shortcuts.tab.history"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 5), "the palette has no History tab")
+        XCTAssertTrue(tab.waitToExist(timeout: 5), "the palette has no History tab")
         tab.tap()
         let note = app.staticTexts["terminal.shortcuts.history.note"]
-        XCTAssertTrue(note.waitForExistence(timeout: 3), "the tab didn't say it's loading")
+        XCTAssertTrue(note.waitToExist(timeout: 3), "the tab didn't say it's loading")
         XCTAssertEqual(note.label, "Loading history…")
         screenshot("shell-history-palette-loading")
-        XCTAssertTrue(app.buttons["terminal.shortcuts.history.entry.0"].waitForExistence(timeout: 15))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.history.entry.0"].waitToExist(timeout: 15))
         app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
 
-        XCTAssertTrue(historyKey.waitForExistence(timeout: 10), "the key never showed once the history came")
+        XCTAssertTrue(historyKey.waitToExist(timeout: 10), "the key never showed once the history came")
         XCTAssertEqual(historyKey.identifier, "terminal.toolbar-key.0")
         openMenuWithCommands()
         XCTAssertEqual(entry(0).label, "git status --short")
@@ -152,7 +152,7 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         screenshot("shell-history-before-bump")
 
         let added = app.buttons["docker compose up"]
-        XCTAssertTrue(added.waitForExistence(timeout: 25), "the open menu never listed the new command")
+        XCTAssertTrue(added.waitToExist(timeout: 25), "the open menu never listed the new command")
         XCTAssertEqual(historyKey.value as? String, "Open", "the menu closed")
         XCTAssertGreaterThan(added.frame.minY, entry(0).frame.minY, "the new command isn't nearest the key")
         screenshot("shell-history-after-bump")
@@ -182,17 +182,17 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         openSettingsFromTerminal()
         let setUp = app.buttons["settings.shell-history.setup"]
         scrollSettings { setUp.exists && settingsForm.frame.contains(setUp.frame) }
-        XCTAssertTrue(setUp.waitForExistence(timeout: 2), "Settings has no Set Up Instant History")
+        XCTAssertTrue(setUp.waitToExist(timeout: 2), "Settings has no Set Up Instant History")
         setUp.tap()
         let line = app.descendants(matching: .any)["settings.shell-history.setup.zsh.line"]
-        XCTAssertTrue(line.waitForExistence(timeout: 3), "the zsh line isn't shown")
+        XCTAssertTrue(line.waitToExist(timeout: 3), "the zsh line isn't shown")
         XCTAssertTrue(line.label.contains("shell-hook zsh"), line.label)
         XCTAssertTrue(shows("Add to ~/.zshrc").exists, "the zsh line doesn't say where it goes")
         let copy = app.buttons["settings.shell-history.setup.zsh.copy"]
         XCTAssertTrue(copy.exists, "no Copy")
         screenshot("shell-history-set-up")
         copy.tap()
-        XCTAssertTrue(shows("Copied").waitForExistence(timeout: 2), "Copy didn't say it copied")
+        XCTAssertTrue(shows("Copied").waitToExist(timeout: 2), "Copy didn't say it copied")
     }
 
     /// A pane running a program has no history key; the shell pane next to it, with history, has one.
@@ -208,7 +208,7 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
 
         app.buttons["terminal.navigation"].tap()
         let editor = app.buttons["terminal.navigation.window.editor.connect"]
-        XCTAssertTrue(editor.waitForExistence(timeout: 3))
+        XCTAssertTrue(editor.waitToExist(timeout: 3))
         editor.tap()
         let title = app.buttons["terminal.navigation.title"]
         let moved = NSPredicate { _, _ in title.label.hasSuffix("editor") }
@@ -227,7 +227,7 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         openMenuWithCommands()
         entry(1).tap()
 
-        XCTAssertTrue(receivedInput.waitForExistence(timeout: 5), "tmux received nothing")
+        XCTAssertTrue(receivedInput.waitToExist(timeout: 5), "tmux received nothing")
         let typed = expectation(for: NSPredicate(format: "value == %@", "make test"), evaluatedWith: receivedInput)
         XCTAssertEqual(
             XCTWaiter().wait(for: [typed], timeout: 5), .completed,
@@ -240,12 +240,12 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
     func testAPickFromTheComposerRowGoesIntoTheDraft() {
         launch()
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.waitToExist(timeout: 5))
         toggle.tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        XCTAssertTrue(field.waitToExist(timeout: 5), "the composer didn't open")
         let rowKey = app.buttons["terminal.composer.item.0"]
-        XCTAssertTrue(rowKey.waitForExistence(timeout: 5), "the composer row has no history key")
+        XCTAssertTrue(rowKey.waitToExist(timeout: 5), "the composer row has no history key")
         XCTAssertEqual(rowKey.label, "Shell History")
 
         let newest = app.buttons["git status --short"]
@@ -267,16 +267,16 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         // Near its leading edge: its touch area runs on over the history key's, which a press there would open.
         escape.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).press(forDuration: 1.2)
         let tab = app.buttons["terminal.shortcuts.tab.history"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 5), "the palette has no History tab")
+        XCTAssertTrue(tab.waitToExist(timeout: 5), "the palette has no History tab")
         tab.tap()
 
         let newest = app.buttons["terminal.shortcuts.history.entry.0"]
-        XCTAssertTrue(newest.waitForExistence(timeout: 15), "the History tab lists no commands")
+        XCTAssertTrue(newest.waitToExist(timeout: 15), "the History tab lists no commands")
         XCTAssertEqual(newest.label, "git status --short")
         screenshot("shell-history-palette")
         app.buttons["terminal.shortcuts.history.entry.2"].tap()
 
-        XCTAssertTrue(receivedInput.waitForExistence(timeout: 5), "tmux received nothing")
+        XCTAssertTrue(receivedInput.waitToExist(timeout: 5), "tmux received nothing")
         let typed = expectation(for: NSPredicate(format: "value == %@", "ls -la"), evaluatedWith: receivedInput)
         XCTAssertEqual(
             XCTWaiter().wait(for: [typed], timeout: 5), .completed,
@@ -297,10 +297,10 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         // its text found by label, wherever it is exposed.
         let stepper = app.steppers["settings.shellHistoryLimit"]
         scrollSettings { stepper.exists && settingsForm.frame.contains(stepper.frame) }
-        XCTAssertTrue(stepper.waitForExistence(timeout: 2), "Settings has no Shell History stepper")
+        XCTAssertTrue(stepper.waitToExist(timeout: 2), "Settings has no Shell History stepper")
         XCTAssertTrue(shows("Last 50 commands").exists, "the stepper doesn't show the last 50")
         stepper.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(shows("Last 40 commands").waitForExistence(timeout: 3), "the stepper didn't go to 40")
+        XCTAssertTrue(shows("Last 40 commands").waitToExist(timeout: 3), "the stepper didn't go to 40")
         screenshot("shell-history-limit-setting")
         app.buttons["terminal.settings.done"].tap()
 
@@ -316,7 +316,7 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         let deadline = Date().addingTimeInterval(30)
         while Date() < deadline {
             menu.tap()
-            if entry.waitForExistence(timeout: 3) { return }
+            if entry.waitToExist(timeout: 3) { return }
             dismissMenu()
             RunLoop.current.run(until: Date().addingTimeInterval(1))
         }
@@ -342,14 +342,14 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
     /// Settings over the terminal, from the navigation menu's Servers level.
     private func openSettingsFromTerminal() {
         let button = app.buttons["terminal.navigation"]
-        XCTAssertTrue(button.waitForExistence(timeout: 5))
+        XCTAssertTrue(button.waitToExist(timeout: 5))
         button.tap()
         let back = app.buttons["terminal.navigation.back"]
-        while back.waitForExistence(timeout: 1) { back.tap() }
+        while back.waitToExist(timeout: 1) { back.tap() }
         let settings = app.buttons["terminal.navigation.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 2), "no Settings on the servers")
+        XCTAssertTrue(settings.waitToExist(timeout: 2), "no Settings on the servers")
         settings.tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings didn't open")
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 5), "Settings didn't open")
     }
 
     /// A tap high on the screen, outside the open list: it closes the list, or lands on the terminal. A tap that comes

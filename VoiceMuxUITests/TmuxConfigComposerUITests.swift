@@ -35,11 +35,11 @@ final class TmuxConfigComposerUITests: VoiceMuxUITestCase {
         ])
 
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 10))
         composerToggle.tap()
 
         let think = item(0)
-        XCTAssertTrue(think.waitForExistence(timeout: 10), "the composer has no row")
+        XCTAssertTrue(think.waitToExist(timeout: 10), "the composer has no row")
         let labelled = expectation(for: NSPredicate(format: "label == %@", "think"), evaluatedWith: think)
         XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the row has no think alias")
         XCTAssertTrue(item(1).exists, "the row has no Escape")
@@ -47,12 +47,12 @@ final class TmuxConfigComposerUITests: VoiceMuxUITestCase {
 
         think.tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.waitToExist(timeout: 5))
         let filled = expectation(for: NSPredicate(format: "value == %@", "ultrathink "), evaluatedWith: field)
         XCTAssertEqual(XCTWaiter().wait(for: [filled], timeout: 5), .completed, "draft is \(String(describing: field.value))")
 
         item(1).tap()
-        XCTAssertTrue(receivedInput.waitForExistence(timeout: 5), "no received-input probe")
+        XCTAssertTrue(receivedInput.waitToExist(timeout: 5), "no received-input probe")
         let sent = expectation(for: NSPredicate(format: "value == %@", #"\e"#), evaluatedWith: receivedInput)
         XCTAssertEqual(
             XCTWaiter().wait(for: [sent], timeout: 5), .completed,

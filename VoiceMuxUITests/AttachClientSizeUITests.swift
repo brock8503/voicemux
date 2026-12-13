@@ -9,7 +9,7 @@ final class AttachClientSizeUITests: VoiceMuxUITestCase {
     /// `name key=value...` for each event the log events probe keeps, oldest first.
     private func events() -> [(name: String, line: String)] {
         let probe = app.descendants(matching: .any)["terminal.log.events"].firstMatch
-        XCTAssertTrue(probe.waitForExistence(timeout: 5), "no log events probe")
+        XCTAssertTrue(probe.waitToExist(timeout: 5), "no log events probe")
         let text = probe.value as? String ?? ""
         return text.split(separator: "\n").compactMap { line in
             let words = line.split(separator: " ")
@@ -22,7 +22,7 @@ final class AttachClientSizeUITests: VoiceMuxUITestCase {
             #"[{"id":0,"index":0,"name":"window-0","panes":"# + panes + "}]"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = "client_pause"
         launchSeededSimulatorTerminal()
-        XCTAssertTrue(terminal.waitForExistence(timeout: 10))
+        XCTAssertTrue(terminal.waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(4))
         let attach = events().filter {
             ["clientSize.policy", "clientSize.sent", "pane.paused", "redraw.settled"].contains($0.name)

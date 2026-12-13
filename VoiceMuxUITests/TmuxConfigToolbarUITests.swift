@@ -25,7 +25,7 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
     }
 
     private func waitForReceivedInput(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(receivedInput.waitForExistence(timeout: 5), "no received-input probe", file: file, line: line)
+        XCTAssertTrue(receivedInput.waitToExist(timeout: 5), "no received-input probe", file: file, line: line)
         let matches = expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: receivedInput)
         if XCTWaiter().wait(for: [matches], timeout: 5) != .completed {
             XCTFail(
@@ -50,7 +50,7 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
 
         // The tmux list arrives with the session's first read of its options.
         let hi = key(1)
-        XCTAssertTrue(hi.waitForExistence(timeout: 10))
+        XCTAssertTrue(hi.waitToExist(timeout: 10))
         let labelled = expectation(for: NSPredicate(format: "label == %@", "hi"), evaluatedWith: hi)
         XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no hi alias")
         XCTAssertTrue(
@@ -72,13 +72,13 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         ])
 
         let note = key(0)
-        XCTAssertTrue(note.waitForExistence(timeout: 10))
+        XCTAssertTrue(note.waitToExist(timeout: 10))
         let labelled = expectation(for: NSPredicate(format: "label == %@", "note"), evaluatedWith: note)
         XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no note alias")
 
         note.tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        XCTAssertTrue(field.waitToExist(timeout: 5), "the composer didn't open")
         XCTAssertEqual(field.value as? String, "git commit -m ")
     }
 
@@ -103,14 +103,14 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         ])
 
         let control = key(0)
-        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        XCTAssertTrue(control.waitToExist(timeout: 10))
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         let tab = app.buttons["terminal.shortcuts.tab.tmux.c"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 10), "the palette has no tab for tmux's collection")
+        XCTAssertTrue(tab.waitToExist(timeout: 10), "the palette has no tab for tmux's collection")
         tab.tap()
 
         let alias = app.buttons["terminal.shortcuts.alias.x"]
-        XCTAssertTrue(alias.waitForExistence(timeout: 5), "the tmux tab doesn't show its alias")
+        XCTAssertTrue(alias.waitToExist(timeout: 5), "the tmux tab doesn't show its alias")
         XCTAssertEqual(alias.label, "hi")
         saveScreenshot(named: "palette-tmux-collection")
 
@@ -130,20 +130,20 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         ])
 
         let control = key(0)
-        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        XCTAssertTrue(control.waitToExist(timeout: 10))
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         let tab = app.buttons["terminal.shortcuts.tab.tmux.c"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        XCTAssertTrue(tab.waitToExist(timeout: 10))
         tab.tap()
         let alias = app.buttons["terminal.shortcuts.alias.x"]
-        XCTAssertTrue(alias.waitForExistence(timeout: 5))
+        XCTAssertTrue(alias.waitToExist(timeout: 5))
         alias.press(forDuration: 1.2)
         let show = app.buttons["Show What It Sends"]
-        XCTAssertTrue(show.waitForExistence(timeout: 5), "no Show What It Sends in the context menu")
+        XCTAssertTrue(show.waitToExist(timeout: 5), "no Show What It Sends in the context menu")
         show.tap()
 
         let text = app.descendants(matching: .any)["tmuxAlias.text"].firstMatch
-        XCTAssertTrue(text.waitForExistence(timeout: 5), "the alias detail didn't open")
+        XCTAssertTrue(text.waitToExist(timeout: 5), "the alias detail didn't open")
         XCTAssertEqual(text.label, "hi{Enter}")
         saveScreenshot(named: "palette-alias-detail")
         app.buttons["tmuxAlias.done"].tap()
@@ -160,19 +160,19 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         ])
 
         let control = key(0)
-        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        XCTAssertTrue(control.waitToExist(timeout: 10))
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["terminal.shortcuts.tab.tmux.c"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.tab.tmux.c"].waitToExist(timeout: 10))
         app.buttons["terminal.shortcuts.settings"].tap()
 
         let duplicate = app.buttons["terminal.shortcuts.tmux.duplicate.c"]
-        XCTAssertTrue(duplicate.waitForExistence(timeout: 5), "no Duplicate to iPhone on the tmux row")
+        XCTAssertTrue(duplicate.waitToExist(timeout: 5), "no Duplicate to iPhone on the tmux row")
         let titles = app.staticTexts.matching(identifier: "Tmux Picks")
         let before = titles.count
         duplicate.tap()
 
         let note = app.staticTexts["Copied 1 alias to Tmux Picks."]
-        XCTAssertTrue(note.waitForExistence(timeout: 5), "no duplicate note")
+        XCTAssertTrue(note.waitToExist(timeout: 5), "no duplicate note")
         XCTAssertEqual(titles.count, before + 1, "no device copy in Collections")
         XCTAssertFalse(app.buttons["tmuxAliases.alias.x"].exists, "the alias list opened")
         XCTAssertTrue(duplicate.isHittable, "shortcut settings stayed on screen")
@@ -192,42 +192,42 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         ])
 
         let control = key(0)
-        XCTAssertTrue(control.waitForExistence(timeout: 10))
+        XCTAssertTrue(control.waitToExist(timeout: 10))
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         let tab = app.buttons["terminal.shortcuts.tab.tmux.c"]
-        XCTAssertTrue(tab.waitForExistence(timeout: 10), "the palette has no tab for tmux's collection")
+        XCTAssertTrue(tab.waitToExist(timeout: 10), "the palette has no tab for tmux's collection")
         app.buttons["terminal.shortcuts.settings"].tap()
 
         let row = app.descendants(matching: .any)["terminal.shortcuts.tmux.collection.c"].firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitToExist(timeout: 5))
         row.tap()
         let x = app.buttons["tmuxAliases.alias.x"]
-        XCTAssertTrue(x.waitForExistence(timeout: 5), "the row didn't open its aliases")
+        XCTAssertTrue(x.waitToExist(timeout: 5), "the row didn't open its aliases")
         x.swipeLeft()
         let hide = app.buttons["tmuxAliases.alias.x.hide"]
-        XCTAssertTrue(hide.waitForExistence(timeout: 5), "no Hide on the alias")
+        XCTAssertTrue(hide.waitToExist(timeout: 5), "no Hide on the alias")
         XCTAssertEqual(hide.label, "Hide")
         hide.tap()
-        XCTAssertTrue(x.images["Hidden"].waitForExistence(timeout: 5), "the hidden alias isn't marked")
+        XCTAssertTrue(x.images["Hidden"].waitToExist(timeout: 5), "the hidden alias isn't marked")
         XCTAssertTrue(app.buttons["tmuxAliases.alias.y"].exists, "the other alias stays")
         saveScreenshot(named: "tmux-alias-hidden")
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         XCTAssertTrue(
-            app.staticTexts["1 alias, 1 hidden"].waitForExistence(timeout: 5)
+            app.staticTexts["1 alias, 1 hidden"].waitToExist(timeout: 5)
                 || row.label.contains("1 alias, 1 hidden"),
             "the collection row doesn't count the hidden alias"
         )
         closeSettingsAndOpenTab(control: control, tab: tab)
-        XCTAssertTrue(app.buttons["terminal.shortcuts.alias.y"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["terminal.shortcuts.alias.y"].waitToExist(timeout: 5))
         XCTAssertFalse(app.buttons["terminal.shortcuts.alias.x"].exists, "the hidden alias is still in the palette")
 
         app.buttons["terminal.shortcuts.settings"].tap()
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitToExist(timeout: 5))
         row.tap()
-        XCTAssertTrue(x.waitForExistence(timeout: 5))
+        XCTAssertTrue(x.waitToExist(timeout: 5))
         x.swipeLeft()
-        XCTAssertTrue(hide.waitForExistence(timeout: 5))
+        XCTAssertTrue(hide.waitToExist(timeout: 5))
         XCTAssertEqual(hide.label, "Show")
         hide.tap()
         XCTAssertTrue(x.images["Hidden"].waitForNonExistence(timeout: 5), "the shown alias is still marked")
@@ -240,10 +240,10 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
     /// Closes shortcut settings and opens the palette on the tmux collection's tab.
     private func closeSettingsAndOpenTab(control: XCUIElement, tab: XCUIElement) {
         app.buttons["Close Shortcuts"].tap()
-        if !tab.waitForExistence(timeout: 3) {
+        if !tab.waitToExist(timeout: 3) {
             control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         }
-        XCTAssertTrue(tab.waitForExistence(timeout: 10))
+        XCTAssertTrue(tab.waitToExist(timeout: 10))
         tab.tap()
     }
 
@@ -251,7 +251,7 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
     func testRepeatedModifierArmsBothCopies() {
         launchWithTmuxOptions(["@voicemux-toolbar-default": "ctrl esc ctrl=^"])
         let second = key(2)
-        XCTAssertTrue(second.waitForExistence(timeout: 10))
+        XCTAssertTrue(second.waitToExist(timeout: 10))
         let labelled = expectation(for: NSPredicate(format: "label == %@", "Control"), evaluatedWith: second)
         XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed)
 
@@ -274,13 +274,13 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         ])
 
         let git = key(1)
-        XCTAssertTrue(git.waitForExistence(timeout: 10))
+        XCTAssertTrue(git.waitToExist(timeout: 10))
         let labelled = expectation(for: NSPredicate(format: "label == %@", "git"), evaluatedWith: git)
         XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no git menu")
 
         git.tap()
         let diff = app.buttons["diff"]
-        XCTAssertTrue(diff.waitForExistence(timeout: 5), "the menu didn't open")
+        XCTAssertTrue(diff.waitToExist(timeout: 5), "the menu didn't open")
         XCTAssertTrue(app.buttons["status"].exists)
         saveScreenshot(named: "toolbar-menu-open")
 
@@ -299,20 +299,20 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         ])
 
         let git = key(1)
-        XCTAssertTrue(git.waitForExistence(timeout: 10))
+        XCTAssertTrue(git.waitToExist(timeout: 10))
         let labelled = expectation(for: NSPredicate(format: "label == %@", "git"), evaluatedWith: git)
         XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no git menu")
 
         let keyboardToggle = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboardToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboardToggle.waitToExist(timeout: 5))
         let keyboard = app.keyboards.firstMatch
         if !keyboard.exists { keyboardToggle.tap() }
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 8), "the software keyboard didn't come up")
+        XCTAssertTrue(keyboard.waitToExist(timeout: 8), "the software keyboard didn't come up")
         continuePastKeyboardTutorial()
 
         git.tap()
         let diff = app.buttons["diff"]
-        XCTAssertTrue(diff.waitForExistence(timeout: 5), "the menu didn't open")
+        XCTAssertTrue(diff.waitToExist(timeout: 5), "the menu didn't open")
         XCTAssertTrue(keyboard.exists, "opening the menu put the keyboard away")
         let keyboardTop = keyboard.frame.minY
         for entry in [app.buttons["status"], diff] {
@@ -340,14 +340,14 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         ])
 
         let git = key(1)
-        XCTAssertTrue(git.waitForExistence(timeout: 10))
+        XCTAssertTrue(git.waitToExist(timeout: 10))
         let labelled = expectation(for: NSPredicate(format: "label == %@", "git"), evaluatedWith: git)
         XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no git menu")
         XCTAssertEqual(git.value as? String ?? "", "", "the closed menu reads as open")
 
         git.tap()
         let diff = app.buttons["diff"]
-        XCTAssertTrue(diff.waitForExistence(timeout: 5), "the menu didn't open")
+        XCTAssertTrue(diff.waitToExist(timeout: 5), "the menu didn't open")
         waitForMenuValue(of: git, "Open", "the chevron didn't turn up while the menu is open")
         XCTAssertEqual(
             app.buttons["terminal.toolbar-key.1.entry.2"].label, "diff", "the entry isn't found by its identifier"
@@ -359,7 +359,7 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         waitForMenuValue(of: git, "", "the chevron didn't turn back after a pick")
 
         git.tap()
-        XCTAssertTrue(diff.waitForExistence(timeout: 5), "the menu didn't open again")
+        XCTAssertTrue(diff.waitToExist(timeout: 5), "the menu didn't open again")
         waitForMenuValue(of: git, "Open", "the chevron didn't turn up the second time")
         app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
         XCTAssertTrue(diff.waitForNonExistence(timeout: 5), "a tap outside didn't close the menu")

@@ -17,7 +17,7 @@ final class ReconnectLocationTitleUITests: VoiceMuxUITestCase {
         wait(for: [shown], timeout: 10)
 
         let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitForExistence(timeout: 30), "the connection never dropped")
+        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
         // Every label the window segment shows from the drop until well after the reconnect.
         var labels: [String] = []
         let end = Date().addingTimeInterval(30)
