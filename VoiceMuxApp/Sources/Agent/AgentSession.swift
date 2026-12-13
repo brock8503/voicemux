@@ -19,7 +19,7 @@ import Foundation
             guard phase != oldValue else { return }
             updateScreenAwake()
             VoiceMuxLog.info(.agent, "phase", [
-                "phase": "\(phase)", "mode": mode.map { "\($0)" } ?? "none", "conversation": conversation,
+                "phase": phase.logName, "mode": mode.map { "\($0)" } ?? "none", "conversation": conversation
             ])
             switch phase {
             case .ended, .failed:
