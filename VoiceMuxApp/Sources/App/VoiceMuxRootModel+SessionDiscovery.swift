@@ -164,28 +164,38 @@ extension VoiceMuxRootModel {
             for await (backend, result) in group {
                 running -= 1
                 guard isCurrentSessionRefresh(server, refreshID: refreshID) else { continue }
-                if case .failure(let error) = result, Self.isDiscoveryFailure(error) {
-                    VoiceMuxLog.error(.ssh, "discovery.failed", [
-                        "server_id": server.id.uuidString, "backend": backend.rawValue,
-                        "cause": error is RemoteProgramFailure
-                            ? "program"
-                            : "\(ServerCheckFailure(error).markingOffline(isNetworkUsable: networkPathObserver.isUsable))",
-                    ], error: error)
-                }
-                var discovery = sessionDiscovery(for: server.id)
-                discovery[backend] = Self.applying(
-                    result,
-                    to: discovery[backend],
-                    backend: backend,
-                    configuredPath: server.executablePath(for: backend),
-                    isNetworkUsable: networkPathObserver.isUsable
-                )
+                let discovery = discoveryApplying(result, backend: backend, server: server)
                 // With the last result shown the refresh is done: a refresh asked for from it, as the trust its
                 // host-key challenge asks for, runs rather than finding this one still going.
                 if running == 0 { finishSessionRefresh(for: server.id, refreshID: refreshID) }
                 setSessionDiscovery(discovery, for: server.id)
             }
         }
+    }
+
+    /// The server's discovery with one backend's listing, or its failure, applied; a failure to list is logged.
+    private func discoveryApplying(
+        _ result: Result<SessionListing, Error>,
+        backend: SessionBackend,
+        server: SavedServer
+    ) -> ServerSessionDiscovery {
+        if case .failure(let error) = result, Self.isDiscoveryFailure(error) {
+            VoiceMuxLog.error(.ssh, "discovery.failed", [
+                "server_id": server.id.uuidString, "backend": backend.rawValue,
+                "cause": error is RemoteProgramFailure
+                    ? "program"
+                    : "\(ServerCheckFailure(error).markingOffline(isNetworkUsable: networkPathObserver.isUsable))",
+            ], error: error)
+        }
+        var discovery = sessionDiscovery(for: server.id)
+        discovery[backend] = Self.applying(
+            result,
+            to: discovery[backend],
+            backend: backend,
+            configuredPath: server.executablePath(for: backend),
+            isNetworkUsable: networkPathObserver.isUsable
+        )
+        return discovery
     }
 
     /// Discovery is auxiliary: a failure stays in the server's discovery state and never replaces the app
