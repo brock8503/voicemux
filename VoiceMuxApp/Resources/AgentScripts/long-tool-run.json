@@ -1,0 +1,474 @@
+{
+ "steps": [
+  {
+   "on": "start",
+   "emit": [
+    {
+     "type": "phase",
+     "phase": "live"
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "go",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "s1",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 1 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s2",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 2 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s3",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 3 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s4",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 4 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s5",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 5 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s6",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 6 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s7",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 7 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s8",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 8 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s9",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 9 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s10",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 10 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s11",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 11 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s12",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 12 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s13",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 13 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s14",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 14 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s15",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 15 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s16",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 16 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s17",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 17 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s18",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 18 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s19",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 19 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s20",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 20 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s21",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 21 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s22",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 22 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s23",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 23 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s24",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 24 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "toolCall",
+     "id": "s25",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%0",
+      "lines": 10
+     }
+    },
+    {
+     "type": "agent",
+     "text": "Step 25 of 25 read.",
+     "final": true
+    },
+    {
+     "type": "delay",
+     "ms": 150
+    },
+    {
+     "type": "agent",
+     "text": "All 25 steps are done.",
+     "final": true
+    }
+   ]
+  }
+ ]
+}

@@ -120,5 +120,36 @@ struct AgentDrawerOrbRow<Orb: View>: View {
                 .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).midX } action: { orbMidX = $0 }
         }
         .padding(.horizontal, TerminalSelectionSheetLayout.horizontalContentPadding - 8)
+        .background(alignment: .trailing) { controlsFade }
     }
+
+    /// The sheet's material behind the X and the orb, clear at its leading end: the transcript scrolls up under
+    /// the row, and a card's status there read through the controls. Text clear of them still shows beside them.
+    private var controlsFade: some View {
+        Rectangle()
+            .fill(.regularMaterial)
+            .mask(
+                LinearGradient(
+                    stops: [.init(color: .clear, location: 0), .init(color: .black, location: 0.45)],
+                    startPoint: .leading,
+                    endPoint: .trailing
+                )
+                .mask(
+                    LinearGradient(
+                        stops: [.init(color: .black, location: 0.6), .init(color: .clear, location: 1)],
+                        startPoint: .top,
+                        endPoint: .bottom
+                    )
+                )
+            )
+            .frame(width: Self.controlsFadeWidth)
+            .padding(.top, -6)
+            .padding(.bottom, -18)
+            .ignoresSafeArea(.container, edges: .trailing)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+    }
+
+    /// Wide enough for the X, the gap and the orb, with the fade-in ahead of them.
+    static var controlsFadeWidth: CGFloat { 190 }
 }
