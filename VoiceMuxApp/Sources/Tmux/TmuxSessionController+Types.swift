@@ -210,6 +210,8 @@ extension TmuxSessionController {
         var onEnterSent: @Sendable (TmuxPaneID) -> Void = { _ in }
         /// tmux said a session on the server was made or killed, by anyone (`%sessions-changed`).
         var onSessionsChanged: @Sendable () -> Void = {}
+        /// tmux renamed the session this client is attached to, by anyone (`%session-renamed`): its new name.
+        var onSessionRenamed: @Sendable (String) -> Void = { _ in }
     }
 
     /// Pointer values cross actor boundaries only as opaque native identities.

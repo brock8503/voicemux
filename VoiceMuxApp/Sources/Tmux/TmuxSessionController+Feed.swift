@@ -95,7 +95,7 @@ extension TmuxSessionController {
         return pauseScanner.continued
     }
 
-    /// The chunk's kitty uploads, sessions changes and line framing.
+    /// The chunk's kitty uploads, sessions changes, session renames and line framing.
     private func scanSideChannels(in data: Data) {
         let kittyEvents = kittyUploadScanner.scan(data)
         if !kittyEvents.isEmpty {
@@ -104,6 +104,13 @@ extension TmuxSessionController {
         }
         if sessionsChangedScanner.scan(data) > 0 {
             DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
+        }
+        if let name = sessionRenameScanner.scan(data) {
+            // Before the chunk's own lines reach main, so a reconnect that tmux ends the client for straight after
+            // the rename reattaches by the new name.
+            VoiceMuxLog.info(.tmux, "session.renamedByTmux", [:])
+            adoptSessionRename(to: name)
+            DispatchQueue.main.async { self.callbacks.onSessionRenamed(name) }
         }
         lineFraming.scan(data)
         logHydrationReplies(in: data)

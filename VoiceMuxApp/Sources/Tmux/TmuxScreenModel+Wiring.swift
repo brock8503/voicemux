@@ -137,6 +137,7 @@ extension TmuxScreenModel {
         }
         session.onEnterSent = { [weak self] pane in self?.onEnterSent?(pane) }
         session.onSessionsChanged = { [weak self] in self?.onSessionsChanged?() }
+        session.onSessionRenamed = { [weak self] name in self?.onSessionRenamed?(name) }
         session.onSubscriptionChanged = { [weak self] name, value in
             self?.subscriptionRouter.route(name: name, value: value)
         }

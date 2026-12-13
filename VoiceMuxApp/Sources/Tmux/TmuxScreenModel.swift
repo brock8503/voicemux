@@ -73,6 +73,8 @@ final class TmuxScreenModel: ObservableObject {
     var onEnterSent: ((TmuxPaneID) -> Void)?
     /// tmux said a session on the server was made or killed, by anyone.
     var onSessionsChanged: (() -> Void)?
+    /// tmux renamed the session on screen, from another client or this one: its new name.
+    var onSessionRenamed: ((String) -> Void)?
     /// The focused pane's app changed, when tmux reports the panes' apps (a server whose config names a profile):
     /// the shell history asks again whether it runs a shell.
     var onShellHistoryPaneAppChange: ((TmuxPaneID) -> Void)?

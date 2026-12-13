@@ -82,10 +82,29 @@ extension VoiceMuxRootModel {
     }
 
     /// The menu renamed a session in tmux: its saved workspace takes tmux's name for it, so the session reattaches
-    /// by that name, and so does the open session's target. A save that fails leaves the old name, logged.
+    /// by that name, and so does the open session's target. A save that fails leaves the saved name as it was, logged;
+    /// the open session keeps tmux's.
     func recordRenamedSession(_ id: SavedWorkspace.ID, to name: String) async {
-        guard var workspace = library.workspace(id: id), workspace.sessionName != name else { return }
+        guard let workspace = adoptRenamedSessionName(id, to: name) else { return }
+        await saveRenamedWorkspace(workspace)
+    }
+
+    /// tmux renamed an open session, from another client or this one. The open session's target takes the name now,
+    /// before the save, so a reconnect that follows on main at once (tmux ending the client) reattaches by it.
+    func followSessionRename(_ id: SavedWorkspace.ID, to name: String) {
+        guard let workspace = adoptRenamedSessionName(id, to: name) else { return }
+        Task { await saveRenamedWorkspace(workspace) }
+    }
+
+    /// The saved workspace under `name`, given to the open session's target; nil when it has that name already.
+    private func adoptRenamedSessionName(_ id: SavedWorkspace.ID, to name: String) -> SavedWorkspace? {
+        guard var workspace = library.workspace(id: id), workspace.sessionName != name else { return nil }
         workspace.sessionName = name
+        updateActiveSessions { VoiceMuxActiveSessionCollection.refreshWorkspace(workspace, in: &$0) }
+        return workspace
+    }
+
+    private func saveRenamedWorkspace(_ workspace: SavedWorkspace) async {
         do {
             try await dependencies.profileRepository.saveWorkspace(workspace)
             updateLibrary(try await dependencies.profileRepository.loadSnapshot())

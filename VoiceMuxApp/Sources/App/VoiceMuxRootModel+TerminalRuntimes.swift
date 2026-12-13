@@ -223,24 +223,32 @@ extension VoiceMuxRootModel {
             screen.onShownWindowSplit = { [windowSplitMemory] isSplit in
                 windowSplitMemory.remember(isSplit, workspaceID: workspaceID)
             }
-            let serverID = session.target.server.id
-            screen.onTmuxOptions = { [weak self] options in
-                self?.receiveTmuxOptions(options, serverID: serverID)
-            }
-            screen.onSessionsChanged = { [weak self] in self?.tmuxSessionsChanged(serverID: serverID) }
-            // From the start, not once the screen is drawn: a refusal that comes first would be lost.
-            screen.onShellHistoryHookSupport = { [weak self] supported in
-                self?.setShellHistoryHookSupport(supported, serverID: serverID)
-            }
-            // The toolbar draws from the focused pane's app, so the screen redraws when it changes.
-            screen.onFocusedPaneAppChange = { [weak self] in self?.focusedPaneAppRevision &+= 1 }
-            screen.applyPaneAppConfig(tmuxConfigs[serverID])
-            screen.setUsesTmuxConfig((library.server(id: serverID) ?? session.target.server).usesTmuxConfig)
+            wireServerCallbacks(of: screen, for: session)
             runtime = .tmux(screen)
         }
         terminalRuntimes[key] = runtime
         runtime.setSelected(state == .terminal(session.id))
         refreshAgentContext()
+    }
+
+    /// What the screen hears of its tmux server and session that matters beyond it: the server's config and sessions,
+    /// the session's renames, the shell history hook and the focused pane's app.
+    private func wireServerCallbacks(of screen: TmuxScreenModel, for session: ActiveTerminalSession) {
+        let serverID = session.target.server.id
+        let workspaceID = session.id
+        screen.onTmuxOptions = { [weak self] options in
+            self?.receiveTmuxOptions(options, serverID: serverID)
+        }
+        screen.onSessionsChanged = { [weak self] in self?.tmuxSessionsChanged(serverID: serverID) }
+        screen.onSessionRenamed = { [weak self] name in self?.followSessionRename(workspaceID, to: name) }
+        // From the start, not once the screen is drawn: a refusal that comes first would be lost.
+        screen.onShellHistoryHookSupport = { [weak self] supported in
+            self?.setShellHistoryHookSupport(supported, serverID: serverID)
+        }
+        // The toolbar draws from the focused pane's app, so the screen redraws when it changes.
+        screen.onFocusedPaneAppChange = { [weak self] in self?.focusedPaneAppRevision &+= 1 }
+        screen.applyPaneAppConfig(tmuxConfigs[serverID])
+        screen.setUsesTmuxConfig((library.server(id: serverID) ?? session.target.server).usesTmuxConfig)
     }
 
     /// The root shows the selected session, outside Home; another session and Home hide it, and the

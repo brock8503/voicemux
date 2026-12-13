@@ -119,6 +119,8 @@ final class TmuxSessionController: @unchecked Sendable {
     var kittyUploadScanner = TmuxKittyUploadScanner()
     /// Finds tmux saying the server's sessions changed, which GhosttyKit's client leaves alone.
     var sessionsChangedScanner = TmuxSessionsChangedScanner()
+    /// Finds tmux renaming this client's session, which GhosttyKit's client never reports.
+    var sessionRenameScanner = TmuxSessionRenameScanner()
     /// Takes other programs' sequences out of the panes' passthroughs before anything reads the stream.
     var passthroughFilter = TmuxPassthroughFilter()
     /// What the filter took out of each pane since it was last logged, and when that was.

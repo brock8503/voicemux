@@ -109,7 +109,7 @@ extension TmuxSessionController {
     }
 
     /// Republishes the topology under the session's new name, which GhosttyKit doesn't report.
-    private func adoptSessionRename(to name: String) {
+    func adoptSessionRename(to name: String) {
         queue.async { [self] in
             guard let current = topology, current.sessionName != name else { return }
             sessionRename = SessionRename(

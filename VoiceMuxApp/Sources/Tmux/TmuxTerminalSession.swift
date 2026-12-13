@@ -22,6 +22,8 @@ final class TmuxTerminalSession: ObservableObject {
     var onSubscriptionChanged: ((String, String) -> Void)?
     /// tmux said a session on the server was made or killed.
     var onSessionsChanged: (() -> Void)?
+    /// tmux renamed this session, from another client or this one: its new name.
+    var onSessionRenamed: ((String) -> Void)?
     /// Enter went to a pane.
     var onEnterSent: ((TmuxPaneID) -> Void)?
     /// A pane's scroll route changed: it may have gone to or left its alternate screen.
@@ -242,6 +244,9 @@ final class TmuxTerminalSession: ObservableObject {
         }
         callbacks.onSessionsChanged = {
             MainActor.assumeIsolated { relay.target?.onSessionsChanged?() }
+        }
+        callbacks.onSessionRenamed = { name in
+            MainActor.assumeIsolated { relay.target?.onSessionRenamed?(name) }
         }
     }
 
