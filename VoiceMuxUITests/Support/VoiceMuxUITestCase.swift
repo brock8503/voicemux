@@ -169,9 +169,11 @@ class VoiceMuxUITestCase: XCTestCase {
 
     /// Whether a tap on Settings' `row` reaches it: whole on screen, clear of the home indicator. Hittable isn't
     /// enough: a row counts as hittable while its middle is still under the screen's bottom edge, where the tap
-    /// lands and does nothing.
+    /// lands and does nothing. The frame is checked first: asked of a row the form clips, isHittable throws.
     func isTappableInSettings(_ row: XCUIElement) -> Bool {
-        row.exists && row.isHittable && row.frame.maxY <= app.windows.firstMatch.frame.maxY - 34
+        guard row.exists else { return false }
+        let frame = row.frame, window = app.windows.firstMatch.frame
+        return frame.minY >= window.minY && frame.maxY <= window.maxY - 34 && row.isHittable
     }
 
     /// Scrolls Settings' form, down then back up, until `element` is wholly on screen, and says whether it is. Rows
