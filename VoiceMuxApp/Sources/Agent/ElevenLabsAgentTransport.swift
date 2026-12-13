@@ -207,6 +207,13 @@ import Foundation
         }
     }
 
+    /// A failed conversation's error, at error level: by case and code, never the SDK's message, which can quote
+    /// the server's words.
+    static func logFailure(of state: ConversationState) {
+        guard case .error(let error) = state else { return }
+        VoiceMuxLog.error(.agent, "conversation.failed", error: error)
+    }
+
     static func activity(from state: AgentState) -> AgentActivity {
         switch state {
         case .listening: return .listening
@@ -278,7 +285,10 @@ import Foundation
     /// `@Published` emits on the main actor from `willSet`, so each sink uses the value it is given.
     private func observe(_ client: ConversationClient) {
         client.$state.dropFirst().sink { [weak self] state in
-            MainActor.assumeIsolated { self?.yield(.phase(Self.phase(from: state))) }
+            MainActor.assumeIsolated {
+                Self.logFailure(of: state)
+                self?.yield(.phase(Self.phase(from: state)))
+            }
         }.store(in: &subscriptions)
         client.$agentState.sink { [weak self] state in
             MainActor.assumeIsolated {
