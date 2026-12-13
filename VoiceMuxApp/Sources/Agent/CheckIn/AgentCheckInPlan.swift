@@ -104,10 +104,19 @@ struct AgentCheckInPlan {
     // MARK: Standby
 
     /// The call closed for quiet at `now`. A call a check-in opened that went unanswered carries on the backoff it
-    /// came from; any other starts one, at the agent's asked-for wait if it asked.
+    /// came from, unless the agent asked on it for a wait of its own; any other starts one, at the agent's asked-for
+    /// wait if it asked.
     mutating func enterStandby(at now: Date) {
         if let resumed = resumeAfterCheckIn {
             resumeAfterCheckIn = nil
+            if let asked = request {
+                // Its ask, with its reason, but still within the 2 h from the first quiet.
+                request = nil
+                schedule(
+                    after: asked.after, since: resumed.since, number: resumed.number, reason: asked.reason, now: now
+                )
+                return
+            }
             let wait = Self.nextWait(after: resumed.wait)
             schedule(after: wait, since: resumed.since, number: resumed.number, reason: nil, now: now)
             return
