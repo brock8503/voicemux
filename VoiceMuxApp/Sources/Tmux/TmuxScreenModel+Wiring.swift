@@ -138,6 +138,11 @@ extension TmuxScreenModel {
         session.onEnterSent = { [weak self] pane in self?.onEnterSent?(pane) }
         session.onSessionsChanged = { [weak self] in self?.onSessionsChanged?() }
         session.onSessionRenamed = { [weak self] name in self?.onSessionRenamed?(name) }
+        attachedNameObservation = session.$topology
+            .compactMap { $0?.sessionName }
+            .first()
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] name in self?.attached(underName: name) }
         session.onSubscriptionChanged = { [weak self] name, value in
             self?.subscriptionRouter.route(name: name, value: value)
         }
@@ -171,5 +176,13 @@ extension TmuxScreenModel {
             .sink { [weak self] failure in
                 self?.report(.disconnected(failure))
             }
+    }
+
+    /// The session's name as the attach found it. A reattach that found the session by its id, renamed while the
+    /// link was down, attaches under the new name: the owner takes it as it takes a rename tmux reports.
+    func attached(underName name: String) {
+        guard name != target.workspace.sessionName else { return }
+        VoiceMuxLog.info(.tmux, "session.attachedUnderNewName", [:])
+        onSessionRenamed?(name)
     }
 }

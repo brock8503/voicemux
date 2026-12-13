@@ -44,6 +44,32 @@ final class TmuxOutsideRenameLiveUITests: VoiceMuxUITestCase {
         typeIntoTerminal("\(tmux) rename-session -t '=\(session)' '\(renamed)'; \(tmux) detach-client -s '=\(renamed)'")
 
         // tmux ends the app's client; the app reconnects, by name, to the session it had open.
+        try expectTheReconnectFollows(renamed, screenshot: "after-outside-rename-reconnect")
+    }
+
+    /// The rename happens while the link is down: the sshd process that serves the app's control client (its parent,
+    /// as the launch script execs tmux) is stopped, so tmux's word of the rename never leaves the server, and then
+    /// killed, which drops the connection. tmux writes a control client's output itself, so stopping the client would
+    /// not hold it back. The reconnect finds no session by the old name and must find the same session by its id.
+    func testLiveARenameWhileTheLinkIsDownIsFollowedThroughAReconnect() throws {
+        let fields = try XCTUnwrap(harness.fieldsIfEnabled())
+        let (ssh, session) = try startLiveSession(fields: fields)
+        let renamed = "\(session)-moved"
+        try recordSession(renamed)
+        let tmux = ssh.tmuxExecutablePath ?? "tmux"
+        let clients = "\(tmux) list-clients -F '#{client_control_mode} #{client_pid}'"
+        let controlClient = "$(\(clients) | awk '$1 == 1 {print $2}')"
+
+        typeIntoTerminal(
+            "P=$(ps -o ppid= -p \(controlClient) | tr -d ' '); kill -STOP $P; "
+                + "\(tmux) rename-session -t '=\(session)' '\(renamed)'; kill -KILL $P"
+        )
+
+        try expectTheReconnectFollows(renamed, screenshot: "after-rename-while-down-reconnect")
+    }
+
+    /// The app reconnects to the session under `renamed`: the title takes it and the terminal comes back.
+    private func expectTheReconnectFollows(_ renamed: String, screenshot: String) throws {
         let title = app.buttons["terminal.navigation.title.session"]
         let followed = NSPredicate(format: "label == %@", renamed)
         let deadline = Date().addingTimeInterval(45)
@@ -54,7 +80,7 @@ final class TmuxOutsideRenameLiveUITests: VoiceMuxUITestCase {
                app.descendants(matching: .any)["terminal.input.ready"].exists { break }
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
-        attachScreenshot(named: "after-outside-rename-reconnect")
+        attachScreenshot(named: screenshot)
         XCTAssertTrue(title.exists && followed.evaluate(with: title), "the title is \(title.label), not the new name")
         XCTAssertTrue(app.descendants(matching: .any)["terminal.input.ready"].exists, "the terminal did not come back")
     }

@@ -27,6 +27,12 @@ protocol TmuxControlTransportVisibility: Sendable {
     func setServesShownSession(_ shown: Bool) async
 }
 
+/// A transport that can reattach to the session the last client attached to when no session has its name any more:
+/// it was renamed while the link was down (`SSHTmuxControlCommandBuilder`). Told before `start`.
+protocol TmuxControlTransportReattaching: Sendable {
+    func reattach(byIDIfRenamed server: TmuxServerIdentity) async
+}
+
 /// The control-mode command VoiceMux sends to end its own tmux client. tmux then
 /// flushes the client's pending output and closes the channel; transports that
 /// emulate tmux finish their inbound stream when they see it.

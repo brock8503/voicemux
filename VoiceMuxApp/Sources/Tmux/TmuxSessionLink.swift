@@ -46,6 +46,13 @@ actor TmuxSessionLink {
         self.outboundContinuation = continuation
     }
 
+    /// A reattach falls back to the session the last client attached to, by its id, when its name is gone.
+    private func tellTransportTheLastAttachedServer() async {
+        guard let reattaching = transport as? any TmuxControlTransportReattaching,
+              let server = controller.lastAttachedServer() else { return }
+        await reattaching.reattach(byIDIfRenamed: server)
+    }
+
     /// Establish the control channel before creating the native client. This
     /// order prevents its initial refresh/list batch from racing transport
     /// opening; the controller reconciles any newer viewport in its startup. Returns the tmux server attached to, when
@@ -76,6 +83,7 @@ actor TmuxSessionLink {
             }
         }
 
+        await tellTransportTheLastAttachedServer()
         try await transport.start(initialViewport: viewport)
         guard !stopped else { throw LinkError.stopped }
         let serverIdentity = await transport.serverIdentity()

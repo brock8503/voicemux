@@ -64,6 +64,27 @@ extension TmuxSessionController {
         return queue === callerQueue ? step() : queue.sync(execute: step)
     }
 
+    /// The tmux server and session the client before this one attached to, back past reconnects replaced before
+    /// they attached: a reattach finds the session by it when its name is gone. Nil for a first attach. For a session
+    /// the launch script created, it is what tmux named when asked after the attach.
+    func lastAttachedServer() -> TmuxServerIdentity? {
+        var source = kittyDonorLock.withLock { kittyPredecessor }
+        while let predecessor = source {
+            let (attached, server) = predecessor.queue.sync {
+                (predecessor.madeClient, predecessor.attachedServer ?? predecessor.queriedServer)
+            }
+            if attached { return server }
+            source = predecessor.kittyDonorLock.withLock { predecessor.kittyPredecessor }
+        }
+        return nil
+    }
+
+    /// Keeps what tmux named when asked after the attach (`TmuxServerIdentity.queryCommand`), for a successor's
+    /// fallback. The kitty carry still goes by `attachedServer`, what the launch script printed.
+    func learnQueriedServer(_ server: TmuxServerIdentity) {
+        queue.async { [self] in queriedServer = server }
+    }
+
     /// A successor may take this controller's uploads: its client stays past `shutdown` until the successor lets go.
     func claimKittyDonor() {
         kittyDonorLock.withLock { kittyDonorClaims += 1 }

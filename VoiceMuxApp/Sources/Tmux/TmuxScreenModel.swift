@@ -90,6 +90,8 @@ final class TmuxScreenModel: ObservableObject {
     var onShellHistoryHookSupport: ((Bool) -> Void)?
     var shellHistoryTopologyObservation: AnyCancellable?
     var shellHistoryServerObservation: AnyCancellable?
+    /// The name the first topology gives the session (`attached(underName:)`).
+    var attachedNameObservation: AnyCancellable?
     let subscriptionRouter = TmuxSubscriptionRouter()
     var appLifecyclePhase: GhosttyAppLifecyclePhase = .active
     /// Called when the focused pane's app changes, by a focus move or the pane's own command, so the toolbar redraws.

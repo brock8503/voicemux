@@ -270,6 +270,8 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
     private let shownHolder = UUID()
     /// The connection the session runs on, once started, which its being shown marks.
     private var markedRoot: VoiceMuxSSHRoot?
+    /// The server and session the last client attached to, which an attach falls back to when the name is gone.
+    private var renamedFrom: TmuxServerIdentity?
 
     init(
         configuration: SSHTmuxControlConfiguration,
@@ -543,13 +545,20 @@ actor SSHTmuxControlTransport: TmuxControlTransport, TmuxControlTransportLivenes
             trace: startupTrace
         )
     }
+}
+
+extension SSHTmuxControlTransport: TmuxControlTransportReattaching {
+    func reattach(byIDIfRenamed server: TmuxServerIdentity) {
+        renamedFrom = server
+    }
 
     private func tmuxAttachCommand(viewport: TmuxControlViewport) -> String {
         SSHTmuxControlCommandBuilder.controlSessionCommand(
             tmuxExecutable: configuration.tmuxExecutable,
             sessionName: configuration.sessionName,
             opening: configuration.sessionOpening,
-            initialViewport: viewport
+            initialViewport: viewport,
+            renamedFrom: renamedFrom
         )
     }
 }

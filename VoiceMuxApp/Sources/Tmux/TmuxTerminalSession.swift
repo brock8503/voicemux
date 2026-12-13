@@ -294,6 +294,7 @@ final class TmuxTerminalSession: ObservableObject {
             VoiceMuxLog.info(.tmux, "serverIdentity.queried", ["found": server == nil ? 0 : 1])
             guard let self, !self.isShutDown, self.serverIdentity == nil, let server else { return }
             self.serverIdentity = server
+            controller.learnQueriedServer(server)
         }
     }
 

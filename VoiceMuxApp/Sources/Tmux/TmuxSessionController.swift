@@ -78,6 +78,8 @@ final class TmuxSessionController: @unchecked Sendable {
     var madeClient = false
     /// The tmux server and session the transport attached to, which a successor's must match to take the uploads.
     var attachedServer: TmuxServerIdentity?
+    /// The server and session tmux named when asked after the attach, for a session the launch script created.
+    var queriedServer: TmuxServerIdentity?
     /// Frees a kept client the successor never came for (`kittyDonorHoldLimit`).
     var kittyDonorHoldTimer: DispatchSourceTimer?
     let kittyDonorHoldLimit: DispatchTimeInterval
