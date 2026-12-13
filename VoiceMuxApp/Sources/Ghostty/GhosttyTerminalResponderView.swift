@@ -206,6 +206,7 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
     private var activationToken = -1
     private var pendingFirstResponderRequest = false
     private var responderReconciliationScheduled = false
+    let disabledResign = GhosttyTerminalResponderDisabledResign()
     private var sendTextHandler: ((String) -> Bool)?
     private var sendFinishedTextHandler: ((String) -> Bool)?
     private var sendPasteHandler: ((String) -> Bool)?
@@ -882,11 +883,10 @@ final class GhosttyTerminalResponderUIView: UIView, UIKeyInput, UITextInputTrait
 
         guard isInputEnabled else {
             pendingFirstResponderRequest = false
-            guard isFirstResponder else { return }
-            GhosttyRuntimeTrace.diagnostics("responder.reconcile resign disabled token=\(activationToken)")
-            _ = resignFirstResponder()
+            if isFirstResponder { disabledResign.schedule(for: self) }
             return
         }
+        disabledResign.cancel()
 
         guard wantsFirstResponder else {
             pendingFirstResponderRequest = false
