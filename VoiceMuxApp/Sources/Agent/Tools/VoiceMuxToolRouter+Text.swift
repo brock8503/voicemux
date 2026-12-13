@@ -1,7 +1,12 @@
 import Foundation
 
-/// The text a router writes: approval prompts' quoting and escaping, and the unknown-tool message.
+/// The text a router writes: approval prompts' quoting and escaping, and the unknown and unavailable tool messages.
 extension VoiceMuxToolRouter {
+    /// The refusal for a call to `tmux`, which the app never offers: nothing turns full control on, so it names
+    /// the tools that do the same work instead of a setting.
+    static let tmuxUnavailableMessage = "The tmux tool isn’t available in VoiceMux, and no setting turns it on. "
+        + "Use run_command, send_keys or the window and pane tools instead."
+
     /// `window` for an approval prompt: its index, its name escaped and in double quotes, and its id, as
     /// `1 "x (@5)" (@2)`, so a name can't pass for an index or id.
     static func describeQuoted(_ window: AgentWindowSummary) -> String {

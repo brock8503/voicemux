@@ -535,7 +535,7 @@ extension VoiceMuxToolRouter {
         let tools = VoiceMuxToolCatalog.all(fullControl: policy.fullControlEnabled)
         if let tool = tools.first(where: { $0.name == name }) { return tool }
         if name == "tmux" {
-            throw Refusal("The tmux tool is off. The user can turn on full control in VoiceMux settings.")
+            throw Refusal(Self.tmuxUnavailableMessage)
         }
         throw Refusal(Self.unknownToolMessage(name, known: tools.map(\.name)))
     }

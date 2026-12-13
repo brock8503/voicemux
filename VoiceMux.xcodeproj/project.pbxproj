@@ -989,6 +989,7 @@
 		E4BB6A300E23FCABC2FB847D /* ConnectionServerSummaryRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 938916123CAFF7F37552A8E8 /* ConnectionServerSummaryRow.swift */; };
 		E4C51D2208A2434A9B4E44B7 /* VoiceMuxSFTPUploadWindowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5D1FAB37B6D771BE02FAF280 /* VoiceMuxSFTPUploadWindowTests.swift */; };
 		E4E37CE766F5D1863F4AE8D6 /* ElevenLabsWidget in Frameworks */ = {isa = PBXBuildFile; productRef = 9D22E14AE9CEB866E4C7CE7C /* ElevenLabsWidget */; };
+		E4E839C677888902D33AC774 /* VoiceMuxToolRouterTmuxRefusalTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 60DB2E99DF0DBB8B0545050E /* VoiceMuxToolRouterTmuxRefusalTests.swift */; };
 		E4F2C7E0B69848CA1105E55D /* VoiceMuxAppDependencies.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91C97C58DCF0A563A0859E26 /* VoiceMuxAppDependencies.swift */; };
 		E4F3F1568F37B6E1AE0B11A7 /* VoiceMuxSessionLiveForward.swift in Sources */ = {isa = PBXBuildFile; fileRef = B3D1DE55D86C56A199EB3093 /* VoiceMuxSessionLiveForward.swift */; };
 		E521075FC15F86E7F74FA908 /* URLSessionHTTP.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4ABB2C192AE177674BC84BAA /* URLSessionHTTP.swift */; };
@@ -1559,6 +1560,7 @@
 		607E43825B7C9FE07B9765F8 /* VoiceMuxExternalTextInput.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxExternalTextInput.swift; sourceTree = "<group>"; };
 		607F7811C63043381E9480EB /* AttachClientSizeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AttachClientSizeUITests.swift; sourceTree = "<group>"; };
 		608FF58BDD05DB684F880089 /* GhosttyRuntimeTrace.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyRuntimeTrace.swift; sourceTree = "<group>"; };
+		60DB2E99DF0DBB8B0545050E /* VoiceMuxToolRouterTmuxRefusalTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxToolRouterTmuxRefusalTests.swift; sourceTree = "<group>"; };
 		60F9DDF51229851B30F5C5E4 /* Haptic.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = Haptic.swift; sourceTree = "<group>"; };
 		6145879AF67AED3BE6526BCB /* TerminalTheme+PaneFocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TerminalTheme+PaneFocus.swift"; sourceTree = "<group>"; };
 		61557BE94625ECD1BA7DD52C /* TerminalPreviewWebView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPreviewWebView.swift; sourceTree = "<group>"; };
@@ -3027,6 +3029,7 @@
 				200D71E04724C6EF37B9C215 /* VoiceMuxToolCatalogTests.swift */,
 				A9A0164B9C71851C0AFE3C2A /* VoiceMuxToolRouterPaneIDTests.swift */,
 				45012B3E3579B1F70A16E5C6 /* VoiceMuxToolRouterTests.swift */,
+				60DB2E99DF0DBB8B0545050E /* VoiceMuxToolRouterTmuxRefusalTests.swift */,
 				CDB4A94204D4B527B92D56B5 /* VoiceMuxToolSchemaExportTests.swift */,
 				20ABC0FFB6165BC9FFD1368F /* Fakes */,
 				5E765DE46151F9506763166C /* Fixtures */,
@@ -4884,6 +4887,7 @@
 				E27343CE2D8367C60D281D25 /* VoiceMuxToolCatalogTests.swift in Sources */,
 				681D3017EC61593E06C30A87 /* VoiceMuxToolRouterPaneIDTests.swift in Sources */,
 				3B3F55D6648EDE8B4F0FC022 /* VoiceMuxToolRouterTests.swift in Sources */,
+				E4E839C677888902D33AC774 /* VoiceMuxToolRouterTmuxRefusalTests.swift in Sources */,
 				845BEA2C2CD63DAEE9E718DA /* VoiceMuxToolSchemaExportTests.swift in Sources */,
 				E2572713A4DD26DE5ADCF895 /* VoiceSetupCallTests.swift in Sources */,
 				17377005858997962BA0A0F9 /* VoiceSetupClipboardTests.swift in Sources */,

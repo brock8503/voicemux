@@ -310,7 +310,7 @@ final class VoiceMuxToolRouterTests: XCTestCase {
     func testTmuxToolNeedsFullControl() async {
         let (router, control, _) = makeRouter()
         let reply = await router.handle(call("tmux", #"{"args":["ls"]}"#))
-        XCTAssertEqual(reply, failure("The tmux tool is off. The user can turn on full control in VoiceMux settings."))
+        XCTAssertEqual(reply, failure(VoiceMuxToolRouter.tmuxUnavailableMessage))
         XCTAssertTrue(control.calls.isEmpty)
     }
 
