@@ -10,8 +10,18 @@ struct ComposerHistoryView: View {
 
     static let footnote = "Kept on this iPhone only, last 500 messages. Never logged or exported."
 
+    static let unreadableTitle = "Couldn’t read your earlier history"
+    static let unreadableLine = "It’s still on this iPhone; Clear All removes it. New messages save as usual."
+    static let notSavedTitle = "Recent messages weren’t saved"
+    static let notSavedLine = "Your iPhone may be out of space."
+
     var body: some View {
         Form {
+            if store.earlierHistoryUnreadable || store.lastSaveFailed {
+                Section {
+                    storeNotice
+                }
+            }
             Section {
                 Toggle("Save composer history", isOn: Binding(get: { store.isSaving }, set: { store.isSaving = $0 }))
                     .tint(VoiceMuxAccent.fill)
@@ -53,6 +63,24 @@ struct ComposerHistoryView: View {
         .confirmationDialog("Clear all composer history?", isPresented: $isConfirmingClear, titleVisibility: .visible) {
             Button("Clear All", role: .destructive) { store.clearAll() }
         }
+        .onAppear { store.tryAgainIfNeeded() }
+    }
+
+    /// The store's own trouble, at the top: the earlier history it couldn't read, else the save that failed.
+    /// Not the per-entry "Not sent" badge, which is about one message.
+    private var storeNotice: some View {
+        let isUnreadable = store.earlierHistoryUnreadable
+        return VoiceMuxNotice(
+            severity: .warning,
+            systemImage: isUnreadable ? "clock.badge.exclamationmark" : "externaldrive.badge.exclamationmark",
+            title: isUnreadable ? Self.unreadableTitle : Self.notSavedTitle,
+            line: isUnreadable ? Self.unreadableLine : Self.notSavedLine,
+            actions: [.init(title: ErrorCopy.tryAgain, identifier: "composer-history.problem.retry") {
+                store.tryAgain()
+            }],
+            identifier: "composer-history.problem"
+        )
+        .noticeListRow(standsAlone: true)
     }
 
     private func row(_ entry: ComposerHistoryEntry) -> some View {

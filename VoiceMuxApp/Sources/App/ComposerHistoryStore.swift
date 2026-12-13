@@ -54,7 +54,14 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 /// capped at `maxEntries` and `maxBytes` of text by dropping the oldest. Its text is never logged, and it lives
 /// outside the Logs folder, so Export Logs never takes it.
 @MainActor final class ComposerHistoryStore: ObservableObject, ComposerHistoryRecording {
-    static let shared = ComposerHistoryStore(directory: defaultDirectory)
+    static let shared: ComposerHistoryStore = {
+#if DEBUG
+        if ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_COMPOSER_HISTORY"] == "unreadable" {
+            plantUnreadableHistory(in: defaultDirectory)
+        }
+#endif
+        return ComposerHistoryStore(directory: defaultDirectory)
+    }()
     static let maxEntries = 500
     static let maxBytes = 2 * 1024 * 1024
     static let savingKey = "composerHistory.saving"
@@ -81,6 +88,15 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
     private var protectedDataObserver: NSObjectProtocol?
     private let defaults: UserDefaults
     private let now: () -> Date
+
+#if DEBUG
+    /// UI tests: a history file that doesn't decode, and no aside copy from an earlier run.
+    private static func plantUnreadableHistory(in directory: URL) {
+        try? FileManager.default.removeItem(at: directory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        try? Data("not json".utf8).write(to: directory.appendingPathComponent("history.json"))
+    }
+#endif
 
     /// Application Support/ComposerHistory.
     static var defaultDirectory: URL {
