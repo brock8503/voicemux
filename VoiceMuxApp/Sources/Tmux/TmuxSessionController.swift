@@ -117,13 +117,8 @@ final class TmuxSessionController: @unchecked Sendable {
     var switchOutputScanner = TmuxSwitchOutputScanner()
     var pauseScanner = TmuxPauseScanner()
     var kittyUploadScanner = TmuxKittyUploadScanner()
-    /// Finds the windows tmux closes, which GhosttyKit's client keeps until it lists them again.
-    var windowCloseScanner = TmuxWindowCloseScanner()
     /// Finds tmux saying the server's sessions changed, which GhosttyKit's client leaves alone.
     var sessionsChangedScanner = TmuxSessionsChangedScanner()
-    /// Closed windows whose `%window-add`, which has the client list the windows again, waits for a line's start
-    /// outside a reply.
-    var pendingWindowRelists: [TmuxWindowID] = []
     /// Takes other programs' sequences out of the panes' passthroughs before anything reads the stream.
     var passthroughFilter = TmuxPassthroughFilter()
     /// What the filter took out of each pane since it was last logged, and when that was.

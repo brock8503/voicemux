@@ -35,8 +35,8 @@ final class TmuxSessionControllerPumpTests: TmuxControllerTestCase {
         XCTAssertEqual(recorder.events, Self.expectedEveryKind, "\(recorder.events)")
         XCTAssertEqual(recorder.queueEvents, ["kitty uploads 1"])
         let sent = harness.recorder.takeStrings().joined().split(separator: "\n").map { $0.prefix { $0 != " " } }
-        XCTAssertEqual(sent, ["send-keys", "refresh-client", "display-message", "list-windows"], "the kitty reply, the "
-            + "pause's continue and recapture, the closed window's relist")
+        XCTAssertEqual(sent, ["send-keys", "list-windows", "refresh-client", "display-message"], "the kitty reply, the "
+            + "closed window's relist, the pause's continue and recapture")
 
         harness.controller.pump(Data("%continue %1\n".utf8))
         await drain(harness.controller)

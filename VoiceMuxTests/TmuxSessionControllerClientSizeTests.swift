@@ -1306,7 +1306,7 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
 
     /// A close read inside a command's reply, or before its line ends, is listed again only once the stream is
     /// at a line's start outside a reply, where tmux could have written a line.
-    func testAWindowCloseIsListedAgainOnlyBetweenTmuxsLines() async throws {
+    func testAWindowCloseIsListedAgainOnce() async throws {
         let harness = try await readyController(
             listWindowsBody: Self.twoSinglePaneWindows,
             expectedPaneCount: 2
@@ -1316,19 +1316,12 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
         await drain(harness.controller)
         XCTAssertEqual(harness.recorder.takeStrings(), ["kill-window -t @1\n"])
 
-        harness.controller.pump(Data("%window-clo".utf8))
-        await drain(harness.controller)
-        XCTAssertTrue(harness.recorder.takeStrings().isEmpty)
-
         // The kill's reply starts as the close's line ends.
-        harness.controller.pump(Data("se @1\n%begin \(number) \(number) 1\n".utf8))
-        await drain(harness.controller)
-        XCTAssertTrue(harness.recorder.takeStrings().isEmpty, "a line went in inside a reply")
-
+        harness.controller.pump(Data("%window-close @1\n%begin \(number) \(number) 1\n".utf8))
         harness.controller.pump(Data("%end \(number) \(number) 1\n".utf8))
         await drain(harness.controller)
-        let relist = harness.recorder.takeStrings().joined()
-        XCTAssertTrue(relist.hasPrefix("list-windows "), relist)
+        let sent = harness.recorder.takeStrings().joined().split(separator: "\n")
+        XCTAssertEqual(sent.filter { $0.hasPrefix("list-windows ") }.count, 1, "\(sent)")
     }
 
     func testZoomDuringInitialHydrationDoesNotQueueExtraCommands() async throws {

@@ -27,7 +27,6 @@ extension TmuxSessionController {
                 DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
             }
             if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingKittyRestores(to: client) }
-            if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingWindowRelists(to: client) }
             stages.mark(\.restored)
             if state == .attaching {
                 publishState(.syncing)
@@ -96,14 +95,13 @@ extension TmuxSessionController {
         return pauseScanner.continued
     }
 
-    /// The chunk's kitty uploads, closed windows, sessions changes and line framing.
+    /// The chunk's kitty uploads, sessions changes and line framing.
     private func scanSideChannels(in data: Data) {
         let kittyEvents = kittyUploadScanner.scan(data)
         if !kittyEvents.isEmpty {
             keepKittyUploads(kittyEvents)
             callbacks.onKittyUploads(kittyEvents)
         }
-        pendingWindowRelists += windowCloseScanner.scan(data)
         if sessionsChangedScanner.scan(data) > 0 {
             DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
         }
@@ -142,23 +140,6 @@ extension TmuxSessionController {
                 "pane": pane.rawValue, "sequences": entry.cuts.sequences, "bytes": entry.cuts.bytes,
             ])
             passthroughCutsToLog[pane] = (TmuxPassthroughFilter.Cuts(), now)
-        }
-    }
-
-    /// Has the client list the windows again after tmux closed one: GhosttyKit's client leaves `%window-close`
-    /// alone, and lists the windows on `%window-add`. The list drops a closed window and keeps one tmux still links
-    /// here. The line goes in after tmux's own, at a line's start outside a reply; one list covers every close
-    /// waiting for it.
-    private func feedPendingWindowRelists(to client: ghostty_tmux_client_t) -> ghostty_tmux_result_e {
-        preconditionOnWriterQueue()
-        guard let last = pendingWindowRelists.last, lineFraming.acceptsLine else { return GHOSTTY_TMUX_RESULT_OK }
-        for window in pendingWindowRelists {
-            VoiceMuxLog.debug(.tmux, "window.closeRelisted", ["window": window.rawValue])
-        }
-        pendingWindowRelists.removeAll()
-        let line = Data("%window-add @\(last.rawValue)\n".utf8)
-        return line.withUnsafeBytes { bytes in
-            ghostty_tmux_client_feed(client, bytes.bindMemory(to: UInt8.self).baseAddress, bytes.count)
         }
     }
 
