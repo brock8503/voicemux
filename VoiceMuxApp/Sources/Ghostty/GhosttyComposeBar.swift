@@ -1561,7 +1561,7 @@ final class GhosttyComposerUITextView: UITextView {
 
     override func paste(_ sender: Any?) {
         guard allowsUserEdits else { return }
-        if onPasteAttachment?() == true { return }
+        if onPasteAttachment?() == true { return dismissEditMenus() }
         super.paste(sender)
     }
 }
