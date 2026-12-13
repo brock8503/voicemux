@@ -57,6 +57,36 @@ final class SetupServerUITests: VoiceMuxUITestCase {
         XCTAssertTrue(element("library.server.detail").waitForExistence(timeout: 10), "Open didn't open the server")
     }
 
+    /// Return walks the fields as on Add Server and, from the last, connects: a hardware keyboard's Return used
+    /// to stop in Port with Connect still to tap.
+    func testReturnInTheLastFieldConnects() {
+        launchAtTheServerStep()
+        let host = app.textFields["setup.server.host"]
+        XCTAssertTrue(host.waitToExist(timeout: 3))
+        host.tap()
+        host.typeText("127.0.0.1\n")
+        app.typeText("demo\n")
+        app.typeText("\n")
+        XCTAssertTrue(
+            element("setup.server.check.connected").waitToExist(timeout: 10), "Return in Port didn't connect"
+        )
+    }
+
+    /// Return in Port connects only when Connect would: with no user it leaves the step as it was.
+    func testReturnInTheLastFieldWithoutAUserDoesNotConnect() {
+        launchAtTheServerStep()
+        let host = app.textFields["setup.server.host"]
+        XCTAssertTrue(host.waitToExist(timeout: 3))
+        host.tap()
+        host.typeText("127.0.0.1\n")
+        app.typeText("\n")
+        app.typeText("\n")
+        let connected = element("setup.server.check.connected")
+        XCTAssertFalse(connected.waitForExistence(timeout: 3), "it connected with no user")
+        XCTAssertEqual(primary.label, "Connect")
+        XCTAssertFalse(primary.isEnabled, "Connect is enabled with no user")
+    }
+
     func testTmuxMissingSaysSoAndStillContinues() {
         launchAtTheServerStep(["VOICEMUX_UI_TEST_TMUX_MISSING": "1"])
         fillAndConnect()

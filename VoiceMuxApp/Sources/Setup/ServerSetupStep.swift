@@ -434,11 +434,9 @@ struct ServerSetupPage: View {
             submitLabel: field == .port ? .done : .next,
             accessibilityIdentifier: identifier,
             onSubmit: {
-                focused = switch field {
-                case .host: .user
-                case .user: .port
-                case .port: nil
-                }
+                focused = [Field.host: .user, .user: .port][field]
+                // From the last field Return connects, as Add Server's adds (the focused wizard's first page: Next).
+                if field == .port, part == .all, step.canConnect { Task { await step.connect() } }
             }
         )
     }
