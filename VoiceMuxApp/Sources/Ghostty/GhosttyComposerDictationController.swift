@@ -1058,7 +1058,7 @@ extension GhosttyComposerDictationController {
 
     private func handleEndEvent(_ event: Event, sessionID requestedSessionID: UInt64) {
         switch event {
-        case .completed where latestHypothesis.isEmpty:
+        case .completed where latestHypothesis.isEmpty && !Self.sendsWithoutSpeech(draftSnapshot, afterTranscription):
             fail(sessionID: requestedSessionID, message: "No speech detected. Try again.")
         case .completed:
             complete(sessionID: requestedSessionID)
