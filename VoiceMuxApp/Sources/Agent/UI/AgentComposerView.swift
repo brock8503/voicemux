@@ -22,6 +22,7 @@ struct AgentComposerView: View {
     @State private var responderHandoff = GhosttyKeyboardResponderHandoff()
     @State private var isFocused = false
     @State private var activationToken = 0
+    @Environment(\.scenePhase) private var scenePhase
 
     static let placeholder = GhosttyComposeBar.placeholder
 
@@ -109,6 +110,7 @@ struct AgentComposerView: View {
             isFocused = true
             activationToken &+= 1
         }
+        .onChange(of: scenePhase) { _, phase in Self.scenePhaseChanged(to: phase, composer) }
         .onDisappear {
             composer.stopDictationImmediately()
             GhosttyMicrophoneEarly.shared.release("drawerClosed")
@@ -132,6 +134,14 @@ struct AgentComposerView: View {
     /// The conversation stopped while the user may be dictating: dictation stops, and what was heard stays in
     /// the draft, to send once a conversation is live again. A dictation still starting has heard nothing and ends.
     static func conversationStopped(_ composer: GhosttyComposerModel) {
+        Task { await composer.finishDictation() }
+    }
+
+    /// The app went to the background (`phase`): dictation stops, keeping what was heard, as the terminal's does.
+    /// The audio background mode keeps the app running, so it would go on recording, and with no conversation live
+    /// the drawer stays up through it.
+    static func scenePhaseChanged(to phase: ScenePhase, _ composer: GhosttyComposerModel) {
+        guard phase == .background else { return }
         Task { await composer.finishDictation() }
     }
 
