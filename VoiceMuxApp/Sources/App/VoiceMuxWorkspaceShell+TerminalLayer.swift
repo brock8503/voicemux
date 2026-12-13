@@ -136,7 +136,11 @@ extension VoiceMuxWorkspaceShell {
         // behind the drawer; an action out of sight is named in the dock, or in the drawer while it is up, so
         // outside the drawer's sheet.
         // With no agent set up, the drawer offers to set one up.
-        .environment(\.agentSetUp, isAgentSetUp ? nil : AgentSetUpAction { openAgentSettings() })
+        .environment(\.agentSetUp, isAgentSetUp ? nil : AgentSetUpAction(
+            isUnreadable: model.agentConfigurationUnreadable,
+            open: { openAgentSettings() },
+            tryReading: { Task { await model.reloadAgentConfiguration() } }
+        ))
         .modifier(AgentHighlightSource(model: model.agentHighlights) { activity in
             Task { await model.showAgentActivity(activity) }
         })

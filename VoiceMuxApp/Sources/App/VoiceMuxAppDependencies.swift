@@ -962,7 +962,7 @@ struct VoiceMuxAppDependencies: Sendable {
             sshCommandRunner: { _, _, _, _, _ in throw SSHAccessVerificationError.commandFailed(status: 127) },
             tmuxConfigCache: InMemoryTmuxConfigCacheStore(),
             defaultZoomMultipaneWindows: defaultZoomMultipaneWindows,
-            agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore(),
+            agentCredentialStore: scriptedAgent?.store ?? InMemoryAgentCredentialStore.uiTesting(),
             // Without a script the store is empty, so a launch fails before it asks for a transport.
             agentTransportFactory: scriptedAgent?.factory ?? { @MainActor @Sendable _ in
                 ScriptedAgentTransport(script: AgentScript(steps: []))

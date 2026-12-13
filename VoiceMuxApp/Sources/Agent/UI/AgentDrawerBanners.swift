@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Says no agent is set up, with the way to set one up, at the top of the drawer, as a warning Notice.
+/// Says no agent is set up, with the way to set one up, at the top of the drawer, as a warning Notice; or, when
+/// its configuration couldn't be read, says that as an error Notice with Try Again.
 struct AgentSetUpHint: View {
     let action: AgentSetUpAction
     /// A Send was just tried with no agent: the banner shows its text and border in the accent, and says so.
@@ -9,30 +10,55 @@ struct AgentSetUpHint: View {
 
     static let title = "The agent isn’t set up"
     static let line = "Set it up to talk or type to it."
+    static let unreadableTitle = "Couldn’t read the agent’s settings"
+    static let unreadableLine = "They’re still saved on this iPhone. Try again in a moment."
 
     var body: some View {
-        VoiceMuxNotice(
-            severity: .warning,
-            systemImage: "person.wave.2",
-            title: Self.title,
-            line: Self.line,
-            actions: [.init(
-                title: "Agent Settings", identifier: "agent.setup.open",
-                value: isPointedAt ? "Send needs the agent set up" : ""
-            ) { action.open() }],
-            identifier: "agent.setup"
-        )
-        .overlay(
-            RoundedRectangle(cornerRadius: 14, style: .continuous)
-                .strokeBorder(VoiceMuxAccent.fill, lineWidth: 2)
-                .opacity(isPointedAt ? 1 : 0)
-        )
-        .offset(x: isPointedAt && !reduceMotion ? 4 : 0)
-        .animation(
-            reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.18, dampingFraction: 0.25),
-            value: isPointedAt
-        )
-        .padding(.horizontal, 12)
+        notice
+            .overlay(
+                RoundedRectangle(cornerRadius: 14, style: .continuous)
+                    .strokeBorder(VoiceMuxAccent.fill, lineWidth: 2)
+                    .opacity(isPointedAt ? 1 : 0)
+            )
+            .offset(x: isPointedAt && !reduceMotion ? 4 : 0)
+            .animation(
+                reduceMotion ? .easeOut(duration: 0.2) : .spring(response: 0.18, dampingFraction: 0.25),
+                value: isPointedAt
+            )
+            .padding(.horizontal, 12)
+            // The drawer opening is a moment the phone is most likely unlocked.
+            .onAppear { if action.isUnreadable { action.tryReading() } }
+    }
+
+    private var pointedValue: String { isPointedAt ? "Send needs the agent set up" : "" }
+
+    @ViewBuilder private var notice: some View {
+        if action.isUnreadable {
+            VoiceMuxNotice(
+                severity: .error,
+                systemImage: "person.badge.key",
+                title: Self.unreadableTitle,
+                line: Self.unreadableLine,
+                actions: [
+                    .init(title: ErrorCopy.tryAgain, identifier: "agent.setup.retry", value: pointedValue) {
+                        action.tryReading()
+                    },
+                    .init(title: "Agent Settings", identifier: "agent.setup.open") { action.open() }
+                ],
+                identifier: "agent.setup"
+            )
+        } else {
+            VoiceMuxNotice(
+                severity: .warning,
+                systemImage: "person.wave.2",
+                title: Self.title,
+                line: Self.line,
+                actions: [.init(title: "Agent Settings", identifier: "agent.setup.open", value: pointedValue) {
+                    action.open()
+                }],
+                identifier: "agent.setup"
+            )
+        }
     }
 }
 

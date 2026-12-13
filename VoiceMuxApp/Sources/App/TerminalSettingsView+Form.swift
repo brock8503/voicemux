@@ -53,7 +53,9 @@ extension TerminalSettingsView {
             AgentSettingsSection(
                 typesFreely: agentTypesFreelyBinding,
                 leadingRow: AnyView(setupGroupRow(.voice)),
-                storedConfiguration: model.agentConfiguration
+                storedConfiguration: model.agentConfiguration,
+                configurationUnreadable: model.agentConfigurationUnreadable,
+                tryReading: { Task { await model.reloadAgentConfiguration() } }
             )
                 .id(AgentSettingsSection.scrollAnchor)
 

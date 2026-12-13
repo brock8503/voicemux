@@ -137,6 +137,7 @@ extension VoiceMuxRootModel {
                 "footprint_mb": VoiceMuxSystemConditionLog.footprintMegabytes(),
             ])
         }
+        rereadAgentConfigurationIfComingToTheFront(phase)
         currentAppLifecyclePhase = phase
         if phase == .background {
             // The app may not come back: what was logged, and the draft being written, reach the disk now.

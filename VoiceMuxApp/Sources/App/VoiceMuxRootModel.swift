@@ -108,6 +108,13 @@ final class VoiceMuxRootModel {
 
     /// The agent's saved configuration, read at launch and again by `reloadAgentConfiguration()`.
     private(set) var agentConfiguration: AgentConfiguration?
+    /// The last read of the agent's configuration failed (the Keychain, while the phone is locked, most often).
+    /// A configuration read before stays in use.
+    private(set) var agentConfigurationReadFailed = false
+
+    /// No configuration to use, because it couldn't be read: the agent may well be set up. Settings then can't
+    /// save over it, and the drawer says so rather than "not set up".
+    var agentConfigurationUnreadable: Bool { agentConfigurationReadFailed && agentConfiguration == nil }
 
     /// Where the user is, as the agent is told: at a conversation's start and, while one is live, on each change.
     private(set) var agentContext: AgentContextSnapshot = .home
@@ -340,6 +347,11 @@ extension VoiceMuxRootModel {
         let old = agentConfiguration
         agentConfiguration = configuration
         agentConfigurationChanged(from: old)
+    }
+
+    func setAgentConfigurationReadFailed(_ failed: Bool) {
+        guard agentConfigurationReadFailed != failed else { return }
+        agentConfigurationReadFailed = failed
     }
 
     func setAgentContext(_ context: AgentContextSnapshot) {

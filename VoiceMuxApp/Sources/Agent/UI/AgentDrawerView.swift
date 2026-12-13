@@ -203,7 +203,11 @@ struct AgentDrawerView: View {
 
 /// Opens the agent's settings, from the drawer's set-up hint.
 struct AgentSetUpAction {
+    /// The agent may be set up, but its configuration couldn't be read: the drawer says that instead.
+    var isUnreadable = false
     let open: @MainActor () -> Void
+    /// Reads the configuration again; the unreadable Notice's Try Again, and a quiet retry when it shows.
+    var tryReading: @MainActor () -> Void = {}
 }
 
 private struct AgentSetUpKey: EnvironmentKey {

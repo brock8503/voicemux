@@ -214,7 +214,8 @@ struct AgentVoiceView: View {
     @ViewBuilder
     private func captionLines(_ captions: AgentCaptions) -> some View {
         VStack(spacing: 14) {
-            if let line = Self.captionLine(phase: session.phase, captions: captions) {
+            if let line = AgentVoiceSetUpButtons.caption(setUp, session.phase)
+                ?? Self.captionLine(phase: session.phase, captions: captions) {
                 Text(line)
                     .font(VoiceMuxFont.font(.title2))
                     .foregroundStyle(.primary)
@@ -224,13 +225,7 @@ struct AgentVoiceView: View {
                     .accessibilityIdentifier("agent.voice.caption")
             }
             // With no agent set up the caption says so; the way to set one up goes under it, as in the drawer.
-            if let setUp {
-                Button("Agent Settings") { setUp.open() }
-                    .font(VoiceMuxFont.font(.callout, weight: .semibold))
-                    .tint(VoiceMuxAccent.fill)
-                    .frame(minHeight: 44)
-                    .accessibilityIdentifier("agent.voice.setup.open")
-            }
+            if let setUp { AgentVoiceSetUpButtons(setUp: setUp) }
             if let heard = captions.heardLine {
                 Text("You: \u{201C}\(heard)\u{201D}")
                     .font(VoiceMuxFont.terminalInput)

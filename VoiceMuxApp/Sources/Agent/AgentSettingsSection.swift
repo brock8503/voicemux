@@ -34,6 +34,11 @@ struct AgentSettingsSection: View {
     /// The saved configuration. The fields follow it when it changes, as when the Voice setup wizard saves an
     /// Agent ID while Settings sits under it; a Save from fields loaded before would otherwise put the old one back.
     var storedConfiguration: AgentConfiguration?
+    /// The saved configuration couldn't be read: the section says so at its top and Save waits for a read, so
+    /// fields that never loaded can't be saved over it.
+    var configurationUnreadable = false
+    /// Reads the configuration again: the Notice's Try Again, and a quiet retry when the section shows.
+    var tryReading: (@MainActor () -> Void)?
 
     static let typeFreelyTitle = "Let the agent type freely"
     static let typeFreelyHelp =
@@ -64,6 +69,21 @@ struct AgentSettingsSection: View {
     var body: some View {
         if let actions {
             Section {
+                if configurationUnreadable {
+                    VoiceMuxNotice(
+                        severity: .error,
+                        systemImage: "person.badge.key",
+                        title: AgentSetUpHint.unreadableTitle,
+                        line: AgentSetUpHint.unreadableLine,
+                        actions: tryReading.map { retry in
+                            [.init(title: ErrorCopy.tryAgain, identifier: "agent.settings.unreadable.retry") {
+                                retry()
+                            }]
+                        } ?? [],
+                        identifier: "agent.settings.unreadable"
+                    )
+                    .noticeListRow()
+                }
                 if let leadingRow { leadingRow }
                 captionedField("Agent ID", placeholder: "Agent ID", field: .agentID)
 
@@ -95,7 +115,7 @@ struct AgentSettingsSection: View {
                 VoiceMuxPrimaryRowButton(title: "Save", identifier: "agent.settings.save") {
                     save(using: actions, secret: appSecret.isEmpty ? .keep : .set(appSecret))
                 }
-                .disabled(endpointIsInvalid)
+                .disabled(endpointIsInvalid || configurationUnreadable)
 
                 if let saveError {
                     Text(saveError)
@@ -133,6 +153,7 @@ struct AgentSettingsSection: View {
                 }
             }
             .homeListRowSurface()
+            .onAppear { if configurationUnreadable { tryReading?() } }
             .task {
                 guard !hasLoaded else { return }
                 hasLoaded = true

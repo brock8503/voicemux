@@ -137,13 +137,21 @@ actor KeychainAgentCredentialStore: AgentCredentialStore {
 actor InMemoryAgentCredentialStore: AgentCredentialStore {
     private var configuration: AgentConfiguration?
     private var secret: String?
+    /// Reads of the configuration fail, as a Keychain read does while the phone is locked.
+    private var failsLoads: Bool
 
-    init(configuration: AgentConfiguration? = nil, appSecret: String? = nil) {
+    init(configuration: AgentConfiguration? = nil, appSecret: String? = nil, failsLoads: Bool = false) {
         self.configuration = configuration
         self.secret = appSecret.flatMap { $0.isEmpty ? nil : $0 }
+        self.failsLoads = failsLoads
     }
 
-    func loadConfiguration() async throws -> AgentConfiguration? { configuration }
+    func setFailsLoads(_ fails: Bool) { failsLoads = fails }
+
+    func loadConfiguration() async throws -> AgentConfiguration? {
+        if failsLoads { throw KeychainAgentCredentialStoreError.loadFailed(errSecInteractionNotAllowed) }
+        return configuration
+    }
 
     func save(_ configuration: AgentConfiguration, appSecret: String?) async throws {
         self.configuration = configuration
@@ -152,3 +160,14 @@ actor InMemoryAgentCredentialStore: AgentCredentialStore {
 
     func appSecret() async throws -> String? { secret }
 }
+
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+extension InMemoryAgentCredentialStore {
+    /// UI tests' store with no agent; `VOICEMUX_UI_TEST_AGENT_CONFIG=unreadable` makes its reads fail.
+    static func uiTesting() -> InMemoryAgentCredentialStore {
+        InMemoryAgentCredentialStore(
+            failsLoads: VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_AGENT_CONFIG"] == "unreadable"
+        )
+    }
+}
+#endif

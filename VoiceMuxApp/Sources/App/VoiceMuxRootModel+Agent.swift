@@ -66,14 +66,33 @@ extension VoiceMuxRootModel {
         return live
     }
 
-    /// Reads the agent's configuration again, after Settings saved it.
+    /// Reads the agent's configuration again, after Settings saved it, and on the drawer's Try Again. A failed
+    /// read keeps a configuration read before, and is logged once until a read works again.
     func reloadAgentConfiguration() async {
         do {
-            setAgentConfiguration(try await dependencies.agentCredentialStore.loadConfiguration())
+            let configuration = try await dependencies.agentCredentialStore.loadConfiguration()
+            setAgentConfiguration(configuration)
+            if agentConfigurationReadFailed {
+                VoiceMuxLog.info(.agent, "configuration.loadRecovered")
+                setAgentConfigurationReadFailed(false)
+            }
         } catch {
-            VoiceMuxLog.error(.agent, "configuration.loadFailed", error: error)
-            setAgentConfiguration(nil)
+            if !agentConfigurationReadFailed { VoiceMuxLog.error(.agent, "configuration.loadFailed", error: error) }
+            setAgentConfigurationReadFailed(true)
         }
+    }
+
+    /// Called before `currentAppLifecyclePhase` takes `phase`.
+    func rereadAgentConfigurationIfComingToTheFront(_ phase: GhosttyAppLifecyclePhase) {
+        guard phase == .active, currentAppLifecyclePhase != .active, agentConfigurationUnreadable else { return }
+        Task { await reloadAgentConfigurationIfUnreadable() }
+    }
+
+    /// A quiet second try while the configuration is unreadable: on coming to the front, and when the drawer or
+    /// Agent Settings opens, when the phone is most likely unlocked.
+    func reloadAgentConfigurationIfUnreadable() async {
+        guard agentConfigurationUnreadable else { return }
+        await reloadAgentConfiguration()
     }
 
     /// Saves the agent's settings from Settings, then reads them back so the next conversation uses them.
