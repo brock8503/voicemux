@@ -33,11 +33,11 @@ final class AgentLiveTranscriptUITests: AgentUITestCase {
         launchWithAgentScript("live-transcript")
         startVoiceFromDock()
         let voice = app.otherElements["agent.voice"]
-        XCTAssertTrue(voice.waitForExistence(timeout: 4))
+        XCTAssertTrue(voice.waitToExist(timeout: 4))
         let top = voice.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 6))
         top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.6)))
         let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
-        XCTAssertTrue(drawer.waitForExistence(timeout: 4), "swiping voice down showed no drawer")
+        XCTAssertTrue(drawer.waitToExist(timeout: 4), "swiping voice down showed no drawer")
 
         let user = bubbles("user-line").firstMatch
         let heard = user.waitForLabel(containing: "restart the server and check it", timeout: 12)

@@ -12,9 +12,9 @@ final class AgentVoiceWindowOutlineUITests: AgentUITestCase {
         launchWithAgentScript("close-other-window-approval", recordControl: true, tmuxWindows: Self.windows)
         startAgentDocked()
         let highlights = outlines(identifier: "agent.highlight")
-        XCTAssertTrue(highlights.firstMatch.waitForExistence(timeout: 8), "the windows button isn't outlined")
+        XCTAssertTrue(highlights.firstMatch.waitToExist(timeout: 8), "the windows button isn't outlined")
         startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 5))
 
         expectOneOutline(highlights, on: "agent.voice.navigation", label: "needs approval")
     }
@@ -25,13 +25,13 @@ final class AgentVoiceWindowOutlineUITests: AgentUITestCase {
         launchWithAgentScript("close-other-window-approval", recordControl: true, tmuxWindows: Self.windows)
         openAgentDrawer()
         let highlights = outlines(identifier: "agent.highlight")
-        XCTAssertTrue(highlights.firstMatch.waitForExistence(timeout: 8), "the windows button isn't outlined")
+        XCTAssertTrue(highlights.firstMatch.waitToExist(timeout: 8), "the windows button isn't outlined")
         expectOneOutline(highlights, on: "terminal.navigation", label: "needs approval")
 
         let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
         drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0)).withOffset(CGVector(dx: 0, dy: 6))
             .press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.05)))
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 4), "the swipe didn't reach voice")
+        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 4), "the swipe didn't reach voice")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
 
         expectOneOutline(highlights, on: "agent.voice.navigation", label: "needs approval")
@@ -48,9 +48,9 @@ final class AgentVoiceWindowOutlineUITests: AgentUITestCase {
         // makes another window, whose tab the voice screen outlines.
         let tabs = app.descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH 'agent.highlight.window.'"))
-        XCTAssertTrue(tabs.firstMatch.waitForExistence(timeout: 5), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(tabs.firstMatch.waitToExist(timeout: 5), "calls: \(recordedControlCalls())")
         startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 5))
 
         expectOneOutline(tabs, on: "agent.voice.navigation", label: nil)
     }
@@ -65,7 +65,7 @@ final class AgentVoiceWindowOutlineUITests: AgentUITestCase {
         file: StaticString = #filePath, line: UInt = #line
     ) {
         let target = app.buttons[button]
-        XCTAssertTrue(target.waitForExistence(timeout: 3), "\(button) isn't on screen", file: file, line: line)
+        XCTAssertTrue(target.waitToExist(timeout: 3), "\(button) isn't on screen", file: file, line: line)
         // The other row's outline goes as its row fades.
         let one = NSPredicate { _, _ in outlines.count == 1 }
         XCTAssertEqual(

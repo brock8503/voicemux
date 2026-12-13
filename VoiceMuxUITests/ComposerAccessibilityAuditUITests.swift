@@ -7,10 +7,10 @@ final class ComposerAccessibilityAuditUITests: VoiceMuxUITestCase {
     func testTheComposerProbeHasADescription() throws {
         launchSeededSimulatorTerminal(attachesTmux: false)
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(toggle.waitToExist(timeout: 5))
         toggle.tap()
         let bounds = app.otherElements["terminal.composer.bounds"]
-        XCTAssertTrue(bounds.waitForExistence(timeout: 3), "the composer didn't open")
+        XCTAssertTrue(bounds.waitToExist(timeout: 3), "the composer didn't open")
         XCTAssertEqual(bounds.label, "Composer")
 
         var flagged: [String] = []

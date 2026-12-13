@@ -9,14 +9,14 @@ final class ComposerEmptyEnterUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
 
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(toggle.waitToExist(timeout: 10))
         toggle.tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        XCTAssertTrue(field.waitToExist(timeout: 5), "the composer didn't open")
         XCTAssertEqual(field.value as? String ?? "", "", "the draft isn't empty")
 
         let send = app.buttons["terminal.composer.send"]
-        XCTAssertTrue(send.waitForExistence(timeout: 5))
+        XCTAssertTrue(send.waitToExist(timeout: 5))
         XCTAssertTrue(send.isEnabled, "Send is off with nothing written")
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "composer-empty-send"
@@ -25,7 +25,7 @@ final class ComposerEmptyEnterUITests: VoiceMuxUITestCase {
         send.tap()
 
         let received = app.descendants(matching: .any)["simulated-tmux.received-input"].firstMatch
-        XCTAssertTrue(received.waitForExistence(timeout: 5), "tmux received nothing")
+        XCTAssertTrue(received.waitToExist(timeout: 5), "tmux received nothing")
         let enter = expectation(for: NSPredicate(format: "value == %@", #"\r"#), evaluatedWith: received)
         XCTAssertEqual(XCTWaiter().wait(for: [enter], timeout: 5), .completed,
                        "tmux received \(String(describing: received.value)), not one Enter")

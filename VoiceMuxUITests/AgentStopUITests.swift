@@ -5,10 +5,10 @@ final class AgentStopUITests: AgentUITestCase {
     func testTheDocksXEndsTheConversation() {
         launchWithAgentScript("voice-captions", recordControl: true)
         let stop = app.buttons["agent.dock.stop"]
-        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["agent.dock"].waitToExist(timeout: 5))
         XCTAssertFalse(stop.exists, "the X shows before any conversation")
         startAgentDocked()
-        XCTAssertTrue(stop.waitForExistence(timeout: 3), "no X beside the dock's orb")
+        XCTAssertTrue(stop.waitToExist(timeout: 3), "no X beside the dock's orb")
         XCTAssertEqual(stop.label, "End conversation")
 
         stop.tap()
@@ -23,7 +23,7 @@ final class AgentStopUITests: AgentUITestCase {
         startAgentDocked()
         app.buttons["agent.dock"].tap()
         let stop = app.buttons["agent.drawer.stop"]
-        XCTAssertTrue(stop.waitForExistence(timeout: 4), "no X beside the drawer's orb")
+        XCTAssertTrue(stop.waitToExist(timeout: 4), "no X beside the drawer's orb")
 
         stop.tap()
 

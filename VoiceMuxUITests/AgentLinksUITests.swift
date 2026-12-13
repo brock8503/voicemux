@@ -14,10 +14,10 @@ final class AgentLinksUITests: AgentUITestCase {
         )
         startAgentDocked()
         let drawerStop = app.buttons["agent.drawer.stop"]
-        XCTAssertTrue(drawerStop.waitForExistence(timeout: 8), "the agent didn't open the half drawer")
+        XCTAssertTrue(drawerStop.waitToExist(timeout: 8), "the agent didn't open the half drawer")
 
         let title = app.descendants(matching: .any)["terminal.preview.title"].firstMatch
-        XCTAssertTrue(title.waitForExistence(timeout: 12), "open_link opened no preview")
+        XCTAssertTrue(title.waitToExist(timeout: 12), "open_link opened no preview")
         XCTAssertTrue(title.label.contains("plan.md"), "preview title: \(title.label)")
         XCTAssertTrue(drawerStop.waitForNonExistence(timeout: 5), "the agent stayed in the half drawer")
     }

@@ -14,7 +14,7 @@ final class AgentScrollUITests: AgentUITestCase {
         let toBottom = app.buttons["terminal.scrollToBottom"]
         let position = app.descendants(matching: .any)["terminal.scroll.position"].firstMatch
 
-        XCTAssertTrue(toBottom.waitForExistence(timeout: 10), "the agent's scroll up didn't move the view")
+        XCTAssertTrue(toBottom.waitToExist(timeout: 10), "the agent's scroll up didn't move the view")
         XCTAssertGreaterThan(rowsAboveBottom(position), 0, "position: \(position.value ?? "")")
 
         // Line 60 of 200 is in view. In the history the probe's top row is the view's own top row (at the bottom

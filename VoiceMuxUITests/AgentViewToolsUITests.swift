@@ -9,9 +9,9 @@ final class AgentViewToolsUITests: AgentUITestCase {
         let drawerStop = app.buttons["agent.drawer.stop"]
         let dockStop = app.buttons["agent.dock.stop"]
 
-        XCTAssertTrue(drawerStop.waitForExistence(timeout: 8), "the agent didn't open the half drawer")
+        XCTAssertTrue(drawerStop.waitToExist(timeout: 8), "the agent didn't open the half drawer")
         XCTAssertTrue(drawerStop.waitForNonExistence(timeout: 8), "the agent didn't go back to the pill")
-        XCTAssertTrue(dockStop.waitForExistence(timeout: 3), "no pill once the drawer went")
+        XCTAssertTrue(dockStop.waitToExist(timeout: 3), "no pill once the drawer went")
 
         let line = app.staticTexts["agent.dock.line"]
         XCTAssertTrue(line.waitForLabel(containing: "ended", timeout: 10), "line: \(line.label)")

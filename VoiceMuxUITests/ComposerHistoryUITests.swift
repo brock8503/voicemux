@@ -6,7 +6,7 @@ final class ComposerHistoryUITests: AgentUITestCase {
         launchWithAgentScript("echo")
         openAgentDrawer()
         let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         field.typeText("history probe \(UUID().uuidString.prefix(6))")
         // What the field holds, which is what goes: typing on a busy runner can swap letters.
@@ -15,7 +15,7 @@ final class ComposerHistoryUITests: AgentUITestCase {
         app.buttons["agent.composer.send"].tap()
         XCTAssertTrue(
             app.staticTexts.containing(NSPredicate(format: "label CONTAINS %@", "echo: \(sent)")).firstMatch
-                .waitForExistence(timeout: 8),
+                .waitToExist(timeout: 8),
             "the message wasn't sent"
         )
 
@@ -26,13 +26,13 @@ final class ComposerHistoryUITests: AgentUITestCase {
         goHomeThroughMenu()
         app.buttons["library.settings"].tap()
         let link = app.buttons["settings.composer-history"]
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 3))
         scrollSettings { isTappableInSettings(link) }
         link.tap()
 
         let entry = app.buttons.matching(identifier: "composer-history.entry")
             .containing(NSPredicate(format: "label CONTAINS %@", sent)).firstMatch
-        XCTAssertTrue(entry.waitForExistence(timeout: 5), "the message isn't in the history")
+        XCTAssertTrue(entry.waitToExist(timeout: 5), "the message isn't in the history")
         XCTAssertEqual(entry.value as? String, "Sent")
         XCTAssertTrue(entry.label.contains("Agent"), "no target: \(entry.label)")
 
@@ -40,7 +40,7 @@ final class ComposerHistoryUITests: AgentUITestCase {
         // A long press offers what the mock shows.
         entry.press(forDuration: 1.2)
         for title in ["Copy", "Insert into Composer", "Share", "Delete"] {
-            XCTAssertTrue(app.buttons[title].waitForExistence(timeout: 3), "no \(title) in the menu")
+            XCTAssertTrue(app.buttons[title].waitToExist(timeout: 3), "no \(title) in the menu")
         }
         app.buttons["Copy"].tap()
         XCTAssertTrue(app.buttons["Insert into Composer"].waitForNonExistence(timeout: 3), "the menu stayed")
@@ -48,7 +48,7 @@ final class ComposerHistoryUITests: AgentUITestCase {
 
         // A tap copies, as the menu's Copy does, and says so.
         entry.tap()
-        XCTAssertTrue(toast.waitForExistence(timeout: 3))
+        XCTAssertTrue(toast.waitToExist(timeout: 3))
         XCTAssertEqual(toast.label, "Copied")
     }
 }

@@ -6,7 +6,7 @@ final class AgentBackgroundEndUITests: AgentUITestCase {
     func testTheBackgroundEndsAVoiceConversation() {
         launchWithAgentScript("voice-captions", recordControl: true)
         startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 5))
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 5), "transport log: \(transportLog())")
         RunLoop.current.run(until: Date().addingTimeInterval(2))
 

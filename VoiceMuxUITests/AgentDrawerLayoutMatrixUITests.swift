@@ -81,7 +81,7 @@ final class AgentDrawerLayoutMatrixUITests: AgentUITestCase {
                 RunLoop.current.run(until: Date().addingTimeInterval(0.1))
             }
             XCTAssertEqual(app.frame.width > app.frame.height, wantsLandscape, "the app didn't turn: \(app.frame)")
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the keyboard went away on turning")
+            XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "the keyboard went away on turning")
             RunLoop.current.run(until: Date().addingTimeInterval(1))
             check("turned_\(name)", keyboardUp: true)
         }
@@ -96,17 +96,17 @@ final class AgentDrawerLayoutMatrixUITests: AgentUITestCase {
         launchWithAgentScript("echo", tmuxWindows: #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#)
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         XCTAssertTrue(
-            app.descendants(matching: .any)["terminal.log.events"].firstMatch.waitForExistence(timeout: 5),
+            app.descendants(matching: .any)["terminal.log.events"].firstMatch.waitToExist(timeout: 5),
             "no terminal.log.events probe"
         )
     }
 
     /// Taps the drawer's composer and waits for the keyboard.
     private func focusDrawerComposer(file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(field.waitForExistence(timeout: 3), "no drawer composer", file: file, line: line)
+        XCTAssertTrue(field.waitToExist(timeout: 3), "no drawer composer", file: file, line: line)
         field.tap()
         XCTAssertTrue(
-            app.keyboards.firstMatch.waitForExistence(timeout: 5), "the drawer's composer took no keyboard",
+            app.keyboards.firstMatch.waitToExist(timeout: 5), "the drawer's composer took no keyboard",
             file: file, line: line
         )
         continuePastKeyboardTutorial()

@@ -22,9 +22,9 @@ final class AgentSheetLocationRowUITests: AgentUITestCase {
     func testTheFirstSwipeUpShowsTheRowWithoutAnAgent() {
         launchSeededSimulatorTerminal()
         let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        XCTAssertTrue(dock.waitToExist(timeout: 5))
         dock.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitToExist(timeout: 3))
         swipeTheDrawerUpAndExpectTheRow()
     }
 

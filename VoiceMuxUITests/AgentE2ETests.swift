@@ -25,7 +25,7 @@ final class AgentE2ETests: AgentUITestCase {
         askFromHome("open my ui-test session")
 
         XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: navigation), "the terminal didn't open")
-        XCTAssertTrue(dock.waitForExistence(timeout: navigation), "the conversation didn't dock in the terminal")
+        XCTAssertTrue(dock.waitToExist(timeout: navigation), "the conversation didn't dock in the terminal")
         XCTAssertFalse(drawer.exists, "the drawer stayed up over the terminal")
         XCTAssertTrue(
             waitForRecordedControlCall(prefix: "openSession(UI Test Server, ui-test)", timeout: inDrawer),
@@ -64,7 +64,7 @@ final class AgentE2ETests: AgentUITestCase {
         openAgentDrawer()
 
         let run = app.buttons["agent.approval.t1.run"]
-        XCTAssertTrue(run.waitForExistence(timeout: inDrawer))
+        XCTAssertTrue(run.waitToExist(timeout: inDrawer))
         XCTAssertTrue(element("agent.highlight").waitForExistence(timeout: inDrawer), "the pane isn't outlined before the tap")
         XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before approval")
 
@@ -83,7 +83,7 @@ final class AgentE2ETests: AgentUITestCase {
         launchWithAgentScript("close-window-approval", recordControl: true, controlReplies: ["typeText": [String: Any]()])
         openAgentDrawer()
 
-        XCTAssertTrue(app.buttons["agent.approval.t1.deny"].waitForExistence(timeout: inDrawer))
+        XCTAssertTrue(app.buttons["agent.approval.t1.deny"].waitToExist(timeout: inDrawer))
         app.buttons["agent.approval.t1.deny"].tap()
         XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "denied", timeout: inDrawer))
 
@@ -118,7 +118,7 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertTrue(recordedControlCalls().contains("openSession(UI Test Server, build)"), "calls: \(recordedControlCalls())")
         showDrawer()
         XCTAssertTrue(
-            transcriptText("build is open.").waitForExistence(timeout: inDrawer),
+            transcriptText("build is open.").waitToExist(timeout: inDrawer),
             "transcript: \(element("agent.transcript").debugDescription)"
         )
         triggerScriptedText("switch back")
@@ -130,7 +130,7 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertTrue(recordedControlCalls().contains("switchSession(ui-test)"), "calls: \(recordedControlCalls())")
         showDrawer()
         // The same transcript, both turns in it, from the one conversation.
-        XCTAssertTrue(transcriptText("Back on ui-test.").waitForExistence(timeout: inDrawer))
+        XCTAssertTrue(transcriptText("Back on ui-test.").waitToExist(timeout: inDrawer))
         XCTAssertTrue(transcriptText("build is open.").exists, "the first turn went with the switch")
         XCTAssertTrue(element("agent.bubble.local-user-1").exists)
         XCTAssertTrue(element("agent.bubble.local-user-2").exists)
@@ -143,7 +143,7 @@ final class AgentE2ETests: AgentUITestCase {
     func testJ6VoiceModeCaptionsAndApprovalTap() {
         launchWithAgentScript("voice-approval", recordControl: true, controlReplies: Self.runCommandReply)
         startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: navigation))
+        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: navigation))
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: inDrawer), "transport log: \(transportLog())")
 
         XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "I need your OK", timeout: inDrawer))
@@ -153,7 +153,7 @@ final class AgentE2ETests: AgentUITestCase {
 
         chip.tap()
         XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: navigation))
-        XCTAssertTrue(drawer.waitForExistence(timeout: navigation), "the chip didn't open the drawer")
+        XCTAssertTrue(drawer.waitToExist(timeout: navigation), "the chip didn't open the drawer")
         let run = app.buttons["agent.approval.t1.run"]
         let shown = NSPredicate { _, _ in run.exists && run.isHittable }
         XCTAssertEqual(
@@ -188,7 +188,7 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertTrue(element("agent.dock.placeholder").waitForExistence(timeout: 20), "the end line outlived the failed conversation")
 
         startAgentDocked()
-        XCTAssertTrue(dock.waitForExistence(timeout: navigation))
+        XCTAssertTrue(dock.waitToExist(timeout: navigation))
         // A new transport's log starts afresh: the failed conversation's send isn't in it.
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer), "transport log: \(transportLog())")
         // Context updates (the style instruction first) aside, it holds only the new start.
@@ -202,7 +202,7 @@ final class AgentE2ETests: AgentUITestCase {
     func testJ8BackgroundEndsTextConversation() {
         launchWithAgentScript("live-on-start")
         startAgentDocked()
-        XCTAssertTrue(dock.waitForExistence(timeout: navigation))
+        XCTAssertTrue(dock.waitToExist(timeout: navigation))
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer), "transport log: \(transportLog())")
 
         XCUIDevice.shared.press(.home)
@@ -216,7 +216,7 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertFalse(element("agent.launch.live-dot").exists, "the launch button still shows a live conversation")
 
         startAgentDocked()
-        XCTAssertTrue(dock.waitForExistence(timeout: navigation))
+        XCTAssertTrue(dock.waitToExist(timeout: navigation))
         XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer))
         XCTAssertEqual(transportLog().filter { !$0.hasPrefix("context:") }, ["start(text)"], "no new conversation")
     }
@@ -226,20 +226,20 @@ final class AgentE2ETests: AgentUITestCase {
     func testJ9DraculaThemeAgentUI() {
         launchWithAgentScript("echo", opensTerminal: false)
         let settings = app.buttons["library.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: navigation))
+        XCTAssertTrue(settings.waitToExist(timeout: navigation))
         settings.tap()
         // The theme sits below Settings' setup rows and Font, off screen, where the form hasn't made it yet.
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: navigation))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: navigation))
         let dracula = app.buttons["Dracula"]
         XCTAssertTrue(scrollSettings { isTappableInSettings(dracula) }, "no Dracula theme in Settings")
         dracula.tap()
-        XCTAssertTrue(app.staticTexts["Dracula"].firstMatch.waitForExistence(timeout: inDrawer))
+        XCTAssertTrue(app.staticTexts["Dracula"].firstMatch.waitToExist(timeout: inDrawer))
         app.navigationBars.buttons.firstMatch.tap()
 
         let session = element("library.session.resume")
-        XCTAssertTrue(session.waitForExistence(timeout: navigation))
+        XCTAssertTrue(session.waitToExist(timeout: navigation))
         session.tap()
-        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: navigation))
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitToExist(timeout: navigation))
         openAgentDrawer()
         triggerScriptedText("hello")
         XCTAssertTrue(agentBubbles.firstMatch.waitForLabel(containing: "echo: hello", timeout: inDrawer))
@@ -271,12 +271,12 @@ final class AgentE2ETests: AgentUITestCase {
             controlReplyDelayMs: Int(hold * 1000), typeFreely: true, tmuxWindows: Self.activityWindows
         )
         startAgentDocked()
-        XCTAssertTrue(dock.waitForExistence(timeout: navigation))
+        XCTAssertTrue(dock.waitToExist(timeout: navigation))
         let line = app.staticTexts["agent.dock.line"]
 
         // Reading the focused pane, before the answer.
         let focused = element("agent.highlight.pane.%0")
-        XCTAssertTrue(focused.waitForExistence(timeout: navigation), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(focused.waitToExist(timeout: navigation), "calls: \(recordedControlCalls())")
         XCTAssertEqual(focused.value as? String, "reading")
         XCTAssertFalse(line.label.contains("Your shell is at a prompt."), "the answer came before the outline: \(line.label)")
         XCTAssertTrue(recordedControlCalls().contains { $0.hasPrefix("readPane(%0,") }, "calls: \(recordedControlCalls())")
@@ -291,7 +291,7 @@ final class AgentE2ETests: AgentUITestCase {
 
         // The new window's tab: the third window, at index 4 after 0 and 3.
         let tab = element("agent.highlight.window.4")
-        XCTAssertTrue(tab.waitForExistence(timeout: hold + navigation), "calls: \(recordedControlCalls())")
+        XCTAssertTrue(tab.waitToExist(timeout: hold + navigation), "calls: \(recordedControlCalls())")
         XCTAssertEqual(tab.value as? String, "new window")
         XCTAssertTrue(recordedControlCalls().contains("newWindow(name: tests)"), "calls: \(recordedControlCalls())")
 
@@ -310,8 +310,8 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertTrue(line.waitForLabel(containing: "The logs are quiet.", timeout: hold + navigation), line.label)
         // Up by a swipe: a tap could land on the chip in the dock, which jumps to the logs window instead.
         dock.swipeUp()
-        XCTAssertTrue(drawer.waitForExistence(timeout: navigation))
-        XCTAssertTrue(transcriptText("The logs are quiet.").waitForExistence(timeout: inDrawer))
+        XCTAssertTrue(drawer.waitToExist(timeout: navigation))
+        XCTAssertTrue(transcriptText("The logs are quiet.").waitToExist(timeout: inDrawer))
     }
 
     // MARK: - Helpers
@@ -330,10 +330,10 @@ final class AgentE2ETests: AgentUITestCase {
     /// Types to the agent from Home's Ask bar.
     private func askFromHome(_ text: String) {
         let bar = app.buttons["agent.ask-bar.text"]
-        XCTAssertTrue(bar.waitForExistence(timeout: navigation))
+        XCTAssertTrue(bar.waitToExist(timeout: navigation))
         bar.tap()
         let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: navigation))
+        XCTAssertTrue(field.waitToExist(timeout: navigation))
         let focused = NSPredicate { _, _ in field.value(forKey: "hasKeyboardFocus") as? Bool ?? false }
         XCTAssertEqual(
             XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: nil)], timeout: inDrawer),
@@ -347,9 +347,9 @@ final class AgentE2ETests: AgentUITestCase {
     /// Brings the drawer up from the dock, unless it is up already.
     private func showDrawer() {
         guard !drawer.exists else { return }
-        XCTAssertTrue(dock.waitForExistence(timeout: navigation), "no dock to open the drawer from")
+        XCTAssertTrue(dock.waitToExist(timeout: navigation), "no dock to open the drawer from")
         dock.tap()
-        XCTAssertTrue(drawer.waitForExistence(timeout: navigation))
+        XCTAssertTrue(drawer.waitToExist(timeout: navigation))
     }
 
     /// Docks the drawer with a tap on the terminal above it. While the composer has the keyboard (it keeps it

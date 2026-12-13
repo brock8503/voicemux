@@ -65,20 +65,20 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
     /// Starts a session called `name` on the seeded server from Home, and waits for its terminal.
     private func createSession(_ name: String) {
         let newSession = app.buttons["library.server.new-session.toolbar"]
-        if !newSession.waitForExistence(timeout: 1) {
+        if !newSession.waitToExist(timeout: 1) {
             let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-            XCTAssertTrue(server.waitForExistence(timeout: 3), "no server on Home")
+            XCTAssertTrue(server.waitToExist(timeout: 3), "no server on Home")
             server.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.5)).tap()
-            XCTAssertTrue(newSession.waitForExistence(timeout: 2), "no New Session button")
+            XCTAssertTrue(newSession.waitToExist(timeout: 2), "no New Session button")
         }
         newSession.tap()
         let sessionName = app.textFields["connection.session"]
-        XCTAssertTrue(sessionName.waitForExistence(timeout: 2))
+        XCTAssertTrue(sessionName.waitToExist(timeout: 2))
         sessionName.tap()
         sessionName.typeText(name)
         XCTAssertTrue(sessionName.waitForValue(name, timeout: 5), "the name field shows \(String(describing: sessionName.value))")
         app.buttons["connection.save"].tap()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 10))
         waitForLiveTerminalInputReady(timeout: 10)
     }
 
@@ -89,7 +89,7 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
             #"[{"id":0,"index":0,"name":"window-0","panes":[0]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
         launchSeededSimulatorTerminal()
         let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.waitForExistence(timeout: 5))
+        XCTAssertTrue(title.waitToExist(timeout: 5))
 
         let field = openComposer()
         field.tap()
@@ -113,7 +113,7 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
     private func goToWindow(_ name: String, title: XCUIElement) {
         app.buttons["terminal.navigation"].tap()
         let connect = app.buttons["terminal.navigation.window.\(name).connect"]
-        XCTAssertTrue(connect.waitForExistence(timeout: 3), "no \(name) in the menu")
+        XCTAssertTrue(connect.waitToExist(timeout: 3), "no \(name) in the menu")
         connect.tap()
         XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 3))
         let moved = NSPredicate { _, _ in title.label.hasSuffix(name) }
@@ -124,7 +124,7 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
     /// The composer's field, opening the composer if a switch closed it.
     private func composerField() -> XCUIElement {
         let field = app.textViews["terminal.composer.field"]
-        if field.waitForExistence(timeout: 2) { return field }
+        if field.waitToExist(timeout: 2) { return field }
         return openComposer()
     }
 
@@ -137,10 +137,10 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
 
     private func openComposer() -> XCUIElement {
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(toggle.waitToExist(timeout: 10))
         toggle.tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        XCTAssertTrue(field.waitToExist(timeout: 5), "the composer didn't open")
         return field
     }
 }

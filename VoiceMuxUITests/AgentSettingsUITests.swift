@@ -9,7 +9,7 @@ final class AgentSettingsUITests: AgentUITestCase {
         // The Agent section runs past the bottom of the screen, so each control is scrolled to in turn.
         func reach(_ control: XCUIElement) {
             for _ in 0..<6 where !control.exists || !control.isHittable { form.swipeUp() }
-            XCTAssertTrue(control.waitForExistence(timeout: 2), "\(control) is missing")
+            XCTAssertTrue(control.waitToExist(timeout: 2), "\(control) is missing")
         }
         reach(app.textFields["agent.settings.agent-id"])
         // A private agent's fields show only with its switch on.

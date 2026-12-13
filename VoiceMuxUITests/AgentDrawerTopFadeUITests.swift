@@ -11,12 +11,12 @@ final class AgentDrawerTopFadeUITests: AgentUITestCase {
         launchWithAgentScript("review-approval-after-messages", recordControl: true)
         openAgentDrawer()
         let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(field.waitToExist(timeout: 5))
         field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5))
         continuePastKeyboardTutorial()
         let transcript = app.descendants(matching: .any)["agent.transcript"].firstMatch
-        XCTAssertTrue(transcript.waitForExistence(timeout: 3))
+        XCTAssertTrue(transcript.waitToExist(timeout: 3))
         transcript.swipeUp()
         transcript.swipeUp()
         RunLoop.current.run(until: Date().addingTimeInterval(2))
@@ -24,7 +24,7 @@ final class AgentDrawerTopFadeUITests: AgentUITestCase {
         let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
         let orb = app.buttons["agent.drawer.voice"]
         let stop = app.buttons["agent.drawer.stop"]
-        XCTAssertTrue(orb.waitForExistence(timeout: 3))
+        XCTAssertTrue(orb.waitToExist(timeout: 3))
         let left = drawer.frame.minX + 16
         let width = (stop.exists ? stop.frame.minX : orb.frame.minX) - 16 - left
         let besideTheOrb = CGRect(

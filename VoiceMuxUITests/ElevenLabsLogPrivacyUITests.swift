@@ -15,7 +15,7 @@ final class ElevenLabsLogPrivacyUITests: AgentUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_ELEVENLABS_AGENT"] = "refuses"
         launchWithAgentScript("echo", opensTerminal: false)
         app.buttons["library.settings"].tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 20), "Settings didn't open")
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 20), "Settings didn't open")
 
         // The key, typed and kept.
         let keyField = app.secureTextFields["elevenlabs.settings.key"]
@@ -30,14 +30,14 @@ final class ElevenLabsLogPrivacyUITests: AgentUITestCase {
         XCTAssertTrue(row.waitForEnabled(timeout: 5), "the row didn't open up once the key was saved")
         row.tap()
         let prompt = app.textViews["elevenlabs.prompt.text"]
-        XCTAssertTrue(prompt.waitForExistence(timeout: 10), "the prompt didn't load")
+        XCTAssertTrue(prompt.waitToExist(timeout: 10), "the prompt didn't load")
         prompt.tap()
         prompt.typeText(" " + Self.markers["prompt"]!)
         let first = app.textFields["elevenlabs.prompt.firstMessage"]
         first.tap()
         first.typeText(" " + Self.markers["first"]!)
         app.buttons["elevenlabs.prompt.save"].tap()
-        XCTAssertTrue(app.staticTexts["elevenlabs.prompt.saveError"].waitForExistence(timeout: 5), "no error")
+        XCTAssertTrue(app.staticTexts["elevenlabs.prompt.saveError"].waitToExist(timeout: 5), "no error")
         app.buttons["elevenlabs.prompt.revert"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()
 

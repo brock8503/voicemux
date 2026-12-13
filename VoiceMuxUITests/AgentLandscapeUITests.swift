@@ -18,7 +18,7 @@ final class AgentLandscapeUITests: AgentUITestCase {
         XCUIDevice.shared.orientation = .landscapeLeft
         startVoiceFromDock()
         let voice = app.otherElements["agent.voice"]
-        XCTAssertTrue(voice.waitForExistence(timeout: 3))
+        XCTAssertTrue(voice.waitToExist(timeout: 3))
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         attachScreenshot("voice-landscape")
 
@@ -26,7 +26,7 @@ final class AgentLandscapeUITests: AgentUITestCase {
         for id in ["agent.voice.navigation.title.session", "agent.voice.navigation.title", "agent.voice.navigation",
                    "agent.voice.mute", "agent.voice.end"] {
             let button = app.buttons[id]
-            XCTAssertTrue(button.waitForExistence(timeout: 3), "\(id) is missing")
+            XCTAssertTrue(button.waitToExist(timeout: 3), "\(id) is missing")
             XCTAssertTrue(button.isHittable, "\(id) can't be tapped: \(button.frame)")
             XCTAssertGreaterThanOrEqual(button.frame.minY, max(voice.frame.minY, window.minY),
                                         "\(id) is cut off at the top: \(button.frame), sheet \(voice.frame)")
@@ -47,7 +47,7 @@ final class AgentLandscapeUITests: AgentUITestCase {
         let voice = app.buttons["agent.drawer.voice"]
         let field = app.textViews["agent.composer.field"]
         for (name, element) in [("agent.drawer.voice", voice), ("agent.composer.field", field)] {
-            XCTAssertTrue(element.waitForExistence(timeout: 3), "\(name) is missing")
+            XCTAssertTrue(element.waitToExist(timeout: 3), "\(name) is missing")
             XCTAssertGreaterThanOrEqual(element.frame.minY, max(drawer.frame.minY, window.minY),
                                         "\(name) is cut off at the top: \(element.frame), drawer \(drawer.frame)")
             XCTAssertLessThanOrEqual(element.frame.maxY, window.maxY, "\(name) is cut off at the bottom: \(element.frame)")

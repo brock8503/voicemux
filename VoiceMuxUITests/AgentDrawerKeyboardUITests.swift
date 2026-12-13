@@ -12,18 +12,18 @@ final class AgentDrawerKeyboardUITests: AgentUITestCase {
     func testTheComposerTypesWithoutAnAgentAndSendSaysToSetItUp() {
         launchSeededSimulatorTerminal()
         let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        XCTAssertTrue(dock.waitToExist(timeout: 5))
         dock.tap()
-        XCTAssertTrue(drawer.waitForExistence(timeout: 3))
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(drawer.waitToExist(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
 
         field.tap()
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "tapping the composer didn't bring up the keyboard")
+        XCTAssertTrue(keyboard.waitToExist(timeout: 5), "tapping the composer didn't bring up the keyboard")
         XCTAssertLessThanOrEqual(field.frame.maxY, keyboard.frame.minY, "the keyboard covers the composer")
 
         field.typeText("hello")
         app.buttons["agent.composer.send"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["agent.setup"].firstMatch.waitForExistence(timeout: 3),
+        XCTAssertTrue(app.descendants(matching: .any)["agent.setup"].firstMatch.waitToExist(timeout: 3),
                       "no set-up hint after Send")
         let kept = NSPredicate { _, _ in (self.field.value as? String) == "hello" }
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: kept, object: nil)], timeout: 3),
@@ -38,11 +38,11 @@ final class AgentDrawerKeyboardUITests: AgentUITestCase {
             if let size { app.launchArguments += ["-UIPreferredContentSizeCategoryName", size] }
             launchSeededSimulatorTerminal()
             let toolbarOrb = app.buttons["agent.dock.voice"]
-            XCTAssertTrue(toolbarOrb.waitForExistence(timeout: 5))
+            XCTAssertTrue(toolbarOrb.waitToExist(timeout: 5))
             let toolbarSize = toolbarOrb.frame.size
             app.buttons["agent.dock"].tap()
             let drawerOrb = app.buttons["agent.drawer.voice"]
-            XCTAssertTrue(drawerOrb.waitForExistence(timeout: 3))
+            XCTAssertTrue(drawerOrb.waitToExist(timeout: 3))
             RunLoop.current.run(until: Date().addingTimeInterval(1))
             let shot = XCTAttachment(screenshot: app.screenshot())
             shot.name = "drawer-orb-\(size ?? "default")"
@@ -60,9 +60,9 @@ final class AgentDrawerKeyboardUITests: AgentUITestCase {
     func testTheFirstSwipeDownHidesTheKeyboardAndTheNextDocks() {
         launchWithAgentScript("echo")
         openAgentDrawer()
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 5))
 
         drawer.swipeDown()
         XCTAssertTrue(keyboard.waitForNonExistence(timeout: 3), "the first swipe left the keyboard up")
@@ -72,23 +72,23 @@ final class AgentDrawerKeyboardUITests: AgentUITestCase {
 
         drawer.swipeDown()
         XCTAssertTrue(drawer.waitForNonExistence(timeout: 3), "the second swipe didn't dock the drawer")
-        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.buttons["agent.dock"].waitToExist(timeout: 3))
     }
 
     /// A message written while the conversation connects goes once it is live.
     func testAMessageSentWhileConnectingGoesOnceLive() {
         launchWithAgentScript("echo-slow-live", dockedLaunch: false)
         let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        XCTAssertTrue(dock.waitToExist(timeout: 5))
         dock.tap()
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the composer didn't take the keyboard while connecting")
+        XCTAssertTrue(keyboard.waitToExist(timeout: 5), "the composer didn't take the keyboard while connecting")
         field.typeText("early")
         app.buttons["agent.composer.send"].tap()
         XCTAssertTrue(
             app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'echo: early'")).firstMatch
-                .waitForExistence(timeout: 8),
+                .waitToExist(timeout: 8),
             "the message written while connecting never went"
         )
     }
@@ -105,7 +105,7 @@ final class AgentDrawerKeyboardUITests: AgentUITestCase {
         app.buttons["agent.composer.send"].tap()
         XCTAssertTrue(
             app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'echo: two'")).firstMatch
-                .waitForExistence(timeout: 8),
+                .waitToExist(timeout: 8),
             "Send after the end didn't start a conversation"
         )
     }

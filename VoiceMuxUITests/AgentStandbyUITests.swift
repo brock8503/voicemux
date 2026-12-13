@@ -12,7 +12,7 @@ final class AgentStandbyUITests: AgentUITestCase {
             checksInAfterSilence: true
         )
         startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 5))
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 5), "transport log: \(transportLog())")
 
         RunLoop.current.run(until: Date().addingTimeInterval(44))
@@ -24,7 +24,7 @@ final class AgentStandbyUITests: AgentUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(3))
 
         let stop = app.buttons.matching(identifier: "agent.dock.stop.standby").firstMatch
-        XCTAssertTrue(stop.waitForExistence(timeout: 3), "no Stop in standby")
+        XCTAssertTrue(stop.waitToExist(timeout: 3), "no Stop in standby")
         stop.tap()
         let gone = NSPredicate(format: "exists == false")
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: gone, evaluatedWith: line)], timeout: 5), .completed)

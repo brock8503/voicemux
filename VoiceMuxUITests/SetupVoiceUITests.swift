@@ -73,7 +73,7 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
             "VOICEMUX_UI_TEST_SETUP_START": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": agentID,
             "VOICEMUX_UI_TEST_SETUP_VOICE_SYNC": "ok", "VOICEMUX_UI_TEST_SETUP_VOICE_CALL": "ok",
         ])
-        XCTAssertTrue(element("setup.page.voice.checklist").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("setup.page.voice.checklist").waitToExist(timeout: 10))
         XCTAssertTrue(header.waitForLabel(containing: "Setup · 2 of 6", timeout: 3))
         assertRow(3, "todo")
         XCTAssertFalse(app.buttons["setup.primary"].isEnabled, "Continue without an ID")
@@ -89,7 +89,7 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         sync.tap()
         // The plan comes in below the page's bottom edge, where the Form makes no rows until it is scrolled to.
         let apply = app.buttons["setup.voice.applySync"]
-        _ = apply.waitForExistence(timeout: 2)
+        _ = apply.waitToExist(timeout: 2)
         reveal(apply)
         let named = element("setup.voice.syncPlan").label
         XCTAssertEqual(named, "For the agent “VoiceMux”:", "the plan doesn't name the agent")
@@ -102,7 +102,7 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         reveal(showTools)
         showTools.tap()
         // The lines come in with the disclosure's animation; looked for before it ends, they aren't hittable yet.
-        XCTAssertTrue(line.waitForExistence(timeout: 3), "Show Tools showed no lines")
+        XCTAssertTrue(line.waitToExist(timeout: 3), "Show Tools showed no lines")
         reveal(line)
         XCTAssertTrue(line.label.hasPrefix("Create"), "the plan doesn't list what it creates: \(line.label)")
         reveal(apply)
@@ -124,14 +124,14 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
 
     func testSkipVoiceMovesOnAndDoneListsItSkipped() {
         launch(["VOICEMUX_UI_TEST_SETUP_START": "voice"])
-        XCTAssertTrue(element("setup.page.voice.checklist").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("setup.page.voice.checklist").waitToExist(timeout: 10))
         XCTAssertEqual(app.buttons["setup.secondary"].label, "Skip voice")
         app.buttons["setup.secondary"].tap()
         XCTAssertTrue(header.waitForLabel(containing: "Setup · 3 of 6", timeout: 5))
         for _ in 0..<3 { app.buttons["setup.skip"].tap() }
 
         let voice = element("setup.done.row.voice")
-        XCTAssertTrue(voice.waitForExistence(timeout: 5))
+        XCTAssertTrue(voice.waitToExist(timeout: 5))
         XCTAssertEqual(voice.value as? String, "skipped")
     }
 
@@ -139,7 +139,7 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
     func testTheFocusedWizardPastesTheIDOnReturnAndEndsWithATestCall() {
         launch(["VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": agentID, "VOICEMUX_UI_TEST_SETUP_VOICE_CALL": "ok"])
         app.buttons["library.settings"].tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 5))
         let row = element("settings.setup.voice")
         XCTAssertTrue(scrollSettings { isTappableInSettings(row) }, "no Set up voice row")
         XCTAssertEqual(row.value as? String, "not set up")
@@ -152,7 +152,7 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         XCTAssertFalse(app.buttons["setup.primary"].isEnabled, "Next without an ID")
 
         leaveAndReturn()
-        XCTAssertTrue(element("setup.voice.agentID.note").waitForExistence(timeout: 5), "no Agent ID note")
+        XCTAssertTrue(element("setup.voice.agentID.note").waitToExist(timeout: 5), "no Agent ID note")
         XCTAssertEqual(app.textFields["setup.voice.agentID"].value as? String, agentID)
         app.buttons["setup.primary"].tap()
 
@@ -173,12 +173,12 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
     func testAFailedSyncSaysWhyAndForgetsTheKey() {
         launch(["VOICEMUX_UI_TEST_SETUP_START": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_SYNC": "failed"])
         let field = app.textFields["setup.voice.agentID"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.waitToExist(timeout: 10))
         field.tap()
         // Return in the ID field moves on to the API key field.
         field.typeText(agentID + "\n")
         let keyField = app.secureTextFields["setup.voice.apiKey"]
-        XCTAssertTrue(keyField.waitForExistence(timeout: 3))
+        XCTAssertTrue(keyField.waitToExist(timeout: 3))
         keyField.typeText("sk_ui_test_key")
         dropKeyboard()
         let sync = app.buttons["setup.voice.sync"]
@@ -197,7 +197,7 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
     func testANonIDOnTheClipboardIsIgnored() {
         launch(["VOICEMUX_UI_TEST_SETUP_START": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": "hello"])
         let field = app.textFields["setup.voice.agentID"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.waitToExist(timeout: 10))
         leaveAndReturn()
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         XCTAssertNotEqual(field.value as? String, "hello")
@@ -208,14 +208,14 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
     /// The Private agent switch and its fields start folded away under a row of their own, and the row unfolds them.
     func testPrivateAgentStartsFoldedAway() {
         launch(["VOICEMUX_UI_TEST_SETUP_START": "voice"])
-        XCTAssertTrue(element("setup.page.voice.checklist").waitForExistence(timeout: 10))
+        XCTAssertTrue(element("setup.page.voice.checklist").waitToExist(timeout: 10))
         let fold = app.buttons["setup.voice.private.more"]
         reveal(fold)
         XCTAssertEqual(fold.value as? String, "Hidden")
         XCTAssertFalse(app.switches["setup.voice.private"].exists, "the Private agent switch shows before unfolding")
         fold.tap()
         XCTAssertTrue(fold.waitForValue("Shown", timeout: 3))
-        XCTAssertTrue(app.switches["setup.voice.private"].waitForExistence(timeout: 3))
+        XCTAssertTrue(app.switches["setup.voice.private"].waitToExist(timeout: 3))
         XCTAssertFalse(app.textFields["setup.voice.tokenEndpoint"].exists, "the endpoint shows with the switch off")
     }
 }

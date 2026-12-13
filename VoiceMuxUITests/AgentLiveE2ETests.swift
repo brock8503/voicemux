@@ -75,7 +75,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
         askAgent("list my servers")
 
         let card = toolCard("list_servers")
-        XCTAssertTrue(card.waitForExistence(timeout: reply), "no list_servers card appeared")
+        XCTAssertTrue(card.waitToExist(timeout: reply), "no list_servers card appeared")
         XCTAssertTrue(
             toolStatus(of: card).waitForLabel(containing: "done", timeout: toolDone),
             "list_servers did not finish: \(toolStatus(of: card).debugDescription)"
@@ -93,7 +93,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
         askAgent("read the pane: what did the last command print")
 
         let card = toolCard("read_pane")
-        XCTAssertTrue(card.waitForExistence(timeout: reply), "no read_pane card appeared")
+        XCTAssertTrue(card.waitToExist(timeout: reply), "no read_pane card appeared")
         XCTAssertTrue(
             toolStatus(of: card).waitForLabel(containing: "done", timeout: toolDone),
             "read_pane did not finish: \(toolStatus(of: card).debugDescription)"
@@ -108,7 +108,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
 
         tapApprovalRun(timeout: reply)
         let card = toolCard("run_command")
-        XCTAssertTrue(card.waitForExistence(timeout: toolDone), "no run_command card appeared")
+        XCTAssertTrue(card.waitToExist(timeout: toolDone), "no run_command card appeared")
         XCTAssertTrue(
             toolStatus(of: card).waitForLabel(containing: "done", timeout: toolDone),
             "run_command did not finish: \(toolStatus(of: card).debugDescription)"
@@ -126,7 +126,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
 
         tapApprovalRun(timeout: reply)
         let card = toolCard("type_text")
-        XCTAssertTrue(card.waitForExistence(timeout: toolDone), "no type_text card appeared")
+        XCTAssertTrue(card.waitToExist(timeout: toolDone), "no type_text card appeared")
         XCTAssertTrue(
             toolStatus(of: card).waitForLabel(containing: "done", timeout: toolDone),
             "type_text did not finish: \(toolStatus(of: card).debugDescription)"
@@ -144,12 +144,12 @@ final class AgentLiveE2ETests: AgentUITestCase {
 
         // Ephemeral storage opens on Home, where voice starts from the Ask bar's orb.
         let voice = app.buttons["agent.ask-bar.voice"]
-        XCTAssertTrue(voice.waitForExistence(timeout: 10), "the Ask bar voice button is missing")
+        XCTAssertTrue(voice.waitToExist(timeout: 10), "the Ask bar voice button is missing")
         voice.tap()
-        XCTAssertTrue(element("agent.voice").waitForExistence(timeout: 5), "voice mode did not open")
+        XCTAssertTrue(element("agent.voice").waitToExist(timeout: 5), "voice mode did not open")
 
         let caption = app.staticTexts["agent.voice.caption"]
-        XCTAssertTrue(caption.waitForExistence(timeout: reply), "no error was shown")
+        XCTAssertTrue(caption.waitToExist(timeout: reply), "no error was shown")
         let shown = NSPredicate(format: "label != %@", "")
         XCTAssertEqual(
             XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: shown, object: caption)], timeout: 5),
@@ -171,9 +171,9 @@ final class AgentLiveE2ETests: AgentUITestCase {
     private func askAgent(_ text: String) {
         startAgentDocked()
         let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 10), "the conversation did not dock")
+        XCTAssertTrue(dock.waitToExist(timeout: 10), "the conversation did not dock")
         dock.tap()
-        XCTAssertTrue(element("agent.drawer").waitForExistence(timeout: 5), "the drawer did not open")
+        XCTAssertTrue(element("agent.drawer").waitToExist(timeout: 5), "the drawer did not open")
         XCTAssertTrue(
             app.buttons["agent.drawer.voice"].waitForValue("connected", timeout: 30),
             "the agent never connected: \(app.buttons["agent.drawer.voice"].debugDescription)"
@@ -223,7 +223,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
         let run = app.buttons
             .matching(NSPredicate(format: "identifier BEGINSWITH 'agent.approval.' AND identifier ENDSWITH '.run'"))
             .firstMatch
-        XCTAssertTrue(run.waitForExistence(timeout: timeout), "no approval card appeared")
+        XCTAssertTrue(run.waitToExist(timeout: timeout), "no approval card appeared")
         run.tap()
     }
 
@@ -257,7 +257,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
         app.launch()
 
         let saved = element("library.session.resume")
-        XCTAssertTrue(saved.waitForExistence(timeout: 15), "the seeded session is missing")
+        XCTAssertTrue(saved.waitToExist(timeout: 15), "the seeded session is missing")
         saved.tap()
         waitForTerminalInput(timeout: 60, expectedHostKey: fields["expectedHostKey"])
         return session
@@ -293,7 +293,7 @@ final class AgentLiveE2ETests: AgentUITestCase {
         let trust = app.buttons["terminal.status.hostKey.updateTrust"].exists
             ? app.buttons["terminal.status.hostKey.updateTrust"]
             : app.buttons["Trust Server"]
-        guard trust.waitForExistence(timeout: 2) else { return false }
+        guard trust.waitToExist(timeout: 2) else { return false }
         trust.tap()
         acceptedHostKey = true
         return true
@@ -312,9 +312,9 @@ final class AgentLiveE2ETests: AgentUITestCase {
         waitForLiveTerminalInputReady(timeout: 10)
         if !app.keyboards.firstMatch.exists {
             let keyboard = app.buttons["terminal.keyboard"]
-            XCTAssertTrue(keyboard.waitForExistence(timeout: 10))
+            XCTAssertTrue(keyboard.waitToExist(timeout: 10))
             keyboard.tap()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 8))
+            XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         }
         app.typeText(" \(command)\n")
         // Let the echo reach the pane before the agent reads it.

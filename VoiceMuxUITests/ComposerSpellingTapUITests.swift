@@ -25,7 +25,7 @@ extension VoiceMuxAppUITests {
             // A finger taps a still word: the composer moves while the row opens or closes.
             let frame = settledFrame(of: field)
             tapCharacter(index, in: field)
-            let shown = row.waitForExistence(timeout: 3)
+            let shown = row.waitToExist(timeout: 3)
             // iOS's menu comes within a moment of the tap, if it comes.
             RunLoop.current.run(until: Date().addingTimeInterval(1))
             let selection = probe.label
@@ -67,7 +67,7 @@ extension VoiceMuxAppUITests {
         for index in [4, 5] {
             XCTAssertNil(closeRow(row, in: field), "the row didn't close before the taps at \(index)")
             tapCharacter(index, in: settled(field))
-            XCTAssertTrue(row.waitForExistence(timeout: 3), "first tap at \(index): no row, \(probe.label)")
+            XCTAssertTrue(row.waitToExist(timeout: 3), "first tap at \(index): no row, \(probe.label)")
             let width = settled(field).frame.width / 46
             field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
                 .withOffset(CGVector(dx: 4 + width * (CGFloat(index) + 0.5), dy: 0)).doubleTap()
@@ -93,7 +93,7 @@ extension VoiceMuxAppUITests {
         for index in [5, 4, 3] {
             XCTAssertNil(closeRow(row, in: field), "the row didn't close before the taps at \(index)")
             tapCharacter(index, in: settled(field))
-            XCTAssertTrue(row.waitForExistence(timeout: 3), "first tap at \(index): no row, \(probe.label)")
+            XCTAssertTrue(row.waitToExist(timeout: 3), "first tap at \(index): no row, \(probe.label)")
             tapCharacter(index, in: settled(field))
             // iOS's menu comes within a moment of the tap, if it comes.
             RunLoop.current.run(until: Date().addingTimeInterval(1))
@@ -105,7 +105,7 @@ extension VoiceMuxAppUITests {
         let word = field.coordinate(withNormalizedOffset: CGVector(dx: 0, dy: 0.5))
             .withOffset(CGVector(dx: 4 + field.frame.width / 46 * 4.5, dy: 0))
         word.press(forDuration: 1)
-        let menu = app.menuItems.firstMatch.waitForExistence(timeout: 3)
+        let menu = app.menuItems.firstMatch.waitToExist(timeout: 3)
         XCTAssertTrue(menu, "a press on the word got no menu, \(probe.label)")
     }
 

@@ -39,7 +39,7 @@ final class SetupVoiceRememberKeyUITests: VoiceMuxUITestCase {
 
     private func typeAgentID() {
         let field = app.textFields["setup.voice.agentID"]
-        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertTrue(field.waitToExist(timeout: 10))
         field.tap()
         field.typeText(agentID)
         dropKeyboard()
@@ -51,7 +51,7 @@ final class SetupVoiceRememberKeyUITests: VoiceMuxUITestCase {
         XCTAssertTrue(sync.isEnabled, "the sync waits for a key")
         sync.tap()
         let apply = app.buttons["setup.voice.applySync"]
-        _ = apply.waitForExistence(timeout: 3)
+        _ = apply.waitToExist(timeout: 3)
         reveal(apply)
         apply.tap()
         XCTAssertTrue(element("setup.voice.syncResult").waitForLabel(containing: "created", timeout: 15))

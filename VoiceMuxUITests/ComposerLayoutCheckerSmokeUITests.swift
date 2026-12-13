@@ -45,8 +45,8 @@ extension VoiceMuxAppUITests {
         let firstGuess = app.buttons["terminal.composer.spelling.guess.0"]
         // Now and then the tap selects the word and iOS shows its own replacements over it instead (1 run in 3 on
         // iOS 26.3): a second tap puts the caret back in the word, which brings up the row.
-        if !firstGuess.waitForExistence(timeout: 3) { tapCharacter(13, in: field) }
-        XCTAssertTrue(firstGuess.waitForExistence(timeout: 3), "no spelling row")
+        if !firstGuess.waitToExist(timeout: 3) { tapCharacter(13, in: field) }
+        XCTAssertTrue(firstGuess.waitToExist(timeout: 3), "no spelling row")
         assertLayoutInvariants(
             .terminal, after: "spelling_row", since: mark,
             expect: LayoutExpectations(composerOpen: true, keyboardUp: true, terminalAtBottom: true)
