@@ -2,6 +2,9 @@ import XCTest
 
 /// Base class for agent UI tests. The app replays a bundled agent script instead of reaching ElevenLabs.
 class AgentUITestCase: VoiceMuxUITestCase {
+    /// The check-in setting's key, `AgentCheckInSettingsRow.isEnabledKey`.
+    static let checkInKey = "agent.checksInAfterSilence"
+
     /// Launches the app with the agent replaying the bundled script `name`.
     /// - Parameters:
     ///   - seedServer: Seeds a saved server and session.
@@ -17,9 +20,7 @@ class AgentUITestCase: VoiceMuxUITestCase {
     ///   - tmuxWindows: The simulated server's windows as JSON, for a server that answers what it is asked so
     ///     windows and panes can change (`SimulatedTmuxServer`), for example
     ///     `[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]`. Without it the server only attaches.
-    /// `AgentCheckInSettingsRow.isEnabledKey`.
-    static let checkInKey = "agent.checksInAfterSilence"
-
+    ///   - checksInAfterSilence: Turns on check-ins after silence, which these tests otherwise launch with off.
     func launchWithAgentScript(
         _ name: String,
         seedServer: Bool = true,
