@@ -382,7 +382,6 @@ struct ComposerDraftStore: Sendable {
             case .none:
                 write(text, for: key)
             case .draft(let own):
-                composer.stopDictationImmediately() // Its next words would overwrite the joined drafts.
                 join(own, with: text, for: key)
             case .unreadable:
                 // Kept on screen; saved for the pane once its own draft can be read and so isn't written over.
@@ -445,6 +444,7 @@ struct ComposerDraftStore: Sendable {
         if !onScreen.isEmpty { queue.async { [store] in store.save(joined, for: key) } }
         logger.log(.info, .app, "draftRestored", ["bytes": own.utf8.count])
         guard later else {
+            composer.stopDictationImmediately() // Its next words would overwrite `joined`, as on a pane change.
             if composer.draft != joined { composer.draft = joined }
             return
         }
