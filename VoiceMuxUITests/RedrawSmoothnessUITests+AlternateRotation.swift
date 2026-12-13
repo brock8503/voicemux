@@ -56,6 +56,12 @@ extension RedrawSmoothnessUITests {
             report.append(String(format: "\(name): pictureFirstRow=%.1f liveFirstRow=%.1f cell=%.1f",
                                  pictureFirstRow, liveFirstRow, cell))
             report += held.samples.map { "\(name): \($0)" }
+            // An app that never turned has no hold to sample: said as the simulator's fault, which the pipeline
+            // erases the simulator and retries for.
+            guard !held.samples.isEmpty || waitForWindow(wide: orientation.isLandscape, timeout: 0) else {
+                return XCTFail("the simulator didn't rotate: the app stayed put after \(attempt) turns to \(name), "
+                    + "window \(app.windows.firstMatch.frame)")
+            }
             if held.samples.isEmpty { failures.append("\(name): no held frame was sampled in \(attempt) turns") }
             if let jump = held.samples.map({ abs($0.heldY + pictureFirstRow - liveFirstRow) }).max(),
                jump > 1.5 * cell {
