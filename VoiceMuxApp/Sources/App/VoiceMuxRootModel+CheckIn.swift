@@ -16,6 +16,23 @@ extension VoiceMuxRootModel {
         agentCheckIn.isEnabled = { AgentCheckInSettingsRow.isEnabled() }
     }
 
+    /// The agent was switched or removed (Settings, the setup wizard): standby and its check-ins belonged to the
+    /// old one. Left running, the next check-in reopened the old conversation on the new agent, or, with none,
+    /// showed "set up the agent" full screen at every step of the backoff.
+    func agentConfigurationChanged(from old: AgentConfiguration?) {
+        guard Self.agentChangeEndsCheckIns(from: old, to: agentConfiguration) else { return }
+        agentCheckIn.stop()
+    }
+
+    /// A different agent, or none, after one: not the first read at launch, nor a change to the same agent's
+    /// other settings.
+    nonisolated static func agentChangeEndsCheckIns(
+        from old: AgentConfiguration?, to new: AgentConfiguration?
+    ) -> Bool {
+        guard let old else { return false }
+        return old.agentID != new?.agentID
+    }
+
     /// `remux_opening`, for an agent whose first message is `{{remux_opening}}`: a check-in's words, else the
     /// greeting the prompt editor kept when it made that change (empty when it didn't, as the agent then ignores it).
     func agentOpeningVariable() -> String {

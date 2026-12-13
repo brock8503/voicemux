@@ -391,7 +391,9 @@ extension VoiceMuxRootModel {
     }
 
     func setAgentConfiguration(_ configuration: AgentConfiguration?) {
+        let old = agentConfiguration
         agentConfiguration = configuration
+        agentConfigurationChanged(from: old)
     }
 
     func setAgentContext(_ context: AgentContextSnapshot) {
