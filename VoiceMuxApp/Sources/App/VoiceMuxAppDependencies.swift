@@ -878,7 +878,7 @@ struct VoiceMuxAppDependencies: Sendable {
                 }
             ),
             transportFactory: { target, _, _ in
-                if let serverFailure { return serverFailure.transport() }
+                if let fails = UITestServerFailureScope.scoped(serverFailure, to: target) { return fails.transport() }
                 if simulatesMissingTmux {
                     // The launch script finds nothing to run, as the discovery did.
                     let marker = "\(RemoteProgramCommand.notFoundMarker): tmux"
@@ -923,10 +923,10 @@ struct VoiceMuxAppDependencies: Sendable {
                 if simulatesMissingTmux {
                     throw RemoteProgramFailure.notFound
                 }
-                if let error = serverFailure?.discoveryError {
+                if let error = UITestServerFailureScope.scoped(serverFailure, to: target)?.discoveryError {
                     throw error
                 }
-                if serverFailure == .noSessions {
+                if UITestServerFailureScope.scoped(serverFailure, to: target) == .noSessions {
                     return uiTestingTmuxListing(sessionNames: [])
                 }
                 if losesCredentialAfterDiscovery {
