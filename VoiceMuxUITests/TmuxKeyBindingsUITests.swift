@@ -51,11 +51,21 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
         return rows
     }
 
-    /// XCTest drops the modifier of the first hardware key it types after the keyboard comes up, so a plain key
-    /// goes first.
+    /// XCTest drops the modifier of the first hardware key it types after the keyboard comes up, and on a loaded
+    /// simulator sometimes of the first modified key after that too, so a plain key goes first and then Ctrl+B,
+    /// which isn't this server's prefix, until it reaches the pane with its Ctrl. A test's first Ctrl+A is then
+    /// the prefix, not a plain a.
     private func warmUpHardwareKeyboard() {
         app.typeKey("w", modifierFlags: [])
         wait("the warm-up key didn't reach the pane") { self.receivedInput.hasSuffix("w") }
+        for _ in 0..<3 {
+            app.typeKey("b", modifierFlags: .control)
+            wait("the warm-up Ctrl+B didn't reach the pane: \(receivedInput)") {
+                self.receivedInput.hasSuffix(#"\x02"#) || self.receivedInput.hasSuffix("b")
+            }
+            if receivedInput.hasSuffix(#"\x02"#) { return }
+        }
+        XCTFail("XCTest kept dropping Ctrl: \(receivedInput)")
     }
 
     private func save(_ name: String) {
@@ -99,7 +109,8 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
         app.typeKey("a", modifierFlags: .control)
         app.typeText("x")
         let close = app.buttons["tmuxBinding.close.confirm"].firstMatch
-        XCTAssertTrue(close.waitForExistence(timeout: 5), "Ctrl+A x didn't ask before closing the pane")
+        XCTAssertTrue(close.waitForExistence(timeout: 5),
+                      "Ctrl+A x didn't ask before closing the pane: \(receivedInput)")
         save("confirm")
         close.tap()
         XCTAssertTrue(close.waitForNonExistence(timeout: 3))
@@ -114,7 +125,7 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
         app.typeKey("a", modifierFlags: .control)
         app.typeText("d")
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5), "Ctrl+A d didn't go Home")
+        XCTAssertTrue(server.waitForExistence(timeout: 5), "Ctrl+A d didn't go Home: \(receivedInput)")
         XCTAssertFalse(app.buttons["terminal.keyboard"].exists, "the terminal is still up")
         save("home")
     }
