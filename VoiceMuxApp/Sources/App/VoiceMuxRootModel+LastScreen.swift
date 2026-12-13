@@ -80,6 +80,9 @@ extension VoiceMuxRootModel {
         return wasOnScreen ? .freeze : .keep
     }
 
+    /// The reconnected session's new screen has drawn its panes, so the last screen it kept can give way: once the
+    /// window is back at this client's width (`thawLastScreenOnceFitted`), unless its kept scroll positions are
+    /// still being carried over. Until then the last screen stays, so the user never sees an empty, opening screen.
     func handleReconnectedScreenDrawn(_ id: SavedWorkspace.ID) {
         if reconnectCarryovers[id]?.hasFrozenFrame == true {
             reconnectLog.record("screenDrawn", [("session", VoiceMuxReconnectLog.sessionTag(id))])
