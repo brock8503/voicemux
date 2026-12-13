@@ -16,22 +16,26 @@ enum VoiceMuxFont {
     ]
 
     /// SwiftUI font for a text style; scales with Dynamic Type relative to that style.
-    static func font(_ style: Font.TextStyle, weight: Font.Weight = .regular) -> Font {
+    /// `followsBoldText` false keeps the face as asked when iOS's Bold Text is on (typed input, which matches the
+    /// terminal's face).
+    static func font(_ style: Font.TextStyle, weight: Font.Weight = .regular, followsBoldText: Bool = true) -> Font {
         let uiStyle = uiTextStyle(style)
+        let face = faceName(for: uiWeight(weight), followsBoldText: followsBoldText)
         if let size = terminalMatchedSize(for: uiStyle) {
-            return Font.custom(faceName(for: weight), fixedSize: size)
+            return Font.custom(face, fixedSize: size)
         }
-        return Font.custom(faceName(for: weight), size: defaultSize(for: uiStyle), relativeTo: style)
+        return Font.custom(face, size: defaultSize(for: uiStyle), relativeTo: style)
     }
 
     /// Fixed-size SwiftUI font for layouts that cannot grow with Dynamic Type (badges, key labels).
     static func fixed(_ size: CGFloat, weight: Font.Weight = .regular) -> Font {
-        Font.custom(faceName(for: weight), fixedSize: size)
+        Font.custom(faceName(for: uiWeight(weight)), fixedSize: size)
     }
 
     /// The UIKit font `fixed` draws with, to measure text it draws.
     static func uiFixed(_ size: CGFloat, weight: Font.Weight = .regular) -> UIFont {
-        UIFont(name: faceName(for: weight), size: size) ?? .monospacedSystemFont(ofSize: size, weight: .regular)
+        UIFont(name: faceName(for: uiWeight(weight)), size: size)
+            ?? .monospacedSystemFont(ofSize: size, weight: .regular)
     }
 
     /// UIKit font for a text style, scaled to the given traits' content size category
@@ -39,9 +43,10 @@ enum VoiceMuxFont {
     static func uiFont(
         _ style: UIFont.TextStyle,
         weight: UIFont.Weight = .regular,
-        compatibleWith traits: UITraitCollection? = nil
+        compatibleWith traits: UITraitCollection? = nil,
+        followsBoldText: Bool = true
     ) -> UIFont {
-        let face = faceName(for: weight)
+        let face = faceName(for: weight, followsBoldText: followsBoldText)
         if let size = terminalMatchedSize(for: style), let matched = UIFont(name: face, size: size) {
             return matched
         }
@@ -53,8 +58,8 @@ enum VoiceMuxFont {
 
     /// Text the user types or dictates (the composers and the voice screen's heard line): the terminal's
     /// own face at the terminal's size, so input reads exactly as it will in the terminal.
-    static var terminalInput: Font { font(.body) }
-    static var uiTerminalInput: UIFont { uiFont(.body) }
+    static var terminalInput: Font { font(.body, followsBoldText: false) }
+    static var uiTerminalInput: UIFont { uiFont(.body, followsBoldText: false) }
 
     static var largeTitle: Font { font(.largeTitle) }
     static var title3: Font { font(.title3) }
@@ -73,23 +78,25 @@ enum VoiceMuxFont {
         VoiceMuxFontScale.shared.update(customFace: font.flatMap { $0.isAvailable ? $0.postScriptName : nil })
     }
 
-    private static func faceName(for weight: Font.Weight) -> String {
-        if let custom = VoiceMuxFontScale.shared.customFace { return custom }
-        return switch weight {
-        case .bold, .heavy, .black: "JetBrainsMono-Bold"
-        case .semibold: "JetBrainsMono-SemiBold"
-        case .medium: "JetBrainsMono-Medium"
-        default: "JetBrainsMono-Regular"
+    private static func uiWeight(_ weight: Font.Weight) -> UIFont.Weight {
+        switch weight {
+        case .bold, .heavy, .black: .bold
+        case .semibold: .semibold
+        case .medium: .medium
+        default: .regular
         }
     }
 
-    static func faceName(for weight: UIFont.Weight) -> String {
+    /// The bundled face for `weight`, a face heavier with iOS's Bold Text on (as the system font is: regular draws
+    /// semibold), unless `followsBoldText` is false. An imported face draws every weight as it is.
+    static func faceName(for weight: UIFont.Weight, followsBoldText: Bool = true) -> String {
         if let custom = VoiceMuxFontScale.shared.customFace { return custom }
+        let bold = followsBoldText && VoiceMuxFontScale.shared.boldText
         return switch weight {
         case .bold, .heavy, .black: "JetBrainsMono-Bold"
-        case .semibold: "JetBrainsMono-SemiBold"
-        case .medium: "JetBrainsMono-Medium"
-        default: "JetBrainsMono-Regular"
+        case .semibold: bold ? "JetBrainsMono-Bold" : "JetBrainsMono-SemiBold"
+        case .medium: bold ? "JetBrainsMono-Bold" : "JetBrainsMono-Medium"
+        default: bold ? "JetBrainsMono-SemiBold" : "JetBrainsMono-Regular"
         }
     }
 
@@ -141,6 +148,9 @@ final class VoiceMuxFontScale: @unchecked Sendable {
     /// PostScript name of the imported face drawing every weight, or nil for JetBrains Mono.
     private(set) var customFace: String?
 
+    /// iOS's Bold Text setting, which draws the bundled faces a weight heavier (`followBoldText`).
+    private(set) var boldText = false
+
     /// Body text at the default content size category, the reference other styles scale from.
     static var referenceBodySize: CGFloat {
         UIFont.preferredFont(
@@ -162,6 +172,22 @@ final class VoiceMuxFontScale: @unchecked Sendable {
     @MainActor
     func update(customFace: String?) {
         if customFace != self.customFace { self.customFace = customFace }
+    }
+
+    @MainActor
+    func update(boldText: Bool) {
+        if boldText != self.boldText { self.boldText = boldText }
+    }
+
+    /// Reads iOS's Bold Text now and again each time it changes, so open screens redraw at the new weight.
+    @MainActor
+    func followBoldText() {
+        update(boldText: UIAccessibility.isBoldTextEnabled)
+        NotificationCenter.default.addObserver(
+            forName: UIAccessibility.boldTextStatusDidChangeNotification, object: nil, queue: .main
+        ) { _ in
+            MainActor.assumeIsolated { VoiceMuxFontScale.shared.update(boldText: UIAccessibility.isBoldTextEnabled) }
+        }
     }
 }
 

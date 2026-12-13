@@ -47,6 +47,7 @@ struct VoiceMuxApp: App {
             forName: UIApplication.willTerminateNotification, object: nil, queue: nil
         ) { _ in VoiceMuxLog.flush() }
         VoiceMuxReconnectLog.shared.record("launch")
+        VoiceMuxFontScale.shared.followBoldText()
         VoiceMuxFontAppearance.apply()
         GhosttyKeyboardWindowTracker.shared.start()
         #if DEBUG
