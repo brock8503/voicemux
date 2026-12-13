@@ -10,22 +10,22 @@ final class HomeNavigationUITests: VoiceMuxUITestCase {
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
         let settings = app.buttons["library.settings"]
         let home = app.navigationBars["Home"]
-        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertTrue(server.waitToExist(timeout: 5))
 
         for round in 1...2 {
             server.tap()
             XCTAssertTrue(home.waitForNonExistence(timeout: 5), "round \(round): the server row didn't open its page")
             XCTAssertTrue(
-                app.navigationBars.staticTexts["UI Test Server"].waitForExistence(timeout: 5),
+                app.navigationBars.staticTexts["UI Test Server"].waitToExist(timeout: 5),
                 "round \(round): not the server's page"
             )
             app.navigationBars.buttons.element(boundBy: 0).tap()
-            XCTAssertTrue(server.waitForExistence(timeout: 5), "round \(round): back didn't return to Home")
+            XCTAssertTrue(server.waitToExist(timeout: 5), "round \(round): back didn't return to Home")
 
             settings.tap()
-            XCTAssertTrue(app.navigationBars["Settings"].waitForExistence(timeout: 5), "round \(round): no Settings")
+            XCTAssertTrue(app.navigationBars["Settings"].waitToExist(timeout: 5), "round \(round): no Settings")
             app.navigationBars["Settings"].buttons.element(boundBy: 0).tap()
-            XCTAssertTrue(server.waitForExistence(timeout: 5), "round \(round): back from Settings didn't return")
+            XCTAssertTrue(server.waitToExist(timeout: 5), "round \(round): back from Settings didn't return")
         }
     }
 }

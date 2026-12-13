@@ -9,16 +9,16 @@ final class ListEditingUITests: VoiceMuxUITestCase {
 
         XCTAssertFalse(app.navigationBars["Shortcuts"].buttons["Add Collection"].exists, "toolbar plus")
         let addCollection = app.buttons["shortcuts.collections.add"]
-        XCTAssertTrue(addCollection.waitForExistence(timeout: 2), "no Add Collection row")
+        XCTAssertTrue(addCollection.waitToExist(timeout: 2), "no Add Collection row")
 
         app.cells.containing(.staticText, identifier: "Shell").firstMatch.tap()
-        XCTAssertTrue(app.navigationBars["Shell"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Shell"].waitToExist(timeout: 2))
         XCTAssertFalse(app.navigationBars["Shell"].buttons["Add Shortcut"].exists, "toolbar plus")
         let addShortcut = app.buttons["shortcuts.shortcuts.add"]
         XCTAssertTrue(revealInList(addShortcut), "no Add Shortcut row")
         assertOneInk(addShortcut)
         addShortcut.tap()
-        XCTAssertTrue(app.navigationBars["New Shortcut"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["New Shortcut"].waitToExist(timeout: 2))
     }
 
     func testAFullSwipeOnASessionDoesNotDisconnect() {
@@ -27,26 +27,26 @@ final class ListEditingUITests: VoiceMuxUITestCase {
         app.launch()
         // The same gesture on a row that allows a full swipe runs its first action, so it is a full swipe.
         let recent = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(recent.waitForExistence(timeout: 5))
+        XCTAssertTrue(recent.waitToExist(timeout: 5))
         fullSwipeLeft(recent)
-        XCTAssertTrue(app.navigationBars["Edit Session"].waitForExistence(timeout: 3), "the gesture isn't a full swipe")
+        XCTAssertTrue(app.navigationBars["Edit Session"].waitToExist(timeout: 3), "the gesture isn't a full swipe")
         app.navigationBars["Edit Session"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
             forDuration: 0.05, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)),
             withVelocity: XCUIGestureVelocity(900), thenHoldForDuration: 0
         )
         XCTAssertTrue(app.navigationBars["Edit Session"].waitForNonExistence(timeout: 5), "Edit Session stayed open")
-        XCTAssertTrue(recent.waitForExistence(timeout: 3))
+        XCTAssertTrue(recent.waitToExist(timeout: 3))
         recent.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["terminal.input.ready"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.input.ready"].waitToExist(timeout: 10))
         goHomeThroughMenu()
         let session = app.buttons["library.active-session.show"].firstMatch
-        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        XCTAssertTrue(session.waitToExist(timeout: 5))
 
         fullSwipeLeft(session)
 
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         XCTAssertTrue(session.exists, "a full swipe disconnected the session")
-        XCTAssertTrue(app.buttons["library.active-session.disconnect"].waitForExistence(timeout: 2), "no Disconnect")
+        XCTAssertTrue(app.buttons["library.active-session.disconnect"].waitToExist(timeout: 2), "no Disconnect")
         attachScreenshot(named: "full-swipe-session")
     }
 
@@ -56,14 +56,14 @@ final class ListEditingUITests: VoiceMuxUITestCase {
         app.launch()
 
         let server = app.descendants(matching: .any)["library.server.row"].firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertTrue(server.waitToExist(timeout: 5))
         server.swipeLeft()
         assertRed(app.buttons["Delete"].firstMatch, "server")
         server.swipeRight()
         XCTAssertTrue(app.buttons["Delete"].waitForNonExistence(timeout: 3), "the server's swipe stayed open")
 
         let workspace = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(workspace.waitForExistence(timeout: 5))
+        XCTAssertTrue(workspace.waitToExist(timeout: 5))
         workspace.swipeLeft()
         assertRed(app.buttons["Delete"].firstMatch, "recent session")
         workspace.swipeRight()
@@ -72,7 +72,7 @@ final class ListEditingUITests: VoiceMuxUITestCase {
         openShortcutsSettings()
         app.cells.containing(.staticText, identifier: "Shell").firstMatch.tap()
         let interrupt = app.cells.containing(.staticText, identifier: "^C").firstMatch
-        XCTAssertTrue(interrupt.waitForExistence(timeout: 2))
+        XCTAssertTrue(interrupt.waitToExist(timeout: 2))
         interrupt.swipeLeft()
         assertRed(app.buttons["Delete"].firstMatch, "shortcut")
     }
@@ -81,13 +81,13 @@ final class ListEditingUITests: VoiceMuxUITestCase {
 
     private func openShortcutsSettings() {
         let control = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(control.waitForExistence(timeout: 5))
-        XCTAssertTrue(app.descendants(matching: .any)["terminal.input.ready"].waitForExistence(timeout: 10))
+        XCTAssertTrue(control.waitToExist(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["terminal.input.ready"].waitToExist(timeout: 10))
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
         let settings = app.buttons["terminal.shortcuts.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 2))
+        XCTAssertTrue(settings.waitToExist(timeout: 2))
         settings.tap()
-        XCTAssertTrue(app.navigationBars["Shortcuts"].waitForExistence(timeout: 2))
+        XCTAssertTrue(app.navigationBars["Shortcuts"].waitToExist(timeout: 2))
     }
 
     private func revealInList(_ element: XCUIElement) -> Bool {
@@ -125,7 +125,7 @@ final class ListEditingUITests: VoiceMuxUITestCase {
     }
 
     private func assertRed(_ button: XCUIElement, _ what: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(button.waitForExistence(timeout: 2), "\(what): no Delete", file: file, line: line)
+        XCTAssertTrue(button.waitToExist(timeout: 2), "\(what): no Delete", file: file, line: line)
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
         let shot = app.screenshot()
         attachScreenshot(named: "delete-\(what)")

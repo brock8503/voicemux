@@ -13,7 +13,7 @@ final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
             focused ? "tmux" : "tmuxPlugin"
         app.launchEnvironment["VOICEMUX_UI_TEST_SETUP_TMUX_PLUGIN"] = outcome
         app.launch()
-        XCTAssertTrue(header.waitForExistence(timeout: 10), "no wizard")
+        XCTAssertTrue(header.waitToExist(timeout: 10), "no wizard")
     }
 
     /// Waits for the primary button to read `label`, as it does once the fake answers.
@@ -32,7 +32,7 @@ final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
         let confirm = app.buttons.matching(
             NSPredicate(format: "identifier == %@ OR label == %@", "setup.tmuxPlugin.confirm", "Back Up and Install")
         ).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 3), "no confirmation")
+        XCTAssertTrue(confirm.waitToExist(timeout: 3), "no confirmation")
         confirm.tap()
     }
 
@@ -45,12 +45,12 @@ final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
 
         installAndConfirm()
         let result = app.descendants(matching: .any)["setup.tmuxPlugin.result"].firstMatch
-        XCTAssertTrue(result.waitForExistence(timeout: 5), "no result")
+        XCTAssertTrue(result.waitToExist(timeout: 5), "no result")
         XCTAssertTrue(result.label.contains("Installed."), "read \(result.label)")
         waitForPrimary("Continue")
         primary.tap()
 
-        XCTAssertTrue(app.descendants(matching: .any)["setup.page.done"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["setup.page.done"].firstMatch.waitToExist(timeout: 5))
         let row = app.descendants(matching: .any)["setup.done.row.tmuxPlugin"].firstMatch
         XCTAssertEqual(row.value as? String, "done")
     }
@@ -99,7 +99,7 @@ final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
         )
 
         app.buttons["library.settings"].tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 5))
         let row = app.descendants(matching: .any)["settings.setup.tmux"].firstMatch
         XCTAssertTrue(scrollSettings { isTappableInSettings(row) }, "no Install the plugin row")
         XCTAssertEqual(row.value as? String, "installed")

@@ -11,7 +11,7 @@ final class NoticeUITests: AgentUITestCase {
 
     private func openFirstServer() {
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertTrue(server.waitToExist(timeout: 5))
         if !server.isHittable { app.swipeUp() }
         server.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.5)).tap()
     }
@@ -34,14 +34,14 @@ final class NoticeUITests: AgentUITestCase {
             openFirstServer()
 
             let retry = app.buttons["library.server.retry"]
-            XCTAssertTrue(retry.waitForExistence(timeout: 5), "no Try Again")
+            XCTAssertTrue(retry.waitToExist(timeout: 5), "no Try Again")
             XCTAssertEqual(retry.label, "Try Again")
             XCTAssertEqual(app.buttons["library.server.check-failed.edit"].label, "Edit Server")
             XCTAssertEqual(element("library.server.check-failed.title").label, "Can’t reach the server")
             attach("server-unreachable", theme: theme)
 
             app.buttons["library.server.check-failed.edit"].tap()
-            XCTAssertTrue(app.textFields["connection.host"].waitForExistence(timeout: 5), "Edit Server didn't open")
+            XCTAssertTrue(app.textFields["connection.host"].waitToExist(timeout: 5), "Edit Server didn't open")
         }
     }
 
@@ -54,10 +54,10 @@ final class NoticeUITests: AgentUITestCase {
                 "VOICEMUX_UI_TEST_SETUP_SERVER_CHECK": "authentication"
             ]
             app.launch()
-            XCTAssertTrue(app.buttons["library.empty.add-server"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["library.empty.add-server"].waitToExist(timeout: 5))
             app.buttons["library.empty.add-server"].tap()
             let name = app.textFields["connection.name"]
-            XCTAssertTrue(name.waitForExistence(timeout: 3))
+            XCTAssertTrue(name.waitToExist(timeout: 3))
             name.tap()
             name.typeText("Studio")
             let host = app.textFields["connection.host"]
@@ -72,7 +72,7 @@ final class NoticeUITests: AgentUITestCase {
             app.buttons["connection.save"].tap()
 
             let title = element("connection.notice.title")
-            XCTAssertTrue(title.waitForExistence(timeout: 10), "no notice")
+            XCTAssertTrue(title.waitToExist(timeout: 10), "no notice")
             XCTAssertEqual(title.label, "Couldn’t add the server")
             XCTAssertTrue(
                 element("connection.notice.line").label.contains("Check the user and the password or key"),
@@ -98,7 +98,7 @@ final class NoticeUITests: AgentUITestCase {
             startVoiceFromDock()
 
             let title = app.staticTexts["agent.audio.banner.title"]
-            XCTAssertTrue(title.waitForExistence(timeout: 5), "no microphone notice")
+            XCTAssertTrue(title.waitToExist(timeout: 5), "no microphone notice")
             XCTAssertEqual(title.label, "VoiceMux can’t use the microphone")
             XCTAssertTrue(app.buttons["agent.audio.banner.settings"].exists)
             attach("microphone-denied", theme: theme)
@@ -120,7 +120,7 @@ final class NoticeUITests: AgentUITestCase {
 
         let retry = app.buttons["library.server.retry"]
         let edit = app.buttons["library.server.check-failed.edit"]
-        XCTAssertTrue(retry.waitForExistence(timeout: 5))
+        XCTAssertTrue(retry.waitToExist(timeout: 5))
         let line = element("library.server.check-failed.line")
         for _ in 0..<4 where !edit.isHittable { app.swipeUp() }
         XCTAssertTrue(retry.isHittable, "Try Again is covered")

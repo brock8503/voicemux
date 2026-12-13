@@ -15,7 +15,7 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
         for theme in Self.themes {
             app.launchEnvironment = ["VOICEMUX_UI_TESTING": "1", "VOICEMUX_UI_TEST_THEME": theme]
             app.launch()
-            XCTAssertTrue(app.buttons["library.empty.add-server"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.buttons["library.empty.add-server"].waitToExist(timeout: 5))
             attach(name: "no-servers", theme: theme)
         }
     }
@@ -38,7 +38,7 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
             for theme in Self.themes {
                 launchSeeded(failure: failure, theme: theme)
                 openFirstServer()
-                XCTAssertTrue(app.buttons[action].waitForExistence(timeout: 5), "\(failure): no \(action)")
+                XCTAssertTrue(app.buttons[action].waitToExist(timeout: 5), "\(failure): no \(action)")
                 if let words = Self.serverPageWords[failure] {
                     let line = app.staticTexts.matching(NSPredicate(format: "label == %@", words)).firstMatch
                     XCTAssertTrue(line.exists, "\(failure): the server page doesn't say \(words)")
@@ -60,10 +60,10 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
             for theme in Self.themes {
                 launchSeeded(failure: failure, theme: theme)
                 let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
-                XCTAssertTrue(session.waitForExistence(timeout: 5), "\(failure): no saved session")
+                XCTAssertTrue(session.waitToExist(timeout: 5), "\(failure): no saved session")
                 session.tap()
                 let panel = app.descendants(matching: .any)["terminal.status.failed"].firstMatch
-                XCTAssertTrue(panel.waitForExistence(timeout: 10), "\(failure): no repair panel")
+                XCTAssertTrue(panel.waitToExist(timeout: 10), "\(failure): no repair panel")
                 XCTAssertTrue(app.buttons[action].exists, "\(failure): no \(action)")
                 attach(name: "terminal-\(failure)", theme: theme)
             }
@@ -88,7 +88,7 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_FIRST_FRAME_FAIL_MS"] = "3000"
         launchWithFirstFrame(delayMs: 6000)
         let failed = app.staticTexts.matching(identifier: "terminal.status.failed")
-        XCTAssertTrue(failed.firstMatch.waitForExistence(timeout: 10), "no repair panel")
+        XCTAssertTrue(failed.firstMatch.waitToExist(timeout: 10), "no repair panel")
         let shown = failed.allElementsBoundByIndex.map { $0.label }
         XCTAssertTrue(shown.contains("Reconnect to open it again."), "the panel said \(shown)")
         let failure = try XCTUnwrap(try loggedEvents().first { $0.contains("pane.presentationFailed") })
@@ -103,14 +103,14 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_FIRST_FRAME_DELAY_MS"] = "\(delayMs)"
         app.launch()
         let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        XCTAssertTrue(session.waitToExist(timeout: 5))
         session.tap()
     }
 
     /// The lines of the `terminal.log.events` probe.
     private func loggedEvents() throws -> [String] {
         let events = app.descendants(matching: .any)["terminal.log.events"].firstMatch
-        XCTAssertTrue(events.waitForExistence(timeout: 5), "no log events probe")
+        XCTAssertTrue(events.waitToExist(timeout: 5), "no log events probe")
         return (events.value as? String)?.split(separator: "\n").map(String.init) ?? []
     }
 
@@ -128,7 +128,7 @@ final class ErrorStatesUITests: VoiceMuxUITestCase {
 
     private func openFirstServer() {
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertTrue(server.waitToExist(timeout: 5))
         if !server.isHittable { app.swipeUp() }
         server.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.5)).tap()
     }

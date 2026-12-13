@@ -87,7 +87,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         waitFor("setup.page.voice.agent")
         for (orientation, name) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
             XCUIDevice.shared.orientation = orientation
-            _ = app.descendants(matching: .any)["setup.never"].waitForExistence(timeout: 1)
+            _ = app.descendants(matching: .any)["setup.never"].waitToExist(timeout: 1)
             let file = directory.appendingPathComponent("focused-header-latte-\(name).png")
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
         }
@@ -216,7 +216,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
 
     private func tapVoice(_ identifier: String) {
         let button = app.buttons[identifier]
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "no \(identifier)")
+        XCTAssertTrue(button.waitToExist(timeout: 5), "no \(identifier)")
         revealVoice(button)
         button.tap()
     }
@@ -229,7 +229,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
     private func revealVoiceIDNote() {
         let found = app.descendants(matching: .any)["setup.voice.agentID.note"].firstMatch
         revealVoice(found)
-        XCTAssertTrue(found.waitForExistence(timeout: 5), "no setup.voice.agentID.note")
+        XCTAssertTrue(found.waitToExist(timeout: 5), "no setup.voice.agentID.note")
     }
 
     private func revealVoice(_ target: XCUIElement) {
@@ -312,7 +312,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
         let confirm = app.buttons.matching(
             NSPredicate(format: "identifier == %@ OR label == %@", "setup.tmuxPlugin.confirm", "Back Up and Install")
         ).firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 3), "no confirmation")
+        XCTAssertTrue(confirm.waitToExist(timeout: 3), "no confirmation")
         return confirm
     }
 
@@ -334,7 +334,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
             self.waitFor("setup.page.tour.cards")
             let pager = self.app.descendants(matching: .any)["setup.tour.pager"].firstMatch
             // In landscape before features' sideways card, the pager is under the fold and not in the tree.
-            guard pager.waitForExistence(timeout: 2) else { return }
+            guard pager.waitToExist(timeout: 2) else { return }
             for shown in 2...5 {
                 guard pager.exists, pager.isHittable else { return }
                 pager.swipeLeft()
@@ -445,9 +445,9 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
     private func openSettingsOverTheTerminal() {
         app.buttons["terminal.navigation"].tap()
         let back = app.buttons["terminal.navigation.back"]
-        while back.waitForExistence(timeout: 1) { back.tap() }
+        while back.waitToExist(timeout: 1) { back.tap() }
         app.buttons["terminal.navigation.settings"].tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 5))
     }
 
     // Step 1, Connect a server.
@@ -497,7 +497,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
     private func typeServer() {
         for (identifier, text) in [("setup.server.host", "mac-mini.local"), ("setup.server.user", "kyle")] {
             let field = app.textFields[identifier]
-            XCTAssertTrue(field.waitForExistence(timeout: 5), "no \(identifier)")
+            XCTAssertTrue(field.waitToExist(timeout: 5), "no \(identifier)")
             field.tap()
             field.typeText(text)
         }
@@ -514,7 +514,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
     private func shootBothWays(_ name: String) throws {
         for (orientation, label) in [(UIDeviceOrientation.portrait, "portrait"), (.landscapeLeft, "landscape")] {
             XCUIDevice.shared.orientation = orientation
-            _ = app.descendants(matching: .any)["setup.never"].waitForExistence(timeout: 1)
+            _ = app.descendants(matching: .any)["setup.never"].waitToExist(timeout: 1)
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: directory.appendingPathComponent("\(name)-\(label).png"))
         }
         XCUIDevice.shared.orientation = .portrait
@@ -551,7 +551,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
             }
             show()
             // Let the wizard's cover finish sliding in.
-            _ = app.descendants(matching: .any)["setup.never"].waitForExistence(timeout: 1)
+            _ = app.descendants(matching: .any)["setup.never"].waitToExist(timeout: 1)
             let file = directory.appendingPathComponent("\(screen)-\(theme.rawValue)-\(name).png")
             try XCUIScreen.main.screenshot().pngRepresentation.write(to: file)
         }
@@ -559,7 +559,7 @@ final class SetupScreenshotTests: VoiceMuxUITestCase {
 
     func waitFor(_ identifier: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(
-            app.descendants(matching: .any)[identifier].firstMatch.waitForExistence(timeout: 10),
+            app.descendants(matching: .any)[identifier].firstMatch.waitToExist(timeout: 10),
             "no \(identifier)", file: file, line: line
         )
     }

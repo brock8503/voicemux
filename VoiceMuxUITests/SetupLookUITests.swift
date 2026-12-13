@@ -22,7 +22,7 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = "dracula"
         app.launchEnvironment[key] = value
         launchSimulatorApp()
-        XCTAssertTrue(header.waitForExistence(timeout: 10), "no wizard")
+        XCTAssertTrue(header.waitToExist(timeout: 10), "no wizard")
     }
 
     private func assertHeader(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
@@ -39,7 +39,7 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         scrollTo(row, file: file, line: line)
         row.swipeLeft()
         let delete = app.buttons["Delete"]
-        XCTAssertTrue(delete.waitForExistence(timeout: 3), "no Delete", file: file, line: line)
+        XCTAssertTrue(delete.waitToExist(timeout: 3), "no Delete", file: file, line: line)
         delete.tap()
     }
 
@@ -74,11 +74,11 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         primary.tap()
         assertHeader("Setup · 5 of 6")
         app.buttons["setup.skip"].tap()
-        XCTAssertTrue(element("setup.page.done").waitForExistence(timeout: 5))
+        XCTAssertTrue(element("setup.page.done").waitToExist(timeout: 5))
         primary.tap()
         XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "Done didn't close the wizard")
 
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
         app.buttons["library.settings"].tap()
         let latteName = app.staticTexts["Catppuccin Latte"]
         for _ in 0..<8 where !latteName.exists {
@@ -90,13 +90,13 @@ final class SetupLookUITests: VoiceMuxUITestCase {
     func testTerminalWizardWalksItsThreePagesAndCloses() {
         launch("VOICEMUX_UI_TEST_SETUP_FOCUSED", "terminal")
         assertHeader("Terminal · 1 of 3")
-        XCTAssertTrue(element("settings.theme").waitForExistence(timeout: 3))
+        XCTAssertTrue(element("settings.theme").waitToExist(timeout: 3))
         primary.tap()
         assertHeader("Terminal · 2 of 3")
-        XCTAssertTrue(element("settings.use-default-font").waitForExistence(timeout: 3))
+        XCTAssertTrue(element("settings.use-default-font").waitToExist(timeout: 3))
         primary.tap()
         assertHeader("Terminal · 3 of 3")
-        XCTAssertTrue(element("settings.terminal-width").waitForExistence(timeout: 3))
+        XCTAssertTrue(element("settings.terminal-width").waitToExist(timeout: 3))
         XCTAssertEqual(primary.label, "Done")
         primary.tap()
         XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "Done didn't close the wizard")
@@ -106,7 +106,7 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         launch("VOICEMUX_UI_TEST_SETUP_FOCUSED", "keyboard")
         assertHeader("Keyboard & Toolbar · 1 of 3")
         let menu = element("setup.preview.menu")
-        XCTAssertTrue(menu.waitForExistence(timeout: 3), "the default toolbar's hist menu isn't open")
+        XCTAssertTrue(menu.waitToExist(timeout: 3), "the default toolbar's hist menu isn't open")
         // hist is the sixth default key.
         swipeToDelete(element("settings.toolbar-keys.slot.5"))
         XCTAssertTrue(menu.waitForNonExistence(timeout: 3), "the menu stayed open without a hist key")
@@ -114,17 +114,17 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         primary.tap()
         assertHeader("Keyboard & Toolbar · 2 of 3")
         let composer = element("setup.preview.composer")
-        XCTAssertTrue(composer.waitForExistence(timeout: 3))
+        XCTAssertTrue(composer.waitToExist(timeout: 3))
         XCTAssertFalse(item("tab", in: composer).exists)
         // Settings' composer row list: Add pushes the list of keys.
         let add = element("settings.inputs.composer.base.add")
         scrollTo(add)
         add.tap()
         let tab = element("settings.inputs.add.key.tab")
-        XCTAssertTrue(tab.waitForExistence(timeout: 3), "Add didn't push the keys")
+        XCTAssertTrue(tab.waitToExist(timeout: 3), "Add didn't push the keys")
         tab.tap()
-        XCTAssertTrue(composer.waitForExistence(timeout: 3), "didn't come back to the page")
-        XCTAssertTrue(item("tab", in: composer).waitForExistence(timeout: 3), "the composer preview has no tab")
+        XCTAssertTrue(composer.waitToExist(timeout: 3), "didn't come back to the page")
+        XCTAssertTrue(item("tab", in: composer).waitToExist(timeout: 3), "the composer preview has no tab")
 
         primary.tap()
         assertHeader("Keyboard & Toolbar · 3 of 3")
@@ -145,7 +145,7 @@ final class SetupLookUITests: VoiceMuxUITestCase {
         launch("VOICEMUX_UI_TEST_SETUP_START", "tour")
         assertHeader("Setup · 3 of 6")
         let pager = element("setup.tour.pager")
-        XCTAssertTrue(pager.waitForExistence(timeout: 3))
+        XCTAssertTrue(pager.waitToExist(timeout: 3))
         XCTAssertEqual(pager.value as? String, "1 of 5")
 
         element("setup.tour.composer.send").tap()
@@ -164,10 +164,10 @@ final class SetupLookUITests: VoiceMuxUITestCase {
     func testTheLookPreviewsKeysAreNotTinyControls() throws {
         app.launchEnvironment["VOICEMUX_UI_TEST_SETUP_START"] = "appearance"
         launchSimulatorApp()
-        XCTAssertTrue(app.staticTexts["setup.header"].waitForExistence(timeout: 10), "no wizard")
+        XCTAssertTrue(app.staticTexts["setup.header"].waitToExist(timeout: 10), "no wizard")
         for _ in 0..<2 { app.swipeUp(velocity: .slow) }
         let keys = app.descendants(matching: .any)["setup.preview.toolbar.keys"].firstMatch
-        XCTAssertTrue(keys.waitForExistence(timeout: 3), "the toolbar preview's keys aren't one element")
+        XCTAssertTrue(keys.waitToExist(timeout: 3), "the toolbar preview's keys aren't one element")
         XCTAssertTrue((keys.value as? String ?? "").contains("esc"), "the keys read \(keys.value ?? "nil")")
 
         let small = TinyPreviewElements()

@@ -20,7 +20,7 @@ final class ChangelogUITests: VoiceMuxUITestCase {
             ]
             app.launch()
             openWhatsNew()
-            XCTAssertTrue(app.descendants(matching: .any)["changelog.list"].waitForExistence(timeout: 5))
+            XCTAssertTrue(app.descendants(matching: .any)["changelog.list"].waitToExist(timeout: 5))
             let newest = app.descendants(matching: .any)["changelog.build.486900"]
             let running = app.descendants(matching: .any)["changelog.build.486794"]
             XCTAssertTrue(newest.exists && running.exists)
@@ -37,16 +37,16 @@ final class ChangelogUITests: VoiceMuxUITestCase {
         app.launchEnvironment = ["VOICEMUX_UI_TESTING": "1", "VOICEMUX_UI_TEST_THEME": "dracula"]
         app.launch()
         openWhatsNew()
-        XCTAssertTrue(app.staticTexts["Changelog is generated for TestFlight builds."].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["Changelog is generated for TestFlight builds."].waitToExist(timeout: 5))
         attach(name: "whats-new-empty", theme: "dracula")
     }
 
     private func openWhatsNew() {
         let settingsButton = app.buttons["library.settings"]
-        XCTAssertTrue(settingsButton.waitForExistence(timeout: 5))
+        XCTAssertTrue(settingsButton.waitToExist(timeout: 5))
         settingsButton.tap()
         let link = app.buttons["settings.changelog"]
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 3))
         XCTAssertTrue(scrollSettings { isTappableInSettings(link) }, "\(link.frame)")
         link.tap()
     }

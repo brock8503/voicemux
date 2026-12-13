@@ -9,11 +9,11 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
     private func launchFirstRun() {
         app.launchEnvironment["VOICEMUX_UI_TEST_SETUP"] = "firstLaunch"
         launchSimulatorApp()
-        XCTAssertTrue(app.descendants(matching: .any)["setup.page.welcome"].firstMatch.waitForExistence(timeout: 10))
+        XCTAssertTrue(app.descendants(matching: .any)["setup.page.welcome"].firstMatch.waitToExist(timeout: 10))
     }
 
     private func assertHeader(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
-        XCTAssertTrue(header.waitForExistence(timeout: 3), "no header", file: file, line: line)
+        XCTAssertTrue(header.waitToExist(timeout: 3), "no header", file: file, line: line)
         XCTAssertTrue(header.waitForLabel(containing: label, timeout: 3), "header read \(header.label)", file: file, line: line)
     }
 
@@ -24,7 +24,7 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
 
         app.buttons["setup.secondary"].tap()
         XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "the wizard stayed up")
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
     }
 
     func testSkippingEveryStepReachesDoneListingThemSkipped() {
@@ -41,7 +41,7 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
             app.buttons["setup.skip"].tap()
         }
 
-        XCTAssertTrue(app.descendants(matching: .any)["setup.page.done"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["setup.page.done"].firstMatch.waitToExist(timeout: 3))
         assertHeader("Setup · 6 of 6")
         XCTAssertFalse(app.buttons["setup.skip"].exists, "Done offers Skip")
         let voice = app.descendants(matching: .any)["setup.done.row.voice"].firstMatch
@@ -63,7 +63,7 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
         app.buttons["setup.back"].tap()
         assertHeader("Setup · 1 of 6")
         app.buttons["setup.back"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["setup.page.welcome"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["setup.page.welcome"].firstMatch.waitToExist(timeout: 3))
     }
 
     /// Settings shown as a sheet over a terminal presents the wizard itself: a group's row opens its focused wizard
@@ -72,9 +72,9 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         app.buttons["terminal.navigation"].tap()
         let back = app.buttons["terminal.navigation.back"]
-        while back.waitForExistence(timeout: 1) { back.tap() }
+        while back.waitToExist(timeout: 1) { back.tap() }
         app.buttons["terminal.navigation.settings"].tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 5))
 
         let voice = app.descendants(matching: .any)["settings.setup.voice"].firstMatch
         XCTAssertTrue(scrollSettings { isTappableInSettings(voice) }, "no Set up voice row")
@@ -97,7 +97,7 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
 
     func testExistingUITestLaunchesNeverShowTheWizard() {
         launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 10))
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         XCTAssertFalse(wizard.exists, "a UI test launch met the setup wizard")
         XCTAssertTrue(app.buttons["library.settings"].isHittable)

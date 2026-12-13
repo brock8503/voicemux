@@ -35,18 +35,18 @@ final class RepairPanelKeyboardUITests: VoiceMuxUITestCase {
         // The card's identifier covers its buttons', so Reconnect is found by its title.
 
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(toggle.waitToExist(timeout: 10))
         toggle.tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "the composer didn't open")
+        XCTAssertTrue(field.waitToExist(timeout: 5), "the composer didn't open")
         field.tap()
         XCTAssertTrue(waitForKeyboard(), "the keyboard didn't come up for the draft")
         field.typeText("a draft to keep")
         hideKeyboard()
 
         let panel = app.descendants(matching: .any)["terminal.status.failed"].firstMatch
-        XCTAssertTrue(panel.waitForExistence(timeout: 20), "the session never broke")
-        XCTAssertTrue(app.buttons["Reconnect"].waitForExistence(timeout: 5), "no Reconnect")
+        XCTAssertTrue(panel.waitToExist(timeout: 20), "the session never broke")
+        XCTAssertTrue(app.buttons["Reconnect"].waitToExist(timeout: 5), "no Reconnect")
         return (panel, field)
     }
 
@@ -58,7 +58,7 @@ final class RepairPanelKeyboardUITests: VoiceMuxUITestCase {
     }
 
     private func waitForKeyboard() -> Bool {
-        app.keyboards.firstMatch.waitForExistence(timeout: 5)
+        app.keyboards.firstMatch.waitToExist(timeout: 5)
     }
 
     /// The card is on screen, wholly above the composer and any keyboard, and its Reconnect can be tapped.
@@ -94,7 +94,7 @@ final class RepairPanelKeyboardUITests: VoiceMuxUITestCase {
         app.buttons["Reconnect"].tap()
         XCTAssertTrue(panel.waitForNonExistence(timeout: 5), "Reconnect didn't fire", file: file, line: line)
         let ready = app.descendants(matching: .any)["terminal.status.ready"].firstMatch
-        XCTAssertTrue(ready.waitForExistence(timeout: 20), "the session didn't come back", file: file, line: line)
+        XCTAssertTrue(ready.waitToExist(timeout: 20), "the session didn't come back", file: file, line: line)
         XCTAssertFalse(panel.exists, "the session broke again", file: file, line: line)
         attach("reconnected")
     }

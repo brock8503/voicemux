@@ -17,18 +17,18 @@ final class LibraryServerMenuUITests: VoiceMuxUITestCase {
         app.launch()
 
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitForExistence(timeout: 5))
+        XCTAssertTrue(server.waitToExist(timeout: 5))
 
         server.press(forDuration: 1.0)
         let deleteServer = app.buttons["Delete Server"]
-        XCTAssertTrue(deleteServer.waitForExistence(timeout: 3), "the long press didn't open the server's menu")
+        XCTAssertTrue(deleteServer.waitToExist(timeout: 3), "the long press didn't open the server's menu")
         for item in ["New Session", "Resume Latest", "Edit Server"] {
             XCTAssertTrue(app.buttons[item].exists, "the server's menu has no \(item)")
         }
 
         deleteServer.tap()
         let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitForExistence(timeout: 2), "Delete Server should ask first.")
+        XCTAssertTrue(alert.waitToExist(timeout: 2), "Delete Server should ask first.")
         XCTAssertTrue(server.exists, "The server should stay until the deletion is confirmed.")
         alert.buttons["Cancel"].tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 2))

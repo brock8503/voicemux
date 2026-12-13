@@ -26,21 +26,21 @@ final class LogPrivacyUITests: AgentUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TESTING_LOG_MARKERS"] = Self.markers.values.joined(separator: "\n")
         app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = Self.markers["dictated"]!
         launchWithAgentScript("echo", dockedLaunch: false)
-        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitToExist(timeout: 10))
 
         // Typed into the terminal, as a password would be.
         let keyboard = app.buttons["terminal.keyboard"]
-        XCTAssertTrue(keyboard.waitForExistence(timeout: 3))
+        XCTAssertTrue(keyboard.waitToExist(timeout: 3))
         keyboard.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5))
         app.typeText(Self.markers["typed"]! + " " + Self.markers["token"]! + "\n")
 
         // The agent's conversation.
         let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        XCTAssertTrue(dock.waitToExist(timeout: 5))
         dock.tap()
         let agentField = app.textViews["agent.composer.field"]
-        XCTAssertTrue(agentField.waitForExistence(timeout: 5))
+        XCTAssertTrue(agentField.waitToExist(timeout: 5))
         agentField.tap()
         agentField.typeText(Self.markers["agent"]!)
         app.buttons["agent.composer.send"].tap()
@@ -55,14 +55,14 @@ final class LogPrivacyUITests: AgentUITestCase {
 
         // A draft, then dictation into it.
         let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitForExistence(timeout: 5))
+        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
         composerToggle.tap()
         let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         field.typeText(Self.markers["draft"]!)
         let mic = app.buttons["terminal.composer.mic"]
-        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertTrue(mic.waitToExist(timeout: 3))
         mic.tap()
         RunLoop.current.run(until: Date().addingTimeInterval(3))
         let stop = app.buttons["terminal.composer.dictation.stop"]
@@ -71,7 +71,7 @@ final class LogPrivacyUITests: AgentUITestCase {
         // Export from Settings, over the terminal.
         app.buttons["terminal.navigation"].tap()
         let back = app.buttons["terminal.navigation.back"]
-        while back.waitForExistence(timeout: 1) { back.tap() }
+        while back.waitToExist(timeout: 1) { back.tap() }
         app.buttons["terminal.navigation.settings"].tap()
         let export = app.buttons["settings.export-logs"]
         XCTAssertTrue(scrollSettings { isTappableInSettings(export) }, "Export Logs isn't whole on screen")

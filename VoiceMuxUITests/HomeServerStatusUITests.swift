@@ -11,7 +11,7 @@ final class HomeServerStatusUITests: AgentUITestCase {
             app.launch()
 
             let row = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-            XCTAssertTrue(row.waitForExistence(timeout: 5))
+            XCTAssertTrue(row.waitToExist(timeout: 5))
             let says = NSPredicate(format: "label CONTAINS %@", "Can’t Reach")
             let said = XCTNSPredicateExpectation(predicate: says, object: row)
             XCTAssertEqual(
@@ -29,7 +29,7 @@ final class HomeServerStatusUITests: AgentUITestCase {
         app.launchEnvironment = Self.seededServerEnvironment
         app.launch()
         let row = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(row.waitForExistence(timeout: 5))
+        XCTAssertTrue(row.waitToExist(timeout: 5))
         Thread.sleep(forTimeInterval: 2)
         for word in ["Can’t Reach", "Offline", "Sign-in Refused", "Not Checked", "tmux Missing"] {
             XCTAssertFalse(row.label.contains(word), "a healthy server's row says \(word): \(row.label)")

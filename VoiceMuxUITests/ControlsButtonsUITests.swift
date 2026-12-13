@@ -20,7 +20,7 @@ final class ControlsButtonsUITests: AgentUITestCase {
         export.tap()
         let summary = export.value as? String ?? ""
         let close = app.buttons["Close"].firstMatch
-        if close.waitForExistence(timeout: 2) { close.tap() }
+        if close.waitToExist(timeout: 2) { close.tap() }
         return summary
     }
 
@@ -35,14 +35,14 @@ final class ControlsButtonsUITests: AgentUITestCase {
         XCTAssertEqual(clear.label, "Clear Logs…")
         clear.tap()
         let confirm = app.buttons["Clear"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 3), "Clear Logs didn't ask first")
+        XCTAssertTrue(confirm.waitToExist(timeout: 3), "Clear Logs didn't ask first")
         tapOutsideTheQuestion()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 3), "a tap outside didn't cancel")
         XCTAssertTrue(exportSummary().hasSuffix("; launch"), "cancelling cleared the logs")
 
         reach(clear)
         clear.tap()
-        XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+        XCTAssertTrue(confirm.waitToExist(timeout: 3))
         confirm.tap()
         XCTAssertTrue(exportSummary().hasSuffix("; no launch"), "Clear Logs didn't clear them")
     }
@@ -72,14 +72,14 @@ final class ControlsButtonsUITests: AgentUITestCase {
         XCTAssertEqual(remove.label, "Remove Secret…")
         remove.tap()
         let confirm = app.buttons["Remove"].firstMatch
-        XCTAssertTrue(confirm.waitForExistence(timeout: 3), "Remove Secret didn't ask first")
+        XCTAssertTrue(confirm.waitToExist(timeout: 3), "Remove Secret didn't ask first")
         tapOutsideTheQuestion()
         XCTAssertTrue(confirm.waitForNonExistence(timeout: 3), "a tap outside didn't cancel")
         XCTAssertTrue(remove.exists, "cancelling removed the secret")
 
         reach(remove)
         remove.tap()
-        XCTAssertTrue(confirm.waitForExistence(timeout: 3))
+        XCTAssertTrue(confirm.waitToExist(timeout: 3))
         confirm.tap()
         XCTAssertTrue(remove.waitForNonExistence(timeout: 5), "the secret is still stored")
     }

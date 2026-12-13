@@ -16,11 +16,11 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
             "VOICEMUX_UI_TESTING_FEEDBACK_RELAY_KEY": "test-key",
         ]
         app.launch()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10), "Home never showed")
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 10), "Home never showed")
 
         shakeToReport()
 
-        XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitToExist(timeout: 5))
         XCTAssertTrue(app.descendants(matching: .any)["feedback.screenshot"].firstMatch.exists, "no screenshot")
         let publicNote = app.descendants(matching: .any)["feedback.public"].firstMatch
         XCTAssertTrue(publicNote.exists, "the sheet doesn't say reports are public")
@@ -42,7 +42,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
 
         let note = "The prompt froze after a rotation."
         let noteField = app.textViews["feedback.note"]
-        XCTAssertTrue(noteField.waitForExistence(timeout: 3))
+        XCTAssertTrue(noteField.waitToExist(timeout: 3))
         noteField.tap()
         noteField.typeText(note)
         XCTAssertTrue(app.descendants(matching: .any)["feedback.screenshot"].firstMatch.isHittable)
@@ -85,7 +85,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         XCTAssertNotNil(Data(base64Encoded: screenshot).flatMap { $0.isEmpty ? nil : $0 }, "empty screenshot")
         XCTAssertNil(json["logs"], "logs sent with Attach logs off")
 
-        XCTAssertTrue(app.descendants(matching: .any)["feedback.sent"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["feedback.sent"].firstMatch.waitToExist(timeout: 5))
     }
 
     /// A shake over another sheet opens the report on top of it, and Cancel goes back to that sheet.
@@ -94,15 +94,15 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         app.launchEnvironment = ["VOICEMUX_UI_TESTING": "1"]
         app.launch()
         let settingsButton = app.buttons["library.settings"]
-        XCTAssertTrue(settingsButton.waitForExistence(timeout: 10), "Home never showed")
+        XCTAssertTrue(settingsButton.waitToExist(timeout: 10), "Home never showed")
         settingsButton.tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 5), "Settings never opened")
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 5), "Settings never opened")
 
         shakeToReport()
 
         let sheet = app.descendants(matching: .any)["feedback.sheet"].firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "no report over Settings")
-        app.buttons["feedback.cancel"].tap()
+        XCTAssertTrue(sheet.waitToExist(timeout: 5), "no report over Settings")
+        tapOnceSettled(app.buttons["feedback.cancel"], in: sheet)
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Cancel didn't close the report")
         XCTAssertTrue(settingsForm.exists, "Settings closed with the report")
     }
@@ -112,14 +112,14 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
     func testTheReportShowsAttachLogsOnOpenAndAsksBeforeDiscardingANote() {
         app.launchEnvironment = ["VOICEMUX_UI_TESTING": "1"]
         app.launch()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10), "Home never showed")
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 10), "Home never showed")
 
         shakeToReport()
 
         let sheet = app.descendants(matching: .any)["feedback.sheet"].firstMatch
-        XCTAssertTrue(sheet.waitForExistence(timeout: 5), "no report")
+        XCTAssertTrue(sheet.waitToExist(timeout: 5), "no report")
         let logs = app.switches["feedback.logs"]
-        XCTAssertTrue(logs.waitForExistence(timeout: 3), "no Attach logs toggle")
+        XCTAssertTrue(logs.waitToExist(timeout: 3), "no Attach logs toggle")
         let screenshot = app.descendants(matching: .any)["feedback.screenshot"].firstMatch
         let thumbnailHeight = screenshot.frame.height
         let window = app.windows.firstMatch.frame
@@ -136,7 +136,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         XCTAssertEqual(screenshot.frame.height, thumbnailHeight, accuracy: 1, "the thumbnail resized with the keyboard")
         app.buttons["feedback.cancel"].tap()
         let keep = app.buttons["Keep Editing"]
-        XCTAssertTrue(keep.waitForExistence(timeout: 3), "Cancel with a note didn't ask first")
+        XCTAssertTrue(keep.waitToExist(timeout: 3), "Cancel with a note didn't ask first")
         XCTAssertTrue(app.buttons["Discard"].exists, "no Discard button")
         keep.tap()
         XCTAssertTrue(sheet.exists, "Keep Editing closed the report")
@@ -144,7 +144,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
 
         app.buttons["feedback.cancel"].tap()
         let discard = app.buttons["Discard"]
-        XCTAssertTrue(discard.waitForExistence(timeout: 3), "no Discard on the second Cancel")
+        XCTAssertTrue(discard.waitToExist(timeout: 3), "no Discard on the second Cancel")
         discard.tap()
         XCTAssertTrue(sheet.waitForNonExistence(timeout: 5), "Discard didn't close the report")
     }
@@ -155,12 +155,12 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         app.launchEnvironment = ["VOICEMUX_UI_TESTING": "1"]
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
         app.launch()
-        XCTAssertTrue(app.buttons["library.settings"].waitForExistence(timeout: 10), "Home never showed")
+        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 10), "Home never showed")
 
         shakeToReport()
 
         let cancel = app.buttons["feedback.cancel"]
-        XCTAssertTrue(cancel.waitForExistence(timeout: 5), "no report")
+        XCTAssertTrue(cancel.waitToExist(timeout: 5), "no report")
         let navigation = app.navigationBars["Report a Problem"]
         let title = navigation.staticTexts["Report a Problem"].firstMatch
         XCTAssertTrue(title.exists, "no title")
@@ -194,7 +194,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
             XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 5), "the keyboard stayed up")
         }
         let rows = app.descendants(matching: .any)["terminal.pane.rows"].firstMatch
-        XCTAssertTrue(rows.waitForExistence(timeout: 10), "no pane rows probe")
+        XCTAssertTrue(rows.waitToExist(timeout: 10), "no pane rows probe")
         let printed = NSPredicate { _, _ in (rows.value as? String)?.contains("pane 0 line") == true }
         XCTAssertEqual(
             XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: printed, object: nil)], timeout: 10),
@@ -212,9 +212,9 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
 
         shakeToReport()
 
-        XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitToExist(timeout: 5))
         let thumbnail = app.descendants(matching: .any)["feedback.screenshot"].firstMatch
-        XCTAssertTrue(thumbnail.waitForExistence(timeout: 3), "no screenshot")
+        XCTAssertTrue(thumbnail.waitToExist(timeout: 3), "no screenshot")
         Thread.sleep(forTimeInterval: 1)
         // The thumbnail is the window scaled to fit and centred in the element's frame.
         let frame = thumbnail.frame
@@ -256,29 +256,29 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         ]
         launchSeededSimulatorTerminal()
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(toggle.waitToExist(timeout: 10))
         toggle.tap()
         let composer = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(composer.waitForExistence(timeout: 5), "the composer didn't open")
-        composer.tap()
+        XCTAssertTrue(composer.waitToExist(timeout: 5), "the composer didn't open")
+        tapForKeyboard(composer)
         composer.typeText("echo draft")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "no keyboard before the shake")
 
         shakeToReport()
 
-        XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitToExist(timeout: 5))
         XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "the keyboard stayed up")
         XCTAssertFalse(app.alerts.firstMatch.exists, "an alert shows over the report")
 
         let note = app.textViews["feedback.note"]
-        XCTAssertTrue(note.waitForExistence(timeout: 3))
+        XCTAssertTrue(note.waitToExist(timeout: 3))
         note.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the note didn't take the keyboard")
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "the note didn't take the keyboard")
         note.typeText("zz")
         XCTAssertEqual(note.value as? String, "zz", "the typing didn't go to the note")
         app.buttons["feedback.cancel"].tap()
         let discard = app.buttons["Discard"]
-        XCTAssertTrue(discard.waitForExistence(timeout: 3), "Cancel with a note didn't ask first")
+        XCTAssertTrue(discard.waitToExist(timeout: 3), "Cancel with a note didn't ask first")
         discard.tap()
         XCTAssertTrue(
             app.descendants(matching: .any)["feedback.sheet"].firstMatch.waitForNonExistence(timeout: 5),
@@ -287,9 +287,9 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         XCTAssertEqual(composer.value as? String, "echo draft", "the composer's draft changed")
 
         // Input comes back once the report is closed.
-        XCTAssertTrue(composer.waitForExistence(timeout: 5))
+        XCTAssertTrue(composer.waitToExist(timeout: 5))
         composer.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "the composer got no keyboard back")
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "the composer got no keyboard back")
         composer.typeText("!")
         // The tap puts the caret where it landed, so the "!" can be anywhere in the draft.
         XCTAssertEqual(
@@ -325,16 +325,16 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         app.launchEnvironment = ["VOICEMUX_UI_TEST_TMUX_OPTIONS": "{}"]
         launchSeededSimulatorTerminal()
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 10))
+        XCTAssertTrue(toggle.waitToExist(timeout: 10))
         toggle.tap()
         let composer = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(composer.waitForExistence(timeout: 5), "the composer didn't open")
+        XCTAssertTrue(composer.waitToExist(timeout: 5), "the composer didn't open")
         composer.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "no keyboard before the shake")
+        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "no keyboard before the shake")
 
         shake()
 
-        XCTAssertTrue(shakeHint.waitForExistence(timeout: 2), "no hint after one shake")
+        XCTAssertTrue(shakeHint.waitToExist(timeout: 2), "no hint after one shake")
         let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
         picture.name = "feedback-shake-hint"
         picture.lifetime = .keepAlways

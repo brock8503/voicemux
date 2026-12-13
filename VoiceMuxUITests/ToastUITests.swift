@@ -22,14 +22,14 @@ final class ToastUITests: VoiceMuxUITestCase {
             let window = app.buttons.matching(NSPredicate(
                 format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'"
             )).firstMatch
-            XCTAssertTrue(window.waitForExistence(timeout: 3))
+            XCTAssertTrue(window.waitToExist(timeout: 3))
             window.tap()
             let split = app.buttons["terminal.navigation.split-right"]
-            XCTAssertTrue(split.waitForExistence(timeout: 2))
+            XCTAssertTrue(split.waitToExist(timeout: 2))
             split.tap()
 
             let toast = app.descendants(matching: .any)["toast"].firstMatch
-            XCTAssertTrue(toast.waitForExistence(timeout: 5), "no toast")
+            XCTAssertTrue(toast.waitToExist(timeout: 5), "no toast")
             XCTAssertEqual(app.staticTexts["toast.text"].firstMatch.label, "Couldn’t split the pane")
             XCTAssertLessThan(toast.frame.minY, app.windows.firstMatch.frame.midY, "the toast isn't at the top")
             let title = app.buttons["terminal.navigation.title"]
@@ -45,15 +45,15 @@ final class ToastUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_SETTINGS_SAVE_FAILS"] = "once"
         app.launch()
         let settings = app.buttons["library.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertTrue(settings.waitToExist(timeout: 5))
         settings.tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 3))
         let toggle = app.switches["settings.predict-typing"]
         scrollSettings { toggle.exists && toggle.isHittable }
         toggle.switches.firstMatch.tap()
 
         let action = app.buttons["toast.action"].firstMatch
-        XCTAssertTrue(action.waitForExistence(timeout: 5), "no toast")
+        XCTAssertTrue(action.waitToExist(timeout: 5), "no toast")
         XCTAssertEqual(action.label, "Try Again")
         XCTAssertEqual(app.staticTexts["toast.text"].firstMatch.label, "Settings weren’t saved")
         XCTAssertFalse(app.alerts.firstMatch.exists, "an alert showed too")
@@ -73,16 +73,16 @@ final class ToastUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_SETTINGS_SAVE_FAILS"] = "once"
         app.launch()
         let settings = app.buttons["library.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertTrue(settings.waitToExist(timeout: 5))
         settings.tap()
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 3))
         let theme = app.descendants(matching: .any)["settings.theme"]
         let latte = theme.buttons["Latte"]
         XCTAssertTrue(scrollSettings { isTappableInSettings(latte) }, "the theme picker isn't on screen")
         // The first change fails, which puts the toast up at the top, over the form.
         latte.tap()
         let toast = app.descendants(matching: .any)["toast"].firstMatch
-        XCTAssertTrue(toast.waitForExistence(timeout: 5), "no toast")
+        XCTAssertTrue(toast.waitToExist(timeout: 5), "no toast")
 
         let dracula = theme.buttons["Dracula"]
         let besideToast = CGPoint(x: dracula.frame.maxX - 8, y: dracula.frame.midY)
