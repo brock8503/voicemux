@@ -37,7 +37,7 @@ struct TerminalInputSurfaceSettingsView: View {
 
             Section {
                 ForEach(profiles, id: \.self) { profile in
-                    profileLink(profile, title: profile)
+                    profileLink(profile, title: Self.title(of: profile))
                 }
                 profileLink(InputSurfaceResolver.everyProfile, title: "All apps")
             } header: {
@@ -77,12 +77,23 @@ struct TerminalInputSurfaceSettingsView: View {
                 shortcutStore: shortcutStore
             )
         } label: {
-            LabeledContent(title) {
-                Text(Self.countSummary(tmux: tmuxCount, added: added.count))
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            // An empty value would leave the row with no label for VoiceOver.
+            let summary = Self.countSummary(tmux: tmuxCount, added: added.count)
+            if summary.isEmpty {
+                Text(title)
+            } else {
+                LabeledContent(title) {
+                    Text(summary)
+                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                }
             }
         }
         .accessibilityIdentifier("settings.inputs.profile.\(TerminalInputProfileSettingsView.identifier(profile))")
+    }
+
+    /// An app's profile as a row names it: the default one, for apps with none of their own, in words.
+    static func title(of profile: String) -> String {
+        profile == InputSurfaceResolver.defaultProfile ? "Default" : profile
     }
 
     private static func countSummary(tmux: Int, added: Int) -> String {

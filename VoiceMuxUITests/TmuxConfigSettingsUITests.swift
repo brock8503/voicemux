@@ -239,7 +239,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         XCTAssertTrue(added.label.contains("Tab"), added.label)
         saveScreenshot(named: "settings-toolbar-default-profile")
 
-        app.navigationBars["default"].buttons.firstMatch.tap()
+        app.navigationBars["Default"].buttons.firstMatch.tap()
         let back = app.navigationBars["Toolbar & Composer"].buttons.firstMatch
         XCTAssertTrue(back.waitToExist(timeout: 3))
         back.tap()
