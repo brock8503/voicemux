@@ -648,7 +648,7 @@ final class GhosttyCompositeViewportContainerView: UIView,
                 }
                 continue
             }
-            let container = containersBySurfaceID[pane.id] ?? GhosttyPaneScrollContainerView()
+            let container = containersBySurfaceID[pane.id] ?? GhosttyPaneScrollContainerView(claiming: reclaimsSurfaces)
             containersBySurfaceID[pane.id] = container
             if container.onRendererFrame == nil {
                 container.onRendererFrame = { [weak self, weak container] in

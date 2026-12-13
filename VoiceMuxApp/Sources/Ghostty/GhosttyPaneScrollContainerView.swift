@@ -913,6 +913,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private var surface: GhosttyManagedSurface?
     /// A new frame of the surface is on screen, called once the pane has laid itself out for it.
     var onRendererFrame: (() -> Void)?
+    /// For the kept terminal shown while reconnecting: the pane's view stays here until this container lets it go,
+    /// and the screen's own viewport, still updating as it leaves, neither takes it back nor removes it.
+    private(set) var claimsSurfaceView = false
     private(set) var displayScale: CGFloat = max(UIScreen.main.scale, 1)
     private var isApplyingProgrammaticUpdate = false
     private var lastAppliedScrollRoute: GhosttySurfaceScrollRoute?
@@ -1002,6 +1005,11 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
 
 
+    convenience init(claiming claimsSurfaceView: Bool) {
+        self.init(frame: .zero)
+        self.claimsSurfaceView = claimsSurfaceView
+    }
+
     override init(frame: CGRect) {
         super.init(frame: frame)
         configure()
@@ -1019,6 +1027,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         submitRouteForwardedMouseScroll: ((UUID, GhosttySurfaceMouseScrollEvent) -> GhosttyMouseInputSubmissionOutcome)?,
         submitRouteForwardedMousePosition: ((UUID, CGPoint, GhosttySurfaceKeyEvent.Mods) -> GhosttyMouseInputSubmissionOutcome)?
     ) -> Bool {
+        guard mayShow(surface, retry: retrying(
+            surface, displayScale, submitRouteForwardedMouseScroll, submitRouteForwardedMousePosition
+        )) else { return false }
         let normalizedDisplayScale = max(displayScale, 1)
         let didChangeScale = self.displayScale != normalizedDisplayScale
         self.displayScale = normalizedDisplayScale
@@ -1033,10 +1044,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
                 "scroll.update attach old=\(ghosttyDiagnosticShortID(self.surface?.id)) new=\(ghosttyDiagnosticShortID(surface.id)) bounds=\(ghosttyDiagnosticRect(bounds)) surface={\(surface.diagnosticSummary())}"
             )
             haltPhysicsScroll()
-            self.surface?.onScrollStateChange = nil
-            self.surface?.onScrollToBottom = nil
-            self.surface?.onRendererRecoveryChange = nil
-            self.surface?.onRedrawSettleChange = nil
+            self.surface.map(releaseCallbacks)
             resetViewportScrollInteractionState()
             self.surface = surface
             laidOutDocumentState = nil
@@ -1287,11 +1295,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     func detachSurfaceIfNeeded(_ surface: GhosttyManagedSurface) {
         guard self.surface === surface else { return }
+        // A pane the kept terminal holds keeps its view, and its callbacks, which are the kept terminal's now.
+        let heldElsewhere = endKeptClaim(on: surface)
         haltPhysicsScroll()
-        surface.onScrollStateChange = nil
-        surface.onScrollToBottom = nil
-        surface.onRendererRecoveryChange = nil
-        surface.onRedrawSettleChange = nil
+        if !heldElsewhere { releaseCallbacks(of: surface) }
         self.surface = nil
         laidOutDocumentState = nil
         observeRendererFrames()
@@ -1300,6 +1307,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         submitRouteForwardedMousePosition = nil
         lastAppliedScrollRoute = nil
         resetViewportScrollInteractionState()
+        guard !heldElsewhere else { return }
         surface.view.isHidden = true
         surface.view.removeFromSuperview()
     }
