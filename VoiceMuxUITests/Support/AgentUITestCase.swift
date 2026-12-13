@@ -80,7 +80,7 @@ class AgentUITestCase: VoiceMuxUITestCase {
     func openAgentDrawer() {
         startAgentDocked()
         app.buttons["agent.dock"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitToExist(timeout: 3))
     }
 
     /// Turns on Settings' "Let the agent type freely" in the middle of a conversation in the terminal: the drawer
@@ -88,12 +88,12 @@ class AgentUITestCase: VoiceMuxUITestCase {
     /// back.
     func letTheAgentTypeFreelyInSettings() {
         goHomeThroughMenu()
-        XCTAssertTrue(app.descendants(matching: .any)["library.list"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.descendants(matching: .any)["library.list"].waitToExist(timeout: 5))
         let settings = app.buttons["library.settings"]
-        XCTAssertTrue(settings.waitForExistence(timeout: 5))
+        XCTAssertTrue(settings.waitToExist(timeout: 5))
         settings.tap()
         let toggle = app.switches["agent.settings.type-freely"]
-        XCTAssertTrue(settingsForm.waitForExistence(timeout: 3))
+        XCTAssertTrue(settingsForm.waitToExist(timeout: 3))
         scrollSettings { isTappableInSettings(toggle) }
         XCTAssertTrue(toggle.isHittable, "Settings has no type freely switch")
         XCTAssertEqual(toggle.value as? String, "0", "the agent typed freely before the switch was turned on")
@@ -104,19 +104,19 @@ class AgentUITestCase: VoiceMuxUITestCase {
 
         app.navigationBars.buttons.element(boundBy: 0).tap()
         let session = app.buttons["library.active-session.show"]
-        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        XCTAssertTrue(session.waitToExist(timeout: 5))
         session.tap()
         let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        XCTAssertTrue(dock.waitToExist(timeout: 5))
         dock.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitForExistence(timeout: 3))
+        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitToExist(timeout: 3))
     }
 
     /// Launches a text conversation from the agent's bar, docked: these tests start it with
     /// `VOICEMUX_UI_TEST_DOCKED_LAUNCH`, where a tap would otherwise open the drawer, as Home's bar does.
     func startAgentDocked() {
         let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitForExistence(timeout: 5))
+        XCTAssertTrue(dock.waitToExist(timeout: 5))
         dock.tap()
         let live = NSPredicate { _, _ in !self.app.descendants(matching: .any)["agent.dock.placeholder"].firstMatch.exists }
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: live, object: nil)], timeout: 3), .completed)
@@ -125,14 +125,14 @@ class AgentUITestCase: VoiceMuxUITestCase {
     /// Starts voice mode from the agent's bar's orb.
     func startVoiceFromDock() {
         let orb = app.buttons["agent.dock.voice"]
-        XCTAssertTrue(orb.waitForExistence(timeout: 5))
+        XCTAssertTrue(orb.waitToExist(timeout: 5))
         orb.tap()
     }
 
     /// Sends `text` to the agent through the drawer's composer.
     func triggerScriptedText(_ text: String) {
         let field = app.textViews["agent.composer.field"]
-        guard field.waitForExistence(timeout: 2) else {
+        guard field.waitToExist(timeout: 2) else {
             XCTFail("agent.composer.field does not exist yet; use autoSend in launchWithAgentScript instead.")
             return
         }
@@ -144,7 +144,7 @@ class AgentUITestCase: VoiceMuxUITestCase {
     /// The scripted transport's calls so far, read from the `agent.debug.transport` probe.
     func transportLog() -> [String] {
         let probe = app.descendants(matching: .any)["agent.debug.transport"].firstMatch
-        guard probe.waitForExistence(timeout: 5) else {
+        guard probe.waitToExist(timeout: 5) else {
             XCTFail("agent.debug.transport probe is missing; launch with launchWithAgentScript.")
             return []
         }
@@ -155,7 +155,7 @@ class AgentUITestCase: VoiceMuxUITestCase {
     /// The app-control calls the agent has made, read from the `agent.debug.calls` probe.
     func recordedControlCalls() -> [String] {
         let probe = app.descendants(matching: .any)["agent.debug.calls"].firstMatch
-        guard probe.waitForExistence(timeout: 5) else {
+        guard probe.waitToExist(timeout: 5) else {
             XCTFail("agent.debug.calls probe is missing; launch with launchWithAgentScript.")
             return []
         }

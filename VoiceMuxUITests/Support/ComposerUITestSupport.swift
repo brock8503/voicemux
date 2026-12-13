@@ -214,17 +214,17 @@ extension VoiceMuxAppUITests {
     /// Opens the terminal's composer from the toolbar, which leaves the keyboard as it was.
     func openTerminalComposer(file: StaticString = #filePath, line: UInt = #line) {
         let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitForExistence(timeout: 5), "no composer toggle", file: file, line: line)
+        XCTAssertTrue(toggle.waitToExist(timeout: 5), "no composer toggle", file: file, line: line)
         toggle.tap()
         XCTAssertTrue(
-            composerField(.terminal).waitForExistence(timeout: 5), "the composer didn't open", file: file, line: line
+            composerField(.terminal).waitToExist(timeout: 5), "the composer didn't open", file: file, line: line
         )
     }
 
     /// Taps the composer's field and waits for the software keyboard.
     func focusComposer(_ surface: ComposerSurface, file: StaticString = #filePath, line: UInt = #line) {
         let field = composerField(surface)
-        XCTAssertTrue(field.waitForExistence(timeout: 5), "no \(surface.prefix) field", file: file, line: line)
+        XCTAssertTrue(field.waitToExist(timeout: 5), "no \(surface.prefix) field", file: file, line: line)
         field.tap()
         XCTAssertTrue(
             waitForSoftwareKeyboardOnScreen(timeout: 8), "the composer took no keyboard", file: file, line: line

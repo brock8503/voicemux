@@ -30,7 +30,7 @@ class VoiceMuxUITestCase: XCTestCase {
         let continueButton = app.buttons.matching(
             NSPredicate(format: "label == 'Continue' AND NOT (identifier BEGINSWITH 'setup.')")
         ).firstMatch
-        if continueButton.waitForExistence(timeout: 1) { continueButton.tap() }
+        if continueButton.waitToExist(timeout: 1) { continueButton.tap() }
     }
 
     func launchSimulatorApp() {
@@ -45,13 +45,13 @@ class VoiceMuxUITestCase: XCTestCase {
         // Each open session keeps its terminal screen, and while one opens the button's accessibility frame can
         // span the whole top row: touch the trailing end of the row, where the button is drawn.
         let button = app.buttons.matching(identifier: "terminal.navigation").firstMatch
-        XCTAssertTrue(button.waitForExistence(timeout: 5), "no navigation button", file: file, line: line)
+        XCTAssertTrue(button.waitToExist(timeout: 5), "no navigation button", file: file, line: line)
         let frame = button.frame
         app.coordinate(withNormalizedOffset: .zero)
             .withOffset(CGVector(dx: frame.maxX - frame.height / 2, dy: frame.midY))
             .tap()
         let home = app.buttons["terminal.navigation.home"]
-        XCTAssertTrue(home.waitForExistence(timeout: 3), "no Home button", file: file, line: line)
+        XCTAssertTrue(home.waitToExist(timeout: 3), "no Home button", file: file, line: line)
         home.tap()
     }
 
@@ -66,9 +66,9 @@ class VoiceMuxUITestCase: XCTestCase {
         app.launch()
 
         let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(session.waitForExistence(timeout: 5))
+        XCTAssertTrue(session.waitToExist(timeout: 5))
         session.tap()
-        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitToExist(timeout: 5))
         if attachesTmux {
             waitForLiveTerminalInputReady(timeout: 10)
         }
@@ -107,7 +107,7 @@ class VoiceMuxUITestCase: XCTestCase {
     /// A press and downward drag of 60 pt from the centre of the composer's grabber.
     func dragComposerGrabber(prefix: String = "terminal.composer") {
         let grabber = app.descendants(matching: .any)["\(prefix).keyboard-dismiss"].firstMatch
-        XCTAssertTrue(grabber.waitForExistence(timeout: 3), "\(prefix) grabber missing")
+        XCTAssertTrue(grabber.waitToExist(timeout: 3), "\(prefix) grabber missing")
         let start = grabber.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 60)))
     }
