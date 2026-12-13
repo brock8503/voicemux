@@ -129,6 +129,8 @@ enum AgentTokenFailure: Equatable, Sendable {
     case unreachable
     /// 401 or 403: the endpoint turned the app secret down.
     case secretRefused(status: Int)
+    /// 429: the endpoint, or the provider behind it, is limiting requests or out of quota for now.
+    case rateLimited
     case answered(status: Int)
     /// VoiceMux refuses redirects, so the app secret only ever goes to the address entered.
     case redirected
@@ -141,6 +143,7 @@ enum AgentTokenFailure: Equatable, Sendable {
         switch status {
         case 300..<400: self = .redirected
         case 401, 403: self = .secretRefused(status: status)
+        case 429: self = .rateLimited
         default: self = .answered(status: status)
         }
     }
@@ -153,6 +156,8 @@ enum AgentTokenFailure: Equatable, Sendable {
             "Couldn't reach the token endpoint: it didn't answer in time, or there's no network."
         case .secretRefused(let status):
             "The token endpoint refused the app secret (HTTP \(status)). Check the app secret in Settings."
+        case .rateLimited:
+            "The agent's provider is limiting requests right now. Try again in a minute."
         case .answered(let status):
             "The token endpoint answered HTTP \(status) instead of a token."
         case .redirected:
@@ -171,6 +176,7 @@ enum AgentTokenFailure: Equatable, Sendable {
         case .notHTTPS: "notHTTPS"
         case .unreachable: "unreachable"
         case .secretRefused: "secretRefused"
+        case .rateLimited: "rateLimited"
         case .answered: "status"
         case .redirected: "redirected"
         case .noToken: "noToken"
@@ -181,6 +187,7 @@ enum AgentTokenFailure: Equatable, Sendable {
     var status: Int? {
         switch self {
         case .secretRefused(let status), .answered(let status): status
+        case .rateLimited: 429
         case .notHTTPS, .unreachable, .redirected, .noToken, .noSignedURL: nil
         }
     }
@@ -188,7 +195,7 @@ enum AgentTokenFailure: Equatable, Sendable {
     /// The failure whose message `text` holds. The voice SDK passes a failed token on as text, as in
     /// "Authentication failed: <message>", so a call's failure is named from what it says.
     static func named(in text: String) -> AgentTokenFailure? {
-        let fixed: [AgentTokenFailure] = [.notHTTPS, .unreachable, .redirected, .noToken, .noSignedURL]
+        let fixed: [AgentTokenFailure] = [.notHTTPS, .unreachable, .rateLimited, .redirected, .noToken, .noSignedURL]
         if let failure = fixed.first(where: { text.contains($0.message) }) { return failure }
         guard let match = text.firstMatch(of: /HTTP (\d{3})/), let status = Int(match.1) else { return nil }
         let failure = AgentTokenFailure(status: status)

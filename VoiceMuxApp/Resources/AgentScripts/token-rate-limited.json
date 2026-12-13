@@ -1,0 +1,4 @@
+{"steps":[
+  {"on":"start","emit":[{"type":"phase","phase":"live"}]},
+  {"on":"text","match":"limit","emit":[{"type":"phase","phase":"failed","tokenStatus":429}]}
+]}

@@ -98,6 +98,7 @@ enum JSONValue: Codable, Equatable, Sendable {
 extension AgentScript.Emission: Codable {
     private enum Key: String, CodingKey {
         case type, phase, message, activity, text, final, id, name, arguments, level, ms
+        case tokenStatus
     }
 
     init(from decoder: Decoder) throws {
@@ -152,7 +153,11 @@ extension AgentScript.Emission: Codable {
 
     private static func phase(in container: KeyedDecodingContainer<Key>) throws -> AgentPhase {
         let name = try container.decode(String.self, forKey: .phase)
-        let message = try container.decodeIfPresent(String.self, forKey: .message)
+        var message = try container.decodeIfPresent(String.self, forKey: .message)
+        // A token endpoint answering this status: the words a real launch shows for it.
+        if let status = try container.decodeIfPresent(Int.self, forKey: .tokenStatus) {
+            message = AgentConfigurationError.tokenRequestFailed(AgentTokenFailure(status: status)).localizedDescription
+        }
         switch name {
         case "idle": return .idle
         case "connecting": return .connecting
