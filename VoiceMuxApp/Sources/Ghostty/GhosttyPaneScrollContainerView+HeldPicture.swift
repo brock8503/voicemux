@@ -28,6 +28,8 @@ struct GhosttyHeldPictureRows {
 /// a resize's picture is taken once the window has turned, its own window's followed bottom gone.
 struct GhosttyHeldPicture {
     var rows: GhosttyHeldPictureRows?
+    /// Pictures taken so far, one for each frame a hold took: a UI test tells one hold's picture from a later one's.
+    var taken = 0
     /// Where the held picture has shown under its hold, to log it moving (`redraw.heldMoved`).
     var moves = GhosttyHeldPictureMoves()
     /// From the surface's top, newest last.
@@ -149,6 +151,7 @@ extension GhosttyPaneScrollContainerView {
             return
         }
         if heldPictureRows?.frame !== frame {
+            heldPicture.taken += 1
             // The frame on screen is the one just taken: its rows are the picture's.
             let rows = currentFrameRows()
             let used = [rows?.contentBottom, rows?.cursorBottom].compactMap { $0 }.filter(\.isFinite).max()
@@ -291,7 +294,8 @@ extension GhosttyPaneScrollContainerView {
     /// For UI tests (`terminal.pane.document`): the held picture's top in the pane (`heldY`, -1 with none held), the
     /// part of the pane its pixels show in (`heldShownTop`, `heldShownBottom`) and the part the held view hides the
     /// live surface in (`heldCoverTop`, `heldCoverBottom`), in points, and whether the picture is a full-screen
-    /// program's screen (`heldAlternate`, 1 or 0), which shows from its top.
+    /// program's screen (`heldAlternate`, 1 or 0), which shows from its top, and which picture the pane has held
+    /// (`heldPicture`), counted from its first.
     var testingHeldDescription: String {
         func points(_ value: CGFloat) -> String { String(format: "%.1f", value) }
         guard attachedSurface?.redrawSettleFrame != nil else { return "heldY=-1" }
@@ -309,7 +313,7 @@ extension GhosttyPaneScrollContainerView {
         }
         let rows = heldPictureRows.flatMap { $0.frame === attachedSurface?.redrawSettleFrame ? $0 : nil }
         return "heldY=\(points(picture.minY));" + span("heldShown", shown) + ";" + span("heldCover", cover)
-            + ";heldAlternate=\(rows?.isAlternateScreen == true ? 1 : 0)"
+            + ";heldAlternate=\(rows?.isAlternateScreen == true ? 1 : 0);heldPicture=\(heldPicture.taken)"
     }
 #endif
 }

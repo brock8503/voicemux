@@ -21,12 +21,15 @@ extension RedrawSmoothnessUITests {
         let cellHeight: Double
         /// The old frame's cursor bottom, from its surface's top; nil with no cursor.
         let oldCursorBottom: Double?
+        /// Which picture the pane held (`heldPicture`); nil from a build without it.
+        let picture: Double?
 
         init(before: [String: Double], during: [String: Double]) {
             let alternate = during["heldAlternate"] == 1
             oldRise = alternate ? 0 : (before["offsetY"] ?? 0) - (before["surfaceY"] ?? 0)
             oldWindow = before["window"] ?? 0
             heldY = during["heldY"] ?? 0
+            picture = during["heldPicture"]
             newWindow = during["window"] ?? 0
             cellHeight = during["cellHeight"] ?? 0
             oldCursorBottom = alternate ? nil : before["cursorBottom"].flatMap { $0 >= 0 ? $0 : nil }
@@ -86,7 +89,10 @@ extension RedrawSmoothnessUITests {
     /// `action`, then each read that finds a frame held, until `seconds` have passed or `maxSamples` were taken. A
     /// transition that holds nothing returns none. With `untilHoldEnds`, sampling also stops once a sampled hold has
     /// ended, for transitions whose start is waited for; otherwise the rest of `seconds` is waited out, so the next
-    /// transition starts from a settled pane. The reprint's cursor is read last.
+    /// transition starts from a settled pane. Sampling also stops at a later hold's picture (`heldPicture`): it holds
+    /// the frame on screen when it began, after the transition, which the read from before it doesn't describe (a
+    /// zoom's history refill clears the pane, and the clear's hold takes the zoomed frame). The reprint's cursor is
+    /// read last.
     @MainActor
     func sampleHeldCoverage(
         for seconds: TimeInterval,
@@ -106,6 +112,7 @@ extension RedrawSmoothnessUITests {
             let during = try readDocument()
             // The rows probe and the document are two reads: the hold may have ended between them.
             guard (during["heldY"] ?? -1) != -1 else { continue }
+            if let first = samples.first?.picture, during["heldPicture"] != first { break }
             samples.append(HeldCoverage(before: before, during: during))
         }
         if !untilHoldEnds { RunLoop.current.run(until: end) }
