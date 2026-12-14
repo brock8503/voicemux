@@ -455,12 +455,17 @@ final class TmuxTerminalSession: ObservableObject {
         let now = ContinuousClock.now
         let outcome = surface.renderer.noteCleared(scannedAt: scannedAt, now: now)
         syncRedrawHold(of: paneID)
-        VoiceMuxLog.debug(.terminal, "pane.cleared", [
+        let fields: KeyValuePairs<String, Any> = [
             "pane": "\(paneID)",
             "held": outcome == .held,
             "reason": outcome.rawValue,
             "late_ms": String(format: "%.1f", (now - scannedAt) / .milliseconds(1)),
-        ])
+        ]
+        if outcome.isLoggedAtInfo {
+            VoiceMuxLog.info(.terminal, "pane.cleared", fields)
+        } else {
+            VoiceMuxLog.debug(.terminal, "pane.cleared", fields)
+        }
     }
 
     /// The pane's synchronized output ran past the controller's timeout, which ended it: a pane on screen holds its

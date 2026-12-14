@@ -905,6 +905,10 @@ final class TerminalPaneRenderer {
         /// The clear reached main too late (`GhosttyRedrawSettle.clearHopLimit`): the frame on screen may already
         /// be the cleared one.
         case late
+
+        /// A clear that came too late to hold shows the reprint, and a place scrolled to in the tall grid goes to
+        /// the bottom: logged at info, so a phone's log has it without detailed logging.
+        var isLoggedAtInfo: Bool { self == .late }
     }
 
     /// How late a clear's or a render hold timeout's hop to main may be and still hold the frame: the app's

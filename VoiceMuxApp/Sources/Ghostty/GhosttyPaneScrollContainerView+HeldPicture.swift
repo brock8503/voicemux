@@ -28,6 +28,8 @@ struct GhosttyHeldPictureRows {
 /// a resize's picture is taken once the window has turned, its own window's followed bottom gone.
 struct GhosttyHeldPicture {
     var rows: GhosttyHeldPictureRows?
+    /// Where the held picture has shown under its hold, to log it moving (`redraw.heldMoved`).
+    var moves = GhosttyHeldPictureMoves()
     /// From the surface's top, newest last.
     private(set) var followedBottoms: [(size: CGSize, bottom: CGFloat)] = []
 

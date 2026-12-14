@@ -1684,6 +1684,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             GhosttyPaneScrollGeometry.surfaceFrameInPane(viewportSize: viewportSize, lift: lift + $0)
         } ?? shown
         placeHeldPicture(surface: surface, viewportSize: viewportSize, lift: lift, held: held)
+        noteHeldPictureMove(surface: surface, lift: lift)
         if rendererRecoveryImageView.frame != shown { rendererRecoveryImageView.frame = shown }
         let origin = CGPoint(x: scrollView.contentOffset.x, y: surfaceTop - lift)
         let frame = CGRect(origin: origin, size: viewportSize)
