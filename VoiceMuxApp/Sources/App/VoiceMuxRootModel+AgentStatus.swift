@@ -82,8 +82,11 @@ final class AgentStatusActivityBridge {
 
 extension VoiceMuxRootModel {
     /// Shows the agents' status in a Live Activity from now on. The app does this once at launch; tests don't.
-    func startAgentStatus(client: any AgentStatusActivityClient = ActivityKitAgentStatusClient()) {
+    func startAgentStatus(client: (any AgentStatusActivityClient)? = nil) {
         guard agentStatus == nil else { return }
+        let client = client ?? ActivityKitAgentStatusClient { [weak self] in
+            AgentOrb.colors(theme: self?.onScreenTerminalSettings.theme)
+        }
         agentStatus = AgentStatusActivityBridge(controller: AgentStatusActivityController(client: client), model: self)
         agentStatus?.sessionsMayHaveChanged()
     }

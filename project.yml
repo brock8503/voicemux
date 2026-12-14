@@ -72,6 +72,8 @@ targets:
         product: ElevenLabs
       - package: ElevenLabs
         product: ElevenLabsWidget
+      # The agent status Live Activity, in the Dynamic Island and on the lock screen.
+      - target: VoiceMuxAgentStatus
     info:
       path: VoiceMuxApp/Info.plist
       properties:
@@ -98,6 +100,32 @@ targets:
           - UIInterfaceOrientationPortrait
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
+  # Draws the agent status Live Activity; the app starts and updates it. It shares only the model and views in
+  # VoiceMuxApp/Sources/Shared, which depend on nothing but the system frameworks.
+  VoiceMuxAgentStatus:
+    type: app-extension
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: VoiceMuxAgentStatus
+      - path: VoiceMuxApp/Sources/Shared
+    dependencies:
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    info:
+      path: VoiceMuxAgentStatus/Info.plist
+      properties:
+        CFBundleDisplayName: VoiceMux
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        NSExtension:
+          NSExtensionPointIdentifier: com.apple.widgetkit-extension
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.brock8503.voicemux.agentstatus
+        PRODUCT_NAME: VoiceMuxAgentStatus
+        TARGETED_DEVICE_FAMILY: "1"
+        SKIP_INSTALL: YES
   VoiceMuxTests:
     type: bundle.unit-test
     platform: iOS

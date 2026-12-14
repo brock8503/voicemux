@@ -19,6 +19,12 @@ protocol AgentStatusActivityClient: AnyObject {
 @MainActor
 final class ActivityKitAgentStatusClient: AgentStatusActivityClient {
     private var activityID: String?
+    /// The orb's colours for a new activity: the theme on screen as it starts. An activity keeps them for its life.
+    private let orb: @MainActor () -> AgentOrbColors
+
+    init(orb: @escaping @MainActor () -> AgentOrbColors) {
+        self.orb = orb
+    }
 
     var areActivitiesEnabled: Bool { ActivityAuthorizationInfo().areActivitiesEnabled }
 
@@ -31,7 +37,7 @@ final class ActivityKitAgentStatusClient: AgentStatusActivityClient {
 
     func start(_ state: AgentStatusAttributes.ContentState, staleDate: Date?) throws {
         activityID = try Activity.request(
-            attributes: AgentStatusAttributes(),
+            attributes: AgentStatusAttributes(orb: orb()),
             content: ActivityContent(state: state, staleDate: staleDate),
             pushType: nil
         ).id

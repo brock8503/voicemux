@@ -73,24 +73,31 @@ struct AgentOrb: View {
         UIColor(voicemuxHex: (theme ?? TerminalSettings.default.theme).terminalBackgroundHex)
     }
 
+    /// The orb's colours as the agent status Live Activity takes them: the same stops and ink, as RGB hex.
+    static func colors(theme: TerminalTheme?) -> AgentOrbColors {
+        let stops = gradientStops(theme: theme)
+        return AgentOrbColors(top: hex(stops[0]), bottom: hex(stops[1]), ink: hex(barInk(theme: theme)))
+    }
+
+    private static func hex(_ color: UIColor) -> UInt32 {
+        var red: CGFloat = 0, green: CGFloat = 0, blue: CGFloat = 0, alpha: CGFloat = 0
+        color.getRed(&red, green: &green, blue: &blue, alpha: &alpha)
+        let byte = { (value: CGFloat) in UInt32((min(max(value, 0), 1) * 255).rounded()) }
+        return byte(red) << 16 | byte(green) << 8 | byte(blue)
+    }
+
     /// Thinking reads quieter than listening or speaking.
     private var baseOpacity: Double { activity == .thinking ? 0.8 : 1 }
 
     /// The breathing never ends, so it stops under Reduce Motion and under UI tests (`AgentUITestMotion`).
     private var breathingStill: Bool { isStill || reduceMotion || AgentUITestMotion.holdsStill }
 
+    /// Whether the orb is drawn as `AgentOrbStatic`, the still orb the lock screen shows too: on a button that holds
+    /// still with no audio. Reduce Motion and UI tests hold the bars still through the timeline instead.
+    var drawsStatic: Bool { isStill && level == 0 }
+
     var body: some View {
-        Circle()
-            .fill(
-                LinearGradient(
-                    colors: Self.gradientStops(theme: theme).map { Color(uiColor: $0) },
-                    startPoint: .top,
-                    endPoint: .bottom
-                )
-            )
-            .overlay { bars }
-            .frame(width: diameter, height: diameter)
-            .shadow(color: .black.opacity(0.3), radius: diameter * 0.05, y: diameter * 0.03)
+        disc
             .scaleEffect(reduceMotion ? 1 : 1 + clampedLevel * 0.08)
             .opacity(reduceMotion ? baseOpacity * (0.65 + clampedLevel * 0.35) : baseOpacity)
             .animation(reduceMotion ? nil : .easeOut(duration: 0.12), value: clampedLevel)
@@ -106,7 +113,7 @@ struct AgentOrb: View {
     }
 
     /// The icon's bar shape, short, tall, middle, as fractions of the diameter.
-    static let barShape: [CGFloat] = [0.21, 0.46, 0.29]
+    static let barShape = AgentOrbStatic.barShape
 
     /// How many history steps back each bar reads, and how hard it responds: the tall middle bar the newest level,
     /// its neighbours older ones with more gain, so the three jump apart like an EQ.
@@ -131,6 +138,21 @@ struct AgentOrb: View {
             let phase = breathes ? (time / breathPeriod - Double(index) * breathStagger / Double.pi) * 2 * Double.pi : -Double.pi / 2
             let breath = barShape[index] * (0.62 + 0.22 * CGFloat(0.5 + 0.5 * sin(phase)))
             return breath + (eq - breath) * flow
+        }
+    }
+
+    @ViewBuilder private var disc: some View {
+        let stops = Self.gradientStops(theme: theme).map { Color(uiColor: $0) }
+        if drawsStatic {
+            AgentOrbStatic(
+                top: stops[0], bottom: stops[1], ink: Color(uiColor: Self.barInk(theme: theme)), diameter: diameter
+            )
+        } else {
+            Circle()
+                .fill(LinearGradient(colors: stops, startPoint: .top, endPoint: .bottom))
+                .overlay { bars }
+                .frame(width: diameter, height: diameter)
+                .shadow(color: .black.opacity(0.3), radius: diameter * 0.05, y: diameter * 0.03)
         }
     }
 

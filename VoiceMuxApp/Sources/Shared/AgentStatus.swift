@@ -63,8 +63,18 @@ struct AgentStatusCounts: Codable, Hashable, Sendable {
     }
 }
 
-/// The agent status Live Activity. Everything it shows changes, so it has no static attributes.
+/// The orb's colours: the top and bottom of its disc and its bars' ink, as RGB hex. The app sends its theme's
+/// with the activity, so the lock screen's orb is the one in the app.
+struct AgentOrbColors: Codable, Hashable, Sendable {
+    var top: UInt32
+    var bottom: UInt32
+    var ink: UInt32
+}
+
+/// The agent status Live Activity. Only the orb's colours stay for its life; the counts change.
 struct AgentStatusAttributes: ActivityAttributes {
+    var orb: AgentOrbColors
+
     struct ContentState: Codable, Hashable, Sendable {
         var counts: AgentStatusCounts
         /// False once the app can't keep the counts current: the island then dims them in place.
