@@ -897,7 +897,7 @@ struct VoiceMuxAppDependencies: Sendable {
                     simulatedTmux.printsIdentityAtStartup = target.opening == .attach
                     return SimulatedTmuxControlTransport(server: simulatedTmux)
                 }
-                return DeterministicTmuxControlTransport { uiTestingTransportChunks(viewport: $0) }
+                return DeterministicTmuxControlTransport { uiTestingTransportChunks(viewport: $0, for: target) }
             },
             sshConnectionPrewarmer: { _, _, _ in
             },
@@ -1149,18 +1149,6 @@ struct VoiceMuxAppDependencies: Sendable {
         }
         for try await _ in suspension.stream {
         }
-    }
-
-    /// The canned attach, in a window of the client's size, as tmux sizes the window for its only client;
-    /// `VOICEMUX_UI_TEST_TMUX_FIXED_SIZE=1` keeps it 83x44 whatever the client's size, as another client would.
-    private static func uiTestingTransportChunks(viewport: TmuxControlViewport?) -> [Data] {
-        guard VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_INPUT_READY"] == "1" else {
-            return []
-        }
-        guard VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_TMUX_FIXED_SIZE"] != "1",
-              let viewport, viewport.columns > 0, viewport.rows > 0
-        else { return [uiTestingTmuxTranscript()] }
-        return [uiTestingTmuxTranscript(columns: viewport.columns, rows: viewport.rows)]
     }
 
     /// What the simulated server's tmux sends an attaching client with one
