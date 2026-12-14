@@ -48,6 +48,7 @@ final class AgentStatusActivityControllerTests: XCTestCase {
         ])
         await controller.settle()
         XCTAssertEqual(client.calls, ["start 3/1 current stale:nil"])
+        XCTAssertEqual(logged, ["agentStatus.started"], "the UI test waits for this line")
     }
 
     func testAnIdleAgentAloneStartsWithZeroCounts() async {

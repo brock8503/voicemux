@@ -139,6 +139,7 @@ final class AgentStatusActivityController {
             try client.start(content, staleDate: staleDate)
             isRunning = true
             sent = content
+            log("agentStatus.started")
             scheduleRefresh()
         } catch {
             startFailed = true
