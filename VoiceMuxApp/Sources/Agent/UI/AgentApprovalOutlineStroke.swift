@@ -1,0 +1,122 @@
+import SwiftUI
+import UIKit
+
+/// The approval outline's line, drawn as the focused pane's box is (`GhosttyPaneOutline`): on the viewport's own
+/// layer, under the bars and the dock, out to the screen's edges and round its corners wherever the pane meets the
+/// window's border, and on tmux's border cell where it meets another pane. The user asked on 2026-12-14 for the
+/// approval outline to reach the edges "like our selected pane border does"; before, it was a box inside the pane's
+/// rows. The chip and what VoiceOver reads stay with `AgentHighlightOverlay`.
+struct AgentApprovalOutlineStroke: View {
+    /// The panes on screen the highlights target, and whether an approval targets the window on screen, all of it
+    /// (`offersShownWindow`, which only an approval sets).
+    let anchors: AgentHighlightViewportAnchors
+    let layout: GhosttyCompositeViewportLayout
+
+    private var panes: [String: UUID] { anchors.panes }
+    private var outlinesShownWindow: Bool { anchors.offersShownWindow }
+    private var projection: GhosttyTerminalViewportPresentationProjection { anchors.projection }
+    private var size: CGSize { anchors.size }
+
+    @Environment(\.agentHighlights) private var highlights
+    @Environment(\.voicemuxAppTheme) private var environmentTheme
+
+    var body: some View {
+        let surfaces = highlights.compactMap { highlight -> UUID? in
+            guard highlight.style == .approval, case .pane(let id) = highlight.target else { return nil }
+            return panes[id]
+        }
+        if !surfaces.isEmpty || outlinesShownWindow {
+            GeometryReader { proxy in
+                let screen = Self.screen(size: size, globalMinX: proxy.frame(in: .global).minX)
+                let strokes = Self.strokes(
+                    surfaces: surfaces, wholeWindow: outlinesShownWindow, projection: projection, layout: layout,
+                    screen: screen
+                )
+                ForEach(Array(strokes.enumerated()), id: \.offset) { _, stroke in
+                    Path(stroke.path).stroke(
+                        (environmentTheme ?? TerminalSettings.default.theme).paletteColor(3),
+                        style: StrokeStyle(lineWidth: GhosttyPaneOutline.width, lineJoin: .miter)
+                    )
+                }
+            }
+            .frame(width: size.width, height: size.height)
+            .allowsHitTesting(false)
+            .accessibilityHidden(true)
+        }
+    }
+
+    /// The box for `surface`, the box the focused pane's outline would draw were that pane focused; a window with
+    /// one pane shown (nothing split, or a pane zoomed) is boxed all round, along the window's border.
+    static func outline(
+        for surface: UUID?,
+        projection: GhosttyTerminalViewportPresentationProjection
+    ) -> GhosttyPaneOutline? {
+        guard let grid = projection.windowGrid else { return nil }
+        if let surface {
+            guard projection.panes.contains(where: { $0.id == surface && $0.visibleFrame != nil }) else { return nil }
+            let focused = projection.panes.map {
+                GhosttyTerminalViewportPresentationProjection.Pane(
+                    id: $0.id, normalFrame: $0.normalFrame, visibleFrame: $0.visibleFrame, isFocused: $0.id == surface,
+                    currentCommand: $0.currentCommand, currentPath: $0.currentPath
+                )
+            }
+            if let box = GhosttyPaneSeparatorLayout.outline(for: focused) { return box }
+        }
+        return GhosttyPaneOutline(
+            left: 0, top: 0, right: CGFloat(grid.columns), bottom: CGFloat(grid.rows),
+            windowEdges: [.left, .top, .right, .bottom]
+        )
+    }
+
+    /// The lines to draw, in the viewport's coordinates, on a screen that is `screen` in them.
+    static func strokes(
+        surfaces: [UUID],
+        wholeWindow: Bool,
+        projection: GhosttyTerminalViewportPresentationProjection,
+        layout: GhosttyCompositeViewportLayout,
+        screen: (rect: CGRect, cornerRadius: CGFloat)
+    ) -> [GhosttyPaneOutline.Stroke] {
+        let boxes = (wholeWindow ? [outline(for: nil, projection: projection)] : [])
+            + surfaces.map { outline(for: $0, projection: projection) }
+        var strokes: [GhosttyPaneOutline.Stroke] = []
+        for box in boxes.compactMap({ $0 }) {
+            let stroke = box.stroke(
+                origin: layout.origin, cellSize: layout.cellSize, screen: screen.rect,
+                displayCornerRadius: screen.cornerRadius
+            )
+            if !strokes.contains(stroke) { strokes.append(stroke) }
+        }
+        return strokes
+    }
+
+    /// The screen in the viewport's coordinates, measured as the focused pane's outline measures it
+    /// (`GhosttySingleViewportView.placeOutline`): across, the window's width; down, from the screen's top edge to
+    /// its bottom edge, which the overscans measure from the viewport. With it, the screen's corner radius.
+    @MainActor
+    static func screen(size: CGSize, globalMinX: CGFloat) -> (rect: CGRect, cornerRadius: CGFloat) {
+        let window = UIApplication.shared.connectedScenes
+            .compactMap { $0 as? UIWindowScene }
+            .flatMap(\.windows)
+            .first { $0.isKeyWindow }
+        let rect = CGRect(
+            x: -globalMinX,
+            y: -TerminalTopOverscan.points,
+            width: window?.bounds.width ?? size.width,
+            height: size.height + TerminalTopOverscan.points + TerminalBottomOverscan.points
+        )
+        guard let window else { return (rect, 0) }
+        let radius = DisplayCornerRadius.points(
+            portraitSize: window.screen.bounds.size,
+            scale: window.screen.scale,
+            isPad: window.traitCollection.userInterfaceIdiom == .pad,
+            hasHomeIndicator: window.safeAreaInsets.bottom > 0
+        )
+        return (rect, radius)
+    }
+}
+
+extension AgentOutline {
+    /// An approval on a pane or on the window on screen has its line drawn on the viewport's layer
+    /// (`AgentApprovalOutlineStroke`), so the overlay keeps only its chip and what VoiceOver reads.
+    var drawsLineOnViewport: Bool { highlight.style == .approval && place != .windowTab }
+}

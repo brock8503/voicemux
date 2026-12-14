@@ -284,7 +284,7 @@ private struct AgentOutlineView: View {
                 // The inset glow, inside the outline.
                 shape.inset(by: 1.5).strokeBorder(ink.opacity(0.18), lineWidth: 4)
             }
-            shape.strokeBorder(ink, lineWidth: 1.5)
+            shape.strokeBorder(outline.drawsLineOnViewport ? .clear : ink, lineWidth: 1.5)
         }
         .opacity(opacity)
         .overlay(alignment: .topTrailing) {
@@ -295,7 +295,7 @@ private struct AgentOutlineView: View {
                 .alignmentGuide(.trailing) { $0[.trailing] + (above ? 0 : 3) }
         }
         .frame(width: max(size.width, 0), height: max(size.height, 0))
-        .scaleEffect(scale)
+        .scaleEffect(scale).contentShape(.accessibility, Rectangle()) // The whole place, also for a clear line.
         .accessibilityElement()
         .accessibilityLabel(Text(isApproval ? highlight.label : "Agent"))
         .accessibilityValue(Text(highlight.verb))
@@ -346,14 +346,14 @@ struct AgentHighlightViewportAnchors: View {
     let offersShownWindow: Bool
     let projection: GhosttyTerminalViewportPresentationProjection
     let size: CGSize
-    /// The terminal width setting's factor and the screen's pan, as the panes take them, so the frames move with
-    /// the panes on a terminal wider than the screen.
+    /// The width setting's factor and the pan, as the panes take them, so frames move with a wide terminal's panes.
     var widthFactor: CGFloat = 1
     var horizontalPan: GhosttyTerminalHorizontalPan?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             if let layout {
+                AgentApprovalOutlineStroke(anchors: self, layout: layout)
                 ForEach(paneFrames(layout), id: \.id) { item in
                     Color.clear
                         .frame(width: item.rect.width, height: item.rect.height)
