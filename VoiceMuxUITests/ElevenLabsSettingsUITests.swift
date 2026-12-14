@@ -19,12 +19,9 @@ final class ElevenLabsSettingsUITests: AgentUITestCase {
         openSettings()
         let field = app.secureTextFields["elevenlabs.settings.key"]
         reveal(field, "the key field")
-        XCTAssertFalse(app.buttons["elevenlabs.settings.key.save"].isEnabled, "Save Key is on with no key")
+        XCTAssertFalse(app.buttons["elevenlabs.settings.key.save"].exists, "the section still has Save Key")
         field.tap()
-        field.typeText("sk_typed_key")
-        let save = app.buttons["elevenlabs.settings.key.save"]
-        XCTAssertTrue(save.isEnabled)
-        save.tap()
+        field.typeText("sk_typed_key\n")
 
         let saved = app.descendants(matching: .any)["elevenlabs.settings.key.saved"]
         XCTAssertTrue(saved.waitToExist(timeout: 5), "the key isn't shown as saved")
@@ -42,6 +39,21 @@ final class ElevenLabsSettingsUITests: AgentUITestCase {
         confirm.tap()
         XCTAssertTrue(field.waitToExist(timeout: 5), "the key field isn't back")
         XCTAssertFalse(saved.exists)
+    }
+
+    /// A key typed and left without Return is kept too, as Settings closes.
+    func testAKeyTypedIsKeptWhenSettingsCloses() {
+        openSettings()
+        let field = app.secureTextFields["elevenlabs.settings.key"]
+        reveal(field, "the key field")
+        field.tap()
+        field.typeText("sk_typed_key")
+        app.navigationBars.buttons.firstMatch.tap()
+        let settings = app.buttons["library.settings"]
+        XCTAssertTrue(settings.waitToExist(timeout: 5), "Settings didn't close")
+        settings.tap()
+        let saved = app.descendants(matching: .any)["elevenlabs.settings.key.saved"]
+        XCTAssertTrue(scrollSettings { saved.exists }, "the key typed wasn't kept")
     }
 
     func testCancellingTheConfirmationKeepsTheKey() {

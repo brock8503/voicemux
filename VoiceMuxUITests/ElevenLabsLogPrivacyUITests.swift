@@ -21,8 +21,7 @@ final class ElevenLabsLogPrivacyUITests: AgentUITestCase {
         let keyField = app.secureTextFields["elevenlabs.settings.key"]
         XCTAssertTrue(scrollSettings { isTappableInSettings(keyField) }, "the key field isn't on screen")
         keyField.tap()
-        keyField.typeText(Self.markers["key"]!)
-        app.buttons["elevenlabs.settings.key.save"].tap()
+        keyField.typeText(Self.markers["key"]! + "\n")
 
         // The prompt and first message, edited and saved, which the stand-in refuses: the failure is logged too.
         let row = app.buttons["elevenlabs.settings.prompt"]
