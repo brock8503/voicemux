@@ -36,6 +36,7 @@ struct ElevenLabsToolSync: Sendable {
         case checkAgent = "check_agent"
         case saveAgent = "save_agent"
         case restoreTools = "restore_tools"
+        case enableLiveTranscripts = "enable_live_transcripts"
 
         var phrase: String {
             switch self {
@@ -48,6 +49,7 @@ struct ElevenLabsToolSync: Sendable {
             case .checkAgent: return "Checking the agent for changes"
             case .saveAgent: return "Saving the agent"
             case .restoreTools: return "Putting back the agent's tools"
+            case .enableLiveTranscripts: return "Turning on live transcripts"
             }
         }
     }
@@ -136,9 +138,11 @@ struct ElevenLabsToolSync: Sendable {
 
         fileprivate let writes: [Write]
         fileprivate let patch: AgentPatch?
+        /// The agent's client events with `tentative_user_transcript` added, nil when it has it already.
+        let clientEvents: [JSONValue]?
 
         /// Nothing to write.
-        var isInSync: Bool { writes.isEmpty && patch == nil }
+        var isInSync: Bool { writes.isEmpty && patch == nil && clientEvents == nil }
     }
 
     /// What an applied plan did.
@@ -238,7 +242,8 @@ struct ElevenLabsToolSync: Sendable {
         return Plan(
             agentName: agent["name"]?.string,
             create: sorted.create, update: sorted.update, adopt: sorted.adopt, attach: sorted.attach, detach: detach,
-            dropInline: dropInline, unchanged: sorted.unchanged, writes: sorted.writes, patch: patch
+            dropInline: dropInline, unchanged: sorted.unchanged, writes: sorted.writes, patch: patch,
+            clientEvents: Self.clientEventsAddingLiveTranscripts(agent)
         )
     }
 
@@ -254,6 +259,7 @@ struct ElevenLabsToolSync: Sendable {
                 try await perform(write, apiKey: apiKey, created: &created, updated: &updated)
             }
             if let patch = plan.patch { try await patchAgent(agentID, patch, created: created, apiKey: apiKey) }
+            if let events = plan.clientEvents { try await setClientEvents(events, agentID: agentID, apiKey: apiKey) }
         } catch let failure as Failure where !created.isEmpty {
             throw Failure.partiallyApplied(failure, created: created.count)
         }

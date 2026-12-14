@@ -94,7 +94,9 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         let named = element("setup.voice.syncPlan").label
         XCTAssertEqual(named, "For the agent “VoiceMux”:", "the plan doesn't name the agent")
         assertRow(4, "todo")
-        XCTAssertTrue(element("setup.voice.syncPlan.summary").label.hasPrefix("Adds"), "the plan has no count")
+        let summary = element("setup.voice.syncPlan.summary").label
+        XCTAssertTrue(summary.hasPrefix("Adds"), "the plan has no count")
+        XCTAssertTrue(summary.hasSuffix("so your words show as you speak."), "no live transcripts: \(summary)")
         let line = element("setup.voice.syncPlan.line")
         XCTAssertFalse(line.exists, "the plan lists its tools before Show Tools")
         // By its title: an identifier on the disclosure would pass to the lines inside it.

@@ -134,10 +134,7 @@ struct VoiceSyncPlanSection: View {
             if plan.isInSync {
                 Text("Its tools are already up to date. Nothing will change.")
                     .font(VoiceMuxFont.body)
-            } else if let summary = Self.summary(
-                added: plan.create.count + plan.adopt.count + plan.attach.count,
-                updated: plan.update.count, detached: plan.detach.count
-            ) {
+            } else if let summary = Self.summary(plan) {
                 Text(summary)
                     .font(VoiceMuxFont.body)
                     .accessibilityIdentifier("setup.voice.syncPlan.summary")
@@ -173,6 +170,19 @@ struct VoiceSyncPlanSection: View {
             .accessibilityElement(children: .combine)
             .accessibilityIdentifier("setup.voice.syncPlan.line")
         }
+    }
+
+    static let liveTranscriptsLine = "Turns on live transcripts, so your words show as you speak."
+
+    /// The plan's counts, then the live transcripts it turns on; nil when it changes neither.
+    static func summary(_ plan: ElevenLabsToolSync.Plan) -> String? {
+        let counts = summary(
+            added: plan.create.count + plan.adopt.count + plan.attach.count,
+            updated: plan.update.count, detached: plan.detach.count
+        )
+        let live = plan.clientEvents == nil ? nil : liveTranscriptsLine
+        let parts = [counts, live].compactMap { $0 }
+        return parts.isEmpty ? nil : parts.joined(separator: " ")
     }
 
     /// The plan in a line, as "Adds 23 tools, updates 1.", nil when it changes nothing it counts.

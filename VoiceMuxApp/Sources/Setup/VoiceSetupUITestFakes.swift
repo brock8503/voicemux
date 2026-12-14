@@ -69,6 +69,11 @@ private final class FakeElevenLabsAPI: ElevenLabsToolSync.HTTP, @unchecked Senda
     private let lock = NSLock()
     private var created = 0
 
+    /// ElevenLabs' default client events, without the live user transcripts.
+    private static let conversation = JSONValue.object([
+        "client_events": .array(["audio", "interruption", "user_transcript", "agent_response"].map(JSONValue.string))
+    ])
+
     init(refusesKey: Bool) {
         self.refusesKey = refusesKey
     }
@@ -86,7 +91,7 @@ private final class FakeElevenLabsAPI: ElevenLabsToolSync.HTTP, @unchecked Senda
         case ("GET", _):
             return answer(.object([
                 "name": .string("VoiceMux"),
-                "conversation_config": .object(["agent": .object(["prompt": .object([
+                "conversation_config": .object(["conversation": Self.conversation, "agent": .object(["prompt": .object([
                     "tool_ids": .array([]), "tools": .array([]),
                 ])])]),
             ]))
