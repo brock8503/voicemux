@@ -74,6 +74,9 @@ extension SimulatedTmuxServer {
         /// `region_clear=<s>`: every this often the appending pane erases its bottom `regionClearRows` rows and prints
         /// them again, as a progress display does.
         var regionClearEvery: Duration?
+        /// `repaint_every=<s>`: every this often the busy pane clears its screen and history and prints all its lines
+        /// again, as `watch` or a dashboard's repaint does; inside a synchronized update with `sync_block`.
+        var repaintEvery: Duration?
         /// `sync`: every frame of the live region, the alternate screen and the region clear goes inside its own
         /// synchronized update (DEC mode 2026).
         var syncFrames = false

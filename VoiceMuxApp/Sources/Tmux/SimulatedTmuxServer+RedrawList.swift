@@ -30,6 +30,7 @@ extension SimulatedTmuxServer.Redraw {
         "appends": { $0.appendRate = positive($1) },
         "long_line": { $0.longLineRate = positive($1) },
         "region_clear": { $0.regionClearEvery = seconds($1) },
+        "repaint_every": { $0.repaintEvery = seconds($1) },
         "sync": { redraw, _ in redraw.syncFrames = true },
         "pause_every": { $0.pauseEvery = seconds($1) },
         "client_pause": { redraw, _ in redraw.clientPause = true },

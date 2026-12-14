@@ -61,7 +61,21 @@ extension SimulatedTmuxControlTransport {
         if redraw.longLineRate != nil { repeatEvery(redraw.appendInterval, .longLine) }
         if let every = redraw.regionClearEvery { repeatEvery(every, .regionClear, skippingFirst: true) }
         if let every = redraw.pauseEvery { repeatEvery(every, .pause, skippingFirst: true) }
+        repaintBusyPane(every: redraw.repaintEvery)
         if !server.replay.isEmpty { playReplay() }
+    }
+
+    /// The busy pane's full repaint, every `interval` until the connection ends; with no interval, never.
+    private func repaintBusyPane(every interval: Duration?) {
+        guard let interval else { return }
+        Task {
+            while !self.finished {
+                try? await Task.sleep(for: interval)
+                guard !self.finished else { return }
+                let pane = self.server.busyPane
+                await self.play(self.server.reprint(of: [pane]), reprinting: [pane])
+            }
+        }
     }
 
     /// Plays the recorded output (`SimulatedTmuxServer.replay`) into the busy pane with its timing, from the start
