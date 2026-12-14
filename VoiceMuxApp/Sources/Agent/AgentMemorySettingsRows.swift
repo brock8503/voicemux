@@ -45,15 +45,12 @@ struct AgentMemorySettingsRows: View {
         NavigationLink {
             AgentChatLogView(log: chatLog)
         } label: {
-            Label {
-                Text("Conversations")
-            } icon: {
-                Image(systemName: "bubble.left.and.text.bubble.right")
-                    .foregroundStyle(VoiceMuxAccent.fill)
-            }
+            VoiceMuxSettingsLinkLabel(
+                title: "Conversations", systemImage: "bubble.left.and.text.bubble.right",
+                value: chatLog.entries.isEmpty ? nil : "\(chatLog.entries.count)"
+            )
         }
         .font(VoiceMuxFont.body)
-        .badge(chatLog.entries.count)
         .accessibilityIdentifier("agent.settings.conversations")
         .onAppear { chatLog.reload() }
     }
