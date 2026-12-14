@@ -81,6 +81,55 @@ final class TmuxHydrationNewerOutputTests: XCTestCase {
         XCTAssertEqual(newer, shown + 1, "the newer output isn't on the cursor's row: \(rows.suffix(24))")
     }
 
+    /// A full clear the program printed after the capture, in its own chunk before the capture's reply, while the
+    /// kit holds the pane's output for it: the clear scanner sees it as it comes, and main hears of it then, so the
+    /// renderer's withheld wake (`TmuxClearWakeHolds`) goes before the reply. The snapshot and the clear come
+    /// together with the reply, so the pane shows the clear's rows alone, and no wake is left withheld.
+    func testAFullClearBeforeTheCapturesReplyShowsAloneAfterIt() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let recorder = ControllerOutboundRecorder()
+        let session = try await startedSession(runtime, recorder: recorder)
+        let layout = Self.layout()
+        session.controller.pump(Data((
+            "%begin 2 2 1\n3.5a\n%end 2 2 1\n%begin 3 3 1\n%end 3 3 1\n"
+                + "%begin 4 4 1\n$42 @0 1 %0 \(Self.columns) \(Self.rows) \(layout) \(layout) test\n%end 4 4 1\n"
+        ).utf8))
+        await drain(session.controller)
+
+        var pending = takeCommands(recorder)
+        var commands: [String] = []
+        var withheldBeforeReply: Bool?
+        var number = 5
+        while !pending.isEmpty, number < 64 {
+            let command = pending.removeFirst()
+            commands.append(command)
+            if command.contains("capture-pane"), command.contains(" -P ") {
+                session.controller.pump(Data("%output %0 \\033[H\\033[2J\\033[3JAFTER CLEAR\n".utf8))
+                for _ in 0..<3 { await drain(session.controller) }
+                withheldBeforeReply = session.controller.queue.sync { !session.controller.clearWakeHolds.isEmpty }
+            }
+            let stream = "%begin \(number) \(number) 1\n\(Self.answer(command))%end \(number) \(number) 1\n"
+            session.controller.pump(Data(stream.utf8))
+            for _ in 0..<2 { await drain(session.controller) }
+            pending += takeCommands(recorder)
+            number += 1
+        }
+        XCTAssertTrue(commands.contains { $0.contains(" -P ") }, "no pending capture: \(commands)")
+        XCTAssertEqual(withheldBeforeReply, false, "the clear's wake was still withheld when the reply came")
+
+        let window = UIWindow(frame: CGRect(x: 0, y: 0, width: 390, height: 600))
+        defer { window.isHidden = true }
+        let managed = try await mountedSurface(session, in: window)
+        managed.terminalDidChange()
+        let rows = try XCTUnwrap(managed.readViewportRowsForTesting())
+        XCTAssertTrue(rows.contains { $0.contains("AFTER CLEAR") }, "the clear's rows aren't shown: \(rows)")
+        XCTAssertFalse(
+            rows.contains { $0.hasPrefix("shown ") || $0.hasPrefix("history ") },
+            "the snapshot shows past the clear: \(rows)"
+        )
+        XCTAssertTrue(session.controller.queue.sync { session.controller.clearWakeHolds.isEmpty })
+    }
+
     private func takeCommands(_ recorder: ControllerOutboundRecorder) -> [String] {
         recorder.takeStrings().joined().split(separator: "\n").flatMap { $0.components(separatedBy: " ; ") }
     }
