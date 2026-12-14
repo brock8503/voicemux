@@ -137,6 +137,8 @@ struct AgentStatusLockScreenView: View {
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
+        // The banner's tint is dark in either appearance; iOS 18 would draw primary text black in light mode.
+        .foregroundStyle(.white)
     }
 }
 

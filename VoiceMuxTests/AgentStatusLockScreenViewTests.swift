@@ -36,7 +36,24 @@ final class AgentStatusLockScreenViewTests: XCTestCase {
         XCTAssertNotEqual(current.dataProvider?.data as Data?, dimmed.dataProvider?.data as Data?, "nothing dimmed")
     }
 
-    private func render(isCurrent: Bool) throws -> CGImage {
+    /// The banner sits on a dark tint, so its words are white whatever the phone's appearance. iOS 18 otherwise
+    /// draws them black in light mode, unreadable on the tint.
+    func testTheBannersWordsAreWhiteInLightMode() throws {
+        let image = try render(isCurrent: true, scheme: .light)
+        let width = image.width, height = image.height
+        var bytes = [UInt8](repeating: 0, count: width * height * 4)
+        let context = try XCTUnwrap(CGContext(
+            data: &bytes, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: XCTUnwrap(CGColorSpace(name: CGColorSpace.sRGB)),
+            bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(image, in: CGRect(x: 0, y: 0, width: width, height: height))
+        let pixels = stride(from: 0, to: bytes.count, by: 4).map { Array(bytes[$0..<$0 + 4]) }
+        XCTAssertGreaterThan(pixels.filter { $0.allSatisfy { $0 > 245 } }.count, 50, "no white words")
+        XCTAssertEqual(pixels.filter { $0[3] == 255 && $0[0..<3].allSatisfy { $0 < 30 } }.count, 0, "black words")
+    }
+
+    private func render(isCurrent: Bool, scheme: ColorScheme = .dark) throws -> CGImage {
         let state = AgentStatusAttributes.ContentState(
             counts: AgentStatusCounts(working: 3, waiting: 1),
             isCurrent: isCurrent
@@ -44,6 +61,7 @@ final class AgentStatusLockScreenViewTests: XCTestCase {
         let renderer = ImageRenderer(
             content: AgentStatusLockScreenView(state: state, orb: AgentOrb.colors(theme: .dracula))
                 .frame(width: 360)
+                .environment(\.colorScheme, scheme)
         )
         renderer.scale = 2
         return try XCTUnwrap(renderer.cgImage, "nothing rendered")
