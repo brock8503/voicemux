@@ -7,6 +7,7 @@ struct ComposerHistoryView: View {
     @ObservedObject var store: ComposerHistoryStore
     @Environment(\.composerHistoryInsert) private var insert
     @State private var isConfirmingClear = false
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     static let footnote = "Kept on this iPhone only, last 500 messages. Never logged or exported."
 
@@ -92,13 +93,17 @@ struct ComposerHistoryView: View {
                     .font(VoiceMuxFont.body)
                     .lineLimit(2)
                     .foregroundStyle(.primary)
-                HStack(spacing: 6) {
+                // At the accessibility sizes the badge takes its own line: beside the breadcrumb and the time it
+                // broke mid-word ("Faile" over "d to").
+                metaLayout {
                     badge(entry.outcome)
-                    Text(entry.target.breadcrumb)
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    Text("· " + entry.date.formatted(date: .omitted, time: .shortened))
-                        .layoutPriority(1)
+                    HStack(spacing: 6) {
+                        Text(entry.target.breadcrumb)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        Text("· " + entry.date.formatted(date: .omitted, time: .shortened))
+                            .layoutPriority(1)
+                    }
                 }
                 .font(VoiceMuxFont.font(.caption))
                 .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
@@ -120,6 +125,12 @@ struct ComposerHistoryView: View {
         }
         .accessibilityIdentifier("composer-history.entry")
         .accessibilityValue(Self.outcomeLabel(entry.outcome))
+    }
+
+    private var metaLayout: AnyLayout {
+        dynamicTypeSize.isAccessibilitySize
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 4))
+            : AnyLayout(HStackLayout(spacing: 6))
     }
 
     private func badge(_ outcome: ComposerHistoryOutcome) -> some View {

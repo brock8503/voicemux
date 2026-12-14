@@ -56,8 +56,10 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 @MainActor final class ComposerHistoryStore: ObservableObject, ComposerHistoryRecording {
     static let shared: ComposerHistoryStore = {
 #if DEBUG
-        if ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_COMPOSER_HISTORY"] == "unreadable" {
-            plantUnreadableHistory(in: defaultDirectory)
+        switch ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_COMPOSER_HISTORY"] {
+        case "unreadable": plantUnreadableHistory(in: defaultDirectory)
+        case "failed": plantFailedSend(in: defaultDirectory)
+        default: break
         }
 #endif
         return ComposerHistoryStore(directory: defaultDirectory)
@@ -95,6 +97,17 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
         try? FileManager.default.removeItem(at: directory)
         try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
         try? Data("not json".utf8).write(to: directory.appendingPathComponent("history.json"))
+    }
+
+    /// UI tests: a history of one message whose send failed, to a terminal pane.
+    private static func plantFailedSend(in directory: URL) {
+        try? FileManager.default.removeItem(at: directory)
+        try? FileManager.default.createDirectory(at: directory, withIntermediateDirectories: true)
+        let entry = ComposerHistoryEntry(
+            id: UUID(), text: "open my ui-test session", date: Date(),
+            target: .terminal(label: nil, path: ["init", "voicemux", "claude"]), outcome: .failed
+        )
+        try? JSONEncoder().encode([entry]).write(to: directory.appendingPathComponent("history.json"))
     }
 #endif
 

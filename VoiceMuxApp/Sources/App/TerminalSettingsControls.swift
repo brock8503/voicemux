@@ -168,27 +168,47 @@ struct TerminalKeepScreenOnSection: View {
 /// "Shell History": how many of the shell's recent commands the hist key lists.
 struct ShellHistoryLimitStepper: View {
     @Binding var limit: Int
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            // Everything stacked, as the link rows have it: the icon, the title and the count, then the stepper
+            // on its own line, so the count keeps the row's whole width and does not wrap beside the stepper.
+            VStack(alignment: .leading, spacing: 8) {
+                icon.accessibilityHidden(true)
+                titles
+                stepper { Text("Shell History") }
+                    .labelsHidden()
+                    .accessibilityValue("Last \(limit) commands")
+            }
+        } else {
+            stepper { Label { titles } icon: { icon } }
+        }
+    }
+
+    private func stepper(@ViewBuilder label: () -> some View) -> some View {
         Stepper(
             value: $limit,
             in: TerminalSettings.shellHistoryLimits,
-            step: TerminalSettings.shellHistoryLimitStep
-        ) {
-            Label {
-                VStack(alignment: .leading, spacing: 2) {
-                    Text("Shell History")
-                    Text("Last \(limit) commands")
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                        .monospacedDigit()
-                }
-            } icon: {
-                Image(systemName: "terminal")
-                    .foregroundStyle(VoiceMuxAccent.fill)
-            }
-        }
+            step: TerminalSettings.shellHistoryLimitStep,
+            label: label
+        )
         .accessibilityIdentifier("settings.shellHistoryLimit")
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            Text("Shell History")
+            Text("Last \(limit) commands")
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                .monospacedDigit()
+        }
+    }
+
+    private var icon: some View {
+        Image(systemName: "terminal")
+            .foregroundStyle(VoiceMuxAccent.fill)
     }
 }
 

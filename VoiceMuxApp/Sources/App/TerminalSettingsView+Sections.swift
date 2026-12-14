@@ -310,8 +310,15 @@ extension TerminalSettingsView {
                 ChangelogView()
             }
             .accessibilityIdentifier("settings.changelog")
-            NavigationLink("Acknowledgements") {
+            NavigationLink {
                 AcknowledgementsView()
+            } label: {
+                // One word: on one line at the largest sizes rather than broken mid-word, as
+                // VoiceMuxSettingsLinkLabel keeps its one-word titles. Sixteen letters need more room than
+                // those: at 80% the word was still cut to "Acknowledgemen…", so it may shrink to 65%.
+                Text("Acknowledgements")
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.65)
             }
             .accessibilityIdentifier("settings.acknowledgements")
         }
