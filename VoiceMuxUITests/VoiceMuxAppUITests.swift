@@ -394,44 +394,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertFalse(discard.exists, "The session form asked before discarding.")
     }
 
-    /// Edit Session closes the same way: a pull or the X, without asking, with its name changed.
-    func testEditSessionFormClosesWithoutAskingWhenChanged() {
-        app.launchEnvironment.merge(
-            [
-                "VOICEMUX_UI_TESTING": "1",
-                "VOICEMUX_DEBUG_SEED_CONNECTION": "1",
-                "VOICEMUX_DEBUG_SERVER_HOST": "example.com",
-                "VOICEMUX_DEBUG_SERVER_USERNAME": "tester",
-                "VOICEMUX_DEBUG_SERVER_PASSWORD": "password",
-            ],
-            uniquingKeysWith: { _, new in new }
-        )
-        app.launch()
-        let session = app.descendants(matching: .any)
-            .matching(identifier: "library.session.resume")
-            .firstMatch
-        let name = app.textFields["connection.session"]
-        let discard = app.buttons["connection.discard"].firstMatch
-
-        for closesWithX in [false, true] {
-            XCTAssertTrue(session.waitToExist(timeout: 5))
-            session.swipeLeft()
-            let edit = app.buttons["Edit"]
-            XCTAssertTrue(edit.waitToExist(timeout: 2), "The session row offered no Edit.")
-            edit.tap()
-            XCTAssertTrue(name.waitToExist(timeout: 5))
-            name.tap()
-            name.typeText("-renamed")
-            if closesWithX {
-                app.buttons["connection.cancel"].tap()
-            } else {
-                pullSheetDown(titled: "Edit Session")
-            }
-            XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Edit Session didn't close.")
-            XCTAssertFalse(discard.exists, "Edit Session asked before discarding.")
-        }
-    }
-
     /// Pulls a sheet down from its navigation bar, wherever its height puts the bar.
     private func pullSheetDown(titled title: String) {
         let bar = app.navigationBars[title]
