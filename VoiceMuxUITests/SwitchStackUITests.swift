@@ -12,7 +12,15 @@ final class SwitchStackUITests: VoiceMuxUITestCase {
         settings.tap()
         XCTAssertTrue(settingsForm.waitForExistence(timeout: 20), "Settings didn't open")
         let remember = app.switches["agent.settings.remember"]
-        XCTAssertTrue(scrollSettings(maxDrags: 60) { isTappableInSettings(remember) }, "no Remember conversations")
+        // Waits for the knob, the only part the tests measure. At the accessibility sizes the switch's element is
+        // the whole row, its title and long description too, nearly a screen tall: only a narrow band of scroll
+        // positions shows all of it, and the drags often stepped over that band.
+        let knob = remember.switches.firstMatch
+        let shown = { knob.exists && self.settingsForm.frame.contains(knob.frame) }
+        XCTAssertTrue(
+            scrollSettings(maxDrags: 60, until: shown) || scrollSettings(back: true, maxDrags: 60, until: shown),
+            "no Remember conversations"
+        )
         let shot = XCTAttachment(screenshot: app.screenshot())
         shot.name = "remember-\(contentSize ?? "default")"
         shot.lifetime = .keepAlways
