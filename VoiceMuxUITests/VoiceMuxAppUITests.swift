@@ -1822,7 +1822,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         UIPasteboard.general.setData(png, forPasteboardType: "public.png")
         field.press(forDuration: 1.0)
         let paste = app.menuItems["Paste"]
-        XCTAssertTrue(paste.waitToExist(timeout: 3))
+        XCTAssertTrue(paste.waitToSettle(), "Paste holds still first; iOS 18 drops a tap on a rising menu.")
         paste.tap()
     }
 
