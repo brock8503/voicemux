@@ -31,6 +31,10 @@ struct GhosttyCompositeViewportView: View {
     var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? = nil
     /// A tap on a picture in a pane: the pane and the picture. Nil leaves the tap to the terminal.
     var onImageTap: ((UUID, GhosttyTerminalImage) -> Void)? = nil
+    /// Whether the terminal's keyboard is up: a tap then shows its edit menu (`GhosttyTerminalTapMenu`).
+    var isTerminalKeyboardUp: (() -> Bool)?
+    /// The edit menu's Paste: the clipboard into the terminal, as its keyboard's paste.
+    var pasteIntoTerminal: (() -> Void)?
     let sendKeyEventToSurface: (GhosttySurfaceKeyEvent, UUID) -> Bool
     let isMouseCaptured: (UUID) -> Bool
     let submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -61,6 +65,8 @@ struct GhosttyCompositeViewportView: View {
             onTextPinch: onTextPinch,
             onResizePane: onResizePane,
             onImageTap: onImageTap,
+            isTerminalKeyboardUp: isTerminalKeyboardUp,
+            pasteIntoTerminal: pasteIntoTerminal,
             sendKeyEventToSurface: sendKeyEventToSurface,
             isMouseCaptured: isMouseCaptured,
             submitMouseButton: submitMouseButton,
@@ -93,6 +99,10 @@ struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
     var onResizePane: ((UUID, GhosttyPaneResizeAxis, UInt32) -> Void)? = nil
     /// A tap on a picture in a pane: the pane and the picture. Nil leaves the tap to the terminal.
     var onImageTap: ((UUID, GhosttyTerminalImage) -> Void)? = nil
+    /// Whether the terminal's keyboard is up: a tap then shows its edit menu (`GhosttyTerminalTapMenu`).
+    var isTerminalKeyboardUp: (() -> Bool)?
+    /// The edit menu's Paste: the clipboard into the terminal, as its keyboard's paste.
+    var pasteIntoTerminal: (() -> Void)?
     let sendKeyEventToSurface: (GhosttySurfaceKeyEvent, UUID) -> Bool
     let isMouseCaptured: (UUID) -> Bool
     let submitMouseButton: ((UUID, GhosttySurfaceMouseButtonEvent) -> GhosttyMouseInputSubmissionOutcome)?
@@ -124,6 +134,8 @@ struct GhosttyCompositeViewportRepresentable: UIViewRepresentable {
         view.updateSeparatorColor(terminalTheme.terminalCompositeSeparatorUIColor)
         view.updateLinkColor(terminalTheme.terminalLinkUIColor)
         view.onImageTap = onImageTap
+        view.isTerminalKeyboardUp = isTerminalKeyboardUp
+        view.tapMenu.onPaste = pasteIntoTerminal
         view.onTextPinch = onTextPinch
         view.widthFactor = widthFactor
         if let horizontalPan { view.horizontalPan = horizontalPan }
@@ -237,6 +249,7 @@ final class GhosttyCompositeViewportContainerView: UIView,
     private var onSurfaceTap: ((UUID, Bool) -> Void)?
     /// A tap on an inline image reports the image instead of focusing or clicking.
     var onImageTap: ((UUID, GhosttyTerminalImage) -> Void)?
+    var isTerminalKeyboardUp: (() -> Bool)?
     private var onPreviewSelection: ((UUID, TerminalPreviewCandidate) -> Void)?
     private var onWindowSwipe: ((GhosttyRuntimeSelectionDirection) -> Void)?
     private var onPinchZoom: ((Bool) -> Void)?
@@ -342,6 +355,7 @@ final class GhosttyCompositeViewportContainerView: UIView,
     }()
 
     private lazy var selectionEditMenuInteraction = UIEditMenuInteraction(delegate: self)
+    lazy var tapMenu = makeTapMenu()
 
     /// Lights up a path or address under a finger resting on it, with a tick, so a tap visibly opens it
     /// (`GhosttySurfacePressFeedback`).
@@ -401,6 +415,7 @@ final class GhosttyCompositeViewportContainerView: UIView,
         addGestureRecognizer(pressObserver)
         layer.addSublayer(pressHighlightLayer)
         addInteraction(selectionEditMenuInteraction)
+        addInteraction(tapMenu.interaction)
         addSubview(resizeHandlesView)
         resizeHandlesView.onResize = { [weak self] paneID, axis, cells in
             self?.onResizePane?(paneID, axis, cells)
@@ -1247,7 +1262,7 @@ final class GhosttyCompositeViewportContainerView: UIView,
 
     @objc
     private func handleSurfaceTap(_ recognizer: UITapGestureRecognizer) {
-        guard recognizer.state == .ended else { return }
+        guard recognizer.state == .ended, !tapMenu.consumesTap() else { return }
         let point = recognizer.location(in: self)
         guard let (surfaceID, surface, container) = visibleSurface(at: point) else { return }
 
@@ -1273,6 +1288,7 @@ final class GhosttyCompositeViewportContainerView: UIView,
         pressTarget = nil
         let preview = image == nil && !mouseCaptured && shouldShowKeyboard && onPreviewSelection != nil
             ? (lit ?? surface.tapTarget(at: localPoint)).flatMap { opensOnTap($0) ? $0.candidate : nil } : nil
+        presentTapMenu(at: point, mouseCaptured: mouseCaptured, showsKeyboard: shouldShowKeyboard, image, preview)
         for action in GhosttySurfaceTapGesture.actions(
             forLocalPoint: localPoint,
             mouseCaptured: mouseCaptured,
@@ -1870,6 +1886,22 @@ final class GhosttyCompositeViewportContainerView: UIView,
         _ = interaction
         _ = configuration
         return selectionMenuAnchorHandle?.frame ?? .zero
+    }
+}
+
+// The tap menu's Select (`GhosttyTerminalTapMenu`), here for the selection's private state.
+extension GhosttyCompositeViewportContainerView {
+    /// The word at `point` is selected, as a long press with no link under it selects it, with its copy menu.
+    func selectWord(at point: CGPoint) {
+        guard let (_, surface, _) = visibleSurface(at: point) else { return }
+        cancelLocalSelectionInteraction()
+        localSelectionSurface = surface
+        localSelectionControlSurface = surface.controlSurface
+        surface.onLocalSelectionGeometryChange = { [weak self] in self?.refreshLocalSelectionGeometry() }
+        let local = convert(point, to: surface.view)
+        previewSelectionContext.selectionDidChange()
+        applySelectionOutcome(surface.selectWord(at: local), presentMenu: false)
+        presentSelectionCopyMenu(completing: (local, .word))
     }
 }
 

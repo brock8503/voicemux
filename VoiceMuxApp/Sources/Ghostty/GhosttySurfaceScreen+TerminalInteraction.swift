@@ -35,6 +35,28 @@ extension GhosttySurfaceScreen {
         }
     }
 
+    /// Whether the keyboard is up for the terminal, not the composer: a tap then shows the terminal's edit menu
+    /// (`GhosttyTerminalTapMenu`) rather than bringing it up.
+    var isTerminalKeyboardUp: Bool {
+        inputCoordinator.keyboardMode == .system && inputCoordinator.keyboardOwner == .terminal
+            && !isActiveComposerPresented
+    }
+
+    /// The tap menu's Paste: the clipboard's text into the terminal, as its keyboard's paste puts it, an unfinished
+    /// draft given up first. Straight to the terminal: the menu's view isn't always below the first responder.
+    func pasteFromTapMenu() {
+        guard let text = UIPasteboard.general.string, !text.isEmpty else {
+            VoiceMuxLog.info(.terminal, "tapMenu.pasteUnhandled", ["reason": "empty_clipboard"])
+            return
+        }
+        guard keyboardResponderHandoff.resolveTerminalComposition(for: .cancel) != .refused,
+              sendTerminalPaste(text)
+        else {
+            VoiceMuxLog.info(.terminal, "tapMenu.pasteUnhandled", ["reason": "refused"])
+            return
+        }
+    }
+
     func handleSurfaceTap(
         _ surfaceID: UUID,
         shouldShowKeyboard: Bool

@@ -174,6 +174,8 @@ extension GhosttySurfaceScreen {
                 guard attachmentPreviewRequest == nil else { return }
                 terminalImagePreview.open(surfaceID: surfaceID, image: image)
             },
+            isTerminalKeyboardUp: { isTerminalKeyboardUp },
+            pasteIntoTerminal: pasteFromTapMenu,
             sendKeyEventToSurface: { event, surfaceID in
                 // The terminal trackpad steers the cursor, so a draft is finished first.
                 guard keyboardResponderHandoff.resolveTerminalComposition(

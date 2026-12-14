@@ -181,4 +181,16 @@ struct GhosttySurfaceTapGesture {
         ])
         return actions
     }
+
+    /// Whether the tap also shows the terminal's edit menu (`GhosttyTerminalTapMenu`): with the keyboard already up
+    /// (`keyboardUp`), on the pane in use, where the tap is neither a program's click nor opens what it is on.
+    static func showsEditMenu(
+        mouseCaptured: Bool,
+        showsKeyboard: Bool,
+        keyboardUp: Bool,
+        image: GhosttyTerminalImage? = nil,
+        preview: TerminalPreviewCandidate? = nil
+    ) -> Bool {
+        keyboardUp && showsKeyboard && !mouseCaptured && image == nil && preview == nil
+    }
 }
