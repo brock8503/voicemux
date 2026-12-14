@@ -31,6 +31,7 @@ struct RootView: View {
 
 private struct VoiceMuxRootContentView: View {
     @State private var model: VoiceMuxRootModel
+    @Environment(\.scenePhase) private var scenePhase
     @State private var shortcutStore: ShortcutStore
     @State private var tailscaleSSHCheckRequests: [TailscaleSSHCheckRequest]
     private let tailscaleSSHCheckEvents: AsyncStream<TailscaleSSHCheckEvent>
@@ -54,6 +55,10 @@ private struct VoiceMuxRootContentView: View {
                         async let modelLoad: Void = model.load()
                         async let shortcutLoad: Void = shortcutStore.load()
                         _ = await (modelLoad, shortcutLoad)
+                    }
+                    // The shell reports the phase once built; a reopen waits on it here, before then.
+                    .onChange(of: scenePhase, initial: true) { _, phase in
+                        model.noteLaunchPhaseForReopen(isActive: phase == .active)
                     }
 
             case .library, .terminal:
@@ -94,6 +99,11 @@ private struct VoiceMuxRootContentView: View {
         .overlay(alignment: .topTrailing) {
             if SimulatedTmuxInputProbe.isActive {
                 SimulatedTmuxInputProbeView()
+            }
+        }
+        .overlay(alignment: .bottomLeading) {
+            if ScreenHistoryProbe.isActive {
+                ScreenHistoryProbeView()
             }
         }
 #endif

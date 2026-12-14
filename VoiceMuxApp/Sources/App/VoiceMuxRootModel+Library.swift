@@ -22,7 +22,8 @@ extension VoiceMuxRootModel {
             guard setupAllowsLibraryReload else { return }
             self.setTerminalSettings(terminalSettings)
             updateLibrary(library)
-            setState(.library)
+            // A terminal iOS killed in the background opens straight from the loading screen, never through Home.
+            if !holdLaunchForLastTerminal() { setState(.library) }
             scheduleLibrarySSHPrewarm(snapshot: library)
             // Each launch check is registered before load returns, so a later
             // request for the same server joins it instead of repeating it.

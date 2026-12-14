@@ -5,6 +5,9 @@ import SwiftUI
 enum PresentationLog {
     static func screen(_ name: String) {
         VoiceMuxLog.info(.ui, "screen.shown", ["screen": name])
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+        ScreenHistoryProbe.record(name)
+#endif
     }
 
     /// A screen pushed over another, closing; the one under it is on show again.

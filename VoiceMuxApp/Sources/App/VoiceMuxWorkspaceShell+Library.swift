@@ -14,13 +14,8 @@ extension VoiceMuxWorkspaceShell {
         }
     }
 
-    @ViewBuilder
-    var routeLayer: some View {
-        routeContent.logsScreen(screenName)
-    }
-
     /// The screen on show, for the log: Home, a server's page over it, a terminal, or neither yet.
-    private var screenName: String {
+    var screenName: String {
         switch model.state {
         case .loading: "loading"
         case .failed: "failed"
@@ -30,7 +25,7 @@ extension VoiceMuxWorkspaceShell {
     }
 
     @ViewBuilder
-    private var routeContent: some View {
+    var routeLayer: some View {
         switch model.state {
         case .library:
             libraryStack

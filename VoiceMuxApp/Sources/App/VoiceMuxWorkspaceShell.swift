@@ -71,6 +71,8 @@ struct VoiceMuxWorkspaceShell: View {
             activeTerminalLayer
             routeLayer
         }
+        // Here, not on the route layer, which is empty under a terminal: a launch that opens one logs it too.
+        .logsScreen(screenName)
         // Inside the app theme, which the wizard takes.
         .setupWizard($setupRun, context: setupContext, onOpenServer: { presentedServerID = $0 })
         .task { presentFirstRunIfNeeded() }

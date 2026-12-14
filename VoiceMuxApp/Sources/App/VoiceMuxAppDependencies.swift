@@ -29,8 +29,8 @@ struct VoiceMuxAppDependencies: Sendable {
     /// or a test's own.
     var agentTestEnvironment = VoiceMuxProcessEnvironment.current
 #endif
-    /// Where drafts (`ComposerDraftStore`) and agent conversations (`AgentHistoryStore`) are kept; nil keeps none.
-    var composerDraftStore: ComposerDraftStore?, agentHistory: AgentHistoryStore?
+    /// Where drafts, agent conversations and the terminal to reopen (`LastTerminalStore`) are kept; nil keeps none.
+    var composerDraftStore: ComposerDraftStore?, agentHistory: AgentHistoryStore?, lastTerminal = LastTerminalStore.app
 
     private struct TailscaleSSHCheckConfiguration {
         let authenticationTimeout: TimeAmount

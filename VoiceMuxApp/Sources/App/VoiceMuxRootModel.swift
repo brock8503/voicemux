@@ -201,10 +201,15 @@ final class VoiceMuxRootModel {
 
     var terminalRuntimes: [TerminalRuntimeAttemptKey: TerminalRuntime] = [:]
 
-    var currentAppLifecyclePhase: GhosttyAppLifecyclePhase?
+    var currentAppLifecyclePhase: GhosttyAppLifecyclePhase? {
+        didSet { currentAppLifecyclePhase.map(noteLifecyclePhaseForReopen) }
+    }
 
     /// Set on going to the background, cleared by the connection check on return.
     var hasBeenInBackground = false
+
+    /// When the terminal in front as iOS killed the app in the background opens again.
+    var lastTerminalReopen = LastTerminalReopen()
 
     /// Sessions that went to the background and have not had their foreground retry since. A retry started in
     /// the background can still be connecting when the app returns, so the runtime has no failure to report

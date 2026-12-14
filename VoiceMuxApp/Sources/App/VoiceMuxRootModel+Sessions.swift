@@ -4,7 +4,9 @@ import SwiftUI
 
 // Connecting to, showing, reconnecting and disconnecting active sessions.
 extension VoiceMuxRootModel {
-    func connect(to workspaceID: SavedWorkspace.ID) async {
+    /// `quietly`, for a reopen nobody tapped: a credential missing or unreadable stays on Home with a warning, rather
+    /// than opening Edit Server or the failure screen.
+    func connect(to workspaceID: SavedWorkspace.ID, quietly: Bool = false) async {
         guard
             let workspace = library.workspace(id: workspaceID),
             let server = library.server(id: workspace.serverID)
@@ -17,7 +19,7 @@ extension VoiceMuxRootModel {
             return
         }
 
-        await connect(server: server, workspace: workspace)
+        await connect(server: server, workspace: workspace, quietly: quietly)
     }
 
     /// Opens a session that discovery found on a server, through its saved session if there is one.
@@ -37,7 +39,8 @@ extension VoiceMuxRootModel {
 
     private func connect(
         server: SavedServer,
-        workspace: SavedWorkspace
+        workspace: SavedWorkspace,
+        quietly: Bool = false
     ) async {
         let workspaceID = workspace.id
         let flow = sessionOpenFlowID(workspaceID)
@@ -51,6 +54,9 @@ extension VoiceMuxRootModel {
         let sshAuth: ResolvedSSHAuth
         do {
             sshAuth = try await resolveSSHAuth(for: server)
+        } catch where quietly {
+            VoiceMuxLog.warning(.app, "reopen.credentialUnavailable", ["server_id": server.id.uuidString], error: error)
+            return
         } catch SSHAuthResolverError.missingCredential {
             // Without its saved key the server needs another one, which Edit Server takes, then connects.
             let isSaved = library.workspace(id: workspaceID) != nil
