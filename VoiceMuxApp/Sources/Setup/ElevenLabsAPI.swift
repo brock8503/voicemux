@@ -6,6 +6,16 @@ import Foundation
 struct ElevenLabsAPI: Sendable {
     let http: any ElevenLabsToolSync.HTTP
 
+    /// The request property naming its step, which the UI tests' fake API answers by. A property of the request
+    /// within the app; it is never sent.
+    static let stepProperty = "VoiceMux.ElevenLabsStep"
+
+    private static func tagged(_ request: URLRequest, step: ElevenLabsToolSync.Step) -> URLRequest {
+        guard let tagged = (request as NSURLRequest).mutableCopy() as? NSMutableURLRequest else { return request }
+        URLProtocol.setProperty(step.rawValue, forKey: stepProperty, in: tagged)
+        return tagged as URLRequest
+    }
+
     func send(
         _ step: ElevenLabsToolSync.Step,
         _ method: String,
@@ -25,6 +35,7 @@ struct ElevenLabsAPI: Sendable {
             request.setValue("application/json", forHTTPHeaderField: "Content-Type")
             request.httpBody = body.jsonData
         }
+        request = Self.tagged(request, step: step)
         let data: Data
         let response: HTTPURLResponse
         do {

@@ -34,7 +34,6 @@ private final class FakeElevenLabsAgentAPI: ElevenLabsToolSync.HTTP, @unchecked 
     private var version = 1
     /// An hour before launch, so the page says the agent changed an hour ago.
     private let started = Date().timeIntervalSince1970.rounded() - 3_600
-    private var firstRead: Date?
     private var changedElsewhere = false
 
     init(mode: String) {
@@ -45,20 +44,20 @@ private final class FakeElevenLabsAgentAPI: ElevenLabsToolSync.HTTP, @unchecked 
         let isPatch = request.httpMethod == "PATCH"
         try await Task.sleep(for: .milliseconds(isPatch && mode == "slow" ? 4_000 : 100))
         let url = request.url!
-        let (status, body) = lock.withLock { handle(isPatch: isPatch, body: request.httpBody) }
+        let step = URLProtocol.property(forKey: ElevenLabsAPI.stepProperty, in: request) as? String
+        let (status, body) = lock.withLock { handle(isPatch: isPatch, step: step, body: request.httpBody) }
         return (body.jsonData, HTTPURLResponse(url: url, statusCode: status, httpVersion: nil, headerFields: nil)!)
     }
 
-    private func handle(isPatch: Bool, body: Data?) -> (Int, JSONValue) {
+    private func handle(isPatch: Bool, step: String?, body: Data?) -> (Int, JSONValue) {
         if isPatch {
             if mode == "refuses" { return (403, .object([:])) }
             apply(body.flatMap { try? JSONDecoder().decode(JSONValue.self, from: $0) })
             return (200, agent)
         }
-        // The page may read the agent more than once as it opens: the change comes with the first read well after.
-        let now = Date()
-        if firstRead == nil { firstRead = now }
-        if mode == "conflict", !changedElsewhere, let firstRead, now.timeIntervalSince(firstRead) > 2 {
+        // Changed elsewhere just before the first save checks the agent: by the save's own read, not a clock, so a
+        // quick edit can't save before the change arrives.
+        if mode == "conflict", !changedElsewhere, step == ElevenLabsToolSync.Step.checkAgent.rawValue {
             changedElsewhere = true
             prompt += "\n\nChanged in the ElevenLabs dashboard."
             version += 1
