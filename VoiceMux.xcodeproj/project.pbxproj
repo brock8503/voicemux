@@ -5802,7 +5802,7 @@
 				OTHER_LDFLAGS = (
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(VOICEMUX_BUNDLE_ID)";
 				PRODUCT_NAME = VoiceMux;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -5810,6 +5810,7 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-O";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
+				VOICEMUX_BUNDLE_ID = io.github.brock8503.voicemux;
 			};
 			name = Release;
 		};
@@ -5874,7 +5875,7 @@
 				OTHER_LDFLAGS = (
 					"-lc++",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(VOICEMUX_BUNDLE_ID)";
 				PRODUCT_NAME = VoiceMux;
 				SDKROOT = iphoneos;
 				SUPPORTS_MACCATALYST = NO;
@@ -5882,6 +5883,7 @@
 				SWIFT_OPTIMIZATION_LEVEL = "-Onone";
 				SWIFT_VERSION = 6.0;
 				TARGETED_DEVICE_FAMILY = 1;
+				VOICEMUX_BUNDLE_ID = io.github.brock8503.voicemux;
 			};
 			name = Debug;
 		};
@@ -5956,7 +5958,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux.agentstatus;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(VOICEMUX_BUNDLE_ID).agentstatus";
 				PRODUCT_NAME = VoiceMuxAgentStatus;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;
@@ -5974,7 +5976,7 @@
 					"@executable_path/Frameworks",
 					"@executable_path/../../Frameworks",
 				);
-				PRODUCT_BUNDLE_IDENTIFIER = io.github.brock8503.voicemux.agentstatus;
+				PRODUCT_BUNDLE_IDENTIFIER = "$(VOICEMUX_BUNDLE_ID).agentstatus";
 				PRODUCT_NAME = VoiceMuxAgentStatus;
 				SDKROOT = iphoneos;
 				SKIP_INSTALL = YES;

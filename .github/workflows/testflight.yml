@@ -180,6 +180,8 @@ jobs:
           build_number="${{ steps.build-number.outputs.build_number }}"
           # Unsigned: automatic signing would sign the archive for development, which needs a
           # registered device. The export step signs it for App Store distribution instead.
+          # The app's id goes in VOICEMUX_BUNDLE_ID, not PRODUCT_BUNDLE_IDENTIFIER: on the command line that would
+          # give the agent status extension the app's id too, and the extension's id is the app's plus .agentstatus.
           xcodebuild archive \
             -project VoiceMux.xcodeproj \
             -scheme VoiceMux \
@@ -187,7 +189,7 @@ jobs:
             -destination generic/platform=iOS \
             -archivePath "${RUNNER_TEMP}/VoiceMux.xcarchive" \
             DEVELOPMENT_TEAM="${DEVELOPMENT_TEAM}" \
-            PRODUCT_BUNDLE_IDENTIFIER="${BUNDLE_ID}" \
+            VOICEMUX_BUNDLE_ID="${BUNDLE_ID}" \
             CODE_SIGNING_ALLOWED=NO \
             CURRENT_PROJECT_VERSION="${build_number}"
 

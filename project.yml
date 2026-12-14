@@ -7,7 +7,9 @@ options:
     /usr/bin/perl -0pi -e 's/lastKnownFileType = wrapper\.icon;/lastKnownFileType = folder.iconcomposer.icon;/g' VoiceMux.xcodeproj/project.pbxproj
 settings:
   base:
-    PRODUCT_BUNDLE_IDENTIFIER: io.github.brock8503.voicemux
+    # The app's id. The extension's derives from it, so a build for another id sets only this.
+    VOICEMUX_BUNDLE_ID: io.github.brock8503.voicemux
+    PRODUCT_BUNDLE_IDENTIFIER: $(VOICEMUX_BUNDLE_ID)
     PRODUCT_NAME: VoiceMux
     MARKETING_VERSION: 0.1.0
     CURRENT_PROJECT_VERSION: 18
@@ -122,7 +124,7 @@ targets:
           NSExtensionPointIdentifier: com.apple.widgetkit-extension
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: io.github.brock8503.voicemux.agentstatus
+        PRODUCT_BUNDLE_IDENTIFIER: $(VOICEMUX_BUNDLE_ID).agentstatus
         PRODUCT_NAME: VoiceMuxAgentStatus
         TARGETED_DEVICE_FAMILY: "1"
         SKIP_INSTALL: YES
