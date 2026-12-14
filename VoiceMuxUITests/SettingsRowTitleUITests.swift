@@ -25,8 +25,9 @@ final class SettingsRowTitleUITests: VoiceMuxUITestCase {
         let row = app.buttons["settings.shortcuts"]
         XCTAssertTrue(scrollSettings(maxDrags: 60) { isTappableInSettings(row) }, "no Shortcuts row")
         attachScreenshot("shortcuts-ax5")
-        // VoiceOver reads the row as its title alone, not the icon's symbol name too ("keyboard, Shortcuts").
-        XCTAssertEqual(row.label, "Shortcuts", "VoiceOver reads more than the title")
+        // The row's label is its title alone, without the icon's symbol name ("keyboard, Shortcuts"). What
+        // VoiceOver says is checked by ear on a phone: XCUITest 26 lists hidden elements too.
+        XCTAssertEqual(row.label, "Shortcuts", "the row's label is more than its title")
         let title = row.staticTexts["Shortcuts"].firstMatch
         XCTAssertTrue(title.exists, "the row has no Shortcuts title")
         // The face is monospaced: nine letters on one line are about four times as wide as tall; broken onto
