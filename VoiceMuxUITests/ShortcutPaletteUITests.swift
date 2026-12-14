@@ -105,7 +105,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         appendText("2", to: app.textFields["Title"].firstMatch, expecting: "A2")
         appendText("h", to: app.textFields["Hint"].firstMatch, expecting: "h")
         appendText("y", to: editorActionField(), expecting: "xy")
-        app.buttons["Done"].tap()
+        app.buttons["shortcut.editor.done"].tap()
         XCTAssertTrue(app.navigationBars["Edit Shortcut"].waitToDisappear(timeout: 2))
 
         openShortcutPalette()
@@ -221,7 +221,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["Edit Collection"].waitToExist(timeout: 2))
         appendText("2", to: app.textFields["Name"].firstMatch, expecting: "O2")
         XCTAssertFalse(app.buttons["Save"].exists, "Edit Collection still has Save")
-        app.buttons["Done"].tap()
+        app.buttons["shortcut.editor.done"].tap()
         XCTAssertTrue(app.navigationBars["O2"].waitToExist(timeout: 2))
 
         app.buttons["Add Shortcut"].tap()
@@ -251,7 +251,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         appendText("2", to: app.textFields["Hint"].firstMatch, expecting: "h2")
         appendText("y", to: editorActionField(), expecting: "xy")
         app.switches["Auto-send Enter"].switches.firstMatch.tap()
-        app.buttons["Done"].tap()
+        app.buttons["shortcut.editor.done"].tap()
         XCTAssertFalse(shortcutRow(named: "R").exists)
         let reload = shortcutRow(named: "R2")
         XCTAssertTrue(reload.waitToExist(timeout: 2))

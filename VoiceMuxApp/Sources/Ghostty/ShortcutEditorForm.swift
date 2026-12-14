@@ -9,7 +9,13 @@ struct ShortcutEditorSheet: View {
     let onSave: (Shortcut, Bool) -> Void
 
     @State private var draft: ShortcutEditorDraft
+    @State private var isAskingToDiscard = false
+    /// What the edit last kept: a draft that still makes it, as one opened and left untouched does, writes nothing.
+    @State private var kept: Shortcut?
     @FocusState private var focusedField: Field?
+
+    /// Editing a shortcut keeps each change as it is made; a new one is kept only by Save.
+    private var isEditing: Bool { request.shortcut != nil }
 
     enum Field: String, CaseIterable, Hashable {
         case title, hint, text, control
@@ -55,7 +61,22 @@ struct ShortcutEditorSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(request.shortcut == nil ? "New Shortcut" : "Edit Shortcut")
             .navigationBarTitleDisplayMode(.inline)
-            .shortcutEditorToolbar(canSave: draft.canSave, cancel: { dismiss() }, save: save)
+            .shortcutEditorToolbar(
+                isEditing: isEditing, canSave: draft.canSave, cancel: { dismiss() }, save: save, done: done
+            )
+            .onChange(of: draft) { _, draft in
+                guard isEditing, let shortcut = draft.shortcut(for: request),
+                      shortcut != (kept ?? request.shortcut) else { return }
+                kept = shortcut
+                onSave(shortcut, request.favoriteOnSave)
+            }
+            .askingBeforeDiscarding(
+                isEditing && !draft.canSave,
+                isAsking: $isAskingToDiscard,
+                message: "The shortcut can't be kept as it is now. What you changed before that is kept.",
+                identifier: "shortcut.editor",
+                discard: { dismiss() }
+            )
         }
     }
 
@@ -116,6 +137,11 @@ struct ShortcutEditorSheet: View {
             .tint(VoiceMuxAccent.fill)
     }
 
+    /// Done: an edit is kept already, unless it can't be as it stands, when Done asks first.
+    private func done() {
+        if draft.canSave { dismiss() } else { isAskingToDiscard = true }
+    }
+
     private func save() {
         guard let shortcut = draft.shortcut(for: request) else { return }
         onSave(shortcut, request.favoriteOnSave)
@@ -131,7 +157,13 @@ struct ShortcutCollectionEditorSheet: View {
     let onSave: (ShortcutCollection) -> Void
 
     @State private var draft: ShortcutCollectionEditorDraft
+    @State private var isAskingToDiscard = false
+    /// What the edit last kept: a draft that still makes it, as one opened and left untouched does, writes nothing.
+    @State private var kept: ShortcutCollection?
     @FocusState private var focusedField: Field?
+
+    /// Editing a collection keeps each change as it is made; a new one is kept only by Save.
+    private var isEditing: Bool { request.collection != nil }
 
     private enum Field: String, Hashable {
         case name, symbol
@@ -169,7 +201,22 @@ struct ShortcutCollectionEditorSheet: View {
             .scrollDismissesKeyboard(.interactively)
             .navigationTitle(request.collection == nil ? "New Collection" : "Edit Collection")
             .navigationBarTitleDisplayMode(.inline)
-            .shortcutEditorToolbar(canSave: draft.canSave, cancel: { dismiss() }, save: save)
+            .shortcutEditorToolbar(
+                isEditing: isEditing, canSave: draft.canSave, cancel: { dismiss() }, save: save, done: done
+            )
+            .onChange(of: draft) { _, draft in
+                let collection = draft.collection(for: request)
+                guard isEditing, draft.canSave, collection != (kept ?? request.collection) else { return }
+                kept = collection
+                onSave(collection)
+            }
+            .askingBeforeDiscarding(
+                isEditing && !draft.canSave,
+                isAsking: $isAskingToDiscard,
+                message: "The collection can't be kept as it is now. What you changed before that is kept.",
+                identifier: "shortcut.collection.editor",
+                discard: { dismiss() }
+            )
         }
     }
 
@@ -198,6 +245,11 @@ struct ShortcutCollectionEditorSheet: View {
         }
     }
 
+    /// Done: an edit is kept already, unless it can't be as it stands, when Done asks first.
+    private func done() {
+        if draft.canSave { dismiss() } else { isAskingToDiscard = true }
+    }
+
     private func save() {
         onSave(draft.collection(for: request))
         dismiss()
@@ -205,18 +257,56 @@ struct ShortcutCollectionEditorSheet: View {
 }
 
 private extension View {
-    /// Cancel and Save, as every Settings form's bar has them (P14).
-    func shortcutEditorToolbar(canSave: Bool, cancel: @escaping () -> Void, save: @escaping () -> Void) -> some View {
+    /// A new shortcut or collection: Cancel and Save, as every Settings form's bar has them (P14). An edit keeps each
+    /// change as it is made, so its bar has Done alone (the user's call of 2026-12-14).
+    func shortcutEditorToolbar(
+        isEditing: Bool,
+        canSave: Bool,
+        cancel: @escaping () -> Void,
+        save: @escaping () -> Void,
+        done: @escaping () -> Void
+    ) -> some View {
         toolbar {
-            ToolbarItem(placement: .cancellationAction) {
-                Button("Cancel", action: cancel)
-            }
-            ToolbarItem(placement: .confirmationAction) {
-                Button("Save", action: save)
-                    .formConfirmationStyle()
-                    .disabled(!canSave)
+            if isEditing {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Done", action: done)
+                        .formConfirmationStyle()
+                        .accessibilityIdentifier("shortcut.editor.done") // the keyboard's return key is Done too
+                }
+            } else {
+                ToolbarItem(placement: .cancellationAction) {
+                    Button("Cancel", action: cancel)
+                }
+                ToolbarItem(placement: .confirmationAction) {
+                    Button("Save", action: save)
+                        .formConfirmationStyle()
+                        .disabled(!canSave)
+                }
             }
         }
+    }
+
+    /// An edit that can't be kept as it stands asks before it closes, by Done or a pull: Keep Editing stays, Discard
+    /// closes with the changes kept before it.
+    func askingBeforeDiscarding(
+        _ asks: Bool,
+        isAsking: Binding<Bool>,
+        message: String,
+        identifier: String,
+        discard: @escaping () -> Void
+    ) -> some View {
+        interactiveDismissDisabled(asks)
+            .onSheetDismissAttempt {
+                if asks { isAsking.wrappedValue = true }
+            }
+            .alert("Discard Changes?", isPresented: isAsking) {
+                Button("Discard", role: .destructive, action: discard)
+                    .accessibilityIdentifier("\(identifier).discard")
+                Button("Keep Editing", role: .cancel) {}
+                    .accessibilityIdentifier("\(identifier).keep-editing")
+            } message: {
+                Text(message)
+            }
     }
 }
 

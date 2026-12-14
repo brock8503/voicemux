@@ -23,13 +23,13 @@ extension ShortcutPaletteUITests {
         let clear = app.buttons["shortcut.editor.title.clear"]
         XCTAssertTrue(clear.waitToExist(timeout: 2), "the focused title has no clear button")
         clear.tap()
-        app.buttons["Done"].tap()
+        app.buttons["shortcut.editor.done"].tap()
         let keepEditing = app.buttons["shortcut.editor.keep-editing"].firstMatch
         XCTAssertTrue(keepEditing.waitToExist(timeout: 3), "Done over an empty title didn't ask")
         keepEditing.tap()
         XCTAssertTrue(app.navigationBars["Edit Shortcut"].exists, "Keep Editing closed the editor")
 
-        app.buttons["Done"].tap()
+        app.buttons["shortcut.editor.done"].tap()
         let discard = app.buttons["shortcut.editor.discard"].firstMatch
         XCTAssertTrue(discard.waitToExist(timeout: 3), "Done again didn't ask")
         discard.tap()
