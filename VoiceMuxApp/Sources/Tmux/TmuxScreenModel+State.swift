@@ -13,6 +13,7 @@ extension TmuxScreenModel {
         }
         paneAppMonitor.isAttached = state == .ready
         shellHistoryMonitor.isAttached = state == .ready
+        agentStateMonitor.isAttached = state == .ready
         clientAnnouncer.isAttached = state == .ready
         if case .detached = state,
            let reason = pendingForegroundInactiveReason {
@@ -112,6 +113,7 @@ extension TmuxScreenModel {
     func stopConfigMonitor() {
         paneAppMonitor.isAttached = false
         shellHistoryMonitor.isAttached = false
+        agentStateMonitor.isAttached = false
         configMonitor?.stop()
         configMonitor = nil
     }

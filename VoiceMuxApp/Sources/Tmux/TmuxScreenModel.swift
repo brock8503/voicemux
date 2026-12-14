@@ -56,6 +56,8 @@ final class TmuxScreenModel: ObservableObject {
     /// Follows each pane's app by subscription, for the toolbar's profile.
     let paneAppMonitor = TmuxPaneAppMonitor(run: { _ in "" })
     let shellHistoryMonitor = TmuxShellHistoryMonitor(run: { _ in "" })
+    /// Follows each pane's agent state by subscription, for the menu's dots and the Dynamic Island.
+    let agentStateMonitor = TmuxAgentStateMonitor(run: { _ in "" })
     let clientAnnouncer = TmuxClientAnnouncer(build: .current, run: { _ in "" })
     /// Whether a shown pane is on its alternate screen, which with the tall screen gives tmux the rows above the
     /// toolbar instead of the tall ones.

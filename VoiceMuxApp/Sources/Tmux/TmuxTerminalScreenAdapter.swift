@@ -309,6 +309,13 @@ extension TmuxTerminalScreenAdapter {
         if namesWereUnknown, !changes { objectWillChange.send() }
     }
 
+    /// A pane's agent state as its subscription reports it (`TmuxAgentStateMonitor`); nil for no agent. It rides
+    /// the property's own send, and a state the adapter already has sends nothing.
+    func applyAgentState(_ state: TerminalPaneAgentState?, to paneID: TmuxPaneID) {
+        guard paneAgentStates[paneID] != state else { return }
+        paneAgentStates[paneID] = state
+    }
+
     /// A pane's app read on its own, as the fallback poll does for the focused pane.
     func applyPolledApp(_ app: String, to paneID: TmuxPaneID) {
         guard paneApps[paneID] != app else { return }
