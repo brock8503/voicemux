@@ -21,6 +21,14 @@ final class AgentConversationsRowUITests: AgentUITestCase {
 
         XCTAssertTrue(conversations.label.contains("Conversations"), conversations.label)
         XCTAssertTrue(conversations.label.contains("3"), "the row doesn't read the three saved conversations")
+        let title = conversations.staticTexts["Conversations"].firstMatch
+        XCTAssertTrue(title.exists, "the row has no Conversations title")
+        // The face is monospaced: thirteen letters on one line are about six times as wide as tall; broken onto
+        // two lines ("Conversation" over "s") they are about three times as wide.
+        XCTAssertGreaterThan(
+            title.frame.width, title.frame.height * 4.5,
+            "Conversations broke onto more than one line: \(title.frame)"
+        )
         let row = conversations.frame
         var clipped: [String] = []
         try app.performAccessibilityAudit(for: .textClipped) { issue in
