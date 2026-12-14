@@ -397,18 +397,24 @@ import GhosttyKit
         }
     }
 
-    func sendKeys(_ keys: [AgentKey], pane: String?) throws {
+    /// Each key is awaited until tmux takes it: unawaited, keys sent to a dead pane answered ok.
+    func sendKeys(_ keys: [AgentKey], pane: String?) async throws {
         let inputs = try keys.map(Self.input(for:))
         switch try requireTerminal().backend {
         case .tmux(let tmux):
-            let surfaceID = try tmuxInputSurface(pane, tmux)
+            // Resolved once: the focus can move while a key is awaited.
+            let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
+            let surfaceID = try tmuxInputSurface(Self.paneID(paneID), tmux)
+            let adapter = tmux.adapter
             for input in inputs {
                 switch input {
                 case .text(let text):
-                    try check(tmux.adapter.sendInput(text, to: surfaceID), "send keys")
+                    try check(adapter.sendInput(text, to: surfaceID), "send keys")
                 case .key(let event):
-                    try check(tmux.adapter.sendKeyEvent(event, to: surfaceID), "send keys")
-                    _ = tmux.adapter.sendKeyEvent(Self.release(event), to: surfaceID)
+                    guard await adapter.sendKeyEventAwaitingCommandCompletion(event, to: surfaceID) else {
+                        throw await inputRefused(by: paneID, tmux, else: "Couldn't send keys.")
+                    }
+                    _ = adapter.sendKeyEvent(Self.release(event), to: surfaceID)
                 }
             }
         }

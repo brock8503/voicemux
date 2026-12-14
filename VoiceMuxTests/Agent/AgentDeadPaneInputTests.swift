@@ -8,8 +8,8 @@ import XCTest
 final class AgentDeadPaneInputTests: XCTestCase {
     private let server = SavedServer(displayName: "Build Host", host: "build.example.test", username: "builder")
     private var fixtures: [RootModelFixture] = []
-    private static let deadMessage =
-        "Pane %0's program has exited, so it takes no input. Close it with close_pane, or use another pane."
+    static let deadMessage = "Pane %0's program has exited, so it takes no input. Close it with close_pane, start its "
+        + "program again by running `tmux respawn-pane -t %0` in another pane with run_command, or use another pane."
 
     /// tmux refuses the pane's input (the paste's guard, an `if-shell` on pane_dead, takes its failing branch; a
     /// send-keys fails) and answers `#{pane_dead}` with `dead`.
@@ -23,7 +23,7 @@ final class AgentDeadPaneInputTests: XCTestCase {
         }
     }
 
-    private func makeControl(dead: String) async throws -> (VoiceMuxAppControl, UIWindow) {
+    func makeControl(dead: String) async throws -> (VoiceMuxAppControl, UIWindow) {
         let transport = Self.transport(dead: dead)
         let fixture = makeRootModelFixture(servers: [server], tmuxTransport: { _ in transport }, tmuxSessions: ["main"])
         try await fixture.savePassword("demo-password", server.id)
@@ -59,7 +59,7 @@ final class AgentDeadPaneInputTests: XCTestCase {
         return window
     }
 
-    private func failure(of body: () async throws -> Void) async -> AgentControlError? {
+    func failure(of body: () async throws -> Void) async -> AgentControlError? {
         do {
             try await body()
             return nil

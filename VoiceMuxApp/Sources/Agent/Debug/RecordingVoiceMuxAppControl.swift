@@ -111,9 +111,9 @@ final class RecordingVoiceMuxAppControl: VoiceMuxAppControlling {
         try await wrapped.typeText(text, submit: submit, pane: pane)
     }
 
-    func sendKeys(_ keys: [AgentKey], pane: String?) throws {
+    func sendKeys(_ keys: [AgentKey], pane: String?) async throws {
         record("sendKeys(\(AgentControlCallFormat.keys(keys)), pane: \(pane ?? "nil"))")
-        try wrapped.sendKeys(keys, pane: pane)
+        try await wrapped.sendKeys(keys, pane: pane)
     }
 
     func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText {

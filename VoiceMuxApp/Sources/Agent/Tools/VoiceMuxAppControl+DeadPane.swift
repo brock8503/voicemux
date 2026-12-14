@@ -11,7 +11,9 @@ extension VoiceMuxAppControl {
               answer.trimmingCharacters(in: .whitespacesAndNewlines) == "1" else { return .failed(fallback) }
         VoiceMuxLog.info(.agent, "tool.inputToDeadPane")
         return .failed(
-            "Pane \(pane)'s program has exited, so it takes no input. Close it with close_pane, or use another pane."
+            "Pane \(pane)'s program has exited, so it takes no input. Close it with close_pane, start its program "
+                + "again by running `tmux respawn-pane -t \(pane)` in another pane with run_command, or use another "
+                + "pane."
         )
     }
 }

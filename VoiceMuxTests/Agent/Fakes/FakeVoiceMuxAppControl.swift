@@ -117,7 +117,7 @@ final class FakeVoiceMuxAppControl: VoiceMuxAppControlling {
         try record("typeText(\(text), submit: \(submit), pane: \(pane ?? "nil"))")
     }
 
-    func sendKeys(_ keys: [AgentKey], pane: String?) throws {
+    func sendKeys(_ keys: [AgentKey], pane: String?) async throws {
         try record("sendKeys(\(AgentControlCallFormat.keys(keys)), pane: \(pane ?? "nil"))")
     }
 

@@ -25,9 +25,16 @@ final class FakeVoiceMuxAppControlTests: XCTestCase {
         XCTAssertEqual(fake.calls, [#"typeText(a\nb\rc, submit: false, pane: nil)"#])
     }
 
-    func testRecordsSendKeysInModifierOrder() throws {
+    func testRecordsSendKeysInModifierOrder() async throws {
         let fake = FakeVoiceMuxAppControl()
-        try fake.sendKeys([AgentKey(base: .up, control: true, meta: true, shift: true), AgentKey(base: .character("c"), control: true, meta: false, shift: false), AgentKey(base: .function(5), control: false, meta: false, shift: false), AgentKey(base: .delete, control: false, meta: false, shift: false), AgentKey(base: .insert, control: false, meta: false, shift: false)], pane: nil)
+        let keys = [
+            AgentKey(base: .up, control: true, meta: true, shift: true),
+            AgentKey(base: .character("c"), control: true, meta: false, shift: false),
+            AgentKey(base: .function(5), control: false, meta: false, shift: false),
+            AgentKey(base: .delete, control: false, meta: false, shift: false),
+            AgentKey(base: .insert, control: false, meta: false, shift: false)
+        ]
+        try await fake.sendKeys(keys, pane: nil)
         XCTAssertEqual(fake.calls, ["sendKeys(C-M-S-Up C-c F5 Delete Insert, pane: nil)"])
     }
 }

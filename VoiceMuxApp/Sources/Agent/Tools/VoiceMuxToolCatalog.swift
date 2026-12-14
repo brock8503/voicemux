@@ -131,7 +131,7 @@ enum VoiceMuxToolCatalog {
              ["keys": .array(items: .string(description: "A tmux key name."), description: "Key names in order."),
               "pane": .string(description: "Pane id such as %3. Defaults to the focused pane.")],
              required: ["keys"]) { args, control in
-            try control.sendKeys(try keys(args), pane: try args.stringIfPresent("pane"))
+            try await control.sendKeys(try keys(args), pane: try args.stringIfPresent("pane"))
             return ok
         },
         tool("run_command",

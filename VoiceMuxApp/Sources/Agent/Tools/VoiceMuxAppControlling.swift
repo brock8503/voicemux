@@ -26,7 +26,7 @@ import Foundation
     func setPaneZoomed(_ zoomed: Bool) throws
     func readPane(_ pane: String?, lines: Int) async throws -> AgentPaneText
     func typeText(_ text: String, submit: Bool, pane: String?) async throws
-    func sendKeys(_ keys: [AgentKey], pane: String?) throws
+    func sendKeys(_ keys: [AgentKey], pane: String?) async throws
     /// `budget` is the time the router has left for the call; the reply must come within it.
     func runCommand(_ command: String, pane: String?, budget: Duration) async throws -> AgentPaneText
     /// The foreground program of `pane` (else the focused pane), asked live rather than read from
