@@ -50,15 +50,23 @@ struct TerminalSettingsView: View {
 
     /// Opens scrolled to the agent's section, for the drawer's set-up hint.
     private let opensAtAgent: Bool
+    /// Closes Settings shown as a sheet, from its Done; nil when it is pushed, where Back closes it.
+    let onDone: (() -> Void)?
+    /// What leaving would lose, from the Agent section: Done and Back ask first while it is set.
+    @State var unsavedProblem: String?
+    @State var isAskingToLeave = false
+    @Environment(\.dismiss) var dismissSettings
 
     init(
         model: VoiceMuxRootModel,
         shortcutStore: ShortcutStore,
-        opensAtAgent: Bool = false
+        opensAtAgent: Bool = false,
+        onDone: (() -> Void)? = nil
     ) {
         self.model = model
         self.shortcutStore = shortcutStore
         self.opensAtAgent = opensAtAgent
+        self.onDone = onDone
         _settings = State(initialValue: model.effectiveTerminalSettings(serverID: model.defaultTmuxInspectedServerID))
     }
 
@@ -179,6 +187,7 @@ struct TerminalSettingsView: View {
                 withAnimation { proxy.scrollTo(AgentSettingsSection.scrollAnchor, anchor: UnitPoint(x: 0.5, y: 0.15)) }
             }
         }
+        .askingBeforeLeaving(self)
     }
 
     var setupContext: SetupContext {

@@ -55,7 +55,8 @@ extension TerminalSettingsView {
                 leadingRow: AnyView(setupGroupRow(.voice)),
                 storedConfiguration: model.agentConfiguration,
                 configurationUnreadable: model.agentConfigurationUnreadable,
-                tryReading: { Task { await model.reloadAgentConfiguration() } }
+                tryReading: { Task { await model.reloadAgentConfiguration() } },
+                unsavedProblem: $unsavedProblem
             )
                 .id(AgentSettingsSection.scrollAnchor)
 

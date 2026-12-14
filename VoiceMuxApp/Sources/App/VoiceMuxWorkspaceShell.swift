@@ -208,14 +208,9 @@ struct VoiceMuxWorkspaceShell: View {
                     TerminalSettingsView(
                         model: model,
                         shortcutStore: shortcutStore,
-                        opensAtAgent: terminalSettingsOpensAtAgent
+                        opensAtAgent: terminalSettingsOpensAtAgent,
+                        onDone: { isTerminalSettingsPresented = false }
                     )
-                        .toolbar {
-                            ToolbarItem(placement: .confirmationAction) {
-                                Button("Done") { isTerminalSettingsPresented = false }
-                                    .accessibilityIdentifier("terminal.settings.done")
-                            }
-                        }
                 }
                 // The theme's accent, as the report sheet's Done and Markup's are, not the system's blue.
                 .tint(VoiceMuxAccent.fill)

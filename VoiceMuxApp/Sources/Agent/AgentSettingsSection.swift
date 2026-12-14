@@ -39,6 +39,11 @@ struct AgentSettingsSection: View {
     var configurationUnreadable = false
     /// Reads the configuration again: the Notice's Try Again, and a quiet retry when the section shows.
     var tryReading: (@MainActor () -> Void)?
+    /// What leaving Settings would lose, for Settings to ask first: set while the token endpoint can't be saved.
+    var unsavedProblem: Binding<String?>?
+
+    static let unsavedEndpointProblem = "The token endpoint isn't an https:// address, so the agent's changes "
+        + "since it was typed won't be saved."
 
     static let typeFreelyTitle = "Let the agent type freely"
     static let typeFreelyHelp =
@@ -55,6 +60,11 @@ struct AgentSettingsSection: View {
     @State private var hasLoaded = false
     @State private var saveError: String?
     @State private var didSave = false
+    /// What the section last saved, so a field left unchanged isn't saved again, and the stored configuration coming
+    /// back from that save doesn't reload the fields over what has been typed since.
+    @State private var lastSaved: AgentConfiguration?
+    /// The save under way: saves run one at a time, each saving the fields as they are when it starts.
+    @State private var saveTask: Task<Void, Never>?
     @FocusState private var focusedField: Field?
 
     private enum Field: String, Hashable {
@@ -87,7 +97,7 @@ struct AgentSettingsSection: View {
                 if let leadingRow { leadingRow }
                 captionedField("Agent ID", placeholder: "Agent ID", field: .agentID)
 
-                Toggle(isOn: edited($isPrivate)) {
+                Toggle(isOn: savedAtOnce($isPrivate)) {
                     Text("Private agent")
                     Text(VoiceSetupPages.privateAgentNote).voicemuxToggleSubtitle()
                 }
@@ -99,7 +109,7 @@ struct AgentSettingsSection: View {
 
                 captionedField("Host Server Name", placeholder: "mac-mini", field: .hostServerName)
 
-                Toggle("Voice", isOn: edited($voiceEnabled))
+                Toggle("Voice", isOn: savedAtOnce($voiceEnabled))
                     .font(VoiceMuxFont.body)
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("agent.settings.voice")
@@ -111,16 +121,15 @@ struct AgentSettingsSection: View {
                     ) { removeSecret(using: actions) }
                 }
 
-                // It rewrites the agent in ElevenLabs, so it stays a Save of its own (the page's one primary).
-                VoiceMuxPrimaryRowButton(title: "Save", identifier: "agent.settings.save") {
-                    save(using: actions, secret: appSecret.isEmpty ? .keep : .set(appSecret))
-                }
-                .disabled(endpointIsInvalid || configurationUnreadable)
-
                 if let saveError {
                     Text(saveError)
                         .font(VoiceMuxFont.font(.footnote))
                         .foregroundStyle(ErrorSeverity.error.text)
+                        .accessibilityIdentifier("agent.settings.save-error")
+                    Button(ErrorCopy.tryAgain) { saveChanges(using: actions) }
+                        .font(VoiceMuxFont.body)
+                        .tint(VoiceMuxAccent.fill)
+                        .accessibilityIdentifier("agent.settings.save-retry")
                 } else if didSave {
                     Text("Saved")
                         .font(VoiceMuxFont.font(.footnote))
@@ -128,7 +137,8 @@ struct AgentSettingsSection: View {
                         .accessibilityIdentifier("agent.settings.saved")
                 }
 
-                // Saved as it changes, unlike the fields above; it applies to the conversation on too.
+                // Saved with the terminal settings, unlike the switches above; it applies to the conversation on
+                // too.
                 if let typesFreely {
                     Toggle(isOn: typesFreely) {
                         Text(Self.typeFreelyTitle)
@@ -163,9 +173,18 @@ struct AgentSettingsSection: View {
                 if hasStoredSecret { isPrivate = true }
             }
             .onChange(of: storedConfiguration) { _, stored in
-                guard hasLoaded, let stored else { return }
+                // The section's own save coming back leaves the fields as they are: one may have been typed in since.
+                guard hasLoaded, let stored, stored != lastSaved else { return }
                 load(stored)
                 Task { hasStoredSecret = await actions.hasStoredSecret() }
+            }
+            // A field saves when it is left, Return included; one left as Settings closes saves then.
+            .onChange(of: focusedField) { previous, _ in
+                if previous != nil { saveChanges(using: actions) }
+            }
+            .onDisappear { saveChanges(using: actions) }
+            .onChange(of: endpointIsInvalid, initial: true) { _, isInvalid in
+                unsavedProblem?.wrappedValue = isInvalid ? Self.unsavedEndpointProblem : nil
             }
 
             ElevenLabsSettingsSection(access: .shared, agentID: storedConfiguration?.agentID)
@@ -221,28 +240,60 @@ struct AgentSettingsSection: View {
         )
     }
 
-    private func save(using actions: AgentSettingsActions, secret: AgentSecretEdit) {
-        let configuration = AgentConfiguration(
+    /// A switch's binding: it clears "Saved" as a field's does, then saves at once.
+    private func savedAtOnce(_ binding: Binding<Bool>) -> Binding<Bool> {
+        Binding(
+            get: { binding.wrappedValue },
+            set: {
+                binding.wrappedValue = $0
+                didSave = false
+                if let actions { saveChanges(using: actions) }
+            }
+        )
+    }
+
+    private var shownConfiguration: AgentConfiguration {
+        AgentConfiguration(
             agentID: agentID.trimmingCharacters(in: .whitespacesAndNewlines),
             tokenEndpoint: isPrivate ? endpoint.url : nil,
             voiceEnabled: voiceEnabled,
             hostServerName: AgentConfiguration.hostServerName(hostServerName)
         )
+    }
+
+    /// Saves the fields after any save still under way. Nothing is saved while the endpoint can't be, or while the
+    /// stored configuration couldn't be read, so fields that never loaded don't replace it.
+    private func saveChanges(using actions: AgentSettingsActions) {
+        guard hasLoaded else { return }
+        let previous = saveTask
+        saveTask = Task {
+            await previous?.value
+            await saveIfChanged(using: actions)
+        }
+    }
+
+    /// Saves what the fields hold when it differs from what was saved, or a typed secret. An empty secret field keeps
+    /// the stored secret: only Remove Secret clears it.
+    private func saveIfChanged(using actions: AgentSettingsActions) async {
+        guard !endpointIsInvalid, !configurationUnreadable else { return }
+        let configuration = shownConfiguration
+        let secret = appSecret
+        let saved = lastSaved ?? storedConfiguration
+            ?? AgentConfiguration(agentID: "", tokenEndpoint: nil, voiceEnabled: true)
+        guard configuration != saved || !secret.isEmpty else { return }
         saveError = nil
-        didSave = false
-        Task {
-            do {
-                try await actions.save(configuration, secret)
-                switch secret {
-                case .set: hasStoredSecret = true
-                case .clear: hasStoredSecret = false
-                case .keep: break
-                }
-                appSecret = ""
-                didSave = true
-            } catch {
-                saveError = error.localizedDescription
+        do {
+            try await actions.save(configuration, secret.isEmpty ? .keep : .set(secret))
+            lastSaved = configuration
+            if !secret.isEmpty {
+                hasStoredSecret = true
+                if appSecret == secret { appSecret = "" }
             }
+            didSave = true
+        } catch {
+            didSave = false
+            saveError = error.localizedDescription
+            VoiceMuxLog.error(.agent, "agent.settings.saveFailed", error: error)
         }
     }
 
