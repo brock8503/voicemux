@@ -75,30 +75,6 @@ enum TerminalNavigationIndexColumn {
     }
 }
 
-/// A coding agent's state in a pane, as `tmux-agent-status` records it in `@agent_active`.
-enum TerminalPaneAgentState: Equatable, Sendable {
-    case idle, working, needsAttention
-
-    /// "0", "1" or "2"; anything else is no agent.
-    init?(tmuxValue: some StringProtocol) {
-        switch tmuxValue {
-        case "0": self = .idle
-        case "1": self = .working
-        case "2": self = .needsAttention
-        default: return nil
-        }
-    }
-
-    /// Lower is more urgent: an agent that needs the user, then one at work, then one waiting.
-    var urgency: Int {
-        switch self {
-        case .needsAttention: 0
-        case .working: 1
-        case .idle: 2
-        }
-    }
-}
-
 /// A window's agents, as its row in the navigation menu shows them after its pane count: a dot for each pane
 /// running an agent, most urgent first, at most `cap`, and how many more past those.
 struct TerminalNavigationAgentDots: Equatable {
@@ -1471,7 +1447,7 @@ private struct TerminalNavigationRow: View {
                 .accessibilityLabel("Connected")
         case .agent(let state):
             // The colors of the tmux window navigator's dots (prefix+w).
-            Circle().fill(Self.color(state)).frame(width: 8, height: 8)
+            Circle().fill(state.color).frame(width: 8, height: 8)
                 .accessibilityLabel(Self.label(state))
         case nil:
             Color.clear
@@ -1484,14 +1460,6 @@ extension TerminalNavigationRow {
     static let indicatorColumnBesideIndex: CGFloat = 12
     /// The scroll anchor on the current row, which the menu scrolls into view.
     static let currentAnchor = "terminal.navigation.current"
-
-    static func color(_ state: TerminalPaneAgentState) -> Color {
-        switch state {
-        case .idle: Color.gray
-        case .working: Color.green
-        case .needsAttention: Color.orange
-        }
-    }
 
     static func label(_ state: TerminalPaneAgentState) -> String {
         switch state {
@@ -1509,7 +1477,7 @@ struct TerminalNavigationAgentDotsView: View {
     var body: some View {
         HStack(spacing: 4) {
             ForEach(Array(dots.shown.enumerated()), id: \.offset) { _, state in
-                Circle().fill(TerminalNavigationRow.color(state)).frame(width: 8, height: 8)
+                Circle().fill(state.color).frame(width: 8, height: 8)
             }
             if dots.more > 0 {
                 Text("+\(dots.more)")
