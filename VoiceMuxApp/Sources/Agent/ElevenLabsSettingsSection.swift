@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Settings' "ElevenLabs" section, after Agent: the API key VoiceMux keeps to edit the agent and give it its tools,
 /// and the Agent Prompt page it opens.
-/// The key is kept only once the user taps Save Key, and Remove Key forgets it after a confirmation.
+/// The key is kept once typed, on Return or when the field is left, and Remove Key forgets it after a confirmation.
 struct ElevenLabsSettingsSection: View {
     static let footer =
         "Kept in this iPhone's keychain only: not synced, not backed up, never logged. Used to edit the agent and "
@@ -20,6 +20,8 @@ struct ElevenLabsSettingsSection: View {
     @State private var key = ""
     @State private var isConfirmingRemove = false
     @State private var error: String?
+    /// A save under way: leaving the field as Settings closes would start a second for the same key.
+    @State private var isSaving = false
     @FocusState private var isKeyFocused: Bool
 
     var body: some View {
@@ -34,11 +36,6 @@ struct ElevenLabsSettingsSection: View {
                 .accessibilityIdentifier("elevenlabs.settings.key.saved")
             } else if hasKey == false {
                 keyField
-                Button("Save Key") { save() }
-                    .font(VoiceMuxFont.body)
-                    .tint(VoiceMuxAccent.fill)
-                    .disabled(ElevenLabsKey.trimmed(key) == nil)
-                    .accessibilityIdentifier("elevenlabs.settings.key.save")
             }
 
             promptRow
@@ -70,6 +67,11 @@ struct ElevenLabsSettingsSection: View {
         }
         .homeListRowSurface()
         .task { await refresh() }
+        // A key typed and left, or left as Settings closes, is kept as Return keeps it.
+        .onChange(of: isKeyFocused) { _, isFocused in
+            if !isFocused { save() }
+        }
+        .onDisappear { save() }
     }
 
     /// The Agent Prompt page, once there is a key and an Agent ID; until then the row says which is missing.
@@ -120,10 +122,12 @@ struct ElevenLabsSettingsSection: View {
     }
 
     private func save() {
-        guard ElevenLabsKey.trimmed(key) != nil else { return }
+        guard !isSaving, ElevenLabsKey.trimmed(key) != nil else { return }
         let typed = key
         error = nil
+        isSaving = true
         Task {
+            defer { isSaving = false }
             do {
                 try await access.keyStore.saveAPIKey(typed)
                 key = ""
