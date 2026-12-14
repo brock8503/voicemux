@@ -8,7 +8,8 @@ name: TestFlight
 # with no environment and no secrets, and keeps it as an artifact for a day. `upload` writes the feedback relay
 # settings into the archived app, then signs, uploads and tags it. With the defaults one run does both. To
 # archive early, run with upload off; to ship that archive later, run with its run id as archive_run_id and the
-# commit it was built from as ref.
+# commit it was built from as ref. To check signing without shipping, run with dry_run on: it signs and exports
+# the app but neither uploads nor tags it.
 on:
   workflow_dispatch:
     inputs:
@@ -27,6 +28,11 @@ on:
         type: string
         required: false
         default: ""
+      dry_run:
+        description: Sign and export, but don't upload to TestFlight or tag.
+        type: boolean
+        required: false
+        default: false
   workflow_call:
     inputs:
       ref:
@@ -330,11 +336,13 @@ jobs:
 
       - name: Upload to TestFlight
         shell: bash
+        env:
+          DESTINATION: ${{ inputs.dry_run && 'export' || 'upload' }}
         run: |
           set -euo pipefail
           options="${RUNNER_TEMP}/ExportOptions.plist"
           /usr/libexec/PlistBuddy -c "Add :method string app-store-connect" \
-            -c "Add :destination string upload" \
+            -c "Add :destination string ${DESTINATION}" \
             -c "Add :signingStyle string automatic" \
             -c "Add :teamID string ${DEVELOPMENT_TEAM}" \
             -c "Add :manageAppVersionAndBuildNumber bool false" \
@@ -353,9 +361,22 @@ jobs:
         shell: bash
         run: /bin/rm -f "${RUNNER_TEMP}"/AuthKey_*.p8
 
+      - name: Show the dry run's signatures
+        if: ${{ inputs.dry_run }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "${RUNNER_TEMP}/export"
+          unzip -q ./*.ipa -d ipa
+          for bundle in ipa/Payload/*.app ipa/Payload/*.app/PlugIns/*.appex; do
+            codesign --verify --strict "${bundle}"
+            codesign -dv "${bundle}" 2>&1 | grep -E '^(Identifier|Authority|TeamIdentifier)='
+          done
+
       # Only after the upload, so a tag is a build testers can install. The next build's changelog lists the
       # commits after it.
       - name: Tag the build
+        if: ${{ !inputs.dry_run }}
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
