@@ -23,6 +23,12 @@ extension RedrawSmoothnessUITests {
         let oldCursorBottom: Double?
         /// Which picture the pane held (`heldPicture`); nil from a build without it.
         let picture: Double?
+        /// The picture count before the transition (`heldPicture`), so its own picture is the next; nil from a build
+        /// that only gave it with a frame held.
+        let picturesBefore: Double?
+        /// Why the frame was held (`heldCause`: 1 resize, 2 pane switch, 3 anchor search, 4 clear); nil from a build
+        /// without it.
+        let cause: Double?
 
         init(before: [String: Double], during: [String: Double]) {
             let alternate = during["heldAlternate"] == 1
@@ -30,6 +36,8 @@ extension RedrawSmoothnessUITests {
             oldWindow = before["window"] ?? 0
             heldY = during["heldY"] ?? 0
             picture = during["heldPicture"]
+            picturesBefore = before["heldPicture"]
+            cause = during["heldCause"]
             newWindow = during["window"] ?? 0
             cellHeight = during["cellHeight"] ?? 0
             oldCursorBottom = alternate ? nil : before["cursorBottom"].flatMap { $0 >= 0 ? $0 : nil }
@@ -62,9 +70,10 @@ extension RedrawSmoothnessUITests {
         var description: String {
             String(
                 format: "coverage=%.2f fill=%.2f heldCursorY=%.0f shown=%.0f oldRise=%.0f oldWindow=%.0f heldY=%.0f"
-                    + " shownTop=%.0f shownBottom=%.0f coverTop=%.0f coverBottom=%.0f newWindow=%.0f cell=%.1f",
+                    + " shownTop=%.0f shownBottom=%.0f coverTop=%.0f coverBottom=%.0f newWindow=%.0f cell=%.1f"
+                    + " picture=%.0f picturesBefore=%.0f cause=%.0f",
                 coverage, fill, heldCursorY ?? -1, shown, oldRise, oldWindow, heldY, shownTop, shownBottom, coverTop,
-                coverBottom, newWindow, cellHeight
+                coverBottom, newWindow, cellHeight, picture ?? -1, picturesBefore ?? -1, cause ?? -1
             )
         }
     }
@@ -74,6 +83,9 @@ extension RedrawSmoothnessUITests {
         let samples: [HeldCoverage]
         /// The reprint's cursor bottom in the pane after the hold; nil with no cursor.
         let liveCursorY: Double?
+        /// `sampleHeldCoverage(ownPicture:)`: the transition took its picture, and its hold was over before the first
+        /// read.
+        var missedOwnPicture = false
 
         /// How far past a row the held cursor sat from the reprint's, at worst: above zero, the rows jump as the
         /// picture goes. Nil with no cursor on either side.
@@ -91,16 +103,21 @@ extension RedrawSmoothnessUITests {
     /// ended, for transitions whose start is waited for; otherwise the rest of `seconds` is waited out, so the next
     /// transition starts from a settled pane. Sampling also stops at a later hold's picture (`heldPicture`): it holds
     /// the frame on screen when it began, after the transition, which the read from before it doesn't describe (a
-    /// zoom's history refill clears the pane, and the clear's hold takes the zoomed frame). The reprint's cursor is
-    /// read last.
+    /// zoom's history refill clears the pane, and the clear's hold takes the zoomed frame). With `ownPicture`, only
+    /// the first picture taken after `action` is sampled, `action`'s own: where it was gone before the first read
+    /// (`HeldSamples.missedOwnPicture`), a later hold's picture isn't taken for it (a rotation's reprint clears the
+    /// pane, and the clear's hold takes the turned frame while the turn waits for the app to idle). The reprint's
+    /// cursor is read last.
     @MainActor
     func sampleHeldCoverage(
         for seconds: TimeInterval,
         maxSamples: Int = 6,
         untilHoldEnds: Bool = false,
+        ownPicture: Bool = false,
         _ action: () -> Void
     ) throws -> HeldSamples {
         let before = try readDocument()
+        let own = ownPicture ? before["heldPicture"].map { $0 + 1 } : nil
         action()
         var samples: [HeldCoverage] = []
         let end = Date().addingTimeInterval(seconds)
@@ -112,14 +129,15 @@ extension RedrawSmoothnessUITests {
             let during = try readDocument()
             // The rows probe and the document are two reads: the hold may have ended between them.
             guard (during["heldY"] ?? -1) != -1 else { continue }
-            if let first = samples.first?.picture, during["heldPicture"] != first { break }
+            if let first = samples.first?.picture ?? own, during["heldPicture"] != first { break }
             samples.append(HeldCoverage(before: before, during: during))
         }
         if !untilHoldEnds { RunLoop.current.run(until: end) }
         let after = try readDocument()
         let cursorBottom = after["cursorBottom"] ?? -1
         let liveCursorY = cursorBottom < 0 ? nil : cursorBottom + (after["surfaceY"] ?? 0) - (after["offsetY"] ?? 0)
-        return HeldSamples(samples: samples, liveCursorY: liveCursorY)
+        let missed = own.map { samples.isEmpty && (after["heldPicture"] ?? 0) >= $0 } ?? false
+        return HeldSamples(samples: samples, liveCursorY: liveCursorY, missedOwnPicture: missed)
     }
 
     /// Checks every held frame sampled over `transitions`: each shows at least 90% of the rows that could show, and
@@ -147,7 +165,10 @@ extension RedrawSmoothnessUITests {
         add(attachment)
         var failures: [String] = []
         for (name, held) in transitions {
-            if held.samples.isEmpty, mustHold { failures.append("\(name): no held frame was sampled") }
+            if held.samples.isEmpty, mustHold {
+                failures.append("\(name): no held frame was sampled"
+                    + (held.missedOwnPicture ? " (its own hold was over before the first read)" : ""))
+            }
             if let coverage = held.samples.map(\.coverage).min(), coverage < 0.9 {
                 failures.append("\(name): the held frame showed too few of the pane's rows")
             }
@@ -166,13 +187,23 @@ extension RedrawSmoothnessUITests {
     /// by its top-left corner at the new surface size shows the tall grid's empty top in landscape, and only the top
     /// third of the pane in portrait, while the rows probe still says a frame is held. The picture also covers the
     /// whole window, so no screen of the reprint shows beside it, and it shows the cursor's row within a row of where
-    /// the reprint puts it, so the rows don't jump when it lets go.
+    /// the reprint puts it, so the rows don't jump when it lets go. Only the turn's own picture is judged: when the
+    /// app took long enough to idle after the turn that its hold was over before the first read, the pane turns back
+    /// and the turn is sampled once more.
     @MainActor
     func testARotationsHeldFrameShowsTheRowsThePaneShowed() throws {
         launch(redraw: "reprint_on_resize", scrollback: 600)
         var transitions: [(name: String, held: HeldSamples)] = []
-        for (name, orientation) in [("landscape", UIDeviceOrientation.landscapeLeft), ("portrait", .portrait)] {
-            let held = try sampleHeldCoverage(for: 4) { XCUIDevice.shared.orientation = orientation }
+        let turns = [("landscape", UIDeviceOrientation.landscapeLeft, UIDeviceOrientation.portrait),
+                     ("portrait", .portrait, .landscapeLeft)]
+        for (name, orientation, back) in turns {
+            var held = try sampleHeldCoverage(for: 4, ownPicture: true) { XCUIDevice.shared.orientation = orientation }
+            if held.missedOwnPicture {
+                print("HeldCoverage: \(name): the turn's hold was over before the first read; turning again")
+                XCUIDevice.shared.orientation = back
+                RunLoop.current.run(until: Date().addingTimeInterval(4))
+                held = try sampleHeldCoverage(for: 4, ownPicture: true) { XCUIDevice.shared.orientation = orientation }
+            }
             // An app that never turned has no hold to sample: said as the simulator's fault, which the pipeline
             // erases the simulator and retries for.
             guard !held.samples.isEmpty || waitForWindow(wide: orientation.isLandscape, timeout: 0) else {

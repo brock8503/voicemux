@@ -295,10 +295,11 @@ extension GhosttyPaneScrollContainerView {
     /// part of the pane its pixels show in (`heldShownTop`, `heldShownBottom`) and the part the held view hides the
     /// live surface in (`heldCoverTop`, `heldCoverBottom`), in points, and whether the picture is a full-screen
     /// program's screen (`heldAlternate`, 1 or 0), which shows from its top, and which picture the pane has held
-    /// (`heldPicture`), counted from its first.
+    /// (`heldPicture`), counted from its first, also with nothing held; and why the frame is held (`heldCause`, as
+    /// `testingCauseNumber` numbers it).
     var testingHeldDescription: String {
         func points(_ value: CGFloat) -> String { String(format: "%.1f", value) }
-        guard attachedSurface?.redrawSettleFrame != nil else { return "heldY=-1" }
+        guard attachedSurface?.redrawSettleFrame != nil else { return "heldY=-1;heldPicture=\(heldPicture.taken)" }
         let view = redrawSettleImageView.frame
         let picture: CGRect
         if redrawSettlePictureLayer.contents != nil {
@@ -314,6 +315,18 @@ extension GhosttyPaneScrollContainerView {
         let rows = heldPictureRows.flatMap { $0.frame === attachedSurface?.redrawSettleFrame ? $0 : nil }
         return "heldY=\(points(picture.minY));" + span("heldShown", shown) + ";" + span("heldCover", cover)
             + ";heldAlternate=\(rows?.isAlternateScreen == true ? 1 : 0);heldPicture=\(heldPicture.taken)"
+            + ";heldCause=\(attachedSurface?.redrawHoldCause.map(Self.testingCauseNumber) ?? 0)"
+    }
+
+    /// A hold's cause as a number a UI test reads with the rest: 1 resize, 2 pane switch, 3 anchor search, 4 clear;
+    /// 0 is none.
+    static func testingCauseNumber(_ cause: GhosttyRedrawSettle.Cause) -> Int {
+        switch cause {
+        case .resize: 1
+        case .paneSwitch: 2
+        case .anchorSearch: 3
+        case .clear: 4
+        }
     }
 #endif
 }
