@@ -78,6 +78,19 @@ extension GhosttyPaneScrollContainerView {
         }
     }
 
+    /// Lets `old` go as this viewport moves on to `new`. Its view leaves too, unless the kept terminal or another
+    /// viewport holds it: left here, `new`'s view goes over it, stays over it when the viewport comes back to `old`,
+    /// and its blank cells show `old` through them.
+    func leave(_ old: GhosttyManagedSurface, for new: GhosttyManagedSurface) {
+        guard old !== new else { return releaseCallbacks(of: old) }
+        let heldElsewhere = endKeptClaim(on: old)
+        guard !heldElsewhere else { return }
+        releaseCallbacks(of: old)
+        guard old.view.isDescendant(of: self) else { return }
+        old.view.isHidden = true
+        old.view.removeFromSuperview()
+    }
+
     func releaseCallbacks(of surface: GhosttyManagedSurface) {
         surface.onScrollStateChange = nil
         surface.onScrollToBottom = nil

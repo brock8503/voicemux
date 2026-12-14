@@ -1044,7 +1044,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
                 "scroll.update attach old=\(ghosttyDiagnosticShortID(self.surface?.id)) new=\(ghosttyDiagnosticShortID(surface.id)) bounds=\(ghosttyDiagnosticRect(bounds)) surface={\(surface.diagnosticSummary())}"
             )
             haltPhysicsScroll()
-            self.surface.map(releaseCallbacks)
+            self.surface.map { leave($0, for: surface) }
             resetViewportScrollInteractionState()
             self.surface = surface
             laidOutDocumentState = nil
