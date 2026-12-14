@@ -32,6 +32,8 @@
 	<string>VoiceMux saves images from the terminal to your photo library.</string>
 	<key>NSSpeechRecognitionUsageDescription</key>
 	<string>VoiceMux uses on-device speech recognition to turn your dictation into text.</string>
+	<key>NSSupportsLiveActivities</key>
+	<true/>
 	<key>UIAppFonts</key>
 	<array>
 		<string>JetBrainsMono-Regular.ttf</string>

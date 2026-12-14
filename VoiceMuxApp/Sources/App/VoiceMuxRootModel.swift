@@ -80,6 +80,7 @@ final class VoiceMuxRootModel {
             refreshAgentContext()
             refreshComposerDraftPane()
             rememberShownServer()
+            agentStatus?.sessionsMayHaveChanged()
         }
     }
 
@@ -199,7 +200,11 @@ final class VoiceMuxRootModel {
 
     let terminalScreenModelFactory: TerminalScreenModelFactory
 
-    var terminalRuntimes: [TerminalRuntimeAttemptKey: TerminalRuntime] = [:]
+    var terminalRuntimes: [TerminalRuntimeAttemptKey: TerminalRuntime] = [:] {
+        didSet { agentStatus?.sessionsMayHaveChanged() }
+    }
+    /// The agent status Live Activity, from `startAgentStatus`.
+    var agentStatus: AgentStatusActivityBridge?
 
     var currentAppLifecyclePhase: GhosttyAppLifecyclePhase? {
         didSet { currentAppLifecyclePhase.map(noteLifecyclePhaseForReopen) }
