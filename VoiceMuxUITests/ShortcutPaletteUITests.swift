@@ -105,7 +105,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         appendText("2", to: app.textFields["Title"].firstMatch, expecting: "A2")
         appendText("h", to: app.textFields["Hint"].firstMatch, expecting: "h")
         appendText("y", to: editorActionField(), expecting: "xy")
-        app.buttons["Save"].tap()
+        app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["Edit Shortcut"].waitToDisappear(timeout: 2))
 
         openShortcutPalette()
@@ -220,8 +220,8 @@ final class ShortcutPaletteUITests: XCTestCase {
         app.buttons["Rename Collection"].tap()
         XCTAssertTrue(app.navigationBars["Edit Collection"].waitToExist(timeout: 2))
         appendText("2", to: app.textFields["Name"].firstMatch, expecting: "O2")
-        XCTAssertTrue(app.buttons["Save"].isEnabled)
-        app.buttons["Save"].tap()
+        XCTAssertFalse(app.buttons["Save"].exists, "Edit Collection still has Save")
+        app.buttons["Done"].tap()
         XCTAssertTrue(app.navigationBars["O2"].waitToExist(timeout: 2))
 
         app.buttons["Add Shortcut"].tap()
@@ -251,7 +251,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         appendText("2", to: app.textFields["Hint"].firstMatch, expecting: "h2")
         appendText("y", to: editorActionField(), expecting: "xy")
         app.switches["Auto-send Enter"].switches.firstMatch.tap()
-        app.buttons["Save"].tap()
+        app.buttons["Done"].tap()
         XCTAssertFalse(shortcutRow(named: "R").exists)
         let reload = shortcutRow(named: "R2")
         XCTAssertTrue(reload.waitToExist(timeout: 2))
@@ -300,7 +300,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         XCTAssertFalse(app.buttons["Restore Missing Defaults"].exists)
     }
 
-    private func openTerminal() {
+    func openTerminal() {
         let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
         XCTAssertTrue(session.waitToExist(timeout: 5))
         session.tap()
@@ -320,7 +320,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         add(attachment)
     }
 
-    private func openShortcutPalette() {
+    func openShortcutPalette() {
         let control = app.buttons["terminal.toolbar-key.0"]
         XCTAssertTrue(control.waitToExist(timeout: 5))
         control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
@@ -337,7 +337,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         }
     }
 
-    private func addFavoriteShortcut(title: String, text: String) {
+    func addFavoriteShortcut(title: String, text: String) {
         paletteTabButton(named: "Favorites").tap()
         XCTAssertTrue(app.buttons["terminal.shortcuts.add"].waitToExist(timeout: 2))
 
@@ -360,7 +360,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         XCTAssertTrue(app.navigationBars["New Shortcut"].waitToDisappear(timeout: 2))
     }
 
-    private func openContextMenu(for element: XCUIElement) {
+    func openContextMenu(for element: XCUIElement) {
         element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
     }
 
@@ -381,7 +381,7 @@ final class ShortcutPaletteUITests: XCTestCase {
         }
     }
 
-    private func appendText(_ text: String, to field: XCUIElement, expecting expected: String) {
+    func appendText(_ text: String, to field: XCUIElement, expecting expected: String) {
         if !field.waitToExist(timeout: 1) {
             app.collectionViews.firstMatch.swipeUp()
         }
