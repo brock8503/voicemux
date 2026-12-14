@@ -308,11 +308,14 @@ final class TmuxZoomOwnershipTests: XCTestCase {
             )
             XCTAssertEqual(Self.zoomLines(t.sent()), [Self.marksQuery], version)
             await t.answer()
+            await Self.answerPausedHydration(t, version)
 
             await t.receive(Self.layoutChange(1, Self.split(2, 3)))
             var sent = t.sent()
             XCTAssertEqual(Self.zoomLines(sent), [Self.ensureZoomed(1)], version)
-            XCTAssertTrue(sent.contains("capture-pane -p -P -C -t %3"), "the new pane was not loaded: \(sent)")
+            // tmux 3.2 and later: the new pane is paused first, and loaded after the pause's reply.
+            let load = Self.pausesHydration(version) ? "refresh-client -A '%3:pause'" : "capture-pane -p -P -C -t %3"
+            XCTAssertTrue(sent.contains(load), "the new pane was not loaded: \(sent)")
             Self.assertBeforeTheFirstLoad(Self.ensureZoomed(1), in: sent, version)
 
             await t.receive(Self.layoutChange(1, Self.split(2, 3)))
@@ -393,6 +396,13 @@ final class TmuxZoomOwnershipTests: XCTestCase {
                     return .ok(Self.paneState(1, width: 83) + Self.paneState(2, width: 41))
                 }
                 return .ok("")
+            }
+            // tmux 3.2 and later: the scan follows the panes' pauses.
+            if Self.pausesHydration(version) {
+                await t.answer { command in
+                    command.hasPrefix("list-panes -s -F")
+                        ? .ok(Self.paneState(1, width: 83) + Self.paneState(2, width: 41)) : .ok("")
+                }
             }
             // The scan's topology still shows the window unzoomed: tmux, not
             // the topology, decides the zoom is still there.
@@ -1052,54 +1062,17 @@ final class TmuxZoomOwnershipTests: XCTestCase {
     // MARK: Transcript helpers
 
     private static let versions = ["3.1", "3.5a"]
-    private static let ownerID = ZoomTranscript.ownerID
+
+    /// Answers the pane-state scan and captures that follow the attach's pauses, on a tmux that pauses them.
+    private static func answerPausedHydration(_ transcript: ZoomTranscript, _ version: String) async {
+        guard pausesHydration(version) else { return }
+        await transcript.answer()
+        _ = transcript.sent()
+    }
+
+    static let ownerID = ZoomTranscript.ownerID
     private static let marksQuery =
         "list-windows -F '#{window_id} #{window_zoomed_flag} #{@voicemux-zoom-owner} #{@voicemux-zoom-choice}'"
-
-    private static func claim(_ window: Int) -> String {
-        "set-option -F -w -t @\(window) @voicemux-zoom-owner "
-            + "'#{?#{||:#{window_zoomed_flag},#{==:#{window_panes},1}},#{@voicemux-zoom-owner},\(ownerID)}'"
-    }
-
-    private static func forget(_ window: Int) -> String {
-        "set-option -F -w -t @\(window) @voicemux-zoom-owner "
-            + "'#{?#{&&:#{==:#{@voicemux-zoom-owner},\(ownerID)},#{!=:#{window_zoomed_flag},1}},,#{@voicemux-zoom-owner}}'"
-    }
-
-    private static func readback(_ window: Int) -> String {
-        "display-message -p -t @\(window) '#{window_id} #{window_zoomed_flag} #{@voicemux-zoom-owner}'"
-    }
-
-    private static func ensureZoomed(_ window: Int, pane: Int? = nil) -> String {
-        let target = pane.map { "%\($0)" } ?? "@\(window)"
-        return "\(claim(window)) ; resize-pane -t \(target) ; resize-pane -Z -t \(target) ; \(readback(window))"
-    }
-
-    private static func userZoomed(_ window: Int, pane: Int) -> String {
-        "resize-pane -t %\(pane) ; resize-pane -Z -t %\(pane) ; "
-            + "set-option -w -t @\(window) @voicemux-zoom-owner '' ; \(choice(window, "in")) ; \(readback(window))"
-    }
-
-    private static func choice(_ window: Int, _ value: String) -> String {
-        "set-option -w -t @\(window) @voicemux-zoom-choice \(value)"
-    }
-
-    private static func userUnzoomed(_ window: Int) -> String {
-        "\(choice(window, "out")) ; \(ensureUnzoomed(window))"
-    }
-
-    private static func ensureUnzoomed(_ window: Int) -> String {
-        "resize-pane -t @\(window) ; \(forget(window)) ; \(readback(window))"
-    }
-
-    private static func forgetAndReadback(_ window: Int) -> String {
-        "\(forget(window)) ; \(readback(window))"
-    }
-
-    private static func closeOfZoomedWindow(_ pane: Int, in window: Int) -> String {
-        "kill-pane -t %\(pane) ; resize-pane -t @\(window) ; resize-pane -Z -t @\(window) ; "
-            + "\(forget(window)) ; \(readback(window))"
-    }
 
     /// Answers each window's readback with `lines`, every other command with
     /// an empty reply.

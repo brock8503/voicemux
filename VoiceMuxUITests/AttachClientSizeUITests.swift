@@ -3,6 +3,10 @@ import XCTest
 /// An attach sends tmux one size: the one it attaches at. The screen's first measurement can come before its bars lay
 /// out (37 rows, then 33 in the simulator); attaching at that one sent the second size just after ready, and tmux's
 /// resize made the client pause and recapture every pane, on every attach.
+///
+/// On tmux 3.2 and later (the simulated server is 3.4 here) GhosttyKit pauses each pane once before its first
+/// hydration, so newer output waits for the snapshot: an attach pauses every pane once, and a recapture would pause
+/// it a second time.
 final class AttachClientSizeUITests: VoiceMuxUITestCase {
     private var terminal: XCUIElement { app.otherElements["terminal.screen"].firstMatch }
 
@@ -34,21 +38,33 @@ final class AttachClientSizeUITests: VoiceMuxUITestCase {
         return attach
     }
 
+    /// Each of `panes` paused once, for its first hydration, and none again for a recapture.
+    private func assertEachPanePausedOnlyForItsHydration(
+        _ attach: [(name: String, line: String)], panes: [String], _ summary: String
+    ) {
+        let paused = attach.filter { $0.name == "pane.paused" }.map(\.line)
+        for pane in panes {
+            let count = paused.filter { $0.hasSuffix("pane=\(pane)") || $0.contains("pane=\(pane) ") }.count
+            XCTAssertEqual(count, 1, "pane \(pane) didn't pause once, for its hydration:\n\(summary)")
+        }
+        XCTAssertEqual(paused.count, panes.count, "the attach paused a pane again:\n\(summary)")
+    }
+
     /// A window last seen zoomed (one pane), so the attach goes tall at once rather than once tmux says unsplit.
-    func testAnAttachSendsNoSecondSizeAndPausesNoPane() {
+    func testAnAttachSendsNoSecondSizeAndPausesItsPaneOnlyToHydrateIt() {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REMEMBERED_SPLIT"] = "0"
         let attach = attach(panes: "[0]")
         let summary = attach.map(\.line).joined(separator: "\n")
         let sent = attach.filter { $0.name == "clientSize.sent" }.count
         XCTAssertEqual(sent, 0, "the attach sent a second size:\n\(summary)")
-        XCTAssertEqual(attach.filter { $0.name == "pane.paused" }.count, 0, "the attach paused a pane:\n\(summary)")
+        assertEachPanePausedOnlyForItsHydration(attach, panes: ["0"], summary)
     }
 
-    func testASplitAttachSendsNoSecondSizeAndPausesNoPane() {
+    func testASplitAttachSendsNoSecondSizeAndPausesEachPaneOnlyToHydrateIt() {
         let attach = attach(panes: "[0,1]")
         let summary = attach.map(\.line).joined(separator: "\n")
         let sent = attach.filter { $0.name == "clientSize.sent" }.count
         XCTAssertEqual(sent, 0, "the attach sent a second size:\n\(summary)")
-        XCTAssertEqual(attach.filter { $0.name == "pane.paused" }.count, 0, "the attach paused a pane:\n\(summary)")
+        assertEachPanePausedOnlyForItsHydration(attach, panes: ["0", "1"], summary)
     }
 }
