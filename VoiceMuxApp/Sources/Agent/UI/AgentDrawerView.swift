@@ -331,6 +331,9 @@ struct AgentSheetPresenter: ViewModifier {
                 )
                 .presentationBackgroundInteraction(.enabled(upThrough: .medium))
                 .presentationDragIndicator(.visible)
+                // A swipe in the transcript scrolls it; the grabber and the bars above and below it still move the
+                // sheet. The default resized the sheet first, so a swipe up meant for the history opened voice.
+                .presentationContentInteraction(.scrolls)
                 // The terminal's own sheets' background: Liquid Glass on iOS 26, a material before it. The voice
                 // screen draws its own over it.
                 .voicemuxSheetPresentationBackground()
