@@ -13,7 +13,8 @@ struct VoiceMuxSettingsLinkLabel: View {
     var body: some View {
         if dynamicTypeSize.isAccessibilitySize {
             VStack(alignment: .leading, spacing: 4) {
-                icon
+                // Label hides its icon from VoiceOver; a bare Image would be read out by its symbol name.
+                icon.accessibilityHidden(true)
                 Text(title)
                 if let value { valueText(value) }
             }
