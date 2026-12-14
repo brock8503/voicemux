@@ -79,17 +79,8 @@ struct ElevenLabsSettingsSection: View {
         return NavigationLink {
             if let agentID { ElevenLabsPromptEditor(agentID: agentID, access: access) }
         } label: {
-            Label {
-                LabeledContent("Agent Prompt") {
-                    if let missing {
-                        Text(missing)
-                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    }
-                }
-            } icon: {
-                Image(systemName: "text.bubble")
-                    .foregroundStyle(VoiceMuxAccent.fill)
-            }
+            // At the accessibility sizes it puts what's missing under the title, rather than wrapped beside it.
+            VoiceMuxSettingsLinkLabel(title: "Agent Prompt", systemImage: "text.bubble", value: missing)
         }
         .font(VoiceMuxFont.body)
         .disabled(missing != nil)
