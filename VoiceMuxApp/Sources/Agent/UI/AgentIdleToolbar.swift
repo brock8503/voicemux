@@ -45,7 +45,7 @@ struct AgentIdleToolbar: View {
             )
             HStack(spacing: 0) {
                 GhosttyKeyboardChromeDockButton(
-                    systemName: "square.and.pencil",
+                    systemName: "text.bubble",
                     badge: nil,
                     width: buttonWidth,
                     height: GhosttyKeyboardChromeSizing.dockButtonHeight,
