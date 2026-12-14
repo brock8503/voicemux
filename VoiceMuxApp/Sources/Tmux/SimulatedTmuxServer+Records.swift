@@ -140,9 +140,10 @@ extension SimulatedTmuxServer {
 
     // MARK: Parsing
 
-    /// The bytes `send-keys -H -t %<pane> <hex>...` sends a pane, as the client sends its input; nil for any
-    /// other command.
+    /// The bytes `send-keys -H -t %<pane> <hex>...` sends a pane, as the client sends its input, or the text a
+    /// paste's `set-buffer -b <name> -- "<text>"` puts in the buffer it pastes; nil for any other command.
     static func sentInput(in command: String) -> Data? {
+        if command.hasPrefix("set-buffer -b ") { return pastedText(in: command) }
         let words = command.split(separator: " ").map(String.init)
         guard words.first == "send-keys", words.contains("-H") else { return nil }
         var bytes = Data()
@@ -160,6 +161,28 @@ extension SimulatedTmuxServer {
             guard word.count == 2, let byte = UInt8(word, radix: 16) else { return nil }
             bytes.append(byte)
             index += 1
+        }
+        return bytes
+    }
+
+    /// The text of `set-buffer -b <name> -- "<text>"`, its octal escapes (`\042` for a quote) undone.
+    private static func pastedText(in command: String) -> Data? {
+        guard let open = command.range(of: #" -- ""#), command.hasSuffix("\""),
+              open.upperBound < command.endIndex
+        else { return nil }
+        let quoted = Array(command[open.upperBound..<command.index(before: command.endIndex)].utf8)
+        var bytes = Data()
+        var index = 0
+        while index < quoted.count {
+            if quoted[index] == UInt8(ascii: "\\"), index + 3 < quoted.count,
+               let digits = String(bytes: quoted[(index + 1)...(index + 3)], encoding: .ascii),
+               let byte = UInt8(digits, radix: 8) {
+                bytes.append(byte)
+                index += 4
+            } else {
+                bytes.append(quoted[index])
+                index += 1
+            }
         }
         return bytes
     }
