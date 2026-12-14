@@ -24,6 +24,10 @@ struct AgentTranscriptView: View {
     /// The items on screen as last seen, to tell a new one from other changes.
     @State private var seenIDs: Set<String> = []
     @State private var width: CGFloat = 0
+    /// The height the transcript shows, under its top margin, and each approval card's height: a card taller than
+    /// that is reviewed from its foot, where its buttons are (`reviewAnchor`).
+    @State private var shownHeight: CGFloat = 0
+    @State private var cardHeights: [String: CGFloat] = [:]
     /// The pill's arrow, growing with its label.
     @ScaledMetric(relativeTo: .caption) private var pillArrowSize: CGFloat = 10
 
@@ -66,6 +70,7 @@ struct AgentTranscriptView: View {
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }
+            .onScrollGeometryChange(for: CGFloat.self, of: Self.shownHeight) { _, height in shownHeight = height }
             .onScrollGeometryChange(for: Bool.self, of: Self.isNearBottom) { _, nearBottom in
                 isNearBottom = nearBottom
                 if nearBottom, !isDragging { resumeFollowing() }
@@ -124,6 +129,9 @@ struct AgentTranscriptView: View {
         case .tool(let record):
             if let card = approvalCard(record) {
                 card.id(record.id)
+                    .onGeometryChange(
+                        for: CGFloat.self, of: { $0.size.height }, action: { cardHeights[record.id] = $0 }
+                    )
             } else {
                 AgentToolCardView(record: record).id(record.id)
             }
@@ -182,8 +190,24 @@ struct AgentTranscriptView: View {
         session.reviewTargetID = nil
         guard session.transcript.contains(where: { $0.id == id }) else { return }
         isFollowing = false
-        // The top, so a tall card starts at its title.
+        // The top first, so the card is laid out and measured; one taller than the transcript shows then goes to
+        // its foot, so its buttons aren't left under the composer (at the largest text sizes, upright).
         proxy.scrollTo(id, anchor: .top)
+        Task { @MainActor in
+            proxy.scrollTo(id, anchor: Self.reviewAnchor(cardHeight: cardHeights[id], shownHeight: shownHeight))
+        }
+    }
+
+    /// Where a reviewed card goes: its title at the top when it fits, else its foot, with its buttons, at the
+    /// bottom. The AX XXXL sweep (2026-12-14) found Run and Don't Run under the composer, a 200 pt transcript showing
+    /// only the top of the card.
+    static func reviewAnchor(cardHeight: CGFloat?, shownHeight: CGFloat) -> UnitPoint {
+        guard let cardHeight, shownHeight > 0, cardHeight > shownHeight else { return .top }
+        return .bottom
+    }
+
+    private static func shownHeight(_ geometry: ScrollGeometry) -> CGFloat {
+        geometry.containerSize.height - geometry.contentInsets.top - geometry.contentInsets.bottom
     }
 
     private func resumeFollowing() {
