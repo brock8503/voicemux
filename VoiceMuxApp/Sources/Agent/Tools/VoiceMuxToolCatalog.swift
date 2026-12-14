@@ -35,9 +35,10 @@ enum VoiceMuxToolCatalog {
         tool("list_sessions",
              "Returns the tmux sessions on a server, with names and attached state. Use to find a session name before open_session or kill_session.",
              .read,
-             ["server": .string(description: "Server name as returned by list_servers.")],
-             required: ["server"]) { args, control in
-            let server = try args.string("server")
+             ["server": .string(
+                description: "Server name as returned by list_servers. Defaults to the open terminal's server."
+             )]) { args, control in
+            let server = try args.stringIfPresent("server") ?? openServer(control)
             let sessions = try await control.sessions(onServer: server)
             return AgentToolOutput(["server": .string(server), "sessions": try JSONValue(encoding: sessions)])
         },
@@ -363,5 +364,15 @@ enum VoiceMuxToolCatalog {
             if !word.isEmpty, word.allSatisfy(bareTmuxCharacters.contains) { return word }
             return "'" + word.replacingOccurrences(of: "'", with: #"'\''"#) + "'"
         }.joined(separator: " ")
+    }
+}
+
+extension VoiceMuxToolCatalog {
+    /// The open terminal's server, for a tool whose server was left out; with none open, the server is required.
+    @MainActor fileprivate static func openServer(_ control: any VoiceMuxAppControlling) throws -> String {
+        guard case .terminal(let terminal) = control.screen else {
+            throw AgentControlError.failed("server is required on the home screen: use a name from list_servers.")
+        }
+        return terminal.server
     }
 }

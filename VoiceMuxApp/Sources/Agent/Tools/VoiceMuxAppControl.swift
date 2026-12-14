@@ -94,17 +94,20 @@ import GhosttyKit
                 server: server.displayName,
                 session: shown.session.target.workspace.sessionName,
                 backend: .tmux,
-                windows: [], focusedWindow: nil, focusedPane: nil, panes: []
+                windows: [], focusedWindow: nil, focusedPane: nil, panes: [],
+                connection: Self.connection(shown.session.runtimeState) ?? "connecting"
             ))
         }
     }
 
     private func tmuxState(_ session: ActiveTerminalSession, _ tmuxModel: TmuxScreenModel) -> AgentTerminalState {
         let server = session.target.server
-        guard let tmux = tmuxModel.session, let topology = tmux.topology else {
+        guard let tmux = tmuxModel.session, let topology = tmux.topology,
+              Self.connection(session.runtimeState) != "ended" else {
             return AgentTerminalState(
                 server: server.displayName, session: session.target.workspace.sessionName, backend: .tmux,
-                windows: [], focusedWindow: nil, focusedPane: nil, panes: []
+                windows: [], focusedWindow: nil, focusedPane: nil, panes: [],
+                connection: Self.connection(session.runtimeState) ?? "connecting"
             )
         }
         let terminal = TmuxTerminal(server: server.id, model: tmuxModel, session: tmux, topology: topology)
@@ -637,7 +640,9 @@ import GhosttyKit
     func disconnect(_ session: String?) async throws {
         let model = try requireModel()
         guard let session else {
-            model.disconnectActiveSession(try requireTerminal().session.id)
+            // Not requireTerminal: closing is what a session that has ended or is still connecting needs.
+            guard let shown = shownTerminal() else { throw AgentControlError.noTerminal }
+            model.disconnectActiveSession(shown.session.id)
             return
         }
         // The session on screen's server first, then any other.
@@ -724,6 +729,7 @@ import GhosttyKit
 
     func requireTerminal() throws -> ShownTerminal {
         guard let shown = shownTerminal() else { throw AgentControlError.noTerminal }
+        if let unavailable = Self.unavailable(shown.session) { throw unavailable }
         switch shown.runtime {
         case .tmux(let tmuxModel)?:
             guard let session = tmuxModel.session, let topology = session.topology else {
@@ -798,7 +804,10 @@ import GhosttyKit
     private func tmuxWindows(_ tmux: TmuxTerminal) -> [AgentWindowSummary] {
         let indexes = cachedWindowIndexes(tmux)
         return tmux.topology.windows.map {
-            AgentWindowSummary(id: Self.windowID($0.id), index: indexes?[$0.id], name: $0.name, active: $0.id == tmux.topology.activeWindowID)
+            AgentWindowSummary(
+                id: Self.windowID($0.id), index: indexes?[$0.id], name: $0.name,
+                active: $0.id == tmux.topology.activeWindowID, zoomed: isZoomed($0.id, tmux) ? true : nil
+            )
         }
     }
 

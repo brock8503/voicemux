@@ -122,6 +122,9 @@ struct AgentTerminalState: Equatable, Sendable, Encodable {
     var focusedWindow: String?
     var focusedPane: String?
     var panes: [AgentPaneSummary]
+    /// Why the session has no live windows: "connecting", "reconnecting", "ended" or "disconnected"; left out while
+    /// it is connected.
+    var connection: String?
 }
 
 struct AgentWindowSummary: Equatable, Sendable, Encodable {
@@ -129,6 +132,8 @@ struct AgentWindowSummary: Equatable, Sendable, Encodable {
     var index: Int?
     var name: String
     var active: Bool
+    /// True when one pane fills the window and the others are hidden behind it; left out otherwise.
+    var zoomed: Bool?
 }
 
 struct AgentPaneSummary: Equatable, Sendable, Encodable {
