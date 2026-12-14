@@ -3034,10 +3034,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             waitForElementToDisappear(note, timeout: 2),
             "The check was of Automatic, not of the path typed, so its note goes."
         )
-        app.buttons["connection.save"].tap()
+        app.buttons["connection.cancel"].tap()
         XCTAssertTrue(
             waitForElementToDisappear(app.textFields["connection.name"], timeout: 5),
-            "Saving the edited server should close the form."
+            "Closing the edited server should save it and close the form."
         )
 
         XCTAssertTrue(

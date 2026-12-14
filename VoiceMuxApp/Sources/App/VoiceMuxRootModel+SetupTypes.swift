@@ -47,6 +47,19 @@ extension VoiceMuxRootModel {
                 workspaceID
             }
         }
+
+        /// An edit that saves when its form closes, so the form has no Save. One that fixes a sign-in to connect
+        /// keeps its Connect.
+        var savesOnClose: Bool {
+            switch self {
+            case .editServer(_, let reconnectWorkspaceID, let unsavedReconnect):
+                reconnectWorkspaceID == nil && unsavedReconnect == nil
+            case .editWorkspace:
+                true
+            case .newServer, .newWorkspace:
+                false
+            }
+        }
     }
 
     struct ConnectionSetupState: Equatable {
@@ -80,6 +93,28 @@ extension VoiceMuxRootModel {
 
         /// Whether closing the setup would throw away something entered since it began.
         var hasChanges: Bool { draft != initialDraft }
+
+        /// Whether the draft can be saved as it stands, for an edit that saves when its form closes.
+        var canSaveOnClose: Bool {
+            switch mode {
+            case .editServer(let serverID, _, _):
+                if case .valid = TmuxConnectionDraftValidator.validateServer(draft, existingServerID: serverID) {
+                    return true
+                }
+                return false
+            case .editWorkspace(let serverID, let workspaceID):
+                if case .valid = TmuxConnectionDraftValidator.validateWorkspace(
+                    draft,
+                    serverID: serverID,
+                    existingWorkspaceID: workspaceID
+                ) {
+                    return true
+                }
+                return false
+            case .newServer, .newWorkspace:
+                return false
+            }
+        }
     }
 
     enum State: Equatable {

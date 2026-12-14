@@ -234,20 +234,23 @@ struct ConnectionSetupView: View {
         .navigationTitle(navigationTitle)
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem(placement: .confirmationAction) {
-                Button {
-                    submitIfPossible()
-                } label: {
-                    if isActionInProgress {
-                        ProgressView()
-                            .controlSize(.small)
-                    } else {
-                        Text(primaryActionTitle)
+            // An edit saves as its form closes, so only the forms that add or connect have a button for it.
+            if !mode.savesOnClose {
+                ToolbarItem(placement: .confirmationAction) {
+                    Button {
+                        submitIfPossible()
+                    } label: {
+                        if isActionInProgress {
+                            ProgressView()
+                                .controlSize(.small)
+                        } else {
+                            Text(primaryActionTitle)
+                        }
                     }
+                    .formConfirmationStyle()
+                    .disabled(!canSubmit || isActionInProgress)
+                    .accessibilityIdentifier("connection.save")
                 }
-                .formConfirmationStyle()
-                .disabled(!canSubmit || isActionInProgress)
-                .accessibilityIdentifier("connection.save")
             }
         }
         .fileImporter(
@@ -364,10 +367,9 @@ private extension ConnectionSetupView {
             "Add"
         case .newWorkspace:
             "Start"
-        case .editServer(_, let reconnectWorkspaceID, let unsavedReconnect):
-            reconnectWorkspaceID == nil && unsavedReconnect == nil ? "Save" : "Connect"
-        case .editWorkspace:
-            "Save"
+        case .editServer, .editWorkspace:
+            // Shown only for an edit that connects: one that doesn't saves as its form closes.
+            "Connect"
         }
     }
 }

@@ -277,7 +277,8 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         saveScreenshot(named: "settings-alias-detail")
     }
 
-    /// Edits the seeded server from Home, sets its tmux config switch, saves and goes back to its session.
+    /// Edits the seeded server from Home, sets its tmux config switch, closes the form to save it and goes back to its
+    /// session.
     private func setServerUsesTmuxConfig(_ isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
         goHomeThroughMenu(file: file, line: line)
         let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
@@ -296,7 +297,7 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
             toggle.switches.firstMatch.tap()
         }
         XCTAssertEqual(toggle.value as? String, isOn ? "1" : "0", file: file, line: line)
-        app.buttons["connection.save"].tap()
+        app.buttons["connection.cancel"].tap()
         XCTAssertTrue(toggle.waitForNonExistence(timeout: 10), "the server didn't save", file: file, line: line)
 
         let back = app.navigationBars.buttons.firstMatch

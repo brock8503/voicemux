@@ -100,14 +100,17 @@ extension VoiceMuxWorkspaceShell {
     }
 
     /// What discarding loses, under the question's title, for the forms that ask first. A server form holds a host,
-    /// a user and a key or password; a session form holds only a name, so it closes without asking.
+    /// a user and a key or password; a new session holds only a name, so it closes without asking. An edit saves as
+    /// it closes, and asks only when what was changed can't be saved.
     private func discardMessage(for mode: VoiceMuxRootModel.SetupMode) -> String? {
         switch mode {
         case .newServer:
             "The new server won't be saved."
         case .editServer:
             "Your changes to this server won't be saved."
-        case .newWorkspace, .editWorkspace:
+        case .editWorkspace:
+            "The session's new name won't be saved."
+        case .newWorkspace:
             nil
         }
     }
@@ -130,8 +133,13 @@ extension VoiceMuxWorkspaceShell {
     }
 
     /// The X, and a pull the sheet held: closes the setup, asking first when something has been entered in a server
-    /// form. The keyboard goes with the sheet.
+    /// form. An edit saves what was changed instead, and asks only when it can't be saved; a save that fails keeps
+    /// the form open with its problem. The keyboard goes with the sheet.
     private func closeConnectionSetup(_ setup: VoiceMuxRootModel.ConnectionSetupState) {
+        if setup.mode.savesOnClose, setup.hasChanges, setup.canSaveOnClose {
+            saveConnectionSetupSheet()
+            return
+        }
         guard !asksBeforeDiscarding(setup) else {
             askToDiscard()
             return

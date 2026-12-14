@@ -17,7 +17,7 @@ final class EditFormsSaveOnCloseUITests: VoiceMuxUITestCase {
                 "VOICEMUX_DEBUG_SEED_CONNECTION": "1",
                 "VOICEMUX_DEBUG_SERVER_HOST": "example.com",
                 "VOICEMUX_DEBUG_SERVER_USERNAME": "tester",
-                "VOICEMUX_DEBUG_SERVER_PASSWORD": "password",
+                "VOICEMUX_DEBUG_SERVER_PASSWORD": "password"
             ],
             uniquingKeysWith: { _, new in new }
         )
