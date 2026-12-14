@@ -22,11 +22,16 @@ final class AgentConfigurationUnreadableUITests: AgentUITestCase {
         app.buttons["agent.setup.open"].tap()
         let notice = app.descendants(matching: .any)["agent.settings.unreadable"].firstMatch
         XCTAssertTrue(notice.waitForExistence(timeout: 5), "Agent Settings doesn't say the settings couldn't be read")
-        let save = app.buttons["agent.settings.save"]
+        let agentID = app.textFields["agent.settings.agent-id"]
         let form = app.collectionViews["settings.form"]
-        for _ in 0..<6 where !save.exists || !save.isHittable { form.swipeUp() }
-        XCTAssertTrue(save.exists, "no Save")
-        XCTAssertFalse(save.isEnabled, "Save could write over settings it never read")
+        for _ in 0..<6 where !agentID.exists || !agentID.isHittable { form.swipeUp() }
+        XCTAssertFalse(app.buttons["agent.settings.save"].exists, "the Agent section still has Save")
+        agentID.tap()
+        agentID.typeText("x\n")
+        XCTAssertFalse(
+            app.staticTexts["agent.settings.saved"].waitToExist(timeout: 2),
+            "a field left saved over settings it never read"
+        )
     }
 
     func testTheVoiceScreenSaysTheSettingsCouldNotBeRead() {

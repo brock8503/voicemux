@@ -19,10 +19,8 @@ final class AgentSettingsUITests: AgentUITestCase {
         reach(privateAgent)
         // At the switch's end: a tap on its label row lands on the note.
         privateAgent.coordinate(withNormalizedOffset: CGVector(dx: 0.93, dy: 0.5)).tap()
-        for control in [
-            endpoint, app.secureTextFields["agent.settings.app-secret"], app.switches["agent.settings.voice"],
-            app.buttons["agent.settings.save"],
-        ] {
+        let secret = app.secureTextFields["agent.settings.app-secret"]
+        for control in [endpoint, secret, app.switches["agent.settings.voice"]] {
             reach(control)
         }
     }

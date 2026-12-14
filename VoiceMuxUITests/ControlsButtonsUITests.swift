@@ -63,9 +63,6 @@ final class ControlsButtonsUITests: AgentUITestCase {
         reach(secret)
         secret.tap()
         secret.typeText("s3cret\n")
-        let save = app.buttons["agent.settings.save"]
-        reach(save)
-        save.tap()
 
         let remove = app.buttons["agent.settings.remove-secret"]
         reach(remove)
@@ -82,15 +79,5 @@ final class ControlsButtonsUITests: AgentUITestCase {
         XCTAssertTrue(confirm.waitToExist(timeout: 3))
         confirm.tap()
         XCTAssertTrue(remove.waitForNonExistence(timeout: 5), "the secret is still stored")
-    }
-
-    func testAgentSaveIsThePagesPrimaryAction() {
-        launchWithAgentScript("live-on-start", opensTerminal: false)
-        app.buttons["library.settings"].tap()
-        let save = app.buttons["agent.settings.save"]
-        reach(save)
-        let width = app.windows.firstMatch.frame.width
-        XCTAssertGreaterThan(save.frame.width, width * 0.8, "Save isn't the full-width capsule: \(save.frame)")
-        XCTAssertEqual(save.label, "Save")
     }
 }
