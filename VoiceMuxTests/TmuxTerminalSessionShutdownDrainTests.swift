@@ -919,15 +919,16 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         let settled = try XCTUnwrap(lines.first { $0.contains(" redraw.settled ") }, "\(lines)")
         XCTAssertTrue(settled.contains("cause=clear"), settled)
 
+        // The controller withholds the renderer's wake for a clear until main hears of it (`TmuxClearWakeHolds`), so
+        // a clear is late only past `clearWakeHopLimit`, not the renderer's own `clearHopLimit`.
         fixture.surface.renderer.clearHopLimit = GhosttyRedrawSettle.clearHopLimit
         let scannedAt = ContinuousClock.now
+        let limit = GhosttyRedrawSettle.clearWakeHopLimit
         XCTAssertEqual(
-            fixture.surface.renderer.noteCleared(scannedAt: scannedAt, now: scannedAt + .milliseconds(13)), .late
+            fixture.surface.renderer.noteCleared(scannedAt: scannedAt, now: scannedAt + limit + .milliseconds(1)), .late
         )
         XCTAssertNil(managed.redrawHoldCause, "a late clear held a frame")
-        XCTAssertEqual(
-            fixture.surface.renderer.noteCleared(scannedAt: scannedAt, now: scannedAt + .milliseconds(12)), .held
-        )
+        XCTAssertEqual(fixture.surface.renderer.noteCleared(scannedAt: scannedAt, now: scannedAt + limit), .held)
         XCTAssertEqual(managed.redrawHoldCause, .clear)
         try await waitUntil { !managed.isHoldingRedraw }
 

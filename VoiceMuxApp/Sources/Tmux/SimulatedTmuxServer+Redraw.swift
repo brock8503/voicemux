@@ -77,6 +77,12 @@ extension SimulatedTmuxServer {
         /// `repaint_every=<s>`: every this often the busy pane clears its screen and history and prints all its lines
         /// again, as `watch` or a dashboard's repaint does; inside a synchronized update with `sync_block`.
         var repaintEvery: Duration?
+        /// `pipeline_every=<s>`: the busy pane runs the pipeline dashboard (swarm/pipeline/pipeline-tui.py), which
+        /// repaints itself whole once at the start and again this often (`SimulatedTmuxServer.pipelineRepaint`).
+        var pipelineEvery: Duration?
+        /// `pipeline_stall=<ms>`: main is kept busy this long just as each pipeline repaint arrives, as a phone's main
+        /// often is, so the clear's word reaches main late.
+        var pipelineStall: Duration?
         /// `sync`: every frame of the live region, the alternate screen and the region clear goes inside its own
         /// synchronized update (DEC mode 2026).
         var syncFrames = false

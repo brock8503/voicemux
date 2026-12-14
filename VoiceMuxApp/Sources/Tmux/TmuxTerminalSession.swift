@@ -455,6 +455,8 @@ final class TmuxTerminalSession: ObservableObject {
         let now = ContinuousClock.now
         let outcome = surface.renderer.noteCleared(scannedAt: scannedAt, now: now)
         syncRedrawHold(of: paneID)
+        // The pane's renderer waited for this (`TmuxClearWakeHolds`): with the frame held, it may draw the reprint.
+        controller?.clearHeard(paneID)
         let fields: KeyValuePairs<String, Any> = [
             "pane": "\(paneID)",
             "held": outcome == .held,

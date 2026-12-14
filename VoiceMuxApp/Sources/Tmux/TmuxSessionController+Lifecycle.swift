@@ -172,6 +172,7 @@ extension TmuxSessionController {
             topology = nil
             clientSize = nil
             endRenderHoldTracking()
+            endClearWakes()
             paneChangeCoalescer.stop()
             _ = stopPredictionExpiry()
             roundTripStarts.removeAll()
@@ -264,6 +265,7 @@ extension TmuxSessionController {
         queue.async { [self, handle] in
             if surfacesByPaneID[paneID] == handle {
                 surfacesByPaneID.removeValue(forKey: paneID)
+                forgetClearWake(of: paneID)
             }
             DispatchQueue.main.async {
                 MainActor.assumeIsolated { completion() }

@@ -62,6 +62,7 @@ extension SimulatedTmuxControlTransport {
         if let every = redraw.regionClearEvery { repeatEvery(every, .regionClear, skippingFirst: true) }
         if let every = redraw.pauseEvery { repeatEvery(every, .pause, skippingFirst: true) }
         repaintBusyPane(every: redraw.repaintEvery)
+        runPipeline(every: redraw.pipelineEvery)
         if !server.replay.isEmpty { playReplay() }
     }
 
@@ -74,6 +75,24 @@ extension SimulatedTmuxControlTransport {
                 guard !self.finished else { return }
                 let pane = self.server.busyPane
                 await self.play(self.server.reprint(of: [pane]), reprinting: [pane])
+            }
+        }
+    }
+
+    /// The busy pane's pipeline dashboard (`SimulatedTmuxServer.pipelineRepaint`): a repaint at once, and another
+    /// every `interval` until the connection ends; with no interval, none.
+    private func runPipeline(every interval: Duration?) {
+        guard let interval else { return }
+        Task {
+            var count = 0
+            while !self.finished {
+                if let stall = self.server.redraw.pipelineStall {
+                    DispatchQueue.main.async { Thread.sleep(forTimeInterval: stall / .seconds(1)) }
+                    try? await Task.sleep(for: .milliseconds(2))
+                }
+                self.yieldUnlessPaused(self.server.pipelineRepaint(count))
+                count += 1
+                try? await Task.sleep(for: interval)
             }
         }
     }

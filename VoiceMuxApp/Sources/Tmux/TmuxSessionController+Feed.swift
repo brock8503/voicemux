@@ -66,6 +66,7 @@ extension TmuxSessionController {
             }
         }
         if !cleared.isEmpty {
+            holdWakes(afterClearing: cleared)
             let scannedAt = ContinuousClock.now
             DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
         }

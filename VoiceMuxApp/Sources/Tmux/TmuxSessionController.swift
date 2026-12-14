@@ -167,6 +167,9 @@ final class TmuxSessionController: @unchecked Sendable {
     /// two reports.
     var renderHoldGenerations: [TmuxPaneID: UInt64] = [:]
     var renderHoldTimer: DispatchSourceTimer?
+    /// Renderer wakes withheld after a clear until main hears of it (`holdWakes(afterClearing:)`), and their caps.
+    var clearWakeHolds = TmuxClearWakeHolds()
+    var clearWakeTimers: [TmuxPaneID: DispatchWorkItem] = [:]
     /// The active pane's changes, and a held one's (`notePaneHoldsRedraw`), reach main at most once a display frame.
     lazy var paneChangeCoalescer = TmuxPaneChangeCoalescer(queue: queue) { [callbacks] paneID in
         callbacks.onActivePaneChanged(paneID)

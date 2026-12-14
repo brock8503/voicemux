@@ -944,7 +944,10 @@ final class TerminalPaneRenderer {
             managedSurface.noteRedrawClear()
             return .holding
         }
-        return holdFrameOverReprint(managedSurface, foundAt: scannedAt, now: now, keepsPlace: true)
+        // The controller withheld the renderer's wake for this clear (`TmuxClearWakeHolds`), so a later hop still
+        // finds the frame from before it.
+        let limit = max(clearHopLimit, GhosttyRedrawSettle.clearWakeHopLimit)
+        return holdFrameOverReprint(managedSurface, foundAt: scannedAt, now: now, limit: limit, keepsPlace: true)
     }
 
     /// The fork ended the pane's render hold at `endedAt`, on the controller's queue, because the program's
@@ -983,6 +986,7 @@ final class TerminalPaneRenderer {
         _ managedSurface: GhosttyManagedSurface,
         foundAt: ContinuousClock.Instant,
         now: ContinuousClock.Instant,
+        limit: Duration? = nil,
         keepsPlace: Bool = false
     ) -> ClearOutcome {
         guard lifecycle == .active, view.window != nil, hasPublishedFrame, rendererIsAvailable, sceneActive else {
@@ -990,7 +994,9 @@ final class TerminalPaneRenderer {
         }
         let isAtBottom = managedSurface.followedScrollPosition == .bottom
         guard isAtBottom || (keepsPlace && managedSurface.scrolledAnchor != nil) else { return .scrolledUp }
-        guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: foundAt, at: now, limit: clearHopLimit) else { return .late }
+        guard GhosttyRedrawSettle.isClearHopOnTime(scannedAt: foundAt, at: now, limit: limit ?? clearHopLimit) else {
+            return .late
+        }
         if isAtBottom {
             managedSurface.beginRedrawSettle(.clear, isSceneActive: sceneActive) { managedSurface.currentFrame() }
         } else {

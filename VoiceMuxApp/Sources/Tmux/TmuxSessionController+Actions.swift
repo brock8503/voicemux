@@ -67,6 +67,7 @@ extension TmuxSessionController {
         successfulMutationRequiredAfterRevision = nil
         viewportClaimAwaitingTopology = false
         endRenderHoldTracking()
+        endClearWakes()
         let detail = decodeTmuxString(exit.detail)
         VoiceMuxLog.info(.tmux, "exit", ["reason": exit.reason.rawValue, "detail": detail])
         switch exit.reason {
@@ -160,6 +161,7 @@ extension TmuxSessionController {
             surfacesByPaneID.removeValue(forKey: paneID)
             renderHolds.removeValue(forKey: paneID)
             renderHoldGenerations.removeValue(forKey: paneID)
+            forgetClearWake(of: paneID)
             kittyUploadScanner.forget(paneID)
             passthroughFilter.forget(paneID)
             passthroughCutsToLog.removeValue(forKey: paneID)
@@ -320,6 +322,7 @@ extension TmuxSessionController {
     @discardableResult
     func redrawPane(_ paneID: TmuxPaneID) -> Bool {
         guard let surface = surfacesByPaneID[paneID] else { return true }
+        if clearWakeHolds.withholds(paneID) { return true }
         let result = ghostty_terminal_surface_terminal_changed(surface.value)
         guard result == GHOSTTY_TERMINAL_SURFACE_RESULT_OK else {
             surfacesByPaneID.removeValue(forKey: paneID)

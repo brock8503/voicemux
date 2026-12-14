@@ -167,6 +167,10 @@ struct GhosttyRedrawSettle {
     /// find the cleared screen drawn into the very surface it shows. Holding that would freeze a blank pane. The hop
     /// took 0 to 7 ms with main idle on the simulator; `pane.cleared` logs `late_ms` to tune this on a phone.
     static let clearHopLimit: Duration = .milliseconds(12)
+    /// How late a full clear's hop to main may be and still hold the frame. The controller withholds the pane's
+    /// renderer wake until main has heard of the clear, `TmuxClearWakeHolds.cap` at most, so until then the frame on
+    /// screen is from before it; this leaves the cap a margin. Only a cursor blink draws in between.
+    static let clearWakeHopLimit: Duration = .milliseconds(120)
     /// How long after a search's move, or a synchronized update's end, the frame stays, so the renderer has drawn
     /// the final position or the update's last frame under it: a few frames at 60 Hz.
     static let placeDelay: Duration = .milliseconds(50)
