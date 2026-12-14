@@ -27,7 +27,8 @@ final class TmuxSessionControllerPumpTests: TmuxControllerTestCase {
             Self.kittyOutput(0, Self.passthrough("a=T,U=1,i=7,m=0", "AAAA")),
             "%sessions-changed",
             "%window-close @9",
-            "%pause %1"
+            // The zoomed window's shown pane: a hidden one stays paused until it's shown.
+            "%pause %0"
         ].joined(separator: "\n") + "\n"
         harness.controller.pump(Data(chunk.utf8))
         await drain(harness.controller)
@@ -38,12 +39,12 @@ final class TmuxSessionControllerPumpTests: TmuxControllerTestCase {
         XCTAssertEqual(sent, ["send-keys", "list-windows", "refresh-client", "display-message"], "the kitty reply, the "
             + "closed window's relist, the pause's continue and recapture")
 
-        harness.controller.pump(Data("%continue %1\n".utf8))
+        harness.controller.pump(Data("%continue %0\n".utf8))
         await drain(harness.controller)
         await mainTurn()
         // The switch's active pane can reach main on its own timer, around this chunk: it isn't the feed's.
         let events = recorder.events.filter { $0 != "active 2" }
-        XCTAssertEqual(events, Self.expectedEveryKind + ["continued 1"], "\(recorder.events)")
+        XCTAssertEqual(events, Self.expectedEveryKind + ["continued 0"], "\(recorder.events)")
     }
 
     /// A chunk the passthrough filter leaves nothing of, and one after shutdown, tell main nothing.
@@ -72,7 +73,7 @@ final class TmuxSessionControllerPumpTests: TmuxControllerTestCase {
     /// The alternate screen's clear and repaint, before the full clear; the switch's output; the pause; the sessions
     /// change; then what the feed itself brings (the active pane, the topology).
     private static let expectedEveryKind = [
-        "alternate clear 1", "repaint 1", "cleared 0", "switch output 2", "paused 1", "sessions changed", "active 0",
+        "alternate clear 1", "repaint 1", "cleared 0", "switch output 2", "paused 0", "sessions changed", "active 0",
         "topology panes=3"
     ]
 

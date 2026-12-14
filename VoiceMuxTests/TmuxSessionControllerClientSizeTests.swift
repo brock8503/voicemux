@@ -601,7 +601,8 @@ final class TmuxSessionControllerClientSizeTests: TmuxControllerTestCase {
                 + responseBlocks(count: 5, commandNumber: &nextCommandNumber)).utf8
         ))
         await drain(harness.controller)
-        XCTAssertEqual(harness.recorder.takeStrings(), [Self.paneRecapture(0)], "the layout brought a second recapture")
+        // Pane 0, hidden behind the zoom now, isn't recaptured until it's shown again.
+        XCTAssertEqual(harness.recorder.takeStrings(), [], "the layout brought a second recapture")
     }
 
     /// A switch the tmux client can't recapture with yet, here with a client resize in flight, goes out alone, and the

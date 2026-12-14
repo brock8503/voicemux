@@ -21,29 +21,29 @@ final class TmuxRecaptureEndsRenderHoldTests: TmuxControllerTestCase {
             renderHoldTimeout: .milliseconds(400)
         )
         var number = harness.nextCommandNumber
-        harness.controller.pump(Data((#"%output %1 \033[?2026hhalf a frame"# + "\n").utf8))
+        harness.controller.pump(Data((#"%output %0 \033[?2026hhalf a frame"# + "\n").utf8))
         await drain(harness.controller)
-        harness.controller.pump(Data("%pause %1\n".utf8))
+        harness.controller.pump(Data("%pause %0\n".utf8))
         await drain(harness.controller)
         let recapture = harness.recorder.takeStrings().joined().split(separator: "\n")
             .flatMap { $0.components(separatedBy: " ; ") }
-        XCTAssertTrue(recapture.first?.hasPrefix("refresh-client -A '%1:continue'") == true, "\(recapture)")
-        XCTAssertTrue(recapture.dropFirst().first?.hasPrefix("display-message -p -t %1") == true, "\(recapture)")
+        XCTAssertTrue(recapture.first?.hasPrefix("refresh-client -A '%0:continue'") == true, "\(recapture)")
+        XCTAssertTrue(recapture.dropFirst().first?.hasPrefix("display-message -p -t %0") == true, "\(recapture)")
 
         var replies = responseBlocks(count: 1, commandNumber: &number)
         replies += responseBlock(commandNumber: &number, body: Self.paneState)
-        replies += responseBlocks(count: recapture.count - 2, commandNumber: &number)
-        harness.controller.pump(Data(("%continue %1\n" + replies).utf8))
+        replies += responseBlocks(count: max(recapture.count - 2, 0), commandNumber: &number)
+        harness.controller.pump(Data(("%continue %0\n" + replies).utf8))
         await drain(harness.controller)
         try await Task.sleep(for: .milliseconds(700))
         await drain(harness.controller)
         await withCheckedContinuation { continuation in DispatchQueue.main.async { continuation.resume() } }
-        XCTAssertEqual(recorder.events, ["ended 1"], "the update outlived the recapture")
+        XCTAssertEqual(recorder.events, ["ended 0"], "the update outlived the recapture")
     }
 
     /// The pane-state line tmux answers the recapture's display-message with: a 44-row pane at the prompt.
     private static let paneState =
-        "%1;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/tmp\n"
+        "%0;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/tmp\n"
 }
 
 private final class RecaptureHoldRecorder: @unchecked Sendable {
