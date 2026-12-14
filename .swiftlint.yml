@@ -44,6 +44,12 @@ nesting:
 # audit's P1 and P2). Surfaces drawn over the terminal or in the agent keep the
 # system's secondary ink by design.
 custom_rules:
+  bare_number_text:
+    name: "Bare number Text"
+    message: "Text(\"\\(n)\") looks a number up as the localization key %lld; use Text(n, format: .number) or Text(verbatim:)"
+    regex: 'Text\("\\\((?:[^()"]|\([^()"]*\))*\)"\)'
+    included: 'VoiceMuxApp/Sources/.*\.swift'
+    severity: error
   settings_secondary_ink:
     name: "Settings secondary ink"
     message: "Use VoiceMuxAppPalette.sectionHeader (or .secondary(when:)) for secondary text outside the terminal"

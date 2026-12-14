@@ -213,7 +213,7 @@ struct ServerLibraryRow: View {
 
             // The session count, as Mail counts a mailbox; VoiceOver reads the whole summary.
             if !dynamicTypeSize.isAccessibilitySize, let sessionCount {
-                Text("\(sessionCount)")
+                Text(sessionCount, format: .number)
                     .font(VoiceMuxFont.callout)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
                     .accessibilityLabel(summary(sessionCount))

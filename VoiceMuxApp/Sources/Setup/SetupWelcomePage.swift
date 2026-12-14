@@ -21,7 +21,7 @@ struct SetupWelcomePage: View {
                 ForEach(Array(Self.steps.enumerated()), id: \.offset) { index, step in
                     if index > 0 { Divider().padding(.leading, 52) }
                     HStack(spacing: 14) {
-                        Text("\(index + 1)")
+                        Text(index + 1, format: .number)
                             .font(VoiceMuxFont.font(.footnote, weight: .semibold))
                             .frame(width: 26, height: 26)
                             .background(VoiceMuxAppPalette.rowIconSurface, in: Circle())
