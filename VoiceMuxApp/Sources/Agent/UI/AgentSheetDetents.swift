@@ -23,6 +23,20 @@ enum AgentSheetDetents {
     /// How far a drag pulls the typing drawer down from its highest before the keyboard goes, in points.
     static let typingDragSlack: CGFloat = 24
 
+    /// Whether a keyboard frame ending at `endFrame` is on a screen of `screen`: shown, not going.
+    static func isKeyboardShown(endFrame: CGRect?, screen: CGSize) -> Bool {
+        guard let endFrame else { return false }
+        return endFrame.minY < screen.height && endFrame.height > 0
+    }
+
+    /// Whether a move of the typing drawer's top can be a drag that drops the keyboard: only once the composer's own
+    /// keyboard is up and still. The composer reports focus before the keyboard reaches it, and opening the drawer
+    /// over the terminal's keyboard moves the sheet while that keyboard is handed over; on iOS 18 that read as a
+    /// drag, and the keyboard it dropped could be the composer's, which docked the drawer as it opened.
+    static func followsTypingDrag(isComposerFocused: Bool, hasComposerKeyboard: Bool, isKeyboardMoving: Bool) -> Bool {
+        isComposerFocused && hasComposerKeyboard && !isKeyboardMoving
+    }
+
     /// The highest the drawer's top has stood while its composer had the keyboard, and the size of the screen it
     /// stood in.
     struct TypingTop: Equatable {

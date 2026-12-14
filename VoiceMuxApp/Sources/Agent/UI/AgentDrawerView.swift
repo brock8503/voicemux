@@ -298,7 +298,8 @@ struct AgentSheetPresenter: ViewModifier {
         content.sheet(
             isPresented: isPresented,
             onDismiss: {
-                edge.top = nil; isComposerFocused = false; isTypingDragSettling = false; docking.sheetDismissed()
+                edge.top = nil; isComposerFocused = false; hasComposerKeyboard = false; isTypingDragSettling = false
+                docking.sheetDismissed()
             }
         ) {
             sheetContent
@@ -314,6 +315,7 @@ struct AgentSheetPresenter: ViewModifier {
                 .onChange(of: detent) { _, detent in reach(detent) }
                 .onChange(of: isComposerFocused) {
                     typingTop = isComposerFocused ? Self.typingTop(edge.top) : nil
+                    if !isComposerFocused { hasComposerKeyboard = false }
                     followPresentation()
                 }
                 // The keyboard changing its height (the swipe-typing card going, a prediction row) moves the sheet
@@ -321,8 +323,12 @@ struct AgentSheetPresenter: ViewModifier {
                 .onReceive(Self.keyboard(UIResponder.keyboardWillChangeFrameNotification)) { _ in
                     isKeyboardMoving = true
                 }
-                .onReceive(Self.keyboard(UIResponder.keyboardDidChangeFrameNotification)) { _ in
+                .onReceive(Self.keyboard(UIResponder.keyboardDidChangeFrameNotification)) { note in
                     isKeyboardMoving = false
+                    hasComposerKeyboard = isComposerFocused && AgentSheetDetents.isKeyboardShown(
+                        endFrame: note.userInfo?[UIResponder.keyboardFrameEndUserInfoKey] as? CGRect,
+                        screen: UIScreen.main.bounds.size
+                    )
                     typingTop = isComposerFocused ? Self.typingTop(edge.top) : nil
                     waitForTypingDragRest()
                 }
@@ -380,6 +386,8 @@ struct AgentSheetPresenter: ViewModifier {
     @State private var typingDragRest: Task<Void, Never>?
     /// The keyboard is changing its frame, which moves the sheet with it.
     @State private var isKeyboardMoving = false
+    /// The composer's own keyboard is up: it has finished arriving since the composer took focus.
+    @State private var hasComposerKeyboard = false
 
     private static func keyboard(_ name: Notification.Name) -> NotificationCenter.Publisher {
         NotificationCenter.default.publisher(for: name)
@@ -408,7 +416,10 @@ struct AgentSheetPresenter: ViewModifier {
     private func followTypingDrag(_ top: CGFloat) {
         guard AgentSheetDetents.holdsTypingDrawer else { return }
         waitForTypingDragRest()
-        guard isComposerFocused, !isKeyboardMoving else { return }
+        guard AgentSheetDetents.followsTypingDrag(
+            isComposerFocused: isComposerFocused, hasComposerKeyboard: hasComposerKeyboard,
+            isKeyboardMoving: isKeyboardMoving
+        ) else { return }
         let followed = AgentSheetDetents.follow(top: top, screen: UIScreen.main.bounds.size, typingTop: typingTop)
         typingTop = followed.typingTop
         if followed.dropsKeyboard {
