@@ -12,7 +12,7 @@ extension VoiceMuxAppUITests {
         openTerminalComposer()
         focusComposer(.terminal)
         let field = composerField(.terminal)
-        field.typeText("so teh please refacter ")
+        field.typeTextKeepingFirstKey("so teh please refacter ")
         let probe = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
         XCTAssertTrue(probe.waitForValue("teh refacter", timeout: 5), "underlined \(probe.value ?? "")")
 
@@ -59,7 +59,7 @@ extension VoiceMuxAppUITests {
         openTerminalComposer()
         focusComposer(.terminal)
         let field = composerField(.terminal)
-        field.typeText("so teh please refacter ")
+        field.typeTextKeepingFirstKey("so teh please refacter ")
         let probe = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
         XCTAssertTrue(probe.waitForValue("teh refacter", timeout: 5), "underlined \(probe.value ?? "")")
         let row = app.buttons["terminal.composer.spelling.guess.0"]
@@ -85,7 +85,7 @@ extension VoiceMuxAppUITests {
         openTerminalComposer()
         focusComposer(.terminal)
         let field = composerField(.terminal)
-        field.typeText("so teh please refacter ")
+        field.typeTextKeepingFirstKey("so teh please refacter ")
         let probe = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
         XCTAssertTrue(probe.waitForValue("teh refacter", timeout: 5), "underlined \(probe.value ?? "")")
         let row = app.buttons["terminal.composer.spelling.guess.0"]

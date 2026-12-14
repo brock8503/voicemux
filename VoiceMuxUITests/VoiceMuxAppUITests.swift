@@ -791,7 +791,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let field = app.textViews["terminal.composer.field"]
         XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
-        field.typeText("please refacter, teh grep kubectl rg ")
+        field.typeTextKeepingFirstKey("please refacter, teh grep kubectl rg ")
 
         let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
         XCTAssertTrue(flagged.waitToExist(timeout: 3))
@@ -921,7 +921,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         field.tap()
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer field focused"))
         let visibleKeyboardFrame = app.keyboards.firstMatch.frame
-        field.typeText(" Keep this draft")
+        field.typeTextKeepingFirstKey(" Keep this draft")
         guard let originalDraft = field.value as? String else {
             XCTFail("Composer field did not expose its edited draft")
             return
@@ -1056,7 +1056,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let field = app.textViews["terminal.composer.field"]
         XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
-        field.typeText("Can you check my Gmail?")
+        field.typeTextKeepingFirstKey("Can you check my Gmail?")
         attachScreenshot(named: "composer-compact-polished")
 
         mic.tap()
@@ -1344,7 +1344,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
-        field.typeText("several")
+        field.typeTextKeepingFirstKey("several")
         pasteSolidPicture(.red, into: field)
         pasteSolidPicture(.blue, into: field)
         let chips = app.buttons.matching(NSPredicate(format: "label == %@", "Preview Pasted image"))
@@ -1369,7 +1369,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
-        field.typeText("teh several")
+        field.typeTextKeepingFirstKey("teh several")
         pasteSolidPicture(.red, into: field)
         pasteSolidPicture(.blue, into: field)
         let chips = app.buttons.matching(NSPredicate(format: "label == %@", "Preview Pasted image"))
@@ -1414,7 +1414,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         pasteSolidPicture(.red, into: field)
         let chips = app.buttons.matching(NSPredicate(format: "label == %@", "Preview Pasted image"))
         XCTAssertTrue(waitForCount(of: chips, toBe: 1, timeout: 10))
-        field.typeText("teh polish:\n1. show the setup in the history menu\n2. keep the row\n3. last")
+        field.typeTextKeepingFirstKey("teh polish:\n1. show the setup in the history menu\n2. keep the row\n3. last")
         let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
         XCTAssertTrue(flagged.waitForValue("teh", timeout: 3), "underlined \(flagged.value ?? "")")
         let composer = app.otherElements["terminal.composer.bounds"]
@@ -1558,7 +1558,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
         XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 3))
-        field.typeText(text)
+        field.typeTextKeepingFirstKey(text)
         return field
     }
 
@@ -1719,7 +1719,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let field = app.textViews["terminal.composer.field"]
         XCTAssertTrue(field.waitToExist(timeout: 3))
         field.tap()
-        field.typeText("draft")
+        field.typeTextKeepingFirstKey("draft")
         pasteSolidPicture(.red, into: field)
         pasteSolidPicture(.blue, into: field)
 

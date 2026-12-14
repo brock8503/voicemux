@@ -11,7 +11,7 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
 
         let field = openComposer()
         field.tap()
-        field.typeText("draft kept across launches")
+        field.typeTextKeepingFirstKey("draft kept across launches")
         // What the field holds, which is what is kept: typing on a busy runner can swap letters.
         let written = (field.value as? String) ?? ""
         XCTAssertFalse(written.isEmpty, "nothing was typed")
@@ -44,7 +44,7 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
 
         let field = openComposer()
         field.tap()
-        field.typeText("draft in a new session")
+        field.typeTextKeepingFirstKey("draft in a new session")
         let written = (field.value as? String) ?? ""
         XCTAssertFalse(written.isEmpty, "nothing was typed")
         attach("draft-in-created-session")
@@ -93,7 +93,7 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
 
         let field = openComposer()
         field.tap()
-        field.typeText("draft for window zero")
+        field.typeTextKeepingFirstKey("draft for window zero")
         let written = (field.value as? String) ?? ""
         XCTAssertFalse(written.isEmpty, "nothing was typed")
 

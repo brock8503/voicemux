@@ -41,7 +41,7 @@ extension VoiceMuxAppUITests {
 
         mark = layoutMark()
         let field = composerField(.terminal)
-        field.typeText("echo composer matrix")
+        field.typeTextKeepingFirstKey("echo composer matrix")
         XCTAssertEqual(field.value as? String, "echo composer matrix")
         check("typed_one_line", mark, composerOpen: true, keyboardUp: true)
 
@@ -128,7 +128,7 @@ extension VoiceMuxAppUITests {
 
         var mark = layoutMark()
         // teh away from the caret: a tap next to the caret's word (at the draft's end) showed no row at times.
-        field.typeText("so teh please refacter ")
+        field.typeTextKeepingFirstKey("so teh please refacter ")
         let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
         XCTAssertTrue(flagged.waitForValue("teh refacter", timeout: 5), "underlined \(flagged.value ?? "")")
         check("misspelling_typed", mark, composerOpen: true, keyboardUp: true)
@@ -178,7 +178,7 @@ extension VoiceMuxAppUITests {
         openTerminalComposer()
         focusComposer(.terminal)
         let field = composerField(.terminal)
-        field.typeText("teh")
+        field.typeTextKeepingFirstKey("teh")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
 
         var mark = layoutMark()

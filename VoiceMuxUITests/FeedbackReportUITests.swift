@@ -261,7 +261,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         let composer = app.textViews["terminal.composer.field"]
         XCTAssertTrue(composer.waitToExist(timeout: 5), "the composer didn't open")
         tapForKeyboard(composer)
-        composer.typeText("echo draft")
+        composer.typeTextKeepingFirstKey("echo draft")
         XCTAssertTrue(app.keyboards.firstMatch.exists, "no keyboard before the shake")
 
         shakeToReport()
@@ -290,7 +290,7 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
         XCTAssertTrue(composer.waitToExist(timeout: 5))
         composer.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "the composer got no keyboard back")
-        composer.typeText("!")
+        composer.typeTextKeepingFirstKey("!")
         // The tap puts the caret where it landed, so the "!" can be anywhere in the draft.
         XCTAssertEqual(
             (composer.value as? String)?.replacingOccurrences(of: "!", with: ""), "echo draft",
