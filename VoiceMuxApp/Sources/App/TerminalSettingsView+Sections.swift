@@ -118,15 +118,10 @@ extension TerminalSettingsView {
                     shortcutStore: shortcutStore
                 )
             } label: {
-                Label {
-                    LabeledContent("Toolbar & Composer") {
-                        Text(tmuxSetsToolbar ? "tmux" : settings.toolbarKeys.compactSummary)
-                            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    }
-                } icon: {
-                    Image(systemName: "keyboard.badge.ellipsis")
-                        .foregroundStyle(VoiceMuxAccent.fill)
-                }
+                VoiceMuxSettingsLinkLabel(
+                    title: "Toolbar & Composer", systemImage: "keyboard.badge.ellipsis",
+                    value: tmuxSetsToolbar ? "tmux" : settings.toolbarKeys.compactSummary
+                )
             }
             .accessibilityIdentifier("settings.toolbar-keys")
             .accessibilityValue(tmuxSetsToolbar ? "Set by tmux" : settings.toolbarKeys.summary)
@@ -134,24 +129,14 @@ extension TerminalSettingsView {
             NavigationLink {
                 ShortcutsSettingsView(store: shortcutStore)
             } label: {
-                Label {
-                    Text("Shortcuts")
-                } icon: {
-                    Image(systemName: "keyboard")
-                        .foregroundStyle(VoiceMuxAccent.fill)
-                }
+                VoiceMuxSettingsLinkLabel(title: "Shortcuts", systemImage: "keyboard")
             }
             .accessibilityIdentifier("settings.shortcuts")
 
             NavigationLink {
                 ComposerHistoryView(store: ComposerHistoryStore.shared)
             } label: {
-                Label {
-                    Text("Composer History")
-                } icon: {
-                    Image(systemName: "clock.arrow.circlepath")
-                        .foregroundStyle(VoiceMuxAccent.fill)
-                }
+                VoiceMuxSettingsLinkLabel(title: "Composer History", systemImage: "clock.arrow.circlepath")
             }
             .accessibilityIdentifier("settings.composer-history")
 
@@ -162,12 +147,7 @@ extension TerminalSettingsView {
                 NavigationLink {
                     ShellHistorySetUpView()
                 } label: {
-                    Label {
-                        Text(ShellHistorySetUpView.title)
-                    } icon: {
-                        Image(systemName: "bolt")
-                            .foregroundStyle(VoiceMuxAccent.fill)
-                    }
+                    VoiceMuxSettingsLinkLabel(title: ShellHistorySetUpView.title, systemImage: "bolt")
                 }
                 .accessibilityIdentifier("settings.shell-history.setup")
             }
