@@ -2,7 +2,7 @@ import SwiftUI
 import XCTest
 @testable import VoiceMux
 
-/// Settings' "Remember conversations" switch and "Clear Conversation History" button.
+/// Settings' "Remember conversations" switch and "Clear Agent Memory" button.
 @MainActor final class AgentMemorySettingsTests: XCTestCase {
     func testTheRowsDraw() {
         let host = UIHostingController(rootView: List { AgentMemorySettingsRows() })
@@ -21,6 +21,18 @@ import XCTest
         XCTAssertTrue(AgentHistoryKeeper.isEnabled(in: defaults))
         defaults.set(false, forKey: AgentHistoryKeeper.isEnabledKey)
         XCTAssertFalse(AgentHistoryKeeper.isEnabled(in: defaults))
+    }
+
+    /// The button wipes the agent's memory, not the user's chat history in Conversations, and says so.
+    func testTheClearButtonNamesTheAgentsMemoryNotTheChatHistory() {
+        XCTAssertEqual(AgentMemorySettingsRows.clearTitle, "Clear Agent Memory")
+        XCTAssertEqual(AgentMemorySettingsRows.clearConfirm, "Clear Memory")
+        XCTAssertTrue(AgentMemorySettingsRows.clearMessage.contains("the agent's memory"))
+        for text in [AgentMemorySettingsRows.clearTitle, AgentMemorySettingsRows.clearConfirm,
+                     AgentMemorySettingsRows.clearMessage] {
+            XCTAssertFalse(text.localizedCaseInsensitiveContains("conversation history"), text)
+            XCTAssertNotEqual(text, AgentChatLogView.clearTitle, "the memory and the chat log share a name")
+        }
     }
 
     func testClearingDeletesTheHistory() {

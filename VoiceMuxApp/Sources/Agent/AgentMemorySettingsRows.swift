@@ -1,15 +1,16 @@
 import SwiftUI
 
-/// Settings' memory rows in the Agent section: "Remember conversations", "Clear Conversation History" and
-/// Conversations, the user's own chat history. Shown in every build.
+/// Settings' memory rows in the Agent section: "Remember conversations", "Clear Agent Memory" (the agent's
+/// memory between calls) and Conversations, the user's own chat history. Shown in every build.
 struct AgentMemorySettingsRows: View {
     static let rememberTitle = "Remember conversations"
     static let rememberHelp =
         "The agent remembers the last 7 days of conversations on this iPhone and can search them. Off, it neither "
         + "keeps nor uses them, and nothing is deleted. Conversations you can read back are under Conversations."
-    static let clearTitle = "Clear Conversation History"
-    static let clearMessage = "This deletes every remembered conversation and its summary from this iPhone. "
-        + "Your chat history in Conversations isn't changed."
+    static let clearTitle = "Clear Agent Memory"
+    static let clearConfirm = "Clear Memory"
+    static let clearMessage = "This deletes the agent's memory of recent conversations from this iPhone. Your chat "
+        + "history in Conversations isn't changed."
 
     var store: AgentHistoryStore = .shared
     @ObservedObject var chatLog: AgentChatLog = .shared
@@ -32,7 +33,7 @@ struct AgentMemorySettingsRows: View {
             .disabled(didClear)
             .accessibilityIdentifier("agent.settings.clear-history")
             .confirmationDialog(Self.clearTitle + "?", isPresented: $isConfirmingClear, titleVisibility: .visible) {
-                Button("Clear History", role: .destructive) {
+                Button(Self.clearConfirm, role: .destructive) {
                     clear()
                     didClear = true
                 }
