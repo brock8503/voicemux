@@ -185,9 +185,9 @@ final class ShellHistoryCache: ObservableObject {
     }
 
     /// Keeps `pane`'s history current while a toolbar that can show its key is on screen, whether the key shows
-    /// or not: reads it ahead, and again once stale or missing. Ends when the calling task is cancelled.
-    func follow(_ pane: TmuxPaneID?) async {
-        guard let pane else { return }
+    /// or not: reads it ahead (see `waitedToFollow`), and again once stale. Ends when the calling task is cancelled.
+    func follow(_ pane: TmuxPaneID?, startDelay: Duration = followStartDelay) async {
+        guard let pane, await waitedToFollow(pane, startDelay: startDelay) else { return }
         var caller = PrefetchCaller.followStart
         while !Task.isCancelled {
             prefetch(pane, caller: caller)
