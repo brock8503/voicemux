@@ -1,0 +1,6 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"toolCall","id":"t1","name":"send_keys","arguments":{"keys":["KP5","KPEnter","M-KP5","kp."]}}
+  ]}
+]}
