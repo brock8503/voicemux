@@ -53,6 +53,25 @@ final class TerminalThemePreviewRendererTests: XCTestCase {
         }
     }
 
+    /// At the largest text sizes the preview is about 15 columns: too narrow for the status line and some code lines.
+    /// They clip at the edge instead of wrapping, so the status line stays whole on its own row and nothing scrolls.
+    func testNarrowPreviewClipsLinesInsteadOfWrapping() throws {
+        let request = try XCTUnwrap(TerminalThemePreviewRenderRequest(
+            settings: TerminalSettings(fontSize: 31, theme: .voicemuxDark),
+            pointSize: CGSize(width: 330, height: 420),
+            scale: 3
+        ))
+        let content = try TerminalThemePreviewContent(request: request)
+        XCTAssertLessThan(content.viewport.columns, 19, "the grid is wide enough for the status line: no wrap to see")
+        let rows = try XCTUnwrap(content.viewportRows(), "the preview's rows can't be read")
+
+        let numbers = rows.prefix(5).map { $0.trimmingCharacters(in: .whitespaces).prefix(1) }
+        XCTAssertEqual(numbers, ["1", "2", "3", "4", "5"], "the code lines moved: \(rows)")
+        XCTAssertTrue(rows[5].hasPrefix(" NORMAL "), "the status line isn't on row 6: \(rows)")
+        XCTAssertTrue(rows.dropFirst(6).allSatisfy { $0.trimmingCharacters(in: .whitespaces).isEmpty },
+                      "a line wrapped below the status line: \(rows)")
+    }
+
     func testRenderRequestUsesRoundedPhysicalPixelSize() throws {
         let request = try XCTUnwrap(TerminalThemePreviewRenderRequest(
             settings: TerminalSettings(fontSize: 11, theme: .voicemuxDark),

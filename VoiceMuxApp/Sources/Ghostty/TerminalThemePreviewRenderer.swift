@@ -201,6 +201,16 @@ final class TerminalThemePreviewContent {
         }
     }
 
+    /// The rows the preview shows, top first, as text.
+    func viewportRows() -> [String]? {
+        var text = ghostty_text_s()
+        guard ghostty_terminal_surface_read_viewport_rows(surface, &text) == GHOSTTY_TERMINAL_SURFACE_INPUT_SENT else {
+            return nil
+        }
+        defer { _ = ghostty_terminal_surface_free_text(surface, &text) }
+        return GhosttyKitControlSurface.decodeGhosttyText(text).components(separatedBy: "\n")
+    }
+
     deinit {
         MainActor.assumeIsolated {
             ghostty_terminal_surface_free(surface)
