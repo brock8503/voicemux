@@ -34,6 +34,9 @@ struct ErrorCopy: Equatable, Sendable {
         status: "Can’t Reach"
     )
 
+    /// After `unreachable`'s fix on the terminal's card: the session on screen is tried again by itself.
+    static let keepsTrying = "VoiceMux keeps trying."
+
     /// After `unreachable`'s fix, for a server on the local network: iOS blocks it until the user allows that.
     static let localNetworkHint = "On your home network? Allow Local Network for VoiceMux in Settings."
 

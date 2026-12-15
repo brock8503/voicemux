@@ -31,7 +31,7 @@ final class ErrorCopyTests: XCTestCase {
         XCTAssertEqual(copy.sentence, "Can’t reach the server. Check the address, port, network or VPN.")
 
         XCTAssertEqual(panel(unreachable).title, copy.title)
-        XCTAssertEqual(panel(unreachable).message, copy.fix)
+        XCTAssertEqual(panel(unreachable).message, "\(copy.fix) \(ErrorCopy.keepsTrying)")
         XCTAssertEqual(panel(unreachable).actions.first?.title, ErrorCopy.tryAgain)
         XCTAssertEqual(ServerCheckFailure.unreachable.message, copy.sentence)
         XCTAssertEqual(

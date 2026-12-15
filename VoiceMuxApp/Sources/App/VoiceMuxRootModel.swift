@@ -186,6 +186,9 @@ final class VoiceMuxRootModel {
     /// subscription it bumps): Settings doesn't offer to set it up for them.
     private(set) var shellHistoryHookUnsupportedServerIDs: Set<SavedServer.ID> = []
 
+    /// Tries the session on screen again while it can't reach its server.
+    @ObservationIgnored private(set) lazy var unreachableRetry = makeUnreachableRetryTimer()
+
     /// Each session's last screen and held input across reconnects, which replace its screen.
     var reconnectCarryovers: [SavedWorkspace.ID: GhosttyReconnectCarryover] = [:]
 
@@ -193,11 +196,8 @@ final class VoiceMuxRootModel {
     var textPinch: (id: SavedWorkspace.ID, start: Float32, shown: Float32)?
 
     let dependencies: VoiceMuxAppDependencies
-
     let preparedTransportCoordinator: VoiceMuxPreparedTransportCoordinator
-
     let librarySSHPrewarmCoordinator: VoiceMuxLibrarySSHPrewarmCoordinator
-
     let terminalScreenModelFactory: TerminalScreenModelFactory
 
     var terminalRuntimes: [TerminalRuntimeAttemptKey: TerminalRuntime] = [:] {

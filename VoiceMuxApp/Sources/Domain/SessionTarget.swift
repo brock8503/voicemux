@@ -468,6 +468,8 @@ enum TerminalReconnectSource: Equatable, Hashable, Sendable {
     case pathChange
     /// Restart on an ended session: a new, empty one with its name.
     case restart
+    /// The session on screen couldn't reach its server, and the timer tried again (`UnreachableRetryTimer`).
+    case unreachableRetry
 
     /// The automatic reconnect after the session's own runtime lost its connection.
     static func afterRuntimeDisconnect(_ reason: TerminalDisconnectReason) -> TerminalReconnectSource {
@@ -478,7 +480,7 @@ enum TerminalReconnectSource: Equatable, Hashable, Sendable {
 
     var isAutomatic: Bool {
         switch self {
-        case .foreground, .transportLoss, .keepaliveTimeout, .pathChange:
+        case .foreground, .transportLoss, .keepaliveTimeout, .pathChange, .unreachableRetry:
             true
         case .activeSessionTap, .manualButton, .restart:
             false
@@ -487,20 +489,14 @@ enum TerminalReconnectSource: Equatable, Hashable, Sendable {
 
     var traceLabel: String {
         switch self {
-        case .activeSessionTap:
-            "active_session_tap"
-        case .foreground:
-            "foreground"
-        case .manualButton:
-            "manual_button"
-        case .transportLoss:
-            "transport_loss"
-        case .keepaliveTimeout:
-            "keepalive_timeout"
-        case .pathChange:
-            "path_change"
-        case .restart:
-            "restart"
+        case .activeSessionTap: "active_session_tap"
+        case .foreground: "foreground"
+        case .manualButton: "manual_button"
+        case .transportLoss: "transport_loss"
+        case .keepaliveTimeout: "keepalive_timeout"
+        case .pathChange: "path_change"
+        case .restart: "restart"
+        case .unreachableRetry: "unreachable_retry"
         }
     }
 }

@@ -15,6 +15,9 @@ extension VoiceMuxRootModel {
         if case .terminal(let id) = state, oldValue != state {
             offerHeldInputIfSelected(id)
         }
+        if let timed = unreachableRetry.workspaceID, state != .terminal(timed) {
+            unreachableRetry.stop()
+        }
     }
 
     /// Whether the terminal can be seen: the app is in the foreground and the voice screen doesn't cover it. A
@@ -35,6 +38,7 @@ extension VoiceMuxRootModel {
         traceTerminalRuntimeStateUpdate(update, outcome: outcome)
         logTerminalRuntimeStateUpdate(update, outcome: outcome)
         followSessionList(after: update, outcome: outcome)
+        followUnreachableRetry(after: update, outcome: outcome)
         thawLastScreenIfSettledFailure(update, outcome: outcome)
         settleForegroundReconnectOwed(update, outcome: outcome)
         if case .automaticReconnectStarted(let source, _) = outcome {
@@ -176,6 +180,16 @@ extension VoiceMuxRootModel {
         }
     }
 
+    /// The app went to the background: every session reconnects when it comes back, and none is timed meanwhile.
+    private func noteBackgroundForReconnects() {
+        hasBeenInBackground = true
+        unreachableRetry.stop()
+        foregroundReconnectOwed = Set(activeSessions.map(\.id))
+        for index in activeSessions.indices {
+            updateActiveSessions { $0[index].allowForegroundReconnect() }
+        }
+    }
+
     func handleAppLifecyclePhase(_ phase: GhosttyAppLifecyclePhase) {
         if phase != currentAppLifecyclePhase {
             reconnectLog.record("phase", [("phase", "\(phase)")])
@@ -190,11 +204,7 @@ extension VoiceMuxRootModel {
             // The app may not come back: what was logged, and the draft being written, reach the disk now.
             VoiceMuxLog.flush()
             composerDrafts?.flush()
-            hasBeenInBackground = true
-            foregroundReconnectOwed = Set(activeSessions.map(\.id))
-            for index in activeSessions.indices {
-                updateActiveSessions { $0[index].allowForegroundReconnect() }
-            }
+            noteBackgroundForReconnects()
             cancelAllSessionRefreshes()
             endAgentConversationForBackground()
             // The audio background mode keeps the app running, so dictation would keep recording.

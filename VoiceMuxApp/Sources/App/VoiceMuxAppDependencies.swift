@@ -31,6 +31,8 @@ struct VoiceMuxAppDependencies: Sendable {
 #endif
     /// Where drafts, agent conversations and the terminal to reopen (`LastTerminalStore`) are kept; nil keeps none.
     var composerDraftStore: ComposerDraftStore?, agentHistory: AgentHistoryStore?, lastTerminal = LastTerminalStore.app
+    /// The clock the session on screen waits on before it tries an unreachable server again (`UnreachableRetryTimer`).
+    var unreachableRetryClock: any Clock<Duration> = ContinuousClock()
 
     private struct TailscaleSSHCheckConfiguration {
         let authenticationTimeout: TimeAmount

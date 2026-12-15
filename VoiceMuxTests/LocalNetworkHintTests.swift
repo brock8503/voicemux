@@ -19,7 +19,9 @@ final class LocalNetworkHintTests: XCTestCase {
         )
     }
 
-    private var hinted: String { "\(ErrorCopy.unreachable.fix) \(ErrorCopy.localNetworkHint)" }
+    private var hinted: String {
+        "\(ErrorCopy.unreachable.fix) \(ErrorCopy.keepsTrying) \(ErrorCopy.localNetworkHint)"
+    }
 
     func testThePanelForAHomeNetworkServerSaysToAllowLocalNetworkAndOpensSettings() {
         let content = panel(unreachable, local: true)
@@ -32,7 +34,7 @@ final class LocalNetworkHintTests: XCTestCase {
 
     func testThePanelForAnyOtherServerReadsAsBefore() {
         let content = panel(unreachable, local: false)
-        XCTAssertEqual(content.message, ErrorCopy.unreachable.fix)
+        XCTAssertEqual(content.message, "\(ErrorCopy.unreachable.fix) \(ErrorCopy.keepsTrying)")
         XCTAssertEqual(content.actions.map(\.kind), [.retry, .editServer])
     }
 

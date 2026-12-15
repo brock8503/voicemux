@@ -144,7 +144,7 @@ final class GhosttyRepairPanelContentTests: XCTestCase {
         ))
 
         XCTAssertEqual(content.title, "Can’t reach the server")
-        XCTAssertEqual(content.message, "Check the address, port, network or VPN.")
+        XCTAssertEqual(content.message, "Check the address, port, network or VPN. VoiceMux keeps trying.")
         XCTAssertEqual(titles(content), ["Try Again", "Edit Server"])
     }
 

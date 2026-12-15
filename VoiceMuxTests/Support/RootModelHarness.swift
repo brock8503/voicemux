@@ -120,7 +120,7 @@ extension XCTestCase {
             agentMicrophonePermission: agentMicrophonePermission ?? LiveAgentMicrophonePermission()
         )
         dependencies.agentTestEnvironment = agentTestEnvironment
-        dependencies.composerDraftStore = composerDraftStore
+        (dependencies.composerDraftStore, dependencies.unreachableRetryClock) = (composerDraftStore, StoppedClock())
 
         return VoiceMuxRootModelHarness(
             model: VoiceMuxRootModel(

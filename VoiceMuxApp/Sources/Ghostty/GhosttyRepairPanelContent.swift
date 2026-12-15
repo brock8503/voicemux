@@ -92,7 +92,9 @@ struct GhosttyRepairPanelContent: Equatable {
             systemImage = "network.slash"
             // A refused Local Network permission looks like nothing answering: for a server on it, say how to allow
             // it, as the server page does.
-            message = serverIsOnLocalNetwork ? "\(copy.fix) \(ErrorCopy.localNetworkHint)" : copy.fix
+            message = serverIsOnLocalNetwork
+                ? "\(copy.fix) \(ErrorCopy.keepsTrying) \(ErrorCopy.localNetworkHint)"
+                : "\(copy.fix) \(ErrorCopy.keepsTrying)"
             actions = [Self.retry("unreachable"), Self.editServer("unreachable")]
                 + (serverIsOnLocalNetwork ? [Self.openSettings] : [])
         case .backendUnavailable(let backend):
