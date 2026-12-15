@@ -39,6 +39,7 @@ struct AgentChatLogView: View {
     static let emptyText = "Conversations with the agent show here once they end."
     static let offText = "Chat history is off."
     static let clearTitle = "Clear Chat History"
+    static let clearConfirm = "Clear History"
     static let clearMessage =
         "This deletes every saved conversation from this iPhone. The agent's memory isn't changed."
 
@@ -101,7 +102,7 @@ struct AgentChatLogView: View {
         .navigationTitle("Conversations")
         .navigationBarTitleDisplayMode(.inline)
         .confirmationDialog(Self.clearTitle + "?", isPresented: $isConfirmingClear, titleVisibility: .visible) {
-            Button("Clear History", role: .destructive) { log.clear() }
+            Button(Self.clearConfirm, role: .destructive) { log.clear() }
             Button("Cancel", role: .cancel) {}
         } message: {
             Text(Self.clearMessage)
