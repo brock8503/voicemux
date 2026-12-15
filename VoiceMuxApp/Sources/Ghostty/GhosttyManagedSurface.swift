@@ -1765,7 +1765,7 @@ final class GhosttyManagedSurface {
     /// `frame` is the scroll state of the frame on screen, which the rest counts from.
     private func pinAheadOfGridTop(frame: GhosttySurfaceScrollState) {
         guard scrollRoute == .viewport, gridScroll.wantsPin, let rest = gridScroll.restRows,
-              scrollState.maxRow > 0, frame.offset >= frame.maxRow
+              scrollState.maxRow > 0, frame.offset >= frame.maxRow, !liveViewportLeftItsBottom
         else { return }
         let place = frame.maxRow + rest
         let row = min(scrollState.maxRow - 1, place)

@@ -824,14 +824,14 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
     }
 
     /// Pumps `count` lines into pane 0 and reads Ghostty's state.
-    private func pumpLines(_ fixture: NativeFixture, _ surface: GhosttyManagedSurface, _ count: Int) async throws {
+    func pumpLines(_ fixture: NativeFixture, _ surface: GhosttyManagedSurface, _ count: Int) async throws {
         let output = (1...count).map { "%output %0 burst \($0)\\015\\012\n" }.joined()
         fixture.session.controller.pump(Data(output.utf8))
         for _ in 0..<3 { await drain(fixture.session.controller) }
         surface.terminalDidChange()
     }
 
-    private func makeGridFixture() async throws -> (NativeFixture, GhosttyManagedSurface) {
+    func makeGridFixture() async throws -> (NativeFixture, GhosttyManagedSurface) {
         let fixture = try await makeNativeFixture()
         fixture.session.handleStateForTesting(.ready)
         try await fillScrollback(fixture, lines: 200)
@@ -856,7 +856,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
     }
 
     /// Rests 12 rows into a 20-row travel, and output pushes it up: pinned, with its frame shown.
-    private func pinWithOutput(_ fixture: NativeFixture, _ surface: GhosttyManagedSurface) async throws {
+    func pinWithOutput(_ fixture: NativeFixture, _ surface: GhosttyManagedSurface) async throws {
         surface.updateGridScroll { $0.rest(atRows: 12, targetRows: 20) }
         try await showOutputFrame(fixture, surface, lines: 3)
         XCTAssertNotNil(surface.gridScroll.pinLiftRows, "output didn't pin the rest")
@@ -2571,7 +2571,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         )
     }
 
-    private struct NativeFixture {
+    struct NativeFixture {
         let runtime: GhosttyKitRuntime
         let session: TmuxTerminalSession
         let surface: TmuxPaneSurface
@@ -2648,7 +2648,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         XCTFail("timed out waiting for native presentation")
     }
 
-    private func drain(_ controller: TmuxSessionController) async {
+    func drain(_ controller: TmuxSessionController) async {
         await withCheckedContinuation { continuation in
             controller.queue.async {
                 DispatchQueue.main.async { continuation.resume() }
