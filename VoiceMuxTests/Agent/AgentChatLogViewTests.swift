@@ -55,4 +55,11 @@ final class AgentChatLogViewTests: XCTestCase {
         XCTAssertEqual(entry(hoursAgo: 1, window: nil).place, "main")
         XCTAssertEqual(entry(hoursAgo: 1, session: nil, window: nil).place, "Home")
     }
+
+    /// The clear button is named for the page, Conversations, and its dialog confirms with Clear All, as Composer
+    /// History's does.
+    func testTheClearButtonNamesTheConversationsAndItsDialogSaysClearAll() {
+        XCTAssertEqual(AgentChatLogView.clearTitle, "Clear Conversations")
+        XCTAssertEqual(AgentChatLogView.clearConfirm, "Clear All")
+    }
 }

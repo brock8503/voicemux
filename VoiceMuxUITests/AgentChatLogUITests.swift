@@ -1,7 +1,7 @@
 import XCTest
 
 /// Settings > Agent > Conversations, the user's saved chat history: the seeded conversations by day, one opened as
-/// its transcript, Keep and Clear Chat History, and both pages at the largest text size.
+/// its transcript, Keep and Clear Conversations, and both pages at the largest text size.
 @MainActor
 final class AgentChatLogUITests: AgentUITestCase {
     private var rows: XCUIElementQuery {
@@ -53,7 +53,7 @@ final class AgentChatLogUITests: AgentUITestCase {
         XCTAssertTrue(failed.label.contains("pane %3"), failed.label)
     }
 
-    func testAShorterKeepTrimsAtOnceAndClearChatHistoryEmptiesThePage() {
+    func testAShorterKeepTrimsAtOnceAndClearConversationsEmptiesThePage() {
         openConversations()
         XCTAssertTrue(row("Tail the deploy log").waitToExist(timeout: 2))
 
@@ -66,9 +66,15 @@ final class AgentChatLogUITests: AgentUITestCase {
 
         let clear = app.buttons["agent.chatlog.clear"]
         for _ in 0..<4 where !clear.isHittable { app.swipeUp() }
+        keepScreenshot(named: "clear-button")
+        XCTAssertEqual(clear.label, "Clear Conversations…")
         clear.tap()
-        let confirm = app.buttons["Clear History"]
-        XCTAssertTrue(confirm.waitToExist(timeout: 2), "Clear Chat History didn't ask first")
+        let confirm = app.buttons.matching(NSPredicate(format: "label IN %@", ["Clear All", "Clear History"]))
+            .firstMatch
+        XCTAssertTrue(confirm.waitToExist(timeout: 2), "Clear Conversations didn't ask first")
+        keepScreenshot(named: "clear-dialog")
+        XCTAssertTrue(app.staticTexts["Clear Conversations?"].exists, "the dialog doesn't name the conversations")
+        XCTAssertEqual(confirm.label, "Clear All")
         confirm.tap()
         XCTAssertTrue(app.staticTexts["agent.chatlog.empty"].waitToExist(timeout: 3))
         XCTAssertEqual(rows.count, 0)
@@ -110,5 +116,12 @@ final class AgentChatLogUITests: AgentUITestCase {
             return true
         }
         XCTAssertEqual(issues, [], "\(page) at AX5")
+    }
+
+    private func keepScreenshot(named name: String) {
+        let shot = XCTAttachment(screenshot: app.screenshot())
+        shot.name = name
+        shot.lifetime = .keepAlways
+        add(shot)
     }
 }
