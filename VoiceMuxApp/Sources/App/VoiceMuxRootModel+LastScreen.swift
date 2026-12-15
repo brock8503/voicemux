@@ -25,6 +25,10 @@ extension VoiceMuxRootModel {
         carryover.fitWait += 1
         carryover.isAwaitingFit = false
         carryover.isFitVeiled = false
+        // The timer's try keeps the card up until it settles; any other reconnect says it is reconnecting.
+        Self.keepRetryingCard(
+            source == .unreachableRetry ? session.runtimeState.disconnectedReason : nil, on: carryover
+        )
         let decision = Self.lastScreenDecision(
             runtimeState: session.runtimeState,
             source: source,

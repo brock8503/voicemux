@@ -141,6 +141,9 @@ final class GhosttyReconnectCarryover: ObservableObject {
     /// (`GhosttyCarriedLocation`). Kept in memory only.
     @Published private(set) var lastLocation: TerminalLocationTitle?
 
+    /// The card kept up while the timer tries a server that can't be reached (`UnreachableRetryTimer`).
+    @Published var retryingCard: TerminalDisconnectReason?
+
     /// The new terminal has drawn, but a pane's scrolled-to rows aren't back yet: the last screen stays over it
     /// until they are.
     @Published var isAwaitingAnchor = false

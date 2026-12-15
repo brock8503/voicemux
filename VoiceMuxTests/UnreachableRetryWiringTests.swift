@@ -1,3 +1,4 @@
+import Combine
 @testable import VoiceMux
 import XCTest
 
@@ -80,6 +81,47 @@ final class UnreachableRetryWiringTests: XCTestCase {
 
         let session = try XCTUnwrap(harness.model.activeSessions.first { $0.id == workspace.id })
         XCTAssertEqual(session.runtimeState, .reconnecting(.unreachableRetry))
+    }
+
+    func testTheTimersTryKeepsTheCardUp() async throws {
+        let (harness, workspace) = try await connectedHarness()
+        report(.disconnected(Self.unreachable), for: workspace.id, in: harness)
+
+        harness.model.retryUnreachableSession(workspace.id)
+
+        XCTAssertEqual(harness.model.reconnectCarryovers[workspace.id]?.retryingCard, Self.unreachable)
+    }
+
+    func testTryAgainDuringATrySaysReconnecting() async throws {
+        let (harness, workspace) = try await connectedHarness()
+        report(.disconnected(Self.unreachable), for: workspace.id, in: harness)
+        harness.model.retryUnreachableSession(workspace.id)
+
+        harness.model.reconnectActiveSession(workspace.id, source: .manualButton)
+
+        XCTAssertNil(harness.model.reconnectCarryovers[workspace.id]?.retryingCard)
+    }
+
+    func testTheCardGoesWhenTheTryConnects() async throws {
+        let (harness, workspace) = try await connectedHarness()
+        report(.disconnected(Self.unreachable), for: workspace.id, in: harness)
+        harness.model.retryUnreachableSession(workspace.id)
+
+        report(.connected, for: workspace.id, in: harness)
+
+        XCTAssertNil(harness.model.reconnectCarryovers[workspace.id]?.retryingCard)
+    }
+
+    func testAnUpdateWithNoCardUpLeavesTheScreenAlone() async throws {
+        let (harness, workspace) = try await connectedHarness()
+        let carryover = harness.model.reconnectCarryover(for: workspace.id)
+        var sends = 0
+        let watch = carryover.objectWillChange.sink { sends += 1 }
+
+        report(.connected, for: workspace.id, in: harness)
+
+        watch.cancel()
+        XCTAssertEqual(sends, 0)
     }
 
     private func connectedHarness(

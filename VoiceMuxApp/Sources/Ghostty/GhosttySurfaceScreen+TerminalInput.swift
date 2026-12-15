@@ -237,15 +237,19 @@ extension GhosttySurfaceScreen {
 
     static var tmuxPrefixFlushDelay: Duration { .milliseconds(750) }
 
-    /// The screen's status, which a reconnect that kept the last screen says over the opening states.
+    /// The screen's status, which a reconnect that kept the last screen says over the opening states, and an
+    /// automatic try at an unreachable server leaves under its card.
     func statusOverlayProjection(
         _ overlay: GhosttyTerminalStatusOverlayProjection
     ) -> GhosttyTerminalStatusOverlayProjection {
-        GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
-            overlay,
-            sessionRuntimeState: presentation.runtimeState,
-            hasPriorFrame: reconnectCarryover.hasFrozenFrame,
-            isAwaitingAnchor: reconnectCarryover.isAwaitingAnchor || reconnectCarryover.isAwaitingFit
+        GhosttyTerminalPresentationProjector.retryingCardOverlay(
+            GhosttyTerminalPresentationProjector.reconnectingStatusOverlay(
+                overlay,
+                sessionRuntimeState: presentation.runtimeState,
+                hasPriorFrame: reconnectCarryover.hasFrozenFrame,
+                isAwaitingAnchor: reconnectCarryover.isAwaitingAnchor || reconnectCarryover.isAwaitingFit
+            ),
+            retryingCard: reconnectCarryover.retryingCard
         )
     }
 }
