@@ -38,4 +38,19 @@ final class SettingsRowTitleUITests: VoiceMuxUITestCase {
         )
         XCTAssertLessThanOrEqual(row.frame.maxX, app.windows.firstMatch.frame.maxX + 0.5, "the row runs off")
     }
+
+    /// A setup row's badge is a chip: at the largest size it stays one line under the title instead of breaking
+    /// "not set up" a word a line beside it (flex-ba tf113, settings-ax5-11.png).
+    func testAtTheLargestSizeASetupBadgeStaysOneLine() {
+        openSettings(contentSize: "UICTContentSizeCategoryAccessibilityXXXL")
+        let row = app.descendants(matching: .any)["settings.setup.voice"].firstMatch
+        XCTAssertTrue(scrollSettings(maxDrags: 60) { isTappableInSettings(row) }, "no Set up voice row")
+        attachScreenshot("setup-voice-ax5")
+        XCTAssertEqual(row.value as? String, "not set up")
+        let badge = row.descendants(matching: .staticText)["not set up"].firstMatch
+        XCTAssertTrue(badge.exists, "the row lists no badge text: \(row.debugDescription)")
+        // Ten letters of the monospaced face on one line are about six times as wide as tall; a word a line, under
+        // two.
+        XCTAssertGreaterThan(badge.frame.width, badge.frame.height * 3, "the badge wrapped: \(badge.frame)")
+    }
 }
