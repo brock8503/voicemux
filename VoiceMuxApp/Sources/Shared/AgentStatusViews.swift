@@ -126,12 +126,15 @@ struct AgentStatusCountsRow: View {
     }
 }
 
-/// The expanded island's counts, across its bottom.
+/// The expanded island's counts, across its bottom: on one row, or one above the other where the row would be cut.
 struct AgentStatusExpandedCounts: View {
     let state: AgentStatusAttributes.ContentState
 
     var body: some View {
-        AgentStatusCountsRow(state: state)
+        ViewThatFits(in: .horizontal) {
+            AgentStatusCountsRow(state: state)
+            AgentStatusCountsRow(state: state, stacked: true)
+        }
     }
 }
 
