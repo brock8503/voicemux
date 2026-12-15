@@ -346,20 +346,12 @@ struct GhosttyFrozenFrameView: UIViewRepresentable {
         let container = UIView()
         container.isUserInteractionEnabled = false
         container.clipsToBounds = true
-        install(frame, in: container)
+        GhosttyFrozenFrameMount.mount(frame, in: container)
         return container
     }
 
     func updateUIView(_ container: UIView, context: Context) {
-        guard frame.superview !== container else { return }
-        container.subviews.forEach { $0.removeFromSuperview() }
-        install(frame, in: container)
-    }
-
-    private func install(_ frame: UIView, in container: UIView) {
-        frame.frame = CGRect(origin: .zero, size: frame.bounds.size)
-        frame.autoresizingMask = []
-        container.addSubview(frame)
+        GhosttyFrozenFrameMount.remount(frame, in: container)
     }
 }
 
