@@ -14,10 +14,16 @@ extension VoiceMuxAppControl {
     /// live pass, 2026-12-13). A pane in a mode, such as copy mode, leaves it first: the mode takes the keys, so
     /// send_keys drove the mode, and run_command's C-e C-u were lost before its paste (which leaves the mode itself)
     /// and Enter ran the prompt's old text joined to the command (user OK 2026-12-14, exit copy mode then type).
-    /// When tmux can't say, the keys go ahead as before.
-    func readyForInput(_ paneID: TmuxPaneID, _ tmux: TmuxTerminal) async throws {
+    /// `forLine`, for run_command, refuses a pane whose foreground program is a full-screen one that takes keys
+    /// rather than lines, such as less or vim: the line went to it and the wait for a prompt ran its whole length
+    /// (up to 110 s, the exploratory pass, 2026-12-15). Other programs, such as ssh, mosh or a REPL, still take
+    /// the line as before (review, 2026-12-15). When tmux can't say, the keys go ahead as before.
+    func readyForInput(_ paneID: TmuxPaneID, _ tmux: TmuxTerminal, forLine: Bool = false) async throws {
         guard let state = await paneState(paneID, tmux) else { return }
         if state.dead { throw Self.deadPane(paneID) }
+        if forLine, let program = state.program, Self.takesKeysNotLines(program) {
+            throw Self.takesKeys(paneID, program)
+        }
         guard state.inMode else { return }
         let pane = Self.paneID(paneID)
         do {
@@ -34,12 +40,45 @@ extension VoiceMuxAppControl {
         }
     }
 
-    /// Whether tmux says `paneID` is dead and whether it is in a mode; nil when tmux can't say.
-    private func paneState(_ paneID: TmuxPaneID, _ tmux: TmuxTerminal) async -> (dead: Bool, inMode: Bool)? {
-        let query = "display-message -p -t \(Self.paneID(paneID)) '#{pane_dead} #{pane_in_mode}'"
+    /// What tmux says of a pane: whether it is dead, whether it is in a mode, and its foreground program (nil
+    /// when tmux doesn't name one).
+    private struct PaneState {
+        let dead: Bool
+        let inMode: Bool
+        let program: String?
+    }
+
+    /// `paneID`'s state; nil when tmux can't say.
+    private func paneState(_ paneID: TmuxPaneID, _ tmux: TmuxTerminal) async -> PaneState? {
+        let format = "'#{pane_dead} #{pane_in_mode} #{pane_current_command}'"
+        let query = "display-message -p -t \(Self.paneID(paneID)) \(format)"
         guard let answer = try? await tmux.session.runTmuxCommand(query) else { return nil }
-        let fields = answer.split(whereSeparator: \.isWhitespace)
-        return (dead: fields.first == "1", inMode: fields.dropFirst().first == "1")
+        let fields = answer.split(maxSplits: 2, whereSeparator: \.isWhitespace)
+        let program = fields.dropFirst(2).first.map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }
+        return PaneState(
+            dead: fields.first == "1", inMode: fields.dropFirst().first == "1",
+            program: program?.isEmpty == false ? program : nil
+        )
+    }
+
+    /// Full-screen programs (pagers, editors, monitors) that read keys, so a typed line and Enter don't run.
+    private static let keyPrograms: Set<String> = [
+        "less", "more", "most", "man", "vi", "vim", "nvim", "view", "vimdiff", "nano", "pico", "emacs", "micro",
+        "hx", "top", "htop", "btop", "watch"
+    ]
+
+    static func takesKeysNotLines(_ program: String) -> Bool {
+        let name = program.split(separator: "/").last.map(String.init) ?? program
+        return keyPrograms.contains(name)
+    }
+
+    private static func takesKeys(_ id: TmuxPaneID, _ program: String) -> AgentControlError {
+        VoiceMuxLog.error(.agent, "tool.runCommandIntoKeyProgram")
+        return .failed(
+            "Pane \(paneID(id)) is running \(program), which takes keys rather than command lines, so "
+                + "run_command would type into \(program) and wait for a prompt that doesn't come. Quit \(program) "
+                + "first with send_keys, or drive it with send_keys or type_text."
+        )
     }
 
     private static func deadPane(_ id: TmuxPaneID) -> AgentControlError {
