@@ -33,13 +33,13 @@ import SwiftUI
 }
 
 /// Settings > Agent > Conversations: "Save chat history", how long to keep it, the saved conversations by day,
-/// newest first, and Clear Chat History.
+/// newest first, and Clear Conversations.
 struct AgentChatLogView: View {
     static let footnote = "Kept on this iPhone only. The agent doesn't read it."
     static let emptyText = "Conversations with the agent show here once they end."
     static let offText = "Chat history is off."
-    static let clearTitle = "Clear Chat History"
-    static let clearConfirm = "Clear History"
+    static let clearTitle = "Clear Conversations"
+    static let clearConfirm = "Clear All"
     static let clearMessage =
         "This deletes every saved conversation from this iPhone. The agent's memory isn't changed."
 
@@ -91,7 +91,7 @@ struct AgentChatLogView: View {
                     .homeListRowSurface()
                 }
                 Section {
-                    Button(Self.clearTitle, role: .destructive) { isConfirmingClear = true }
+                    Button(Self.clearTitle + "…", role: .destructive) { isConfirmingClear = true }
                         .font(VoiceMuxFont.body)
                         .accessibilityIdentifier("agent.chatlog.clear")
                 }
