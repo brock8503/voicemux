@@ -34,10 +34,9 @@ struct VoiceMuxLaunchHeader: Equatable {
     /// GhosttyKit's version, which names the fork commit it was built from, and its build mode.
     static func ghosttyKitDescription() -> String {
         let info = ghostty_info()
-        // The header marks `version` non-null, but an empty one still says nothing.
-        let version = info.version_len > 0
-            ? String(bytes: UnsafeRawBufferPointer(start: info.version, count: Int(info.version_len)), encoding: .utf8)
-            ?? "unknown" : "unknown"
+        // The header marks `version` non-null, but an empty or unreadable one still says nothing.
+        let bytes = UnsafeRawBufferPointer(start: info.version, count: Int(info.version_len))
+        let version = String(bytes: bytes, encoding: .utf8).flatMap { $0.isEmpty ? nil : $0 } ?? "unknown"
         let mode = switch info.build_mode {
         case GHOSTTY_BUILD_MODE_DEBUG: "debug"
         case GHOSTTY_BUILD_MODE_RELEASE_SAFE: "release-safe"
