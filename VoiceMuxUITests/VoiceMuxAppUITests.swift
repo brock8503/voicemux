@@ -6739,10 +6739,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     private func fillTailscaleConnectionForm() {
-        app.textFields["connection.name"].tap()
+        app.textFields["connection.name"].tapUntilKeyboardFocused()
         app.textFields["connection.name"].typeText("Tailscale Server")
 
-        app.textFields["connection.host"].tap()
+        app.textFields["connection.host"].tapUntilKeyboardFocused()
         app.textFields["connection.host"].typeText("100.64.0.10")
 
         tapFormField(app.textFields["connection.username"])
@@ -6762,7 +6762,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             }
         }
         XCTAssertTrue(waitForElementToSettle(field), "\(field) kept moving.")
-        field.tap()
+        field.tapUntilKeyboardFocused()
     }
 
     private func waitForElementToSettle(_ element: XCUIElement, timeout: TimeInterval = 3) -> Bool {
@@ -6789,7 +6789,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     private func typeTextAndConfirm(_ text: String, into field: XCUIElement) {
-        field.typeText(text)
+        field.typeTextKeepingFirstKey(text)
         let applied = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == %@", text),
             object: field
@@ -6826,7 +6826,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     private func fillPublicKeyInstallationServerFields() {
         let host = app.textFields["connection.host"]
-        host.tap()
+        host.tapUntilKeyboardFocused()
         host.typeText("127.0.0.1")
 
         let port = app.textFields["connection.port"]
