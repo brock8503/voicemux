@@ -35,6 +35,9 @@ struct AgentVoiceView: View {
     @Environment(\.verticalSizeClass) var verticalSizeClass
     @Environment(\.dynamicTypeSize) private var dynamicTypeSize
     var isShort: Bool { verticalSizeClass == .compact || dynamicTypeSize >= .accessibility3 }
+    /// On a phone on its side at the accessibility sizes there is no room for the orb: the top row, the line and the
+    /// controls take the height, and the activity label above the line still says what the agent is doing.
+    var showsOrb: Bool { !(verticalSizeClass == .compact && dynamicTypeSize.isAccessibilitySize) }
 
     var body: some View {
         let captions = AgentCaptions.make(session.transcript, actions: activity.actions)
@@ -42,12 +45,14 @@ struct AgentVoiceView: View {
             topBar
             banner
             Spacer(minLength: isShort ? 4 : 16)
-            AgentMeteredOrb(
-                meter: session.meter, activity: session.activity,
-                diameter: isShort ? Self.compactOrbDiameter : Self.orbDiameter,
-                pulseKey: AgentOrb.pulseKey(activity.actions)
-            )
-                .padding(.bottom, isShort ? 10 : 30)
+            if showsOrb {
+                AgentMeteredOrb(
+                    meter: session.meter, activity: session.activity,
+                    diameter: isShort ? Self.compactOrbDiameter : Self.orbDiameter,
+                    pulseKey: AgentOrb.pulseKey(activity.actions)
+                )
+                    .padding(.bottom, isShort ? 10 : 30)
+            }
             Text(Self.activityLabel(phase: session.phase, activity: session.activity, isMicMuted: session.isMicMuted))
                 .font(VoiceMuxFont.font(.caption, weight: .semibold))
                 .tracking(2.5)
