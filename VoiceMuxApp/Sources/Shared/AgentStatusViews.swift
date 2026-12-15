@@ -126,6 +126,15 @@ struct AgentStatusCountsRow: View {
     }
 }
 
+/// The expanded island's counts, across its bottom.
+struct AgentStatusExpandedCounts: View {
+    let state: AgentStatusAttributes.ContentState
+
+    var body: some View {
+        AgentStatusCountsRow(state: state)
+    }
+}
+
 /// The lock screen's banner: the orb, "VoiceMux", then both counts. Phones without an island show it too. Where
 /// the line can't hold it all, at the larger text sizes or with two-digit counts, "VoiceMux" goes first, then the orb,
 /// and then the counts stack on two lines beside the orb. The words are never dropped, as the dots' colours alone

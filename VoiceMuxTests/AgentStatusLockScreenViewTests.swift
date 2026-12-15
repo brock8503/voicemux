@@ -65,6 +65,28 @@ final class AgentStatusLockScreenViewTests: XCTestCase {
         }
     }
 
+    /// The expanded island's counts cut no word short: where the one row is wider than the island, they stack, and
+    /// stacked they fit. A row held to one line would otherwise end "wor…" at the larger text sizes.
+    func testTheExpandedIslandStacksWhereTheRowWouldBeCut() throws {
+        let width: CGFloat = 330
+        for size in DynamicTypeSize.allCases {
+            for counts in [AgentStatusCounts(working: 3, waiting: 1), AgentStatusCounts(working: 11, waiting: 4)] {
+                let state = AgentStatusAttributes.ContentState(counts: counts, isCurrent: true)
+                let row = try ideal(AgentStatusCountsRow(state: state), size: size)
+                let stacked = try ideal(AgentStatusCountsRow(state: state, stacked: true), size: size)
+                let shown = try ideal(AgentStatusExpandedCounts(state: state).frame(width: width), size: size)
+                XCTAssertLessThanOrEqual(stacked.width, width, "stacked counts are cut at \(size) with \(counts)")
+                let expected = row.width <= width ? row.height : stacked.height
+                XCTAssertEqual(shown.height, expected, accuracy: 1, "a word is cut at \(size) with \(counts)")
+            }
+        }
+    }
+
+    private func ideal(_ view: some View, size: DynamicTypeSize) throws -> CGSize {
+        let image = try XCTUnwrap(ImageRenderer(content: view.environment(\.dynamicTypeSize, size)).cgImage)
+        return CGSize(width: image.width, height: image.height)
+    }
+
     private func assertWholeLines(counts: AgentStatusCounts, size: DynamicTypeSize) throws {
         let banner = try render(isCurrent: true, size: size, counts: counts)
         let count = try XCTUnwrap(ImageRenderer(

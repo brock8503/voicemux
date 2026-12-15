@@ -14,7 +14,7 @@ struct AgentStatusLiveActivity: Widget {
             let state = context.state
             return DynamicIsland {
                 DynamicIslandExpandedRegion(.bottom) {
-                    AgentStatusCountsRow(state: state)
+                    AgentStatusExpandedCounts(state: state)
                         .frame(maxWidth: .infinity)
                 }
             } compactLeading: {
