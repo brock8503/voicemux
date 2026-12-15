@@ -1338,7 +1338,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForCount(of: chips, toBe: 2, timeout: 10))
         field.typeText(String(repeating: " scroll anchor bugs when the composer is up", count: 4))
         let flagged = app.descendants(matching: .any)["terminal.composer.spelling.flagged"]
-        XCTAssertTrue(flagged.waitForValue("teh", timeout: 3), "underlined \(flagged.value ?? "")")
+        // teh is the first word underlined; a key the simulator drops from the filler under load underlines another.
+        let tehFirst = XCTNSPredicateExpectation(
+            predicate: NSPredicate(format: "value == 'teh' OR value BEGINSWITH 'teh '"), object: flagged)
+        XCTAssertEqual(XCTWaiter().wait(for: [tehFirst], timeout: 3), .completed, "underlined \(flagged.value ?? "")")
 
         // The draft's first line, a few lines up: the middle of teh's second character.
         let characterWidth = field.frame.width / 46

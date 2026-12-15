@@ -36,7 +36,8 @@ final class AgentDrawerLayoutMatrixUITests: AgentUITestCase {
         check("keyboard_up_again", keyboardUp: true)
 
         app.buttons["agent.composer.send"].tap()
-        XCTAssertTrue(waitForTransportLog(containing: "what is running in this pane", timeout: 5), "\(transportLog())")
+        // 10 s: a Mac swapping hard took just over 5 to show the send (train118).
+        XCTAssertTrue(waitForTransportLog(containing: "what is running in this pane", timeout: 10), "\(transportLog())")
         check("sent", keyboardUp: true)
 
         drawer.swipeDown()
