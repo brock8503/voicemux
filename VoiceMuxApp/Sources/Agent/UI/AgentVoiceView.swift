@@ -59,7 +59,11 @@ struct AgentVoiceView: View {
                 .foregroundStyle(AgentAccent.fill)
                 .accessibilityIdentifier("agent.voice.activity")
                 .padding(.bottom, isShort ? 6 : 16)
-            captionLines(captions)
+            AgentVoiceCaptionLines(
+                line: AgentVoiceSetUpButtons.caption(setUp, session.phase)
+                    ?? Self.captionLine(phase: session.phase, captions: captions),
+                setUp: setUp, heard: captions.heardLine
+            )
             Spacer(minLength: isShort ? 4 : 16)
             ticker(captions.ticker)
                 .padding(.bottom, isShort ? 8 : 24)
@@ -212,35 +216,6 @@ struct AgentVoiceView: View {
             .padding(.top, 8)
             .accessibilityIdentifier("agent.voice.banner")
         }
-    }
-
-    // MARK: Captions
-
-    @ViewBuilder
-    private func captionLines(_ captions: AgentCaptions) -> some View {
-        VStack(spacing: 14) {
-            if let line = AgentVoiceSetUpButtons.caption(setUp, session.phase)
-                ?? Self.captionLine(phase: session.phase, captions: captions) {
-                Text(line)
-                    .font(VoiceMuxFont.font(.title2))
-                    .foregroundStyle(.primary)
-                    .multilineTextAlignment(.center)
-                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 8 : 6)
-                    .minimumScaleFactor(0.8)
-                    .accessibilityIdentifier("agent.voice.caption")
-            }
-            // With no agent set up the caption says so; the way to set one up goes under it, as in the drawer.
-            if let setUp { AgentVoiceSetUpButtons(setUp: setUp) }
-            if let heard = captions.heardLine {
-                Text("You: \u{201C}\(heard)\u{201D}")
-                    .font(VoiceMuxFont.terminalInput)
-                    .foregroundStyle(AgentCaptionInk.color(.secondary, on: .drawer, theme: theme))
-                    .multilineTextAlignment(.center)
-                    .lineLimit(3)
-                    .accessibilityIdentifier("agent.voice.heard")
-            }
-        }
-        .frame(maxWidth: .infinity)
     }
 
     // MARK: Ticker

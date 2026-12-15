@@ -1218,6 +1218,7 @@
 		E5DC718FA40DAA835079566A /* LastScreenBehindFailureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EE43A08B49B63645943280F0 /* LastScreenBehindFailureTests.swift */; };
 		F2D2D765D852140B0507053B /* TerminalComposerMatrixUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7586286FC750F2F8D5CEF617 /* TerminalComposerMatrixUITests.swift */; };
 		F30A089789BDC2EDAE412145 /* AgentNameMatch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C0387CB506B55525D7B8997 /* AgentNameMatch.swift */; };
+		F3AB4492992B540AD18B59D3 /* AgentVoiceSideCaptionUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B0FE9DC69F6D5AA30C873845 /* AgentVoiceSideCaptionUITests.swift */; };
 		F3E1B2F5007510F4F1569521 /* TerminalPaneRenderer+Create.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2356EF5032F400EADE0AA172 /* TerminalPaneRenderer+Create.swift */; };
 		F3F2B3C79F614DB5D2AF5C98 /* TmuxKittyImageRestoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B8ADD99AA3F678FBC175082 /* TmuxKittyImageRestoreTests.swift */; };
 		F4153C78E5E2B3E87BFEA372 /* rest-links-vectors.json in Resources */ = {isa = PBXBuildFile; fileRef = 043B7451B74386B28F72D6BA /* rest-links-vectors.json */; };
@@ -1267,6 +1268,7 @@
 		FBC906126BBF4308E559F38B /* AgentViewToolsUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 51AD7C299057F1CD94FF6D3A /* AgentViewToolsUITests.swift */; };
 		FC1387E1661A331B4DD9A822 /* AgentAccent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 765B84EA5BD863D09236B79E /* AgentAccent.swift */; };
 		FC550DA1D462D95F587742DA /* SimulatedTmuxAlternateCaptureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54FA1BDCC591D25FB7002737 /* SimulatedTmuxAlternateCaptureTests.swift */; };
+		FC9DA3AE7DB1E38D6675CE4B /* AgentVoiceCaptionLines.swift in Sources */ = {isa = PBXBuildFile; fileRef = 938547B3A9DA6977EB1D96B5 /* AgentVoiceCaptionLines.swift */; };
 		FCCC87298BFBEEF63A25B296 /* VoiceMuxAppControl+View.swift in Sources */ = {isa = PBXBuildFile; fileRef = D218C5CEAD842D4FFFE4E0B1 /* VoiceMuxAppControl+View.swift */; };
 		FCD94B96DFA31B48C17C2E1B /* TerminalPreviewTapTarget.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3AC3A3F9618E780EA53B3EAF /* TerminalPreviewTapTarget.swift */; };
 		FCE7B0D051CD39DB3F88384B /* TmuxSessionDiscoveryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8039B056B05D3A677262FB07 /* TmuxSessionDiscoveryTests.swift */; };
@@ -2092,6 +2094,7 @@
 		92B5F0A07489AC054F85061A /* TmuxTerminalScreenAdapterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxTerminalScreenAdapterTests.swift; sourceTree = "<group>"; };
 		932534DE72EFE5DD1498F487 /* claude-code-50x83.jsonl */ = {isa = PBXFileReference; path = "claude-code-50x83.jsonl"; sourceTree = "<group>"; };
 		932AA2D02E071F5A5A2ADD0B /* VoiceMuxFont.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxFont.swift; sourceTree = "<group>"; };
+		938547B3A9DA6977EB1D96B5 /* AgentVoiceCaptionLines.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentVoiceCaptionLines.swift; sourceTree = "<group>"; };
 		9385734A432B3A5FD02B2A3B /* TerminalOpenWillChangeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalOpenWillChangeTests.swift; sourceTree = "<group>"; };
 		938916123CAFF7F37552A8E8 /* ConnectionServerSummaryRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionServerSummaryRow.swift; sourceTree = "<group>"; };
 		93DB83FC13E5CD14B5B33074 /* GhosttyTerminalSurfaceInteractionOutcomeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalSurfaceInteractionOutcomeTests.swift; sourceTree = "<group>"; };
@@ -2235,6 +2238,7 @@
 		B04C52FFB09749CA72D25CA9 /* VoiceSetupUITestFakes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSetupUITestFakes.swift; sourceTree = "<group>"; };
 		B0ADF71B9D8B16824BE245CE /* GhosttySurfacePressObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySurfacePressObserver.swift; sourceTree = "<group>"; };
 		B0C065BB58B5D8BF8297DD1F /* GhosttyTmuxPrefixInputBufferTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTmuxPrefixInputBufferTests.swift; sourceTree = "<group>"; };
+		B0FE9DC69F6D5AA30C873845 /* AgentVoiceSideCaptionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentVoiceSideCaptionUITests.swift; sourceTree = "<group>"; };
 		B11C674C073F090F3BAF5A59 /* AgentTranscriptReviewAnchorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentTranscriptReviewAnchorTests.swift; sourceTree = "<group>"; };
 		B14E930AF434B22AE5FC80A1 /* GhosttyAlternateScreenRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyAlternateScreenRowsTests.swift; sourceTree = "<group>"; };
 		B163D0DB105BE4888CCA96D2 /* RedrawSmoothnessUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessUITests.swift; sourceTree = "<group>"; };
@@ -3048,6 +3052,7 @@
 				1B585186AB08D5F59AFFB8D0 /* AgentVoiceCaptionLargeTextUITests.swift */,
 				C51B7683102326351781E7D4 /* AgentVoiceLandscapeLargeTextUITests.swift */,
 				0BB436BA4297760EC57EF37F /* AgentVoiceShowConversationUITests.swift */,
+				B0FE9DC69F6D5AA30C873845 /* AgentVoiceSideCaptionUITests.swift */,
 				F1F8570508B05A84C6EA98F5 /* AgentVoiceWindowOutlineUITests.swift */,
 				607F7811C63043381E9480EB /* AttachClientSizeUITests.swift */,
 				F7A215B04BB6748CCD168AE0 /* ChangelogUITests.swift */,
@@ -3262,6 +3267,7 @@
 				69CA82D9DEB203B57F827C6B /* AgentTypingIndicator.swift */,
 				F6216B5C8976B97771DB6581 /* AgentUITestMotion.swift */,
 				8E2D087D1A809A12B700288F /* AgentUnansweredRow.swift */,
+				938547B3A9DA6977EB1D96B5 /* AgentVoiceCaptionLines.swift */,
 				AD7650D42FF1BA023FCC28AC /* AgentVoiceSetUpButtons.swift */,
 				BC0DFC7580BEF198C6DDA1EC /* AgentVoiceView.swift */,
 				3C07B323AC5490ACDC089E1E /* AgentVoiceView+ShowConversation.swift */,
@@ -4595,6 +4601,7 @@
 				FFA91345156B8A39993155CB /* AgentUITestMotion.swift in Sources */,
 				92A3B42D5CD126849A237408 /* AgentUnansweredRow.swift in Sources */,
 				C68C204E5F6BF77CC576AE4F /* AgentViewTools.swift in Sources */,
+				FC9DA3AE7DB1E38D6675CE4B /* AgentVoiceCaptionLines.swift in Sources */,
 				4705303C67AD1CCD1B6DCAF0 /* AgentVoiceSetUpButtons.swift in Sources */,
 				A96EA72353B866786AE4AD39 /* AgentVoiceView+ShowConversation.swift in Sources */,
 				6D0A597D0B5458D31A041EAD /* AgentVoiceView.swift in Sources */,
@@ -5668,6 +5675,7 @@
 				CF107C0E1CDD122CD2542382 /* AgentVoiceCaptionLargeTextUITests.swift in Sources */,
 				4279ED5B65EAAA2E3BD7DD32 /* AgentVoiceLandscapeLargeTextUITests.swift in Sources */,
 				52B68ADD48D6C6943653F439 /* AgentVoiceShowConversationUITests.swift in Sources */,
+				F3AB4492992B540AD18B59D3 /* AgentVoiceSideCaptionUITests.swift in Sources */,
 				B7EF7EE3D375951C99F10EBC /* AgentVoiceWindowOutlineUITests.swift in Sources */,
 				FBC7B565C09409F3D4755C54 /* AttachClientSizeUITests.swift in Sources */,
 				0690396EF8AA5D95426441B7 /* ChangelogUITests.swift in Sources */,
