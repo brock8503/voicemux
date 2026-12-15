@@ -12,6 +12,8 @@ struct GhosttyRepairPanelContent: Equatable {
             case reconnect
             case close
             case restart
+            /// The app's page in Settings, where Local Network is allowed.
+            case openSettings
         }
 
         let kind: Kind
@@ -33,8 +35,11 @@ struct GhosttyRepairPanelContent: Equatable {
     /// The glyph's and the edge's colour.
     let severity: ErrorSeverity
 
-    /// `serverName` is the server's name in VoiceMux.
-    init(reason: TerminalDisconnectReason?, sessionName: String, serverName: String) {
+    /// `serverName` is the server's name in VoiceMux; `serverIsOnLocalNetwork` says its address is one iOS reaches
+    /// only once Local Network is allowed (`LocalNetworkHost`).
+    init(
+        reason: TerminalDisconnectReason?, sessionName: String, serverName: String, serverIsOnLocalNetwork: Bool = false
+    ) {
         detail = reason?.detail
         severity = reason?.severity ?? .error
         hostKey = reason?.hostKeyChallenge.flatMap(Self.hostKey)
@@ -85,8 +90,11 @@ struct GhosttyRepairPanelContent: Equatable {
             let copy = ErrorCopy.unreachable
             title = copy.title
             systemImage = "network.slash"
-            message = copy.fix
+            // A refused Local Network permission looks like nothing answering: for a server on it, say how to allow
+            // it, as the server page does.
+            message = serverIsOnLocalNetwork ? "\(copy.fix) \(ErrorCopy.localNetworkHint)" : copy.fix
             actions = [Self.retry("unreachable"), Self.editServer("unreachable")]
+                + (serverIsOnLocalNetwork ? [Self.openSettings] : [])
         case .backendUnavailable(let backend):
             let copy = reason?.backendProblem.map { ErrorCopy.backend($0, backend) }
             title = copy?.title ?? "\(backend.displayName) Unavailable"
@@ -167,6 +175,13 @@ struct GhosttyRepairPanelContent: Equatable {
             isPrimary: true
         )
     }
+
+    private static let openSettings = Action(
+        kind: .openSettings,
+        title: "Open Settings",
+        systemImage: "gear",
+        accessibilityIdentifier: "terminal.status.unreachable.settings"
+    )
 
     private static func editServer(_ identifierKind: String, title: String = "Edit Server") -> Action {
         Action(

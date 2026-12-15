@@ -19,6 +19,9 @@ struct GhosttySurfaceScreenPresentation: Equatable {
     var terminalWidthFactor: CGFloat = 1
     /// A pinch resizes the terminal's text instead of zooming panes (`TerminalSettings.pinchResizesText`).
     var pinchResizesText = false
+    /// The session's server is at an address iOS reaches only once Local Network is allowed (`LocalNetworkHost`);
+    /// decided here, so no host reaches the view layer.
+    var serverIsOnLocalNetwork = false
 }
 
 /// The `@voicemux-*` config of the server a session is on, with that server's ID.

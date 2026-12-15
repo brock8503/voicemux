@@ -79,6 +79,7 @@ extension GhosttySurfaceScreen {
             loadingTitle: presentation.loadingTitle,
             sessionName: presentation.sessionName,
             serverName: presentation.serverName,
+            serverIsOnLocalNetwork: presentation.serverIsOnLocalNetwork,
             bottomCover: layout.terminalCover.coverHeight,
             onReconnect: onReconnect,
             onCloseSession: onCloseSession,

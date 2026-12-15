@@ -62,8 +62,9 @@ extension VoiceMuxRootModel {
     }
 
     /// What the add-server alert says went wrong, in the words the server's page and its sessions use; never the
-    /// error's own text.
-    nonisolated static func newServerVerificationMessage(for error: any Error) -> String {
+    /// error's own text. `host` is the address being added: one on the home network may be one iOS hasn't been
+    /// allowed to reach.
+    nonisolated static func newServerVerificationMessage(for error: any Error, host: String) -> String {
         if let accessError = error as? SSHAccessVerificationError {
             return accessError.localizedDescription
         }
@@ -77,7 +78,8 @@ extension VoiceMuxRootModel {
         let reason = GhosttyTerminalDisconnectReasonClassifier.transportStartFailure(error)
         switch reason.kind {
         case .serverUnreachable:
-            return ErrorCopy.unreachable.sentence
+            let sentence = ErrorCopy.unreachable.sentence
+            return LocalNetworkHost.contains(host) ? "\(sentence) \(ErrorCopy.localNetworkHint)" : sentence
         case .authentication:
             return ErrorCopy.newCredentialsRejected.sentence
         case .backendUnavailable(let backend):

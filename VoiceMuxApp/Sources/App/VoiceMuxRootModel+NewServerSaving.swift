@@ -79,7 +79,7 @@ extension VoiceMuxRootModel {
             guard isCurrentSetupAction(action) else { return nil }
             VoiceMuxLog.warning(.settings, "server.verifyFailed", [:], error: error)
             setConnectionSetup(setupWithSubmissionIssue(
-                .verificationFailed(Self.newServerVerificationMessage(for: error)),
+                .verificationFailed(Self.newServerVerificationMessage(for: error, host: submission.host)),
                 from: setup
             ))
             return nil

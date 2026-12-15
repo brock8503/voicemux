@@ -173,7 +173,8 @@ struct ActiveTerminalScreenEntry: Identifiable {
             ).loadingTitle ?? TerminalRuntimeStatusPresentation.defaultLoadingTitle,
             runtimeState: session.runtimeState,
             terminalWidthFactor: session.target.terminalSettings.terminalWidthFactor,
-            pinchResizesText: session.target.terminalSettings.pinchResizesText
+            pinchResizesText: session.target.terminalSettings.pinchResizesText,
+            serverIsOnLocalNetwork: LocalNetworkHost.contains(session.target.server.host)
         )
         self.terminalSettings = session.target.terminalSettings
         self.runtime = runtime

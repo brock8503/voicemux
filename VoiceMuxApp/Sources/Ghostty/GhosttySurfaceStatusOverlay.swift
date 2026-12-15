@@ -6,6 +6,8 @@ struct GhosttySurfaceStatusOverlay: View {
     let sessionName: String
     /// The session's server, as VoiceMux names it.
     let serverName: String
+    /// The server is on the home network: an unreachable one may be one iOS isn't allowed to reach yet.
+    var serverIsOnLocalNetwork = false
     /// How far the keyboard and the composer cover the terminal's foot (`GhosttyTerminalCoverModel.coverHeight`):
     /// the repair panel sits above them, so it rides up with the keyboard and its buttons are never under the
     /// composer, which would take their taps.
@@ -17,6 +19,8 @@ struct GhosttySurfaceStatusOverlay: View {
     let onEditServer: () -> Void
     let onCancel: () -> Void
     let onTrustHostKey: () -> Void
+
+    @Environment(\.openURL) private var openURL
 
     var body: some View {
         ZStack(alignment: overlayAlignment) {
@@ -77,7 +81,12 @@ struct GhosttySurfaceStatusOverlay: View {
                 .accessibilityIdentifier("terminal.status.ready")
 
         case .failed(_, let reason):
-            repairPanel(GhosttyRepairPanelContent(reason: reason, sessionName: sessionName, serverName: serverName))
+            repairPanel(GhosttyRepairPanelContent(
+                reason: reason,
+                sessionName: sessionName,
+                serverName: serverName,
+                serverIsOnLocalNetwork: serverIsOnLocalNetwork
+            ))
         }
     }
 
@@ -175,16 +184,10 @@ struct GhosttySurfaceStatusOverlay: View {
                 }
             }
 
-            HStack(spacing: 12) {
-                ForEach(content.actions, id: \.accessibilityIdentifier) { action in
-                    GhosttyRepairActionButton(
-                        title: action.title,
-                        systemName: action.systemImage,
-                        accessibilityIdentifier: action.accessibilityIdentifier,
-                        isPrimary: action.isPrimary,
-                        action: handler(for: action.kind)
-                    )
-                }
+            // In a row while they fit, else one under another.
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 12) { actionButtons(content) }
+                VStack(alignment: .leading, spacing: 10) { actionButtons(content) }
             }
             .frame(maxWidth: .infinity, alignment: .leading)
         }
@@ -197,6 +200,22 @@ struct GhosttySurfaceStatusOverlay: View {
         .accessibilityIdentifier("terminal.status.failed")
     }
 
+    private func actionButtons(_ content: GhosttyRepairPanelContent) -> some View {
+        ForEach(content.actions, id: \.accessibilityIdentifier) { action in
+            GhosttyRepairActionButton(
+                title: action.title,
+                systemName: action.systemImage,
+                accessibilityIdentifier: action.accessibilityIdentifier,
+                isPrimary: action.isPrimary,
+                action: handler(for: action.kind)
+            )
+        }
+    }
+
+    private func openSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { openURL(url) }
+    }
+
     private func handler(for kind: GhosttyRepairPanelContent.Action.Kind) -> () -> Void {
         switch kind {
         case .cancel: onCancel
@@ -206,6 +225,7 @@ struct GhosttySurfaceStatusOverlay: View {
         case .editServer: onEditServer
         case .close: onCloseSession
         case .restart: onRestartSession
+        case .openSettings: openSettings
         }
     }
 }

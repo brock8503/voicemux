@@ -35,7 +35,9 @@ final class ErrorCopyTests: XCTestCase {
         XCTAssertEqual(panel(unreachable).actions.first?.title, ErrorCopy.tryAgain)
         XCTAssertEqual(ServerCheckFailure.unreachable.message, copy.sentence)
         XCTAssertEqual(
-            VoiceMuxRootModel.newServerVerificationMessage(for: ChannelError.connectTimeout(.seconds(10))),
+            VoiceMuxRootModel.newServerVerificationMessage(
+                for: ChannelError.connectTimeout(.seconds(10)), host: "example.com"
+            ),
             copy.sentence
         )
         XCTAssertEqual(pill(unreachable), copy.status)
@@ -50,7 +52,9 @@ final class ErrorCopyTests: XCTestCase {
         XCTAssertEqual(panel(turnedDown).actions.map(\.title), [ErrorCopy.updateCredentials])
         XCTAssertEqual(ServerCheckFailure.authentication.message, copy.sentence)
         // While a server is added its credentials aren't saved yet: the same title, with what to check.
-        let adding = VoiceMuxRootModel.newServerVerificationMessage(for: SSHClientError.allAuthenticationOptionsFailed)
+        let adding = VoiceMuxRootModel.newServerVerificationMessage(
+            for: SSHClientError.allAuthenticationOptionsFailed, host: "example.com"
+        )
         XCTAssertEqual(adding, ErrorCopy.newCredentialsRejected.sentence)
         XCTAssertTrue(adding.hasPrefix(copy.title), adding)
         XCTAssertEqual(pill(turnedDown), copy.status)
@@ -93,7 +97,9 @@ final class ErrorCopyTests: XCTestCase {
 
     /// The words are the user's, never an error's own text, with curly apostrophes and "couldn't", never "could not".
     func testNoWordingFallsBackToTheErrorsText() {
-        let message = VoiceMuxRootModel.newServerVerificationMessage(for: SSHTmuxControlTransportError.closed)
+        let message = VoiceMuxRootModel.newServerVerificationMessage(
+            for: SSHTmuxControlTransportError.closed, host: "example.com"
+        )
         XCTAssertEqual(message, ErrorCopy.couldNotConnect.sentence)
         for text in [
             ErrorCopy.unreachable.sentence,
