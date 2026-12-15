@@ -49,6 +49,45 @@ final class AgentStatusActivityUITests: VoiceMuxUITestCase {
         keep("later")
     }
 
+    /// With every agent idle the activity still starts, and shows only the orb: on the island, expanded, and in the
+    /// Notification Center as the lock screen shows it.
+    @MainActor
+    func testIslandShowsOnlyTheOrbWhenEveryAgentIsIdle() {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"agents","panes":[0,1]}]"#
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_AGENT_STATES"] = #"{"0":"0","1":"0"}"#
+        launchSeededSimulatorTerminal()
+
+        let started = NSPredicate(format: "value CONTAINS %@", " agentStatus.started")
+        let probe = app.descendants(matching: .any)["terminal.log.events"].firstMatch
+        XCTAssertEqual(
+            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: started, object: probe)], timeout: 15),
+            .completed,
+            "the Live Activity never started"
+        )
+
+        goHome()
+        keep("idle-compact")
+        island.press(forDuration: 1.2)
+        _ = springboard.descendants(matching: .any)[Self.idle].firstMatch.waitForExistence(timeout: 3)
+        keep("idle-expanded")
+        goHome()
+
+        let top = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.005))
+        let middle = springboard.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.6))
+        top.press(forDuration: 0.1, thenDragTo: middle)
+        let banner = springboard.descendants(matching: .any)[Self.idleBanner].firstMatch
+        let shown = banner.waitForExistence(timeout: 5)
+        keep("idle-lock-screen")
+        XCTAssertTrue(shown, "the Notification Center doesn't show the idle orb")
+        XCTAssertFalse(springboard.descendants(matching: .any)["0 agents working, 0 waiting"].exists)
+        goHome()
+    }
+
+    /// What VoiceOver reads for the orb alone, and for the lock screen's banner, when every agent is idle.
+    private static let idle = "All agents idle"
+    private static let idleBanner = "VoiceMux, All agents idle"
+
     /// The counts as VoiceOver reads them, for two agents working and one waiting.
     private static let counts = "2 agents working, 1 waiting"
 
