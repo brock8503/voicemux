@@ -1642,10 +1642,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachmentButton.tap()
         XCTAssertTrue(photosRow.waitToExist(timeout: 2))
         photosRow.tap()
-        let cancelPicker = app.buttons["Cancel"].firstMatch
-        XCTAssertTrue(cancelPicker.waitToExist(timeout: 10))
-        cancelPicker.tap()
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5))
+        XCTAssertTrue(cancelThePhotoPickerUntilTheKeyboardIsBack())
         XCTAssertFalse(photosRow.exists)
 
         // With the keyboard down the menu is drawn in the composer, above the bottom of the screen, and a tap on the
