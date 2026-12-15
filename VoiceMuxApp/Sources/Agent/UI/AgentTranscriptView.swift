@@ -28,6 +28,8 @@ struct AgentTranscriptView: View {
     /// that is reviewed from its foot, where its buttons are (`reviewAnchor`).
     @State private var shownHeight: CGFloat = 0
     @State private var cardHeights: [String: CGFloat] = [:]
+    /// The card under review until it is measured, then placed (`settleReview`); a drag lets it go.
+    @State private var reviewing: String?
     /// The pill's arrow, growing with its label.
     @ScaledMetric(relativeTo: .caption) private var pillArrowSize: CGFloat = 10
 
@@ -79,6 +81,7 @@ struct AgentTranscriptView: View {
                 isDragging = phase == .interacting
                 if isDragging {
                     isFollowing = false
+                    reviewing = nil
                 } else if phase == .idle, isNearBottom {
                     resumeFollowing()
                 }
@@ -100,6 +103,8 @@ struct AgentTranscriptView: View {
                 // After this update lays the transcript out.
                 Task { @MainActor in review(proxy) }
             }
+            .onChange(of: reviewing.flatMap { cardHeights[$0] }) { _, _ in settleReview(proxy) }
+            .onChange(of: shownHeight) { _, _ in settleReview(proxy) }
             .onChange(of: AgentAutoScrollPolicy.shownIDs(session.transcript)) { _, _ in
                 transcriptChanged(proxy: proxy)
             }
@@ -191,11 +196,22 @@ struct AgentTranscriptView: View {
         guard session.transcript.contains(where: { $0.id == id }) else { return }
         isFollowing = false
         // The top first, so the card is laid out and measured; one taller than the transcript shows then goes to
-        // its foot, so its buttons aren't left under the composer (at the largest text sizes, upright).
+        // its foot, so its buttons aren't left under the composer (at the largest text sizes, upright). Its
+        // height can come a frame or more later (tf113: 1 run in 2 stayed at the top), so it waits for it.
         proxy.scrollTo(id, anchor: .top)
+        reviewing = id
+        settleReview(proxy)
         Task { @MainActor in
-            proxy.scrollTo(id, anchor: Self.reviewAnchor(cardHeight: cardHeights[id], shownHeight: shownHeight))
+            try? await Task.sleep(for: .seconds(1.5))
+            if reviewing == id { reviewing = nil }
         }
+    }
+
+    /// Places the card under review once both it and the transcript are measured.
+    private func settleReview(_ proxy: ScrollViewProxy) {
+        guard let id = reviewing, let cardHeight = cardHeights[id], shownHeight > 0 else { return }
+        reviewing = nil
+        proxy.scrollTo(id, anchor: Self.reviewAnchor(cardHeight: cardHeight, shownHeight: shownHeight))
     }
 
     /// Where a reviewed card goes: its title at the top when it fits, else its foot, with its buttons, at the
