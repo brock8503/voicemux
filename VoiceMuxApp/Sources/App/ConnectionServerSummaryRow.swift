@@ -23,7 +23,7 @@ struct ConnectionServerSummaryRow: View {
                 Text("\(draft.username)@\(draft.host)\(draft.resolvedPort.map { $0 == TmuxConnectionDraft.defaultPort ? "" : ":\($0)" } ?? ":\(draft.port)")")
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .voicemuxRowLineLimit()
+                    .lineLimit(1)
                     .truncationMode(.middle)
                     .textSelection(.enabled)
             }
