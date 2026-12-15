@@ -29,7 +29,7 @@ struct AgentTranscriptView: View {
     @State private var shownHeight: CGFloat = 0
     @State private var cardHeights: [String: CGFloat] = [:]
     /// The card under review until it is measured, then placed (`settleReview`); a drag lets it go.
-    @State private var reviewing: String?
+    @State private var reviewing: AgentTranscriptReview?
     /// The pill's arrow, growing with its label.
     @ScaledMetric(relativeTo: .caption) private var pillArrowSize: CGFloat = 10
 
@@ -103,7 +103,7 @@ struct AgentTranscriptView: View {
                 // After this update lays the transcript out.
                 Task { @MainActor in review(proxy) }
             }
-            .onChange(of: reviewing.flatMap { cardHeights[$0] }) { _, _ in settleReview(proxy) }
+            .onChange(of: reviewing.flatMap { cardHeights[$0.cardID] }) { _, _ in settleReview(proxy) }
             .onChange(of: shownHeight) { _, _ in settleReview(proxy) }
             .onChange(of: AgentAutoScrollPolicy.shownIDs(session.transcript)) { _, _ in
                 transcriptChanged(proxy: proxy)
@@ -199,17 +199,18 @@ struct AgentTranscriptView: View {
         // its foot, so its buttons aren't left under the composer (at the largest text sizes, upright). Its
         // height can come a frame or more later (tf113: 1 run in 2 stayed at the top), so it waits for it.
         proxy.scrollTo(id, anchor: .top)
-        reviewing = id
+        let review = AgentTranscriptReview(cardID: id)
+        reviewing = review
         settleReview(proxy)
         Task { @MainActor in
             try? await Task.sleep(for: .seconds(1.5))
-            if reviewing == id { reviewing = nil }
+            if reviewing == review { reviewing = nil }
         }
     }
 
     /// Places the card under review once both it and the transcript are measured.
     private func settleReview(_ proxy: ScrollViewProxy) {
-        guard let id = reviewing, let cardHeight = cardHeights[id], shownHeight > 0 else { return }
+        guard let id = reviewing?.cardID, let cardHeight = cardHeights[id], shownHeight > 0 else { return }
         reviewing = nil
         proxy.scrollTo(id, anchor: Self.reviewAnchor(cardHeight: cardHeight, shownHeight: shownHeight))
     }
