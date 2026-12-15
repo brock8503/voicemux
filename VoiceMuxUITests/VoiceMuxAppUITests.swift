@@ -6798,7 +6798,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(
             XCTWaiter.wait(for: [applied], timeout: 5),
             .completed,
-            "\(field) does not show \"\(text)\"."
+            "\(field) shows \"\(field.value as? String ?? "nil")\", not \"\(text)\"."
         )
     }
 
