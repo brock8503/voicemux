@@ -825,14 +825,14 @@ final class TmuxTerminalSession: ObservableObject {
               let window = topology.windows.first(where: { $0.id == pane.windowID })
         else { return nil }
         let isVisibleZoomPane = window.zoomed && window.activePaneID == paneID
-        let rows = isVisibleZoomPane ? window.height : pane.height
+        let rows = pane.rows
         let overscan = bottomOverscanRows(
             reachesBottom: isVisibleZoomPane || pane.y + pane.height >= window.height
         )
         let topOverscan = topOverscanRows(reachesTop: isVisibleZoomPane || pane.y == 0)
         surfacesByPaneID[paneID]?.renderer.bottomOverscanRows = overscan
         surfacesByPaneID[paneID]?.renderer.topOverscanRows = topOverscan
-        let columns = isVisibleZoomPane ? window.width : pane.width
+        let columns = pane.columns
         let overscanRows = UInt32(overscan) + UInt32(topOverscan)
         guard let metrics = viewportMeasurement.displayMetrics(columns: columns, rows: rows + overscanRows) else {
             return nil

@@ -172,7 +172,7 @@ final class TmuxTerminalScreenAdapterTests: XCTestCase {
             x: x,
             y: y,
             width: width,
-            height: height,
+            height: height, columns: width, rows: height,
             currentCommand: currentCommand,
             currentPath: currentPath,
             phase: .live

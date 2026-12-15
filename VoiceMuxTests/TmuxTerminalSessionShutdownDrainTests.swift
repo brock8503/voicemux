@@ -2376,7 +2376,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
             sessionName: "main",
             windows: [.init(id: 0, name: "test", active: true, zoomed: false,
                             width: 80, height: 30, activePaneID: 0)],
-            panes: [.init(id: 0, windowID: 0, x: 0, y: 0, width: 80, height: 30,
+            panes: [.init(id: 0, windowID: 0, x: 0, y: 0, width: 80, height: 30, columns: 80, rows: 30,
                           currentCommand: "", currentPath: "", phase: .live)],
             activeWindowID: 0
         )
@@ -2747,7 +2747,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
             x: 0,
             y: 0,
             width: 80,
-            height: 24,
+            height: 24, columns: 80, rows: 24,
             currentCommand: "",
             currentPath: "",
             phase: phase

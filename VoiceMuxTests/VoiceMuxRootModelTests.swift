@@ -815,10 +815,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let topology = try XCTUnwrap(tmux.topology)
         let pane = try XCTUnwrap(topology.panes.first { $0.id == first.pane })
         let otherPane: TmuxPaneID = 7
-        let other = TmuxSessionController.PaneInfo(
-            id: otherPane, windowID: pane.windowID, x: pane.x, y: pane.y, width: pane.width, height: pane.height,
-            currentCommand: pane.currentCommand, currentPath: pane.currentPath, phase: pane.phase
-        )
+        let other = pane.copy(id: otherPane)
         tmux.handleTopology(TmuxSessionController.TopologySnapshot(
             sessionName: topology.sessionName,
             windows: topology.windows.map { window in
@@ -942,10 +939,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         let topology = try XCTUnwrap(tmux.topology)
         let pane = try XCTUnwrap(topology.panes.first { $0.id == first.pane })
         let otherPane: TmuxPaneID = 7
-        let other = TmuxSessionController.PaneInfo(
-            id: otherPane, windowID: pane.windowID, x: pane.x, y: pane.y, width: pane.width, height: pane.height,
-            currentCommand: pane.currentCommand, currentPath: pane.currentPath, phase: pane.phase
-        )
+        let other = pane.copy(id: otherPane)
         // The pane is gone and another takes its place in the window.
         tmux.handleTopology(TmuxSessionController.TopologySnapshot(
             sessionName: topology.sessionName,

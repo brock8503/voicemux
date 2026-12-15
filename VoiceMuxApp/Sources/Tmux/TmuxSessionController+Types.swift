@@ -50,6 +50,10 @@ extension TmuxSessionController {
         let y: UInt32
         let width: UInt32
         let height: UInt32
+        /// tmux's own size for the pane, which its grid takes: the cell above, or the window while it's zoomed, less a
+        /// `pane-border-status` line.
+        let columns: UInt32
+        let rows: UInt32
         let currentCommand: String
         let currentPath: String
         let phase: Phase

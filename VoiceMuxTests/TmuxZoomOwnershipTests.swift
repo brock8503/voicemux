@@ -1177,7 +1177,7 @@ final class TmuxZoomOwnershipTests: XCTestCase {
             )],
             panes: ([10, 11] as [TmuxPaneID]).map { id in
                 TmuxSessionController.PaneInfo(
-                    id: id, windowID: 1, x: 0, y: 0, width: 39, height: 24,
+                    id: id, windowID: 1, x: 0, y: 0, width: 39, height: 24, columns: 39, rows: 24,
                     currentCommand: "", currentPath: "", phase: .live
                 )
             },

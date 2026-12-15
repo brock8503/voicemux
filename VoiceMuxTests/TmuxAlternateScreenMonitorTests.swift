@@ -272,7 +272,7 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
             ],
             panes: [(1, 7), (2, 8)].map {
                 .init(
-                    id: $0.0, windowID: $0.1, x: 0, y: 0, width: 50, height: 40,
+                    id: $0.0, windowID: $0.1, x: 0, y: 0, width: 50, height: 40, columns: 50, rows: 40,
                     currentCommand: "", currentPath: "", phase: .live
                 )
             },
@@ -293,7 +293,7 @@ final class TmuxAlternateScreenMonitorTests: XCTestCase {
             ],
             panes: panes.map {
                 .init(
-                    id: $0, windowID: 7, x: 0, y: 0, width: 50, height: height,
+                    id: $0, windowID: 7, x: 0, y: 0, width: 50, height: height, columns: 50, rows: height,
                     currentCommand: "", currentPath: "", phase: .live
                 )
             },

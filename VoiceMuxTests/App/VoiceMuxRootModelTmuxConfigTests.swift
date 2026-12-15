@@ -537,7 +537,7 @@ final class VoiceMuxRootModelTmuxConfigTests: XCTestCase {
         func focus(_ pane: UInt64) {
             func info(_ id: UInt64) -> TmuxSessionController.PaneInfo {
                 TmuxSessionController.PaneInfo(
-                    id: TmuxPaneID(rawValue: id), windowID: 0, x: 0, y: 0, width: 10, height: 10,
+                    id: TmuxPaneID(rawValue: id), windowID: 0, x: 0, y: 0, width: 10, height: 10, columns: 10, rows: 10,
                     currentCommand: "", currentPath: "", phase: .hydrating
                 )
             }

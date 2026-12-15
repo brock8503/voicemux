@@ -108,7 +108,7 @@ extension TmuxSessionController {
         let removed = previousPaneIDs.subtracting(nextPaneIDs).sorted()
         topology = snapshot
         topologyRevision &+= 1
-        clearScanner.setPaneRows(Dictionary(snapshot.panes.map { ($0.id, Int($0.height)) }, uniquingKeysWith: { $1 }))
+        clearScanner.setPaneRows(Dictionary(snapshot.panes.map { ($0.id, Int($0.rows)) }, uniquingKeysWith: { $1 }))
         clearSatisfiedMutationBarrier()
         clearSatisfiedViewportClaim()
 
@@ -359,6 +359,8 @@ private struct TopologyAccumulator {
                 y: Self.uint32(pane.y),
                 width: Self.uint32(pane.width),
                 height: Self.uint32(pane.height),
+                columns: Self.uint32(pane.columns),
+                rows: Self.uint32(pane.rows),
                 currentCommand: decodeTmuxString(pane.current_command),
                 currentPath: decodeTmuxString(pane.current_path),
                 phase: pane.phase == GHOSTTY_TMUX_PANE_LIVE ? .live : .hydrating

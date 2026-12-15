@@ -863,7 +863,8 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         sessionName: "base",
         windows: [.init(id: 1, name: "w", active: true, zoomed: false, width: 47, height: 38, activePaneID: 1)],
         panes: [.init(
-            id: 1, windowID: 1, x: 0, y: 0, width: 47, height: 38, currentCommand: "", currentPath: "", phase: .live
+            id: 1, windowID: 1, x: 0, y: 0, width: 47, height: 38, columns: 47, rows: 38,
+            currentCommand: "", currentPath: "", phase: .live
         )],
         activeWindowID: 1
     )
@@ -918,10 +919,8 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
             sessionName: "base",
             windows: [.init(id: 1, name: "w", active: true, zoomed: zoomed, width: 47, height: 38, activePaneID: 1)],
             panes: [1, 2].map {
-                .init(
-                    id: $0, windowID: 1, x: $0 == 1 ? 0 : 24, y: 0, width: zoomed ? 47 : 23, height: 38,
-                    currentCommand: "", currentPath: "", phase: .live
-                )
+                .init(id: $0, windowID: 1, x: $0 == 1 ? 0 : 24, y: 0, width: zoomed ? 47 : 23, height: 38,
+                      columns: zoomed ? 47 : 23, rows: 38, currentCommand: "", currentPath: "", phase: .live)
             },
             activeWindowID: 1
         )
