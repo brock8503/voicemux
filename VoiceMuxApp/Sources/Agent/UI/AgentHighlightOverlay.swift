@@ -307,13 +307,13 @@ private struct AgentOutlineView: View {
     private var chip: some View {
         Text(highlight.label)
             .font(VoiceMuxFont.font(.caption2, weight: .medium))
-            .lineLimit(1)
+            .lineLimit(1).minimumScaleFactor(0.5)
             .foregroundStyle(chipInk)
             .padding(.horizontal, 5)
             .padding(.vertical, 1)
             .background(RoundedRectangle(cornerRadius: 3, style: .continuous).fill(ink))
             .dynamicTypeSize(...DynamicTypeSize.xxLarge)
-            .fixedSize()
+            .agentChipWidth(outline, in: size)
     }
 
     /// A tab pulses 1.0 to 1.06 and back over 0.35 s; a pane flashes twice. Reduce Motion keeps both steady.

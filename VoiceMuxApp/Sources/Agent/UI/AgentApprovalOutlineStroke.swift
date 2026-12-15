@@ -119,4 +119,23 @@ extension AgentOutline {
     /// An approval on a pane or on the window on screen has its line drawn on the viewport's layer
     /// (`AgentApprovalOutlineStroke`), so the overlay keeps only its chip and what VoiceOver reads.
     var drawsLineOnViewport: Bool { highlight.style == .approval && place != .windowTab }
+
+    /// The widest the chip may be in a place of `size`: inside it, 3 pt in from each side, so a narrow split pane at
+    /// a large text size shrinks the chip rather than pushing it off the screen's left edge (tf113, "eeds
+    /// approval"). Over a window's tab it sits on top of the tab, at its own width.
+    func chipMaxWidth(in size: CGSize) -> CGFloat {
+        chipKeepsItsWidth ? .infinity : max(size.width - 6, 0)
+    }
+
+    var chipKeepsItsWidth: Bool { place == .windowTab }
+}
+
+extension View {
+    /// An outline's chip at its width for a place of `size` (`AgentOutline.chipMaxWidth`), its height its own. The
+    /// frame takes the place's width less 6 whenever the chip is narrower, so the chip keeps to its trailing edge:
+    /// centred in it, a chip that fits left the place's corner (review-bf, 48a3c661).
+    func agentChipWidth(_ outline: AgentOutline, in size: CGSize) -> some View {
+        frame(maxWidth: outline.chipMaxWidth(in: size), alignment: .trailing)
+            .fixedSize(horizontal: outline.chipKeepsItsWidth, vertical: true)
+    }
 }
