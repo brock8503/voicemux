@@ -21,7 +21,9 @@ enum TerminalThemePreviewSample {
 
     private static func sample(for _: TerminalTheme) -> String {
         [
-            "\(esc)2J\(esc)H\(esc)?25h",
+            // Auto-wrap off: at the largest text sizes the preview is narrower than some lines, which then clip at
+            // the edge, as vim's nowrap does, instead of wrapping and pushing the status line off its row.
+            "\(esc)?7l\(esc)2J\(esc)H\(esc)?25h",
             codeLine(number: 1, segments: [
                 Run("#include ", "\(esc)34m"),
                 Run("<iostream>", "\(esc)32m"),
