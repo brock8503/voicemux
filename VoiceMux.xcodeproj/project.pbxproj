@@ -277,6 +277,7 @@
 		33AD47C116E12D2798CFAE48 /* TmuxKeyTable.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7839ADDAAB06DF60E54195E3 /* TmuxKeyTable.swift */; };
 		33D893460F86AC2F1B947DAA /* AgentActionPhraseTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D198A854914B752C1F9A61C /* AgentActionPhraseTests.swift */; };
 		342D09EA02656DBFDCB01FBB /* ShortcutExecutorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14F6A1FD734BC895FD625C63 /* ShortcutExecutorTests.swift */; };
+		347D54F8A17116BBB6A08EE5 /* AgentPaneModeInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32DBBF0D4FE320D22841C987 /* AgentPaneModeInputTests.swift */; };
 		34BAB211B9FCEE9CCD5AF6E0 /* AgentOrb.swift in Sources */ = {isa = PBXBuildFile; fileRef = F351599D4A3889138D8ED46C /* AgentOrb.swift */; };
 		34DC93140E493E2976BC8694 /* GhosttyViewportCallbacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E98735DF9A9DFC3620B400 /* GhosttyViewportCallbacks.swift */; };
 		34ED3BBD18A255E4F84FD09F /* AgentSheetLocationRowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6285EA1F50FD2E0E37888341 /* AgentSheetLocationRowUITests.swift */; };
@@ -1603,6 +1604,7 @@
 		32874C95BEAADCDA025EE3C2 /* JetBrainsMono-Medium.ttf */ = {isa = PBXFileReference; lastKnownFileType = file; path = "JetBrainsMono-Medium.ttf"; sourceTree = "<group>"; };
 		32B38E6131B5A866A623B743 /* SimulatedTmuxSoakConditionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatedTmuxSoakConditionsTests.swift; sourceTree = "<group>"; };
 		32CCAD0B3119A3C8CFAB327F /* GhosttySpeechAnalyzerListeningGate.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySpeechAnalyzerListeningGate.swift; sourceTree = "<group>"; };
+		32DBBF0D4FE320D22841C987 /* AgentPaneModeInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPaneModeInputTests.swift; sourceTree = "<group>"; };
 		32E4C21EC25434B2553832CD /* GhosttyTerminalDebugLatencyProbeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalDebugLatencyProbeController.swift; sourceTree = "<group>"; };
 		32F6A9EFED70179093C6B0A3 /* ServerStatusBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerStatusBadge.swift; sourceTree = "<group>"; };
 		32FB22843EB76C3A9869385D /* RedrawSmoothnessSlowLinkShellUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessSlowLinkShellUITests.swift; sourceTree = "<group>"; };
@@ -3484,6 +3486,7 @@
 				4A57A76C5354A540BA1DEA52 /* AgentOrbButtonMetricsTests.swift */,
 				88F324E1B48214519CB77C5E /* AgentOutlineChipWidthTests.swift */,
 				01D3C199BB96E8BF1CE8E927 /* AgentOutlineTests.swift */,
+				32DBBF0D4FE320D22841C987 /* AgentPaneModeInputTests.swift */,
 				5B82E9116CDABF45A578F144 /* AgentPhaseLogTests.swift */,
 				28C4F677F9F912C0012A6277 /* AgentReplyPacerTests.swift */,
 				F87778DE49AA533B3C8727F8 /* AgentReplyRevealTests.swift */,
@@ -5208,6 +5211,7 @@
 				B11DA21294C90C60F12E6639 /* AgentOrbButtonMetricsTests.swift in Sources */,
 				C002D3C124515D82C3933C1A /* AgentOutlineChipWidthTests.swift in Sources */,
 				B808B4F79A7565286CAA3238 /* AgentOutlineTests.swift in Sources */,
+				347D54F8A17116BBB6A08EE5 /* AgentPaneModeInputTests.swift in Sources */,
 				FB6A351506C3DE00747ED6DF /* AgentPhaseLogTests.swift in Sources */,
 				BDD6CCAE3C8C5D3BA618127E /* AgentReplyPacerTests.swift in Sources */,
 				E59B33F45A6975B60E4AB965 /* AgentReplyRevealTests.swift in Sources */,

@@ -71,7 +71,7 @@ extension VoiceMuxAppControl: AgentScrolling {
     }
 
     /// The error's case alone: tmux's own words, which may name a pane's content or a path, stay out of the log.
-    private static func logKind(_ error: TmuxCommandError) -> String {
+    static func logKind(_ error: TmuxCommandError) -> String {
         switch error {
         case .sessionUnavailable: "sessionUnavailable"
         case .connectionLost: "connectionLost"
