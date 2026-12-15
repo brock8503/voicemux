@@ -45,14 +45,24 @@ struct SetupGroupRow: View {
         self.onOpen = onOpen
     }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
-                Image(systemName: "sparkles")
-                    .foregroundStyle(VoiceMuxAccent.fill)
-                    .accessibilityHidden(true)
-                Text(title)
-                if let badge { VoiceMuxBadge(badge, tone: .accent) }
+                // At the accessibility sizes the badge goes under the title on a line of its own, as a link row's
+                // value does, so neither breaks a word a line beside the other.
+                if dynamicTypeSize.isAccessibilitySize {
+                    VStack(alignment: .leading, spacing: 4) {
+                        icon
+                        Text(title)
+                        if let badge { VoiceMuxBadge(badge, tone: .accent).fixedSize() }
+                    }
+                } else {
+                    icon
+                    Text(title)
+                    if let badge { VoiceMuxBadge(badge, tone: .accent) }
+                }
                 Spacer(minLength: 0)
                 RowChevron()
             }
@@ -63,5 +73,11 @@ struct SetupGroupRow: View {
         .accessibilityAddTraits(.isButton)
         .accessibilityValue(badge ?? "")
         .accessibilityIdentifier("settings.setup.\(focus.rawValue)")
+    }
+
+    private var icon: some View {
+        Image(systemName: "sparkles")
+            .foregroundStyle(VoiceMuxAccent.fill)
+            .accessibilityHidden(true)
     }
 }
