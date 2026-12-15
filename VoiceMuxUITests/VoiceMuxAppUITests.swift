@@ -2361,13 +2361,13 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         openConnectionSetup()
         fillPublicKeyInstallationServerFields()
-
-        if !app.buttons["Private Key"].waitToExist(timeout: 1) {
-            app.swipeUp()
+        // Return moves to Password and scrolls the form: a tap while it moves lands on Password, so wait till it stops.
+        var frame = CGRect.null
+        for _ in 0..<15 where app.buttons["Private Key"].exists && frame != app.buttons["Private Key"].frame {
+            frame = app.buttons["Private Key"].frame
+            Thread.sleep(forTimeInterval: 0.2)
         }
-        XCTAssertTrue(app.buttons["Private Key"].waitToExist(timeout: 2))
-        app.buttons["Private Key"].tap()
-
+        selectAuthentication("Private Key")
         XCTAssertTrue(app.buttons["connection.private-key.import"].waitToExist(timeout: 2))
         XCTAssertTrue(app.buttons["connection.private-key.paste"].waitToExist(timeout: 2))
         XCTAssertTrue(app.buttons["connection.private-key.generate"].waitToExist(timeout: 2))
