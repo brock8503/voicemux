@@ -50,6 +50,9 @@ struct AgentStatusCounts: Codable, Hashable, Sendable {
         self.waiting = waiting
     }
 
+    /// No agent works or waits: the island then shows only the orb.
+    var allIdle: Bool { working == 0 && waiting == 0 }
+
     init(states: some Sequence<TerminalPaneAgentState>) {
         var counts = Self.zero
         for state in states {

@@ -90,33 +90,58 @@ struct AgentStatusDotCount: View {
     }
 }
 
-/// The compact island's leading side: the working count.
+/// The orb alone, for when every agent is idle, read by VoiceOver as "All agents idle".
+struct AgentStatusIdleOrb: View {
+    let orb: AgentOrbColors
+    let isCurrent: Bool
+    var diameter: CGFloat = 20
+
+    var body: some View {
+        AgentOrbStatic(colors: orb, diameter: diameter)
+            .opacity(AgentStatusDimming.text(isCurrent))
+            .accessibilityElement(children: .ignore)
+            .accessibilityLabel(AgentStatusViews.accessibilityLabel(.zero))
+    }
+}
+
+/// The compact island's leading side: the working count, or the orb when every agent is idle.
 struct AgentStatusCompactLeading: View {
     let state: AgentStatusAttributes.ContentState
     let orb: AgentOrbColors
 
     var body: some View {
-        AgentStatusDotCount(state: .working, count: state.counts.working, isCurrent: state.isCurrent)
+        if state.counts.allIdle {
+            AgentStatusIdleOrb(orb: orb, isCurrent: state.isCurrent)
+        } else {
+            AgentStatusDotCount(state: .working, count: state.counts.working, isCurrent: state.isCurrent)
+        }
     }
 }
 
-/// The compact island's trailing side: the waiting count.
+/// The compact island's trailing side: the waiting count, or nothing when every agent is idle.
 struct AgentStatusCompactTrailing: View {
     let state: AgentStatusAttributes.ContentState
 
     var body: some View {
-        AgentStatusDotCount(state: .needsAttention, count: state.counts.waiting, isCurrent: state.isCurrent)
+        if !state.counts.allIdle {
+            AgentStatusDotCount(state: .needsAttention, count: state.counts.waiting, isCurrent: state.isCurrent)
+        }
     }
 }
 
-/// The minimal island, beside another app's activity: one count, as `AgentStatusViews.minimal` picks it.
+/// The minimal island, beside another app's activity: one count, as `AgentStatusViews.minimal` picks it, or the
+/// orb when every agent is idle.
 struct AgentStatusMinimal: View {
     let state: AgentStatusAttributes.ContentState
     let orb: AgentOrbColors
 
     var body: some View {
-        let shown = AgentStatusViews.minimal(state.counts)
-        AgentStatusDotCount(state: shown.state, count: shown.count, isCurrent: state.isCurrent, dotSize: 6)
+        if state.counts.allIdle {
+            AgentStatusIdleOrb(orb: orb, isCurrent: state.isCurrent)
+        } else {
+            let shown = AgentStatusViews.minimal(state.counts)
+            AgentStatusDotCount(state: shown.state, count: shown.count, isCurrent: state.isCurrent, dotSize: 6)
+        }
     }
 }
 
@@ -177,6 +202,34 @@ struct AgentStatusLockScreenView: View {
     let orb: AgentOrbColors
 
     var body: some View {
+        Group {
+            if state.counts.allIdle {
+                idleLine
+            } else {
+                countsLines
+            }
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+        // The banner's tint is dark in either appearance; iOS 18 would draw primary text black in light mode.
+        .foregroundStyle(.white)
+    }
+
+    /// Every agent idle: the orb and "VoiceMux", and no counts.
+    private var idleLine: some View {
+        HStack(spacing: 10) {
+            orbView
+            Text(verbatim: "VoiceMux")
+                .font(.subheadline.weight(.medium))
+                .lineLimit(1)
+                .opacity(AgentStatusDimming.text(state.isCurrent))
+            Spacer(minLength: 0)
+        }
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("VoiceMux, \(AgentStatusViews.accessibilityLabel(.zero))")
+    }
+
+    private var countsLines: some View {
         ViewThatFits(in: .horizontal) {
             line(title: true, orb: true)
             line(title: false, orb: true)
@@ -187,10 +240,6 @@ struct AgentStatusLockScreenView: View {
                 Spacer(minLength: 0)
             }
         }
-        .padding(.horizontal, 16)
-        .padding(.vertical, 12)
-        // The banner's tint is dark in either appearance; iOS 18 would draw primary text black in light mode.
-        .foregroundStyle(.white)
     }
 
     private var orbView: some View {
@@ -215,8 +264,9 @@ struct AgentStatusLockScreenView: View {
 }
 
 enum AgentStatusViews {
-    /// What VoiceOver reads for the counts: "3 agents working, 1 waiting".
+    /// What VoiceOver reads for the counts: "3 agents working, 1 waiting", or "All agents idle".
     static func accessibilityLabel(_ counts: AgentStatusCounts) -> String {
+        if counts.allIdle { return "All agents idle" }
         let working = counts.working == 1 ? "1 agent working" : "\(counts.working) agents working"
         return "\(working), \(counts.waiting) waiting"
     }
