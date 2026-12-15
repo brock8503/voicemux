@@ -17,18 +17,23 @@ final class TerminalPreviewLiveWebTests: XCTestCase {
     /// behind; one that asks for a dark color-scheme is drawn dark. The phone is in dark mode for both.
     @MainActor
     func testAPageIsDrawnOnItsOwnCanvasNotTheDrawers() async throws {
-        let plain = try await canvasColor(of: "<p>Black text and no background.</p>")
+        let plain = try await canvasColor(of: "<p>Black text and no background.</p>") { $0.brightness > 0.95 }
         XCTAssertGreaterThan(plain.brightness, 0.95, "a page with no background isn't on white: \(plain)")
 
-        let dark = try await canvasColor(of: "<meta name=\"color-scheme\" content=\"dark\"><p>Text.</p>")
+        let dark = try await canvasColor(of: "<meta name=\"color-scheme\" content=\"dark\"><p>Text.</p>") {
+            $0.brightness < 0.3 && $0.red < 0.3
+        }
         XCTAssertLessThan(dark.brightness, 0.3, "a dark color-scheme page isn't dark: \(dark)")
         XCTAssertLessThan(dark.red, 0.3, "the page lets what's behind it, red here, show through: \(dark)")
             }
 
     /// The color the live web view draws `html` on, in a window in dark mode with red behind the view, below
-    /// the page's text.
+    /// the page's text: the first one drawn the same twice that is `expected`, else the last drawn the same twice.
     @MainActor
-    private func canvasColor(of html: String) async throws -> (brightness: CGFloat, red: CGFloat) {
+    private func canvasColor(
+        of html: String,
+        expected: (Canvas) -> Bool
+    ) async throws -> Canvas {
         // A window in the test host's scene, so it is on screen and draws.
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.first as? UIWindowScene)
         let window = UIWindow(windowScene: scene)
@@ -46,11 +51,39 @@ final class TerminalPreviewLiveWebTests: XCTestCase {
             let state = try? await webView.evaluateJavaScript("document.readyState") as? String
             if state == "complete", !webView.isLoading { break }
         }
-        // A frame or two for the page to be painted.
-        try await Task.sleep(for: .milliseconds(500))
-        // The window as drawn on screen, the web view's content included, over the dark window behind it.
+        // Until the web view has painted the page, a snapshot draws nothing or black, and a busy Mac can take
+        // seconds; black is also what a dark page paints, so wait for the color expected, up to 5 s.
+        var last: [UInt8]?
+        var settled: Canvas?
+        for _ in 0..<50 {
+            try await Task.sleep(for: .milliseconds(100))
+            guard let pixel = try drawnPixel(of: window), pixel[3] == 255 else { last = nil; continue }
+            if pixel == last {
+                let (red, green, blue) = (CGFloat(pixel[0]), CGFloat(pixel[1]), CGFloat(pixel[2]))
+                let canvas: Canvas = (brightness: (red + green + blue) / (3 * 255), red: red / 255)
+                if expected(canvas) { return canvas }
+                settled = canvas
+            }
+            last = pixel
+        }
+        guard let settled else { throw CanvasNotDrawn() }
+        return settled
+    }
+
+    /// A drawn canvas color: its mean brightness and its red, 0 to 1.
+    private typealias Canvas = (brightness: CGFloat, red: CGFloat)
+
+    /// No snapshot drew the page, opaque and the same twice, within 5 s.
+    private struct CanvasNotDrawn: Error {}
+
+    /// The window's pixel below the page's text as drawn on screen, the web view's content included, over the dark
+    /// window behind it; nil when the snapshot drew nothing.
+    @MainActor
+    private func drawnPixel(of window: UIWindow) throws -> [UInt8]? {
+        var drawn = false
         let renderer = UIGraphicsImageRenderer(bounds: window.bounds)
-        let image = renderer.image { _ in _ = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        let image = renderer.image { _ in drawn = window.drawHierarchy(in: window.bounds, afterScreenUpdates: true) }
+        guard drawn else { return nil }
         let cgImage = try XCTUnwrap(image.cgImage)
         var pixel = [UInt8](repeating: 0, count: 4)
         let context = try XCTUnwrap(CGContext(
@@ -61,9 +94,7 @@ final class TerminalPreviewLiveWebTests: XCTestCase {
         let spot = CGRect(x: Int(Double(cgImage.width) * 0.8), y: Int(Double(cgImage.height) * 0.8), width: 1, height: 1)
         let crop = try XCTUnwrap(cgImage.cropping(to: spot))
         context.draw(crop, in: CGRect(x: 0, y: 0, width: 1, height: 1))
-        let (r, g, b, a) = (CGFloat(pixel[0]), CGFloat(pixel[1]), CGFloat(pixel[2]), CGFloat(pixel[3]))
-        _ = a
-        return ((r + g + b) / (3 * 255), r / 255)
+        return pixel
     }
 
     /// The address bar shows a page's address as the server names it, not the forward's local one.
