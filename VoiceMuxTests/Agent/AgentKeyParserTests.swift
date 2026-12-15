@@ -39,7 +39,11 @@ final class AgentKeyParserTests: XCTestCase {
             }
         }
         XCTAssertThrowsError(try AgentKeyParser.parse("Foo")) {
-            XCTAssertEqual($0.localizedDescription, "Unknown key Foo in keys. Use tmux key names such as Enter, Escape, Tab, Up, C-c, or a single character.")
+            XCTAssertEqual(
+                $0.localizedDescription,
+                "Unknown key Foo in keys; nothing was sent. "
+                    + "Use tmux key names such as Enter, Escape, Tab, Up, C-c, or a single character."
+            )
         }
     }
 }

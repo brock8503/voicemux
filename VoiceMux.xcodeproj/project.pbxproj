@@ -99,6 +99,7 @@
 		1E3F0F733868A51A5A2DB81F /* TmuxSessionLinkFedTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1F82B858A567F6C2DB26529A /* TmuxSessionLinkFedTests.swift */; };
 		1A0287549788C0A86001312F /* SSHTmuxInboundFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92700CBF72D837273249607D /* SSHTmuxInboundFlowTests.swift */; };
 		125FE1421A03B99C00FEB580 /* SetupPreviewPartsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA33636260413A10D9565977 /* SetupPreviewPartsTests.swift */; };
+		1265AE797108C34949F233F6 /* AgentKeypadKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B13CE6FE1131ADE1A5E222 /* AgentKeypadKeyTests.swift */; };
 		12A0320A03E7C058D25BC4C1 /* EditSessionServerRowLargeTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3F0F5ED277913B7D52C07D /* EditSessionServerRowLargeTextUITests.swift */; };
 		12C721EAB3051E3043892EB3 /* ShellHistorySetUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6306EB75C4ABD930B16CE1EB /* ShellHistorySetUpView.swift */; };
 		12F5E9EE30D3E76B878FE488 /* ControlsChoicesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71954F509AB9B8BFE666D491 /* ControlsChoicesUITests.swift */; };
@@ -1820,6 +1821,7 @@
 		56556C1E8348E348754706E7 /* AgentCheckInPlanTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCheckInPlanTests.swift; sourceTree = "<group>"; };
 		5673295590C51166072A0FDC /* ComposerHistoryUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerHistoryUITests.swift; sourceTree = "<group>"; };
 		56893E69726823A790A3927F /* GhosttySurfaceScreen+TopologyRefocus.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GhosttySurfaceScreen+TopologyRefocus.swift"; sourceTree = "<group>"; };
+		56B13CE6FE1131ADE1A5E222 /* AgentKeypadKeyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentKeypadKeyTests.swift; sourceTree = "<group>"; };
 		56B91A55536D64037EFE3E18 /* TerminalSettingsResolver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalSettingsResolver.swift; sourceTree = "<group>"; };
 		572EAECAC49545C657BBCD82 /* AgentActivityChip.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentActivityChip.swift; sourceTree = "<group>"; };
 		57AE516678555BC40418933D /* GhosttyDebugTestMovie.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyDebugTestMovie.swift; sourceTree = "<group>"; };
@@ -3527,6 +3529,7 @@
 				8D45FAEDE74EC52FD1667D1E /* AgentHomeHighlightTests.swift */,
 				64C73E208C2459699857B72C /* AgentIdleToolbarOrbTests.swift */,
 				A24EC685CE28297BB928F203 /* AgentKeyInputTests.swift */,
+				56B13CE6FE1131ADE1A5E222 /* AgentKeypadKeyTests.swift */,
 				A7801DABCBA4903B83754775 /* AgentKeyParserTests.swift */,
 				4DEF1D043918C1DDC1B47537 /* AgentLinksTests.swift */,
 				ACA6626247FB232ED9838318 /* AgentMemorySettingsTests.swift */,
@@ -5268,6 +5271,7 @@
 				0CE58D2187823BEF74BF09A3 /* AgentJourneyHarness.swift in Sources */,
 				8E62C862268769ECA696FDAF /* AgentKeyInputTests.swift in Sources */,
 				A358F7A91CB7730BD6A9E5EC /* AgentKeyParserTests.swift in Sources */,
+				1265AE797108C34949F233F6 /* AgentKeypadKeyTests.swift in Sources */,
 				24F4E95C764940F688CB71CF /* AgentLinksTests.swift in Sources */,
 				6B88F912495489BD680C071D /* AgentMemorySettingsTests.swift in Sources */,
 				B11DA21294C90C60F12E6639 /* AgentOrbButtonMetricsTests.swift in Sources */,
