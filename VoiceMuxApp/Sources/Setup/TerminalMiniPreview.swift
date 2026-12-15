@@ -10,7 +10,10 @@ struct TerminalMiniPreview: View {
     /// "Preview" and the theme's name above it, as Settings shows it.
     var showsCaption = true
 
-    private let previewHeight: CGFloat = 132
+    /// Tall enough for the sample's six rows: the terminal's font grows with the text size, so this does too, from
+    /// 132 points at the default size.
+    @ScaledMetric(relativeTo: .body) private var scaledPreviewHeight: CGFloat = 132
+    private var previewHeight: CGFloat { max(scaledPreviewHeight, 132) }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 10) {
