@@ -421,9 +421,9 @@ private final class GhosttyKitRuntimeState {
             supports_selection_clipboard: false,
             wakeup_cb: GhosttyKitRuntimeCallbacks.wakeupCallback,
             action_cb: GhosttyKitRuntimeCallbacks.actionCallback,
-            read_clipboard_cb: nil,
-            confirm_read_clipboard_cb: nil,
-            write_clipboard_cb: nil,
+            read_clipboard_cb: GhosttyKitClipboardCallbacks.readClipboardCallback,
+            confirm_read_clipboard_cb: GhosttyKitClipboardCallbacks.confirmReadClipboardCallback,
+            write_clipboard_cb: GhosttyKitClipboardCallbacks.writeClipboardCallback,
             close_surface_cb: nil
         )
         guard let app = ghostty_app_new(&runtimeConfig, config) else {
