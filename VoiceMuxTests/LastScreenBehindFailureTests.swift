@@ -2,8 +2,8 @@ import UIKit
 import XCTest
 @testable import VoiceMux
 
-/// A reconnect that stops for the user to act (the server's key changed, its sign-in was refused, or the session
-/// ended) keeps the last screen and location behind its card, so the user keeps their place while they decide.
+/// A reconnect that stops with a card (the server's key changed, its sign-in was refused, the session ended, or the
+/// server can't be reached) keeps the last screen and location behind it, so the user keeps their place meanwhile.
 @MainActor
 final class LastScreenBehindFailureTests: XCTestCase {
     func testASignInRefusedReconnectKeepsTheLastScreen() async throws {
@@ -17,6 +17,14 @@ final class LastScreenBehindFailureTests: XCTestCase {
     func testAnEndedSessionKeepsTheLastScreen() async throws {
         let (harness, carryover) = try await carryoverAfterFailing(with: .sessionEnded)
         XCTAssertTrue(carryover.hasFrozenFrame, "an ended session dropped the last screen")
+        withExtendedLifetime(harness) {}
+    }
+
+    /// A link that stayed dead past the reconnect's timeout keeps the last screen behind "Can't reach the server",
+    /// not a blank one, while the link comes back.
+    func testAServerUnreachableReconnectKeepsTheLastScreen() async throws {
+        let (harness, carryover) = try await carryoverAfterFailing(with: .serverUnreachable)
+        XCTAssertTrue(carryover.hasFrozenFrame, "an unreachable server dropped the last screen")
         withExtendedLifetime(harness) {}
     }
 
@@ -154,7 +162,7 @@ final class LastScreenBehindFailureTests: XCTestCase {
         }
         XCTAssertTrue(behind(.hostKey))
         XCTAssertTrue(behind(.authentication))
-        XCTAssertFalse(behind(.serverUnreachable))
+        XCTAssertTrue(behind(.serverUnreachable))
         XCTAssertTrue(behind(.sessionEnded))
         XCTAssertFalse(behind(nil))
         XCTAssertFalse(GhosttyTerminalPresentationProjector.showsLastScreenBehind(.reconnecting))

@@ -451,10 +451,10 @@ struct TerminalDisconnectReason: Equatable, Sendable {
         allowsAutomaticReconnect || kind == .serverUnreachable
     }
 
-    /// A reconnect that stopped for the user to act (the server's key changed, its sign-in was refused, or the
-    /// session ended, to restart or close): the last screen stays behind the card, so the user keeps their place,
-    /// or sees what an ended session last showed, while they decide.
-    var keepsLastScreen: Bool { kind == .hostKey || kind == .authentication || kind == .sessionEnded }
+    /// A reconnect that stopped with a card (the server's key changed, its sign-in was refused, the session ended,
+    /// to restart or close, or the server can't be reached, to try again): the last screen stays behind the card,
+    /// so the user keeps their place, or sees what an ended session last showed, while they decide or wait.
+    var keepsLastScreen: Bool { [.hostKey, .authentication, .sessionEnded, .serverUnreachable].contains(kind) }
 }
 
 enum TerminalReconnectSource: Equatable, Hashable, Sendable {
