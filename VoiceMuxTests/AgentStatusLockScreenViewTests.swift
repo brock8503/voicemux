@@ -53,15 +53,45 @@ final class AgentStatusLockScreenViewTests: XCTestCase {
         XCTAssertEqual(pixels.filter { $0[3] == 255 && $0[0..<3].allSatisfy { $0 < 30 } }.count, 0, "black words")
     }
 
-    private func render(isCurrent: Bool, scheme: ColorScheme = .dark) throws -> CGImage {
+    /// No word in the banner breaks: up to xxxLarge it stays one line, no taller than the orb or a count, whichever is
+    /// taller, and its padding; at the accessibility sizes the counts may stack, at most two lines. From xLarge up, and
+    /// at the default size with two-digit counts, "working" and "waiting" broke mid-word over several lines (flex's
+    /// island capture of 2026-12-14).
+    func testNoWordInTheBannerBreaksAtAnyTextSize() throws {
+        for size in DynamicTypeSize.allCases {
+            for counts in [AgentStatusCounts(working: 3, waiting: 1), AgentStatusCounts(working: 11, waiting: 4)] {
+                try assertWholeLines(counts: counts, size: size)
+            }
+        }
+    }
+
+    private func assertWholeLines(counts: AgentStatusCounts, size: DynamicTypeSize) throws {
+        let banner = try render(isCurrent: true, size: size, counts: counts)
+        let count = try XCTUnwrap(ImageRenderer(
+            content: Text(verbatim: "3")
+                .font(.system(.title3, design: .rounded, weight: .bold))
+                .environment(\.dynamicTypeSize, size)
+        ).cgImage)
+        let bannerPoints = CGFloat(banner.height) / 2
+        let line = size.isAccessibilitySize ? 2 * CGFloat(count.height) + 2 : max(28, CGFloat(count.height))
+        XCTAssertLessThanOrEqual(bannerPoints, line + 2 * 12 + 2, "a word breaks at \(size) with \(counts)")
+    }
+
+    private func render(
+        isCurrent: Bool,
+        scheme: ColorScheme = .dark,
+        size: DynamicTypeSize = .large,
+        counts: AgentStatusCounts = AgentStatusCounts(working: 3, waiting: 1)
+    ) throws -> CGImage {
         let state = AgentStatusAttributes.ContentState(
-            counts: AgentStatusCounts(working: 3, waiting: 1),
+            counts: counts,
             isCurrent: isCurrent
         )
         let renderer = ImageRenderer(
             content: AgentStatusLockScreenView(state: state, orb: AgentOrb.colors(theme: .dracula))
                 .frame(width: 360)
                 .environment(\.colorScheme, scheme)
+                .environment(\.dynamicTypeSize, size)
         )
         renderer.scale = 2
         return try XCTUnwrap(renderer.cgImage, "nothing rendered")
