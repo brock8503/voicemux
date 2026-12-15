@@ -18,12 +18,12 @@ struct ConnectionServerSummaryRow: View {
             VStack(alignment: .leading, spacing: 4) {
                 Text(draft.displayName)
                     .font(VoiceMuxFont.headline)
-                    .lineLimit(1)
+                    .voicemuxRowLineLimit()
 
                 Text("\(draft.username)@\(draft.host)\(draft.resolvedPort.map { $0 == TmuxConnectionDraft.defaultPort ? "" : ":\($0)" } ?? ":\(draft.port)")")
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .lineLimit(1)
+                    .voicemuxRowLineLimit()
                     .truncationMode(.middle)
                     .textSelection(.enabled)
             }
