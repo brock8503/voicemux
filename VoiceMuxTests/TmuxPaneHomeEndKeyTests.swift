@@ -17,7 +17,8 @@ final class TmuxPaneHomeEndKeyTests: XCTestCase {
     )
 
     func testEndTypedBetweenLettersGoesByNameInTypingOrder() async throws {
-        let (surface, controller, recorder) = try await paneZero()
+        let pane = try await paneZero()
+        let (surface, controller, recorder) = (pane.surface, pane.controller, pane.recorder)
 
         XCTAssertEqual(surface.sendKeyEvent(Self.letterA), .accepted)
         XCTAssertEqual(surface.sendKeyEvent(GhosttySurfaceKeyEvent(keyCode: .end)), .accepted)
@@ -31,7 +32,8 @@ final class TmuxPaneHomeEndKeyTests: XCTestCase {
     }
 
     func testHomeWithShiftGoesByItsModifiedName() async throws {
-        let (surface, controller, recorder) = try await paneZero()
+        let pane = try await paneZero()
+        let (surface, controller, recorder) = (pane.surface, pane.controller, pane.recorder)
 
         XCTAssertEqual(surface.sendKeyEvent(GhosttySurfaceKeyEvent(keyCode: .home, mods: .shift)), .accepted)
         await drain(controller)
@@ -41,7 +43,8 @@ final class TmuxPaneHomeEndKeyTests: XCTestCase {
 
     /// The agent's keys, which wait for tmux to answer, go by name too.
     func testAnAwaitedHomeGoesByName() async throws {
-        let (surface, controller, recorder) = try await paneZero()
+        let pane = try await paneZero()
+        let (surface, controller, recorder) = (pane.surface, pane.controller, pane.recorder)
 
         let sent = Task { await surface.sendKeyEventAwaitingCommandCompletion(GhosttySurfaceKeyEvent(keyCode: .home)) }
         for _ in 0..<50 where sentKeys(recorder, keep: true).isEmpty {
@@ -62,7 +65,13 @@ final class TmuxPaneHomeEndKeyTests: XCTestCase {
     }
 
     /// Pane %0's surface, from its own session hydrated with one pane, and what its controller writes from then on.
-    private func paneZero() async throws -> (GhosttyManagedSurface, TmuxSessionController, ControllerOutboundRecorder) {
+    private struct PaneZero {
+        let surface: GhosttyManagedSurface
+        let controller: TmuxSessionController
+        let recorder: ControllerOutboundRecorder
+    }
+
+    private func paneZero() async throws -> PaneZero {
         let runtime = try GhosttyKitRuntime()
         let session = TmuxTerminalSession(
             app: runtime.appHandleForTesting,
@@ -113,7 +122,7 @@ final class TmuxPaneHomeEndKeyTests: XCTestCase {
         XCTAssertEqual(pane.renderer.presentation, .ready)
         await drain(session.controller)
         _ = recorder.takeStrings()
-        return (surface, session.controller, recorder)
+        return PaneZero(surface: surface, controller: session.controller, recorder: recorder)
     }
 
     private func drain(_ controller: TmuxSessionController) async {

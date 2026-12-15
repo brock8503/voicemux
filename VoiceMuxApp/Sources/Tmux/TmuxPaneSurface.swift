@@ -9,7 +9,7 @@ extension TmuxSessionController.RetainedPaneTerminal: RetainedGhosttyTerminal {}
 /// answers the send-keys command that carries them, and pastes, which tmux
 /// writes to the pane itself.
 @MainActor
-final class TmuxPaneSurface: TerminalPaneInputSink {
+final class TmuxPaneSurface: TerminalPaneInputSink, TerminalPaneNamedKeySink {
     let paneID: TmuxPaneID
     let renderer: TerminalPaneRenderer
     private let binding: RendererBinding
@@ -67,12 +67,27 @@ final class TmuxPaneSurface: TerminalPaneInputSink {
     func sendKeyEventAwaitingCommandCompletion(
         _ event: GhosttySurfaceKeyEvent
     ) async -> Bool {
+        if let key = TerminalNamedKey(event) {
+            return await sendNamedKeyAwaitingCommandCompletion(key)
+        }
         guard let control = renderer.inputControlSurface else { return false }
         return await withCheckedContinuation { continuation in
             binding.performTrackedWrite(
                 completion: { continuation.resume(returning: $0) },
                 { control.sendKeyEvent(event) }
             )
+        }
+    }
+
+    func sendNamedKey(_ key: TerminalNamedKey) -> Bool {
+        binding.sendNamedKey(key)
+    }
+
+    func sendNamedKeyAwaitingCommandCompletion(_ key: TerminalNamedKey) async -> Bool {
+        await withCheckedContinuation { continuation in
+            if !binding.sendNamedKey(key, completion: { continuation.resume(returning: $0) }) {
+                continuation.resume(returning: false)
+            }
         }
     }
 }
@@ -141,5 +156,9 @@ private final class RendererBinding: TerminalPaneRendererFence {
     /// knows only what the program has said since this client attached.
     func sendPaste(_ text: String, completion: @escaping @Sendable (Bool) -> Void) -> Bool {
         controller.sendPaste(paneID: paneID, text, completion: completion)
+    }
+
+    func sendNamedKey(_ key: TerminalNamedKey, completion: @escaping @Sendable (Bool) -> Void = { _ in }) -> Bool {
+        controller.sendNamedKey(paneID: paneID, key, completion: completion)
     }
 }

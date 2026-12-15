@@ -148,12 +148,14 @@ extension SimulatedTmuxServer {
 
     // MARK: Parsing
 
-    /// The bytes `send-keys -H -t %<pane> <hex>...` sends a pane, as the client sends its input, or the text a
-    /// paste's `set-buffer -b <name> -- "<text>"` puts in the buffer it pastes; nil for any other command.
+    /// The bytes `send-keys -H -t %<pane> <hex>...` sends a pane, as the client sends its input, or a key the app
+    /// sends by name, or the text a paste's `set-buffer -b <name> -- "<text>"` puts in the buffer it pastes; nil for
+    /// any other command.
     static func sentInput(in command: String) -> Data? {
         if command.hasPrefix("set-buffer -b ") { return pastedText(in: command) }
         let words = command.split(separator: " ").map(String.init)
-        guard words.first == "send-keys", words.contains("-H") else { return nil }
+        guard words.first == "send-keys" else { return nil }
+        guard words.contains("-H") else { return namedKeyInput(in: words) }
         var bytes = Data()
         var index = 1
         while index < words.count {

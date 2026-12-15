@@ -106,7 +106,7 @@ extension TmuxSessionController {
     }
 
     /// `timedFor` is the pane a send-keys goes to: its answer times the round trip, and its key may be predicted.
-    private func admitTrackedInputOnWriter(
+    func admitTrackedInputOnWriter(
         completion: @escaping @Sendable (Bool) -> Void,
         timedFor paneID: TmuxPaneID? = nil,
         _ admit: (ghostty_tmux_client_t, UnsafeMutablePointer<UInt64>) -> ghostty_tmux_result_e

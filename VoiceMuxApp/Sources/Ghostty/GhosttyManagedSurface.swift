@@ -355,7 +355,7 @@ final class GhosttyManagedSurface {
     @discardableResult
     func sendKeyEvent(_ event: GhosttySurfaceKeyEvent) -> FocusedTerminalInputSubmissionResult {
         guard rendererIsAvailable else { return .surfaceRejected }
-        guard controlSurface.sendKeyEvent(event) else { return .surfaceRejected }
+        guard TerminalNamedKey.route(event, inputSink, controlSurface.sendKeyEvent) else { return .surfaceRejected }
         noteSentInput()
         onLocalSelectionGeometryChange?()
         return .accepted
