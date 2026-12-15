@@ -93,9 +93,14 @@ struct AgentStatusDotCount: View {
 /// Both counts with their words: "● 3 working   ● 1 waiting", as the expanded island and the lock screen show them.
 struct AgentStatusCountsRow: View {
     let state: AgentStatusAttributes.ContentState
+    /// One count above the other, for a line too narrow for both.
+    var stacked = false
 
     var body: some View {
-        HStack(spacing: 16) {
+        let layout = stacked
+            ? AnyLayout(VStackLayout(alignment: .leading, spacing: 2))
+            : AnyLayout(HStackLayout(spacing: 16))
+        layout {
             item(.working, state.counts.working, "working")
             item(.needsAttention, state.counts.waiting, "waiting")
         }
@@ -112,33 +117,58 @@ struct AgentStatusCountsRow: View {
             Text(count, format: .number)
                 .font(.system(.title3, design: .rounded, weight: .bold))
                 .monospacedDigit()
+                .lineLimit(1)
             Text(word)
                 .font(.subheadline)
+                .lineLimit(1)
         }
         .opacity(AgentStatusDimming.text(state.isCurrent))
     }
 }
 
-/// The lock screen's banner: the orb, "VoiceMux", then both counts. Phones without an island show it too.
+/// The lock screen's banner: the orb, "VoiceMux", then both counts. Phones without an island show it too. Where
+/// the line can't hold it all, at the larger text sizes or with two-digit counts, "VoiceMux" goes first, then the orb,
+/// and then the counts stack on two lines beside the orb. The words are never dropped, as the dots' colours alone
+/// would have to say which is which, and no word breaks.
 struct AgentStatusLockScreenView: View {
     let state: AgentStatusAttributes.ContentState
     let orb: AgentOrbColors
 
     var body: some View {
-        HStack(spacing: 10) {
-            AgentOrbStatic(colors: orb, diameter: 28)
-                .opacity(AgentStatusDimming.text(state.isCurrent))
-                .accessibilityHidden(true)
-            Text(verbatim: "VoiceMux")
-                .font(.subheadline.weight(.medium))
-                .opacity(AgentStatusDimming.text(state.isCurrent))
-            Spacer(minLength: 8)
-            AgentStatusCountsRow(state: state)
+        ViewThatFits(in: .horizontal) {
+            line(title: true, orb: true)
+            line(title: false, orb: true)
+            line(title: false, orb: false)
+            HStack(spacing: 10) {
+                orbView
+                AgentStatusCountsRow(state: state, stacked: true)
+                Spacer(minLength: 0)
+            }
         }
         .padding(.horizontal, 16)
         .padding(.vertical, 12)
         // The banner's tint is dark in either appearance; iOS 18 would draw primary text black in light mode.
         .foregroundStyle(.white)
+    }
+
+    private var orbView: some View {
+        AgentOrbStatic(colors: orb, diameter: 28)
+            .opacity(AgentStatusDimming.text(state.isCurrent))
+            .accessibilityHidden(true)
+    }
+
+    private func line(title: Bool, orb showsOrb: Bool) -> some View {
+        HStack(spacing: 10) {
+            if showsOrb { orbView }
+            if title {
+                Text(verbatim: "VoiceMux")
+                    .font(.subheadline.weight(.medium))
+                    .lineLimit(1)
+                    .opacity(AgentStatusDimming.text(state.isCurrent))
+            }
+            Spacer(minLength: 8)
+            AgentStatusCountsRow(state: state)
+        }
     }
 }
 
