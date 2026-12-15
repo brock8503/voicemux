@@ -2492,8 +2492,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let install = app.buttons["connection.private-key.install"]
         XCTAssertTrue(install.waitToExist(timeout: 2))
         install.tap()
-
-        let inlineStatus = app.staticTexts["connection.private-key.install-status"]
+        // On iOS 18 the install page, with its own status, is still sliding out beside the form: read the button's.
+        let inlineStatus = install.staticTexts["connection.private-key.install-status"]
         XCTAssertTrue(inlineStatus.waitToExist(timeout: 5))
         XCTAssertEqual(inlineStatus.label, "Already installed")
         XCTAssertFalse(app.navigationBars["Install on Server"].exists)
