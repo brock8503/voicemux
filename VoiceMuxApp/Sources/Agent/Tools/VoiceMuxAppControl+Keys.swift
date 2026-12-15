@@ -23,6 +23,11 @@ extension VoiceMuxAppControl {
         case .function(let number):
             guard (1...12).contains(number) else { throw AgentControlError.failed("F\(number) isn't a key.") }
             code = GhosttySurfaceKeyEvent.KeyCode.functionKeys[number - 1]
+        case .keypad(let name):
+            guard let keypad = GhosttySurfaceKeyEvent.KeyCode.keypad[name] else {
+                throw AgentControlError.failed("KP\(name) isn't a key.")
+            }
+            code = keypad
         default:
             guard let named = namedKeyCodes.first(where: { $0.base == key.base }) else {
                 throw AgentControlError.failed("\(key.base) isn't a key.")

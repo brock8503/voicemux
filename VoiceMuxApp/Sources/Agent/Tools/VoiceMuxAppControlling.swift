@@ -64,6 +64,8 @@ struct AgentKey: Equatable, Sendable {
         case delete, insert
         /// F1 through F12.
         case function(Int)
+        /// A keypad key, by tmux's name without its `KP`: `5`, `Enter`, `.`.
+        case keypad(String)
     }
 
     var base: Base

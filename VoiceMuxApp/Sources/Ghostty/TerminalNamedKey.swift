@@ -3,7 +3,8 @@ import Foundation
 /// A key a tmux pane gets by its name, `send-keys -t %N End`, so tmux encodes it for the pane's own terminal. The
 /// kit's encoding of Home and End (`ESC [ H`, `ESC [ F`, or `ESC O H`, `ESC O F` in application cursor mode) isn't
 /// what tmux-256color panes expect (`ESC [ 1 ~`, `ESC [ 4 ~`): End in less turned on follow mode, and Home or End
-/// in vim typed H or F. Every other key the kit encodes already matches, so it keeps going as bytes.
+/// in vim typed H or F. The keypad's keys go by name too (`KP5`), so tmux encodes them for the pane's keypad mode.
+/// Every other key the kit encodes already matches, so it keeps going as bytes.
 struct TerminalNamedKey: Equatable {
     /// tmux's name for the key, its modifiers first: `End`, `S-Home`, `C-M-End`.
     let tmuxName: String
@@ -16,7 +17,9 @@ struct TerminalNamedKey: Equatable {
         switch event.keyCode {
         case .home: base = "Home"
         case .end: base = "End"
-        default: return nil
+        default:
+            guard let keypad = Self.keypadNames[event.keyCode] else { return nil }
+            base = keypad
         }
         let mods = event.mods
         guard !mods.contains(.super), !mods.contains(.superRight) else { return nil }
@@ -26,6 +29,10 @@ struct TerminalNamedKey: Equatable {
         if mods.contains(.shift) || mods.contains(.shiftRight) { prefix += "S-" }
         tmuxName = prefix + base
     }
+
+    private static let keypadNames = Dictionary(
+        uniqueKeysWithValues: GhosttySurfaceKeyEvent.KeyCode.keypad.map { ($0.value, "KP" + $0.key) }
+    )
 }
 
 extension TerminalNamedKey {
