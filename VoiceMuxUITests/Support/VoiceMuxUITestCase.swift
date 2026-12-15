@@ -65,10 +65,12 @@ class VoiceMuxUITestCase: XCTestCase {
         }
         app.launch()
 
+        // 15 s, not 5: an M4 swapping hard has taken over 5 s to open the terminal (train112, 113), and a quick
+        // open returns as soon as it shows.
         let session = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(session.waitToExist(timeout: 5))
+        XCTAssertTrue(session.waitToExist(timeout: 15), "the library never showed its resume row")
         session.tap()
-        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitToExist(timeout: 5))
+        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitToExist(timeout: 15), "the terminal never opened")
         if attachesTmux {
             waitForLiveTerminalInputReady(timeout: 10)
         }
