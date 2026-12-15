@@ -3,9 +3,8 @@ import SwiftUI
 /// Hands-free voice mode: a large orb that follows the audio, what the agent is doing, its latest line, what it
 /// heard, and a ticker of its last tool calls, with mute and end controls. The agent's sheet shows it at full
 /// height while the agent's presentation is `.voice` (`AgentSheetPresenter`), and swiping it down leaves it.
-/// It covers the terminal, so the ticker is where the user sees what the agent does, and where: each chip
-/// names its tool and target, and the orb pulses once as each call begins. A call that needs approval shows
-/// "!" there and runs only once its card in the drawer is tapped.
+/// It covers the terminal, so the ticker shows what the agent does, and where: each chip names its tool and target,
+/// and the orb pulses as each call begins. A call needing approval shows "!" and runs once its drawer card is tapped.
 struct AgentVoiceView: View {
     @ObservedObject var session: AgentSession
     @ObservedObject var audio: AgentAudioCoordinator
@@ -31,10 +30,11 @@ struct AgentVoiceView: View {
     @State private var menuSource: GhosttyLocationTitlePart?
 
     static let orbDiameter: CGFloat = 150
-    /// A landscape phone is short: the orb and the gaps shrink so the top row and the controls stay on screen.
+    /// A landscape phone, or the largest text sizes, are short: a smaller orb and gaps leave the caption its lines.
     static let compactOrbDiameter: CGFloat = 72
-    @Environment(\.verticalSizeClass) private var verticalSizeClass
-    var isShort: Bool { verticalSizeClass == .compact }
+    @Environment(\.verticalSizeClass) var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    var isShort: Bool { verticalSizeClass == .compact || dynamicTypeSize >= .accessibility3 }
 
     var body: some View {
         let captions = AgentCaptions.make(session.transcript, actions: activity.actions)
@@ -220,7 +220,7 @@ struct AgentVoiceView: View {
                     .font(VoiceMuxFont.font(.title2))
                     .foregroundStyle(.primary)
                     .multilineTextAlignment(.center)
-                    .lineLimit(6)
+                    .lineLimit(dynamicTypeSize.isAccessibilitySize ? 8 : 6)
                     .minimumScaleFactor(0.8)
                     .accessibilityIdentifier("agent.voice.caption")
             }

@@ -10,7 +10,7 @@ extension AgentVoiceView {
 
     /// Shows the conversation in the drawer, as the swipe down does in portrait; neutral, like the mute button.
     @ViewBuilder var showConversationButton: some View {
-        if Self.showsConversationButton(isShort: isShort, isDrawerAvailable: terminal.isShown) {
+        if Self.showsConversationButton(isShort: verticalSizeClass == .compact, isDrawerAvailable: terminal.isShown) {
             roundButton(
                 "chevron.down",
                 label: "Show conversation",
