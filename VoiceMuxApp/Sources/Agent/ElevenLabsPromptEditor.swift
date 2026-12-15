@@ -1,8 +1,9 @@
 import SwiftUI
 import UIKit
 
-/// Settings' Agent Prompt page: the ElevenLabs agent's system prompt and first message, saved to the agent. While
-/// there is an edit, Revert stands where Back was, so the page can't be left with the edit unsaved and unnoticed.
+/// Settings' Agent Prompt page: the ElevenLabs agent's system prompt and first message, saved to the agent as the
+/// page is left. While there is an edit, Back saves it first and stays for a conflict or an error, and Revert takes
+/// the edit back. Back during a conflict asks: Save Mine Anyway, Discard (the edit to the clipboard) or Keep Editing.
 /// Below them, what VoiceMux itself tells every conversation, which is not saved to the agent.
 struct ElevenLabsPromptEditor: View {
     static let alsoSentFooter =
@@ -15,9 +16,16 @@ struct ElevenLabsPromptEditor: View {
     static let savedNote = "Saved. The agent uses it from the next conversation."
     static let conflictNote =
         "The agent was changed in ElevenLabs after you opened it. Saving now would replace that change."
+    static let leaveConflictNote =
+        "The agent was changed in ElevenLabs after you opened it. Discarding copies your prompt to the clipboard first."
 
     @State private var model: ElevenLabsPromptEditorModel
     @FocusState private var focused: Field?
+    @State private var isAskingToLeave = false
+    /// Set when the way out was a pull on the Settings sheet, so leaving closes Settings, not just this page.
+    @State private var leavesSettings = false
+    @Environment(\.dismiss) private var dismiss
+    @Environment(SettingsPageLeaving.self) private var settingsLeaving: SettingsPageLeaving?
 
     private enum Field: Hashable { case prompt, firstMessage }
     private static let statusID = "status"
@@ -41,7 +49,28 @@ struct ElevenLabsPromptEditor: View {
         .navigationTitle("Agent Prompt")
         .navigationBarTitleDisplayMode(.inline)
         .navigationBarBackButtonHidden(model.isEdited || model.isSaving)
+        // Settings' sheet, when it is one, stays up for a pull while the page has something to save: the pull is
+        // handed to Settings, which leaves this page as Back does.
+        .holdingSheet(model.isEdited || model.isSaving) { leave(closingSettings: true) }
         .toolbar { toolbar }
+        .alert("Your Edit Isn't Saved", isPresented: $isAskingToLeave) {
+            Button("Save Mine Anyway", role: .destructive) {
+                Task {
+                    await model.save(overwrite: true)
+                    if model.saveState == .saved { left() }
+                }
+            }
+            .accessibilityIdentifier("elevenlabs.prompt.leave.overwrite")
+            Button("Discard") {
+                model.discardForLeaving()
+                left()
+            }
+            .accessibilityIdentifier("elevenlabs.prompt.leave.discard")
+            Button("Keep Editing", role: .cancel) {}
+                .accessibilityIdentifier("elevenlabs.prompt.leave.keepEditing")
+        } message: {
+            Text(Self.leaveConflictNote)
+        }
         .task {
             guard model.loaded == nil else { return }
             await model.load()
@@ -75,7 +104,7 @@ struct ElevenLabsPromptEditor: View {
                 }
                 .homeListRowSurface()
             case .ready:
-                ElevenLabsPromptEditorStatus(model: model)
+                ElevenLabsPromptEditorStatus(model: model, leave: left)
                     .id(Self.statusID)
                 fields
             }
@@ -151,31 +180,49 @@ struct ElevenLabsPromptEditor: View {
 
     @ToolbarContentBuilder private var toolbar: some ToolbarContent {
         if model.isEdited || model.isSaving {
-            ToolbarItem(placement: .cancellationAction) {
+            ToolbarItem(placement: .topBarLeading) {
+                if model.isSaving {
+                    ProgressView()
+                        .accessibilityIdentifier("elevenlabs.prompt.saving")
+                } else {
+                    Button { leave() } label: {
+                        Image(systemName: "chevron.backward")
+                    }
+                    .accessibilityLabel("Back")
+                    .accessibilityIdentifier("elevenlabs.prompt.back")
+                }
+            }
+            ToolbarItem(placement: .confirmationAction) {
                 Button("Revert") { model.revert() }
                     .disabled(model.isSaving)
                     .accessibilityIdentifier("elevenlabs.prompt.revert")
             }
         }
-        if model.phase == .ready {
-            ToolbarItem(placement: .confirmationAction) {
-                if model.isSaving {
-                    ProgressView()
-                        .accessibilityIdentifier("elevenlabs.prompt.saving")
-                } else {
-                    Button("Save") { Task { await model.save() } }
-                        .fontWeight(.semibold)
-                        .disabled(!model.isEdited)
-                        .accessibilityIdentifier("elevenlabs.prompt.save")
-                }
-            }
+    }
+
+    /// Back with an edit: saves it and closes, stays for an error, and asks during a conflict.
+    private func leave(closingSettings: Bool = false) {
+        leavesSettings = closingSettings
+        if case .conflict = model.saveState {
+            isAskingToLeave = true
+            return
         }
+        Task {
+            if await model.saveForLeaving() { left() }
+        }
+    }
+
+    /// Off the page: back to Settings, or Settings closed when the way out was a pull on its sheet.
+    private func left() {
+        if leavesSettings, let close = settingsLeaving?.closeSettings { close() } else { dismiss() }
     }
 }
 
 /// The note above the fields: saving, saved, a failed save with Try Again, or a conflict with its two ways out.
 private struct ElevenLabsPromptEditorStatus: View {
     let model: ElevenLabsPromptEditorModel
+    /// Off the page, as Back leaves it.
+    let leave: () -> Void
 
     var body: some View {
         switch model.saveState {
@@ -195,6 +242,12 @@ private struct ElevenLabsPromptEditorStatus: View {
                     .font(VoiceMuxFont.body)
                     .tint(VoiceMuxAccent.fill)
                     .accessibilityIdentifier("elevenlabs.prompt.retry")
+                Button("Leave Without Saving", role: .destructive) {
+                    model.discardForLeaving()
+                    leave()
+                }
+                .font(VoiceMuxFont.body)
+                .accessibilityIdentifier("elevenlabs.prompt.leaveWithoutSaving")
             }
             .homeListRowSurface()
         case .conflict:

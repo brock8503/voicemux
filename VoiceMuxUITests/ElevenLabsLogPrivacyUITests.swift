@@ -23,7 +23,8 @@ final class ElevenLabsLogPrivacyUITests: AgentUITestCase {
         keyField.tap()
         keyField.typeText(Self.markers["key"]! + "\n")
 
-        // The prompt and first message, edited and saved, which the stand-in refuses: the failure is logged too.
+        // The prompt and first message, edited and saved by leaving with Back, which the stand-in refuses: the
+        // failure is logged too.
         let row = app.buttons["elevenlabs.settings.prompt"]
         XCTAssertTrue(scrollSettings { isTappableInSettings(row) }, "the Agent Prompt row isn't on screen")
         XCTAssertTrue(row.waitForEnabled(timeout: 5), "the row didn't open up once the key was saved")
@@ -35,7 +36,7 @@ final class ElevenLabsLogPrivacyUITests: AgentUITestCase {
         let first = app.textFields["elevenlabs.prompt.firstMessage"]
         first.tap()
         first.typeText(" " + Self.markers["first"]!)
-        app.buttons["elevenlabs.prompt.save"].tap()
+        app.buttons["elevenlabs.prompt.back"].tap()
         XCTAssertTrue(app.staticTexts["elevenlabs.prompt.saveError"].waitToExist(timeout: 5), "no error")
         app.buttons["elevenlabs.prompt.revert"].tap()
         app.navigationBars.buttons.element(boundBy: 0).tap()

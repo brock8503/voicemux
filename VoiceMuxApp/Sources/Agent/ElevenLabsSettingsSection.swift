@@ -23,6 +23,9 @@ struct ElevenLabsSettingsSection: View {
     /// A save under way: leaving the field as Settings closes would start a second for the same key.
     @State private var isSaving = false
     @FocusState private var isKeyFocused: Bool
+    /// Settings' way to close its sheet, handed on to the Agent Prompt page: a pushed page takes its environment from
+    /// the navigation stack, not from Settings' form, so it wouldn't see this otherwise.
+    @Environment(SettingsPageLeaving.self) private var settingsLeaving: SettingsPageLeaving?
 
     var body: some View {
         Section {
@@ -79,7 +82,9 @@ struct ElevenLabsSettingsSection: View {
         let agentID = self.agentID.flatMap { ElevenLabsToolSync.isValidID($0) ? $0 : nil }
         let missing = hasKey != true ? "Needs a key" : agentID == nil ? "Needs an Agent ID" : nil
         return NavigationLink {
-            if let agentID { ElevenLabsPromptEditor(agentID: agentID, access: access) }
+            if let agentID {
+                ElevenLabsPromptEditor(agentID: agentID, access: access).environment(settingsLeaving)
+            }
         } label: {
             // At the accessibility sizes it puts what's missing under the title, rather than wrapped beside it.
             VoiceMuxSettingsLinkLabel(title: "Agent Prompt", systemImage: "text.bubble", value: missing)

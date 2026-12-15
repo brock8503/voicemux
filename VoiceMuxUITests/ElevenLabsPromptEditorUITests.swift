@@ -18,7 +18,8 @@ final class ElevenLabsPromptEditorUITests: AgentUITestCase {
 
     private var promptText: XCUIElement { app.textViews["elevenlabs.prompt.text"] }
     private var firstMessage: XCUIElement { app.textFields["elevenlabs.prompt.firstMessage"] }
-    private var saveButton: XCUIElement { app.buttons["elevenlabs.prompt.save"] }
+    private var backButton: XCUIElement { app.buttons["elevenlabs.prompt.back"] }
+    private var promptRow: XCUIElement { app.buttons["elevenlabs.settings.prompt"] }
 
     /// Types `text` at the end of the first message: a tap on its trailing edge puts the cursor there.
     private func editFirstMessage(_ text: String) {
@@ -26,77 +27,122 @@ final class ElevenLabsPromptEditorUITests: AgentUITestCase {
         firstMessage.typeText(text)
     }
 
-    func testTheLoadedPromptSavesOnceEditedAndRevertTakesTheEditBack() {
+    /// Back to Settings, then the page again: what the agent holds now.
+    private func reopen() {
+        XCTAssertTrue(promptRow.waitToExist(timeout: 10), "the page didn't close")
+        XCTAssertTrue(promptText.waitForNonExistence(timeout: 5), "the page is still there")
+        promptRow.tap()
+        XCTAssertTrue(promptText.waitToExist(timeout: 10), "the prompt didn't load")
+    }
+
+    func testAnEditIsSavedAsThePageIsLeftAndRevertTakesItBack() {
         openEditor()
         XCTAssertTrue((promptText.value as? String ?? "").contains("You are the voice of VoiceMux"))
         XCTAssertEqual(firstMessage.value as? String, "Ready. Which session?")
-        XCTAssertFalse(saveButton.isEnabled, "Save is on with nothing edited")
+        XCTAssertFalse(app.buttons["elevenlabs.prompt.save"].exists, "there is still a Save button")
+        XCTAssertFalse(backButton.exists, "the saving Back shows with nothing edited")
         XCTAssertTrue(app.staticTexts["elevenlabs.prompt.alsoSent"].exists, "no Also Sent by VoiceMux")
 
         editFirstMessage(" Go.")
-        XCTAssertTrue(saveButton.isEnabled)
         let revert = app.buttons["elevenlabs.prompt.revert"]
         XCTAssertTrue(revert.exists, "no Revert while edited")
+        XCTAssertTrue(backButton.exists, "no Back while edited")
         revert.tap()
         XCTAssertEqual(firstMessage.value as? String, "Ready. Which session?")
         XCTAssertFalse(revert.exists)
+        XCTAssertFalse(backButton.exists)
 
         editFirstMessage(" Go.")
-        saveButton.tap()
-        XCTAssertTrue(app.staticTexts["elevenlabs.prompt.saved"].waitToExist(timeout: 5), "not saved")
-        XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.")
-        XCTAssertFalse(saveButton.isEnabled)
-        XCTAssertFalse(app.buttons["elevenlabs.prompt.revert"].exists)
+        backButton.tap()
+        reopen()
+        XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.", "Back didn't save")
     }
 
-    func testASlowSaveShowsSavingAndLocksTheFields() {
+    func testASlowSaveShowsSavingAndLocksTheFieldsThenLeaves() {
         openEditor(agent: "slow")
         editFirstMessage(" Go.")
-        saveButton.tap()
+        backButton.tap()
         XCTAssertTrue(app.staticTexts["elevenlabs.prompt.savingNote"].waitToExist(timeout: 3), "no Saving note")
+        XCTAssertTrue(app.activityIndicators["elevenlabs.prompt.saving"].exists, "no spinner in Back's place")
         XCTAssertFalse(app.buttons["elevenlabs.prompt.revert"].isEnabled)
-        XCTAssertTrue(app.staticTexts["elevenlabs.prompt.saved"].waitToExist(timeout: 8), "not saved")
+        XCTAssertTrue(promptRow.waitToExist(timeout: 10), "the page didn't close once saved")
     }
 
-    func testARefusedSaveSaysWhyAndKeepsTheEdit() {
+    func testARefusedSaveStaysSaysWhyAndCanLeaveWithoutSaving() {
         openEditor(agent: "refuses")
         editFirstMessage(" Go.")
-        saveButton.tap()
+        backButton.tap()
         let error = app.staticTexts["elevenlabs.prompt.saveError"]
         XCTAssertTrue(error.waitToExist(timeout: 5), "no error")
         XCTAssertTrue(error.label.contains("HTTP 403"), error.label)
         XCTAssertTrue(error.label.contains("may not be allowed to write agents"), error.label)
         XCTAssertTrue(app.buttons["elevenlabs.prompt.retry"].exists)
         XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.")
+        app.buttons["elevenlabs.prompt.leaveWithoutSaving"].tap()
+        reopen()
+        XCTAssertEqual(firstMessage.value as? String, "Ready. Which session?")
     }
 
     func testAChangeMadeElsewhereIsAConflictWithBothWaysOut() {
         openEditor(agent: "conflict")
         editFirstMessage(" Go.")
-        saveButton.tap()
+        backButton.tap()
         XCTAssertTrue(app.staticTexts["elevenlabs.prompt.conflict"].waitToExist(timeout: 5), "no conflict")
+        XCTAssertTrue(promptText.exists, "the page closed on a conflict")
         let theirs = app.buttons["elevenlabs.prompt.loadTheirs"]
         XCTAssertTrue(theirs.exists)
         XCTAssertTrue(app.buttons["elevenlabs.prompt.overwrite"].exists)
         theirs.tap()
         XCTAssertTrue((promptText.value as? String ?? "").contains("Changed in the ElevenLabs dashboard."))
         XCTAssertEqual(firstMessage.value as? String, "Ready. Which session?")
-        XCTAssertFalse(saveButton.isEnabled)
+        XCTAssertFalse(backButton.exists, "the saving Back shows with nothing edited")
 
         editFirstMessage(" Go.")
-        saveButton.tap()
-        XCTAssertTrue(app.staticTexts["elevenlabs.prompt.saved"].waitToExist(timeout: 5), "not saved")
+        backButton.tap()
+        reopen()
+        XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.")
     }
 
     func testSaveMineAnywayWritesOverTheOtherChange() {
         openEditor(agent: "conflict")
         editFirstMessage(" Go.")
-        saveButton.tap()
+        backButton.tap()
         let overwrite = app.buttons["elevenlabs.prompt.overwrite"]
         XCTAssertTrue(overwrite.waitToExist(timeout: 5), "no conflict")
         overwrite.tap()
         XCTAssertTrue(app.staticTexts["elevenlabs.prompt.saved"].waitToExist(timeout: 5), "not saved")
         XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.")
+    }
+
+    func testBackDuringAConflictAsksAndDiscardLeaves() {
+        openEditor(agent: "conflict")
+        editFirstMessage(" Go.")
+        backButton.tap()
+        XCTAssertTrue(app.staticTexts["elevenlabs.prompt.conflict"].waitToExist(timeout: 5), "no conflict")
+        backButton.tap()
+        let keepEditing = app.buttons["elevenlabs.prompt.leave.keepEditing"].firstMatch
+        XCTAssertTrue(keepEditing.waitToExist(timeout: 3), "Back during a conflict didn't ask")
+        keepEditing.tap()
+        XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.", "Keep Editing lost the edit")
+        backButton.tap()
+        let discard = app.buttons["elevenlabs.prompt.leave.discard"].firstMatch
+        XCTAssertTrue(discard.waitToExist(timeout: 3), "Back during a conflict didn't ask again")
+        discard.tap()
+        reopen()
+        XCTAssertEqual(firstMessage.value as? String, "Ready. Which session?", "Discard saved the edit")
+    }
+
+    func testBackDuringAConflictCanSaveMineAnywayAndLeave() {
+        openEditor(agent: "conflict")
+        editFirstMessage(" Go.")
+        backButton.tap()
+        XCTAssertTrue(app.staticTexts["elevenlabs.prompt.conflict"].waitToExist(timeout: 5), "no conflict")
+        backButton.tap()
+        let overwrite = app.buttons["elevenlabs.prompt.leave.overwrite"].firstMatch
+        XCTAssertTrue(overwrite.waitToExist(timeout: 3), "Back during a conflict didn't ask")
+        overwrite.tap()
+        reopen()
+        XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.", "Save Mine Anyway didn't save")
     }
 
     func testWithoutAKeyTheRowSaysSo() {

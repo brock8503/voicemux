@@ -37,6 +37,8 @@ private struct SettingsLeaving: ViewModifier {
             .onSheetDismissAttempt {
                 if asks { settings.isAskingToLeave = true }
             }
+            .environment(settings.pageLeaving)
+            .onAppear { settings.pageLeaving.closeSettings = settings.onDone }
             .alert(
                 "Discard Changes?",
                 isPresented: settings.$isAskingToLeave,

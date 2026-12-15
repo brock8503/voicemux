@@ -90,6 +90,23 @@ final class ElevenLabsPromptEditorModel {
         }
     }
 
+    /// Leaving the page saves the edit first: true when there is nothing to save or the save went through, false when
+    /// the page should stay for a conflict, an error or a save still under way.
+    func saveForLeaving() async -> Bool {
+        if case .conflict = saveState { return false }
+        guard !isSaving else { return false }
+        guard isEdited else { return true }
+        await save()
+        return saveState == .saved
+    }
+
+    /// Leaving without the edit: the prompt goes to the clipboard first, as Load the ElevenLabs Version does.
+    func discardForLeaving() {
+        copy(prompt)
+        revert()
+        VoiceMuxLog.info(.agent, "agent.config.discarded")
+    }
+
     /// Back to the agent as loaded.
     func revert() {
         guard let loaded else { return }

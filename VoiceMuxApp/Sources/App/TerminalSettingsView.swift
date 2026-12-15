@@ -55,6 +55,7 @@ struct TerminalSettingsView: View {
     /// What leaving would lose, from the Agent section: Done and Back ask first while it is set.
     @State var unsavedProblem: String?
     @State var isAskingToLeave = false
+    @State var pageLeaving = SettingsPageLeaving()
     @Environment(\.dismiss) var dismissSettings
 
     init(
