@@ -408,6 +408,7 @@ import GhosttyKit
             // Resolved once: the focus can move while a key is awaited.
             let paneID = try pane.map { try resolveTmuxPane($0, tmux) } ?? focusedTmuxPane(tmux)
             let surfaceID = try tmuxInputSurface(Self.paneID(paneID), tmux)
+            if let dead = await deadPaneFailure(paneID, tmux) { throw dead }
             let adapter = tmux.adapter
             for input in inputs {
                 switch input {

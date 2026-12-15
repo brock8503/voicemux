@@ -12,10 +12,13 @@ final class AgentDeadPaneInputTests: XCTestCase {
         + "program again by running `tmux respawn-pane -t %0` in another pane with run_command, or use another pane."
 
     /// tmux refuses the pane's input (the paste's guard, an `if-shell` on pane_dead, takes its failing branch; a
-    /// send-keys fails) and answers `#{pane_dead}` with `dead`.
-    private static func transport(dead: String) -> ScriptedTmuxServerTransport {
+    /// send-keys fails, unless `acceptsKeys`: tmux 3.8 takes send-keys to a dead pane and drops them) and answers
+    /// `#{pane_dead}` with `dead`.
+    static func transport(dead: String, acceptsKeys: Bool = false) -> ScriptedTmuxServerTransport {
         ScriptedTmuxServerTransport { line in
-            if line.hasPrefix("if-shell") || line.hasPrefix("send-keys") { return .error("no input to this pane") }
+            if line.hasPrefix("if-shell") || (!acceptsKeys && line.hasPrefix("send-keys")) {
+                return .error("no input to this pane")
+            }
             if line.contains("#{pane_dead}") { return .body(dead) }
             if line.hasPrefix("list-windows -F '#{window_id} #{window_index}'") { return .body("@0 1") }
             if line.contains("#{pane_current_command}") { return .body("zsh") }
@@ -23,8 +26,11 @@ final class AgentDeadPaneInputTests: XCTestCase {
         }
     }
 
-    func makeControl(dead: String) async throws -> (VoiceMuxAppControl, UIWindow) {
-        let transport = Self.transport(dead: dead)
+    func makeControl(dead: String, acceptsKeys: Bool = false) async throws -> (VoiceMuxAppControl, UIWindow) {
+        try await makeControl(transport: Self.transport(dead: dead, acceptsKeys: acceptsKeys))
+    }
+
+    func makeControl(transport: ScriptedTmuxServerTransport) async throws -> (VoiceMuxAppControl, UIWindow) {
         let fixture = makeRootModelFixture(servers: [server], tmuxTransport: { _ in transport }, tmuxSessions: ["main"])
         try await fixture.savePassword("demo-password", server.id)
         await fixture.model.load()
