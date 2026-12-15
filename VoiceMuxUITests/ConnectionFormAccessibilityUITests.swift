@@ -9,6 +9,8 @@ final class ConnectionFormAccessibilityUITests: VoiceMuxUITestCase {
         openAddServer()
         let advanced = app.buttons["Advanced"]
         for _ in 0..<4 where !advanced.isHittable { app.swipeUp() }
+        // The form is still sliding up, or scrolling after a swipe: a tap on the moving button doesn't open it.
+        XCTAssertTrue(advanced.waitToSettle(), "Advanced kept moving")
         advanced.tap()
         let path = app.textFields["connection.tmux-executable"]
         XCTAssertTrue(path.waitToSettle(), "Advanced didn't open its path")
