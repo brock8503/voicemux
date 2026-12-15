@@ -139,6 +139,7 @@ extension TmuxSessionController {
         claimActiveViewport: Bool = false
     ) {
         guard cols > 0, rows > 0, cols <= UInt16.max, rows <= UInt16.max else {
+            VoiceMuxLog.error(.tmux, "clientSize.rejected", ["cols": cols, "rows": rows])
             DispatchQueue.main.async { self.callbacks.onRequestFailed(.setClientSize) }
             return
         }
@@ -146,6 +147,16 @@ extension TmuxSessionController {
         queue.async { [self] in
             guard !shuttingDown else { return }
             guard client != nil else {
+                clientSize = nextSize
+                return
+            }
+            // A client that has ended (tmux's %exit, a closed channel) can't
+            // take a size; keep it for the next attach instead of failing a
+            // resize the user never asked for.
+            if clientHasEnded {
+                if clientSize != nextSize {
+                    VoiceMuxLog.info(.tmux, "clientSize.kept", ["state": clientEndKind])
+                }
                 clientSize = nextSize
                 return
             }
@@ -160,5 +171,19 @@ extension TmuxSessionController {
             }
             if admittedWork { _ = drainOutbound() }
         }
+    }
+
+    /// Whether this attach is over: the client ended or the link closed.
+    /// Writer queue only.
+    var clientHasEnded: Bool {
+        switch state {
+        case .closed, .detached(.some): true
+        default: false
+        }
+    }
+
+    private var clientEndKind: String {
+        if case .closed = state { return "closed" }
+        return "detached"
     }
 }
