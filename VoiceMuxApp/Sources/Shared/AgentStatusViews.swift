@@ -90,6 +90,36 @@ struct AgentStatusDotCount: View {
     }
 }
 
+/// The compact island's leading side: the working count.
+struct AgentStatusCompactLeading: View {
+    let state: AgentStatusAttributes.ContentState
+    let orb: AgentOrbColors
+
+    var body: some View {
+        AgentStatusDotCount(state: .working, count: state.counts.working, isCurrent: state.isCurrent)
+    }
+}
+
+/// The compact island's trailing side: the waiting count.
+struct AgentStatusCompactTrailing: View {
+    let state: AgentStatusAttributes.ContentState
+
+    var body: some View {
+        AgentStatusDotCount(state: .needsAttention, count: state.counts.waiting, isCurrent: state.isCurrent)
+    }
+}
+
+/// The minimal island, beside another app's activity: one count, as `AgentStatusViews.minimal` picks it.
+struct AgentStatusMinimal: View {
+    let state: AgentStatusAttributes.ContentState
+    let orb: AgentOrbColors
+
+    var body: some View {
+        let shown = AgentStatusViews.minimal(state.counts)
+        AgentStatusDotCount(state: shown.state, count: shown.count, isCurrent: state.isCurrent, dotSize: 6)
+    }
+}
+
 /// Both counts with their words: "● 3 working   ● 1 waiting", as the expanded island and the lock screen show them.
 struct AgentStatusCountsRow: View {
     let state: AgentStatusAttributes.ContentState

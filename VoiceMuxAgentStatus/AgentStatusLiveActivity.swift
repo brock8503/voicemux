@@ -18,12 +18,11 @@ struct AgentStatusLiveActivity: Widget {
                         .frame(maxWidth: .infinity)
                 }
             } compactLeading: {
-                AgentStatusDotCount(state: .working, count: state.counts.working, isCurrent: state.isCurrent)
+                AgentStatusCompactLeading(state: state, orb: context.attributes.orb)
             } compactTrailing: {
-                AgentStatusDotCount(state: .needsAttention, count: state.counts.waiting, isCurrent: state.isCurrent)
+                AgentStatusCompactTrailing(state: state)
             } minimal: {
-                let shown = AgentStatusViews.minimal(state.counts)
-                AgentStatusDotCount(state: shown.state, count: shown.count, isCurrent: state.isCurrent, dotSize: 6)
+                AgentStatusMinimal(state: state, orb: context.attributes.orb)
             }
         }
     }
