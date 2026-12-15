@@ -516,7 +516,7 @@ private struct EmptyFavoritesView: View {
                 Label("Add Shortcut", systemImage: "plus")
                     .font(GhosttyShortcutTypography.compactControl)
                     .labelStyle(.titleAndIcon)
-                    .frame(width: 176, height: 46)
+                    .lineLimit(1).padding(.horizontal, 10).frame(minWidth: 176, minHeight: 46).fixedSize()
             }
             .buttonStyle(ShortcutEmptyActionButtonStyle())
             .accessibilityLabel("Add Shortcut")
