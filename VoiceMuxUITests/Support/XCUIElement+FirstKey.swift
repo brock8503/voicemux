@@ -5,12 +5,22 @@ extension XCUIElement {
     /// it again when it didn't. Since 2026-12-14 both M4 simulators lose or hold back the first synthesized key after
     /// a keyboard rises or an edit menu closes, with nothing changed on the Macs ("cho draft", "eh polish"). A held key
     /// can land seconds later, so retyping only the first key doubled it ("eecho draft"); only the whole value can be
-    /// checked.
+    /// checked. The last try is kept as it landed.
     func typeTextKeepingFirstKey(_ text: String) {
         let base = typedValue
-        for _ in 0..<3 {
+        for attempt in 1...3 {
             typeText(text)
             if waitForTypedValue(timeout: 2, { $0.count == base.count + text.count && $0.contains(text) }) { return }
+            // Named in the report, so a flake says how what landed differs; lengths and an index, never the text.
+            let landed = typedValue, wanted = base + text
+            let differsAt = zip(landed, wanted).prefix { $0 == $1 }.count
+            XCTContext.runActivity(
+                named: "Try \(attempt): the field holds \(landed.count) characters, not \(wanted.count);"
+                    + " differs at \(differsAt)"
+            ) { _ in }
+            // The last try's text stays: deleting it left the caller an empty field ("nothing was typed"), and the
+            // caller's own checks say better what is wrong with what landed.
+            guard attempt < 3 else { return }
             let added = max(0, typedValue.count - base.count)
             typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: added))
             _ = waitForTypedValue(timeout: 1) { $0 == base }
