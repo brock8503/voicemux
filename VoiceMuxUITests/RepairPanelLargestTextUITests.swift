@@ -53,11 +53,24 @@ final class RepairPanelLargestTextUITests: VoiceMuxUITestCase {
             for title in Self.buttons {
                 let button = app.buttons[title].firstMatch
                 XCTAssertTrue(button.exists, "\(tag): no \(title)")
-                XCTAssertTrue(button.isHittable, "\(tag): \(title) at \(button.frame) isn't hittable")
+                XCTAssertTrue(becomesHittable(button, tag: tag), "\(tag): \(title) at \(button.frame) isn't hittable")
                 XCTAssertTrue(app.frame.contains(button.frame), "\(tag): \(title) at \(button.frame) in \(app.frame)")
             }
             if landscape { assertTheMessageScrollsBesideTheButtons(tag: tag) }
         }
+    }
+
+    /// Whether the button can be hit within a few seconds. Late in a long run XCUI's hit test can lag a settled
+    /// panel. If it never can, SpringBoard's tree is attached, since nothing in the app's own tree covers it.
+    @MainActor
+    private func becomesHittable(_ button: XCUIElement, tag: String) -> Bool {
+        let hittable = XCTNSPredicateExpectation(predicate: NSPredicate(format: "isHittable == true"), object: button)
+        if XCTWaiter().wait(for: [hittable], timeout: 3) == .completed { return true }
+        let tree = XCTAttachment(string: XCUIApplication(bundleIdentifier: "com.apple.springboard").debugDescription)
+        tree.name = "springboard-\(tag)"
+        tree.lifetime = .keepAlways
+        add(tree)
+        return false
     }
 
     /// On its side the text doesn't fit above the buttons: it scrolls beside them, clear of every one, and dragged
