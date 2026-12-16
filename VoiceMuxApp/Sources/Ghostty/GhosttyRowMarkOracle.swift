@@ -41,6 +41,9 @@ struct GhosttyRowMarkOracle: Sendable {
     static let minimumRun = 3
     /// The fewest pixel rows a blend must span to count.
     static let minimumBlendRows = 2
+    /// A blend with no mark above it or none below it, shorter than this, is the picture's edge smoothed between two
+    /// pixels, as a scroll leaves it at a fraction of a point, not two pictures.
+    static let edgeBlendRows = 4
     /// A row inside the picture shorter than this share of the frame's usual row is `short`.
     static let shortShare = 0.6
     /// A row inside the picture taller than this share of the usual row is one row drawn twice (`order`).
@@ -124,6 +127,13 @@ struct GhosttyRowMarkOracle: Sendable {
         }
     }
 
+    /// Whether `band` is short and has no mark above it or none below it: the picture's edge, not inside it.
+    static func isPictureEdge(_ band: Band, in bands: [Band]) -> Bool {
+        let markTops = bands.compactMap { if case .code = $0.reading { $0.top } else { nil } }
+        return band.height < edgeBlendRows
+            && !(markTops.contains { $0 < band.top } && markTops.contains { $0 > band.top })
+    }
+
     /// Each way a frame's `bands` go wrong, at most once a kind.
     static func problems(in bands: [Band]) -> [(kind: Kind, detail: String)] {
         var problems: [Kind: String] = [:]
@@ -135,7 +145,9 @@ struct GhosttyRowMarkOracle: Sendable {
             if case let .code(code) = band.reading { return Mark(band: band, code: code) }
             return nil
         }
-        if let blend = bands.first(where: { $0.reading == .blend && $0.height >= minimumBlendRows }) {
+        if let blend = bands.first(where: {
+            $0.reading == .blend && $0.height >= minimumBlendRows && !isPictureEdge($0, in: bands)
+        }) {
             problems[.blend] = "y=\(blend.top) h=\(blend.height)"
         }
         let repaints = Set(marks.map { GhosttyRowMarks.repaint(of: $0.code) })

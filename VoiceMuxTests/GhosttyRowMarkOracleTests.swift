@@ -51,6 +51,20 @@ final class GhosttyRowMarkOracleTests: XCTestCase {
         XCTAssertEqual(GhosttyRowMarkOracle.reading(of: [Self.background] + Array(repeating: half, count: 8)), .blend)
     }
 
+    func testAShortBlendAtTheStripsEdgeIsTheEdgeButOneInsideIsTwoPictures() {
+        let blend = GhosttyRowMarkOracle.Reading.blend
+        var oracle = GhosttyRowMarkOracle()
+        oracle.observe(Self.readings(first: 10, rows: 5) + [blend, blend], time: 1, moving: true)
+        oracle.observe([blend, blend] + Self.readings(first: 10, rows: 5), time: 2, moving: true)
+        // The padding below the last row reads as no mark: the blend above it is still the picture's edge.
+        oracle.observe(Self.readings(first: 10, rows: 5) + [blend, blend, .none, .none], time: 2, moving: true)
+        XCTAssertTrue(oracle.violations.isEmpty, oracle.report)
+        oracle.observe(Self.readings(first: 10, rows: 2) + [blend, blend] + Self.readings(first: 12, rows: 2), time: 3,
+                       moving: true)
+        oracle.observe(Self.readings(first: 10, rows: 5) + Array(repeating: blend, count: 4), time: 4, moving: false)
+        XCTAssertEqual(oracle.violations.map(\.kind), [.blend, .blend], oracle.report)
+    }
+
     func testRowsInOrderFromOneRepaintPass() {
         var oracle = GhosttyRowMarkOracle()
         oracle.observe(Self.readings(first: 10, rows: 30), time: 1, moving: true)

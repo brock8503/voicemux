@@ -5,7 +5,7 @@ import XCTest
 /// The rows probe (`GhosttyRowMarkOracle`, `VOICEMUX_UI_TEST_ROW_ORACLE`) reads every frame on screen from its pixels:
 /// each row is the one after the row above it, from one repaint, with no blend of two pictures and no row cut short.
 /// The phone showed wrong and stale rows while scrolling such a pane and after. Off unless `VOICEMUX_SCROLL_MATRIX=1`
-/// reaches the test runner, as the soaks are, until the fix lands.
+/// reaches the test runner, as the soaks are: it takes 4 minutes, so it runs on demand.
 extension RedrawSmoothnessUITests {
     /// How the user moves the history.
     enum MatrixMotion: String, CaseIterable {
@@ -36,7 +36,7 @@ extension RedrawSmoothnessUITests {
 
     @MainActor
     private func scrollMatrix(repaintEvery seconds: Double) throws {
-        // Off in trains until the fix: run 20261215-213758 drew two repaints cross-faded at rest.
+        // Off in trains for its 4 minutes: run 20261215-213758 caught the clear's crossfade, 230531 the fix.
         let env = ProcessInfo.processInfo.environment
         try XCTSkipUnless(
             env["VOICEMUX_SCROLL_MATRIX"] == "1", "the scroll matrix runs only with VOICEMUX_SCROLL_MATRIX=1"
