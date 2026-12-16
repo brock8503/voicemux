@@ -23,9 +23,14 @@ struct GhosttySystemAudioSession: GhosttyAudioSessionControlling {
 /// does. The mic's touch-down takes a hold, so the session (about 100 ms on a phone) turns on while the finger is
 /// still down; the tap that follows keeps that hold until the capture it starts takes it over, and a touch that is
 /// cancelled or slides off lets it go. Only the tap starts capture: no audio is recorded for a touch alone.
+/// With Settings' "Prepare microphone early" on, the touch-down also prepares the audio engine once the session is
+/// on (`prepareEngine`), and a touch that goes without a capture lets it go (`releaseEngine`). Nothing before the
+/// touch sets the category or reads the input, so other apps' audio plays on until the mic is touched.
 final class GhosttyDictationAudioSession: @unchecked Sendable {
     static let shared = GhosttyDictationAudioSession(
-        audio: GhosttySystemAudioSession(), releaseGrace: .milliseconds(80), unclaimedTapHold: .seconds(8)
+        audio: GhosttySystemAudioSession(), releaseGrace: .milliseconds(80), unclaimedTapHold: .seconds(8),
+        prepareEngine: { GhosttyMicrophoneEarly.shared.prepareIfEnabled() },
+        releaseEngine: { GhosttyMicrophoneEarly.shared.release($0) }
     )
 
     private let audio: any GhosttyAudioSessionControlling
@@ -33,6 +38,8 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
     private let releaseGrace: Duration
     /// How long a tap's hold waits for its capture, which may never start, as when the start fails first.
     private let unclaimedTapHold: Duration
+    private let prepareEngine: @Sendable () -> Void
+    private let releaseEngine: @Sendable (String) -> Void
     private let queue = DispatchQueue(
         label: "io.github.brock8503.voicemux.dictation-audio-session", qos: .userInitiated
     )
@@ -45,10 +52,16 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
     @MainActor private var isPressing = false
     @MainActor private var release: Task<Void, Never>?
 
-    init(audio: any GhosttyAudioSessionControlling, releaseGrace: Duration, unclaimedTapHold: Duration) {
+    init(
+        audio: any GhosttyAudioSessionControlling, releaseGrace: Duration, unclaimedTapHold: Duration,
+        prepareEngine: @escaping @Sendable () -> Void = {},
+        releaseEngine: @escaping @Sendable (String) -> Void = { _ in }
+    ) {
         self.audio = audio
         self.releaseGrace = releaseGrace
         self.unclaimedTapHold = unclaimedTapHold
+        self.prepareEngine = prepareEngine
+        self.releaseEngine = releaseEngine
     }
 
     var holdCount: Int { queue.sync { holds } }
@@ -66,6 +79,7 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
                 do {
                     try acquire()
                     pressHolds += 1
+                    prepareEngine()
                     VoiceMuxLog.info(.dictation, "audioSession.touchDown", [
                         "activated": !wasOn, "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt)
                     ])
@@ -81,6 +95,7 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
                 queue.async { [self] in
                     guard pressHolds > 0 else { return }
                     pressHolds -= 1
+                    releaseEngine("touchCancelled")
                     releaseHold()
                     VoiceMuxLog.info(.dictation, "audioSession.touchCancelled", ["deactivated": holds == 0])
                 }
@@ -101,6 +116,7 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
                 queue.asyncAfter(deadline: .now() + unclaimedTapHold.timeInterval) { [self] in
                     guard tapHolds > 0 else { return }
                     tapHolds -= 1
+                    releaseEngine("tapUnclaimed")
                     releaseHold()
                     VoiceMuxLog.info(.dictation, "audioSession.tapUnclaimed", ["deactivated": holds == 0])
                 }

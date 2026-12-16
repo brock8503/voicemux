@@ -205,7 +205,6 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         private var preparationTask: Task<PreparedSession, Error>?
         func prepare(locale: Locale) async {
             guard activeRun == nil else { return }
-            GhosttyMicrophoneEarly.shared.prepareIfEnabled()
             let startedAt = GhosttyRuntimeTrace.nowNanos()
             let reused = preparedSession?.locale.identifier == locale.identifier
             do {

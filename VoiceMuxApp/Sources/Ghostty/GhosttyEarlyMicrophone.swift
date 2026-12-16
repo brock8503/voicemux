@@ -11,16 +11,20 @@ protocol GhosttyEarlyEngine: AnyObject {
     func releaseAhead()
 }
 
-/// Settings' "Prepare microphone early" experiment, off unless turned on. With it on, the dictation warm-up (the
-/// composer opening, the drawer appearing, the app coming back) also builds and prepares the audio engine, about
-/// 80 ms on a phone, so the tap only starts it. The engine goes when the composer closes, the app goes to the
-/// background, or the experiment is turned off; with it off nothing is built ahead.
+/// Settings' "Prepare microphone early" experiment, off unless turned on. With it on, the mic's touch-down (once
+/// `GhosttyDictationAudioSession` has turned the session on) also builds and prepares the audio engine, about 80 ms
+/// on a phone, so the tap only starts it. Nothing earlier prepares it: preparing sets a recording category, which
+/// stopped other apps' audio when it ran as the app came back. The engine goes when the touch is cancelled, the
+/// composer closes, the app goes to the background, or the experiment is turned off; with it off nothing is built
+/// ahead.
 final class GhosttyEarlyMicrophone<Engine: GhosttyEarlyEngine>: @unchecked Sendable {
     private let isEnabled: () -> Bool
     private let makeEngine: () -> Engine
     private let queue = DispatchQueue(label: "io.github.brock8503.voicemux.early-microphone", qos: .userInitiated)
     private var engine: Engine?
     private var observation: NSObjectProtocol?
+    // On `queue`.
+    private var requests = 0
 
     init(isEnabled: @escaping () -> Bool, makeEngine: @escaping () -> Engine, notificationCenter: NotificationCenter) {
         self.isEnabled = isEnabled
@@ -33,6 +37,7 @@ final class GhosttyEarlyMicrophone<Engine: GhosttyEarlyEngine>: @unchecked Senda
     }
 
     func prepareIfEnabled() {
+        queue.async { [self] in requests += 1 }
         guard isEnabled() else { return }
         queue.async { [self] in
             guard engine == nil else { return }
@@ -73,6 +78,9 @@ final class GhosttyEarlyMicrophone<Engine: GhosttyEarlyEngine>: @unchecked Senda
             VoiceMuxLog.info(.dictation, "engine.released", ["reason": reason])
         }
     }
+
+    /// How many times preparing has been asked for, the experiment on or off.
+    var prepareRequests: Int { queue.sync { requests } }
 
     /// Waits for the work asked for so far.
     func drain() {
