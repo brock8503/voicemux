@@ -21,10 +21,31 @@ extension XCUIElement {
             // The last try's text stays: deleting it left the caller an empty field ("nothing was typed"), and the
             // caller's own checks say better what is wrong with what landed.
             guard attempt < 3 else { return }
-            let added = max(0, typedValue.count - base.count)
-            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: added))
-            _ = waitForTypedValue(timeout: 1) { $0 == base }
+            guard deleteBackToBase(base) else { return }
         }
+    }
+
+    /// Deletes back to `base`, which is how the field read before typing, and says whether it got there. A burst of
+    /// deletes can lose keys like the typing before it (2026-12-16: tries of 85 and 79 characters, not 73, built on
+    /// what one burst left), so after each burst the field is read again and everything past where it still agrees
+    /// with `base` is deleted, up to three bursts. A field that won't go back fails the test with its length and the
+    /// first differing index, rather than be typed on again.
+    private func deleteBackToBase(_ base: String) -> Bool {
+        for _ in 1...3 {
+            let now = typedValue
+            if now == base { return true }
+            let kept = zip(now, base).prefix { $0 == $1 }.count
+            // Short of `base` with nothing past it: deleting can't bring it back.
+            guard now.count > kept else { break }
+            typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: now.count - kept))
+            if waitForTypedValue(timeout: 1, { $0 == base }) { return true }
+        }
+        let left = typedValue
+        XCTFail(
+            "Deleting back left \(left.count) characters, not \(base.count); differs at "
+                + "\(zip(left, base).prefix { $0 == $1 }.count)"
+        )
+        return false
     }
 
     /// The field's text, empty while it only shows its placeholder.
