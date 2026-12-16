@@ -19,6 +19,9 @@ struct GhosttyIOSurfaceFrame: Sendable {
     let height: Int
     let bytesPerRow: Int
     let bytes: Data
+    /// The colour space the renderer tagged its surface with (`kIOSurfaceColorSpace`), by name: Ghostty draws in
+    /// Display P3, and a picture read as sRGB showed its colours shifted while a frame was held (2026-12-15).
+    var colorSpaceName: String?
 
     static func rendererLayer(in viewLayer: CALayer) -> CALayer? {
         let layers = viewLayer.sublayers ?? []
@@ -40,11 +43,18 @@ struct GhosttyIOSurfaceFrame: Sendable {
     /// Metal reuses its fixed frame targets, so later draws may overwrite the
     /// same allocation even while another owner holds a CF reference.
     static func read(from layer: CALayer) throws -> Self {
-        try copyPixels(from: layer, sourceRect: nil)
+        try tagged(copyPixels(from: layer, sourceRect: nil), from: layer)
     }
 
     static func read(from layer: CALayer, sourceRect: CGRect) throws -> Self {
-        try copyPixels(from: layer, sourceRect: sourceRect)
+        try tagged(copyPixels(from: layer, sourceRect: sourceRect), from: layer)
+    }
+
+    /// `frame` with the colour space of the surface `layer` shows.
+    private static func tagged(_ frame: Self, from layer: CALayer) -> Self {
+        var frame = frame
+        frame.colorSpaceName = iosurface(from: layer).flatMap(colorSpaceName(of:))
+        return frame
     }
 
     private static func copyPixels(
@@ -129,7 +139,7 @@ struct GhosttyIOSurfaceFrame: Sendable {
                 bitsPerComponent: 8,
                 bitsPerPixel: 32,
                 bytesPerRow: bytesPerRow,
-                space: Self.colorSpace,
+                space: colorSpaceName.flatMap { CGColorSpace(name: $0 as CFString) } ?? Self.colorSpace,
                 bitmapInfo: Self.bitmapInfo,
                 provider: provider,
                 decode: nil,
@@ -145,6 +155,12 @@ struct GhosttyIOSurfaceFrame: Sendable {
     private static let bitmapInfo = CGBitmapInfo.byteOrder32Little.union(
         CGBitmapInfo(rawValue: CGImageAlphaInfo.noneSkipFirst.rawValue)
     )
+
+    /// The name of the colour space `surface` is tagged with, if it has one CoreGraphics names.
+    private static func colorSpaceName(of surface: IOSurface) -> String? {
+        guard let list = IOSurfaceCopyValue(surface, kIOSurfaceColorSpace) else { return nil }
+        return CGColorSpace(propertyListPlist: list).flatMap { $0.name as String? }
+    }
 
     private static func iosurface(from layer: CALayer) -> IOSurface? {
         guard let contents = layer.contents else { return nil }
