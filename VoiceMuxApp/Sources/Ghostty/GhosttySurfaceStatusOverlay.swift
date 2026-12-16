@@ -21,6 +21,10 @@ struct GhosttySurfaceStatusOverlay: View {
     let onTrustHostKey: () -> Void
 
     @Environment(\.openURL) private var openURL
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    /// The repair panel's text as tall as it would be: its scroll is no taller, and shorter when the buttons need room.
+    @State private var repairTextHeight: CGFloat = 0
 
     var body: some View {
         ZStack(alignment: overlayAlignment) {
@@ -135,7 +139,55 @@ struct GhosttySurfaceStatusOverlay: View {
             .accessibilityIdentifier(accessibilityIdentifier)
     }
 
+    /// A phone on its side at the accessibility sizes: the buttons, one under another, fill the height between the
+    /// toolbar and the keys, so the text goes beside them.
+    private var repairPanelIsSideBySide: Bool {
+        verticalSizeClass == .compact && dynamicTypeSize.isAccessibilitySize
+    }
+
     private func repairPanel(_ content: GhosttyRepairPanelContent) -> some View {
+        Group {
+            if repairPanelIsSideBySide {
+                HStack(alignment: .top, spacing: 16) {
+                    repairPanelScroll(content)
+                    VStack(alignment: .leading, spacing: 10) { actionButtons(content) }
+                        .fixedSize()
+                        .accessibilityIdentifier("terminal.status.failed")
+                }
+            } else {
+                VStack(alignment: .leading, spacing: 14) {
+                    repairPanelScroll(content)
+                    // In a row while they fit, else one under another.
+                    ViewThatFits(in: .horizontal) {
+                        HStack(spacing: 12) { actionButtons(content) }
+                        VStack(alignment: .leading, spacing: 10) { actionButtons(content) }
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .accessibilityIdentifier("terminal.status.failed")
+                }
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: repairPanelIsSideBySide ? 760 : 560, alignment: .leading)
+        .ghosttyTerminalRepairPanelSurface(edge: content.severity)
+        .padding(.horizontal, 18)
+        .padding(.bottom, 8 + bottomCover)
+        .transition(.move(edge: .bottom).combined(with: .opacity))
+    }
+
+    /// The text scrolls when it doesn't fit beside or above the buttons (the largest sizes), so the buttons stay on
+    /// screen. Sized from the text it holds, which a ViewThatFits fallback left with no height.
+    private func repairPanelScroll(_ content: GhosttyRepairPanelContent) -> some View {
+        ScrollView {
+            repairPanelText(content)
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { repairTextHeight = $0 })
+        }
+        .frame(maxHeight: repairTextHeight)
+        .scrollBounceBehavior(.basedOnSize)
+    }
+
+    /// The panel's title, message, detail and host key, above its buttons.
+    private func repairPanelText(_ content: GhosttyRepairPanelContent) -> some View {
         VStack(alignment: .leading, spacing: 14) {
             VStack(alignment: .leading, spacing: 4) {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
@@ -147,12 +199,15 @@ struct GhosttySurfaceStatusOverlay: View {
                     Text(content.title)
                         .font(VoiceMuxFont.font(.title3, weight: .semibold))
                         .foregroundStyle(GhosttySheetPalette.primary)
-                        .lineLimit(1)
+                        // One line, but at the accessibility sizes a title of a few words fills it: it wraps there.
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
                         .truncationMode(.tail)
                 }
 
+                // Body, matched to the phone's 10 pt terminal, is 13.3 pt at the standard size (footnote would be 10);
+                // it grows with the text size as the title and buttons do.
                 Text(content.message)
-                    .font(VoiceMuxFont.fixed(13, weight: .medium))
+                    .font(VoiceMuxFont.font(.body, weight: .medium))
                     .foregroundStyle(GhosttySheetPalette.secondary)
                     .fixedSize(horizontal: false, vertical: true)
                     .padding(.top, 2)
@@ -183,20 +238,9 @@ struct GhosttySurfaceStatusOverlay: View {
                         .strokeBorder(GhosttySheetPalette.stroke, lineWidth: 1)
                 }
             }
-
-            // In a row while they fit, else one under another.
-            ViewThatFits(in: .horizontal) {
-                HStack(spacing: 12) { actionButtons(content) }
-                VStack(alignment: .leading, spacing: 10) { actionButtons(content) }
-            }
-            .frame(maxWidth: .infinity, alignment: .leading)
         }
-        .padding(16)
-        .frame(maxWidth: 560, alignment: .leading)
-        .ghosttyTerminalRepairPanelSurface(edge: content.severity)
-        .padding(.horizontal, 18)
-        .padding(.bottom, 8 + bottomCover)
-        .transition(.move(edge: .bottom).combined(with: .opacity))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        // On the text, not the panel: on the panel the scroll view would take it and its texts would lose it.
         .accessibilityIdentifier("terminal.status.failed")
     }
 
