@@ -538,11 +538,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(executable.exists, "Advanced should stay open while the path is invalid.")
         XCTAssertTrue(problem.exists)
 
-        // Correcting the path keeps Advanced open, also while the field is briefly empty. The field's
-        // clear button empties it back to Automatic.
+        // Correcting the path keeps Advanced open, also while it is briefly empty. Clear empties it to Automatic.
         tapFormField(executable)
         let clear = app.buttons["connection.tmux-executable.clear"]
-        XCTAssertTrue(clear.waitToExist(timeout: 2), "A filled, focused path should offer its clear button.")
+        let shown = clear.waitToExist(timeout: 2) && app.keyboards.firstMatch.waitToExist(timeout: 2)
+        XCTAssertTrue(shown && waitForElementToSettle(clear), "A filled, focused path should offer its clear button.")
         clear.tap()
         let emptied = XCTNSPredicateExpectation(
             predicate: NSPredicate(format: "value == '' OR value == 'Automatic'"),
