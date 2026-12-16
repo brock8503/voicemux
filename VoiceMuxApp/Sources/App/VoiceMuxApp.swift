@@ -52,6 +52,7 @@ struct VoiceMuxApp: App {
         GhosttyKeyboardWindowTracker.shared.start()
         #if DEBUG
         FeedbackShakeDebugHook.start()
+        VoiceMuxContrast.followUITestOverride()
         #endif
         #if !DEBUG
         if let failure = GhosttyKitBuildModePolicy.releaseValidationFailure(

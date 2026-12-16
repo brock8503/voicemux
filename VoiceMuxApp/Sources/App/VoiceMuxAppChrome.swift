@@ -25,14 +25,8 @@ enum VoiceMuxAppPalette {
 
 struct VoiceMuxAppPaletteStyle: ShapeStyle {
     enum Role: Sendable {
-        case background
-        case rowSurface
-        case homeRowSurface
-        case separator
-        case sectionHeader
-        case rowIconForeground
-        case rowIconSurface
-        case placeholder
+        case background, rowSurface, homeRowSurface, separator
+        case sectionHeader, rowIconForeground, rowIconSurface, placeholder
     }
 
     let role: Role
@@ -49,32 +43,30 @@ struct VoiceMuxAppPaletteStyle: ShapeStyle {
         Color(uiColor: uiColor(for: theme))
     }
 
+    /// The role's colour in `theme`, stronger while Increase Contrast is on (`VoiceMuxContrast`).
     func uiColor(for theme: TerminalTheme?) -> UIColor {
         guard let theme else { return systemColor }
+        return VoiceMuxContrast.dynamic(
+            standard: uiColor(for: theme, high: false), high: uiColor(for: theme, high: true)
+        )
+    }
+
+    /// The role's colour in `theme`, as Increase Contrast is off or on (`high`).
+    func uiColor(for theme: TerminalTheme, high: Bool) -> UIColor {
         let background = theme.terminalBackgroundUIColor
         let foreground = UIColor(voicemuxHex: theme.terminalForegroundHex)
+        let share = Self.textShare(of: role, lightTheme: theme.isLight, high: high)
         switch role {
         case .background:
             return background
         case .rowSurface:
             return theme.isLight
                 ? background.voicemuxBlended(with: .white, fraction: 0.7)
-                : background.voicemuxBlended(with: foreground, fraction: 0.07)
+                : background.voicemuxBlended(with: foreground, fraction: share)
         case .homeRowSurface:
             return UIColor(voicemuxHex: ThemeShade.darker(theme.terminalBackgroundHex))
-        case .separator:
-            return foreground.withAlphaComponent(0.1)
-        case .sectionHeader:
-            // 65% of a light theme's dark text is too faint on its pale page (3.1:1 in Latte); 90% reads at 4.5:1
-            // on the page and on Home's darker row shade too (5.5 and 5.0:1 in Latte).
-            return foreground.withAlphaComponent(theme.isLight ? 0.9 : 0.65)
-        case .rowIconForeground:
-            return foreground.withAlphaComponent(0.85)
-        case .rowIconSurface:
-            return foreground.withAlphaComponent(0.08)
-        case .placeholder:
-            // About 3.4:1 on a field in Latte and in Mocha: plainly there, and still unlike typed text.
-            return foreground.withAlphaComponent(theme.isLight ? 0.7 : 0.5)
+        case .separator, .sectionHeader, .rowIconForeground, .rowIconSurface, .placeholder:
+            return foreground.withAlphaComponent(share)
         }
     }
 

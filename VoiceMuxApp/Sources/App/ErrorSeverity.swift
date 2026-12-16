@@ -54,7 +54,12 @@ enum ErrorSeverity: Sendable, ShapeStyle {
         case .warning: index = 3
         case .progress: return VoiceMuxAppPalette.sectionHeader.uiColor(for: theme)
         }
-        return Self.legible(theme.paletteHex(index), on: Self.surfaces(of: theme), in: theme, at: minimum)
+        let hex = theme.paletteHex(index)
+        let standard = Self.legible(hex, on: Self.surfaces(of: theme, high: false), in: theme, at: minimum)
+        let high = VoiceMuxContrast.highContrastMinimum(for: minimum)
+        return VoiceMuxContrast.dynamic(
+            standard: standard, high: Self.legible(hex, on: Self.surfaces(of: theme, high: true), in: theme, at: high)
+        )
     }
 
     /// `hex`, darkened (light themes) or lightened (dark ones) in small steps until it reads at `minimum` on every
@@ -71,13 +76,14 @@ enum ErrorSeverity: Sendable, ShapeStyle {
         return UIColor(voicemuxHex: theme.terminalForegroundHex)
     }
 
-    /// The opaque surfaces errors are drawn on: the page, a row, Home's darker row.
-    static func surfaces(of theme: TerminalTheme) -> [UIColor] {
+    /// The opaque surfaces errors are drawn on: the page, a row, Home's darker row; `high` while Increase Contrast
+    /// is on, when rows stand further from the page.
+    static func surfaces(of theme: TerminalTheme, high: Bool = false) -> [UIColor] {
         let page = theme.terminalBackgroundUIColor
         return [
             page,
-            VoiceMuxAppPalette.rowSurface.uiColor(for: theme).composited(over: page),
-            VoiceMuxAppPalette.homeRowSurface.uiColor(for: theme).composited(over: page)
+            VoiceMuxAppPalette.rowSurface.uiColor(for: theme, high: high).composited(over: page),
+            VoiceMuxAppPalette.homeRowSurface.uiColor(for: theme, high: high).composited(over: page)
         ]
     }
 
