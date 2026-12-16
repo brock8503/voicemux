@@ -57,10 +57,15 @@ struct TourComposerDemo: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 4) {
-            ForEach(Array(lines.suffix(5).enumerated()), id: \.offset) { _, line in
-                Text(line)
-                    .foregroundStyle(line.hasPrefix("✓") ? theme.paletteColor(2) : TourInk.foreground(theme))
+            // The terminal's lines stay left to right; the composer under them mirrors, as the real one does.
+            VStack(alignment: .leading, spacing: 4) {
+                ForEach(Array(lines.suffix(5).enumerated()), id: \.offset) { _, line in
+                    Text(line)
+                        .foregroundStyle(line.hasPrefix("✓") ? theme.paletteColor(2) : TourInk.foreground(theme))
+                }
             }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .terminalReadsLeftToRight()
             Spacer(minLength: 8)
             HStack(spacing: 8) {
                 Text(draft.isEmpty ? "Message" : draft)
@@ -162,6 +167,7 @@ struct TourPreviewsDemo: View {
                     Text("  12:5  'token' is never used")
                 }
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .terminalReadsLeftToRight()
                 if isOpen {
                     VStack(alignment: .leading, spacing: 4) {
                         Capsule().fill(.secondary).frame(width: 36, height: 4).frame(maxWidth: .infinity)
@@ -172,6 +178,7 @@ struct TourPreviewsDemo: View {
                     .font(VoiceMuxFont.fixed(11))
                     .padding(10)
                     .frame(maxWidth: .infinity, alignment: .leading)
+                    .terminalReadsLeftToRight()
                     .frame(height: proxy.size.height / 3 + 30, alignment: .top)
                     .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
                     .transition(.move(edge: .bottom))
@@ -201,6 +208,8 @@ struct TourHistoryDemo: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(prompt)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .terminalReadsLeftToRight()
             Spacer(minLength: 0)
             if isOpen {
                 SetupMenuPreview(settings: shown, menu: .sample)

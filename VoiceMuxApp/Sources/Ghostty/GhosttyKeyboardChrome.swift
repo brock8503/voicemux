@@ -1258,7 +1258,7 @@ struct GhosttyLocationTitleBar: View {
                 twoLineTitle(titleFont: titleFont)
             }
         }
-        .lineLimit(1)
+        .lineLimit(1).terminalReadsLeftToRight()
         .frame(height: height)
         .foregroundStyle(.primary)
         .buttonStyle(.plain)
