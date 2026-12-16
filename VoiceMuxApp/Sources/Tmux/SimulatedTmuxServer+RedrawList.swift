@@ -33,6 +33,7 @@ extension SimulatedTmuxServer.Redraw {
         "repaint_every": { $0.repaintEvery = seconds($1) },
         "pipeline_every": { $0.pipelineEvery = seconds($1) },
         "pipeline_stall": { $0.pipelineStall = milliseconds($1) },
+        "pipeline_marks": { redraw, _ in redraw.pipelineMarks = true },
         "sync": { redraw, _ in redraw.syncFrames = true },
         "pause_every": { $0.pauseEvery = seconds($1) },
         "client_pause": { redraw, _ in redraw.clientPause = true },

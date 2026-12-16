@@ -83,6 +83,9 @@ extension SimulatedTmuxServer {
         /// `pipeline_stall=<ms>`: main is kept busy this long just as each pipeline repaint arrives, as a phone's main
         /// often is, so the clear's word reaches main late.
         var pipelineStall: Duration?
+        /// `pipeline_marks`: each pipeline row starts with its row mark (`GhosttyRowMarks`), for the presented rows
+        /// probe.
+        var pipelineMarks = false
         /// `sync`: every frame of the live region, the alternate screen and the region clear goes inside its own
         /// synchronized update (DEC mode 2026).
         var syncFrames = false

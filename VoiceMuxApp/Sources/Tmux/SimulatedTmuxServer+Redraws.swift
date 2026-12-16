@@ -77,7 +77,8 @@ extension SimulatedTmuxServer {
     /// the scroll probe reads the top line of the picture drawn (`GhosttyScrollFrameOracle`).
     func pipelineRepaint(_ count: Int) -> String {
         let rows = (0..<Self.pipelineRows).map { row in
-            row % 3 == 0 ? "\\033[1mpipe line \(row) tick \(count)\\033[0m" : "pipe line \(row) steady"
+            let mark = redraw.pipelineMarks ? GhosttyRowMarks.escape(row: row, repaint: count) : ""
+            return mark + (row % 3 == 0 ? "\\033[1mpipe line \(row) tick \(count)\\033[0m" : "pipe line \(row) steady")
         }
         return "%output %\(busyPane) " + Self.beginSynchronizedUpdate + "\\033[H\\033[2J\\033[3J"
             + rows.joined(separator: "\\015\\012") + Self.endSynchronizedUpdate + "\n"

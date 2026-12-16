@@ -28,6 +28,8 @@ final class GhosttyScrollFrameProbe: NSObject {
     private var reflowedAt = -Double.infinity
     private var lastLayout: String?
     private var lastTick: Double?
+    /// Whether the user was scrolling at the last frame read, for a frame the scroll probe can't read.
+    private var wasMoving = false
 
     /// Starts reading `source`'s pane every frame; once, whoever asks first.
     func start(_ source: @escaping () -> GhosttyPaneScrollContainerView?) {
@@ -49,7 +51,8 @@ final class GhosttyScrollFrameProbe: NSObject {
         copy.finish()
         // The frames' times are the media clock's; this pairs it with the wall clock, to find a frame in a recording.
         let clock = String(format: "clock media=%.3f wall=%.3f", CACurrentMediaTime(), Date().timeIntervalSince1970)
-        return copy.report + "\n" + clock
+        let rows = GhosttyPresentedRowsProbe.isEnabled ? "\n" + GhosttyPresentedRowsProbe.shared.report : ""
+        return copy.report + rows + "\n" + clock
     }
 
     @objc private func keyboardMoves() {
@@ -75,7 +78,13 @@ final class GhosttyScrollFrameProbe: NSObject {
 
     @objc private func tick(_ link: CADisplayLink) {
         let now = link.timestamp
-        guard let container = source?(), let read = container.scrollFrameForTesting(time: now) else { return }
+        guard let container = source?() else { return }
+        let read = container.scrollFrameForTesting(time: now)
+        // The rows probe reads the screen every frame, those whose rows the terminal can't say (after a clear) too.
+        let moving = read.map { $0.frame.touching || $0.frame.decelerating } ?? wasMoving
+        wasMoving = moving
+        GhosttyPresentedRowsProbe.shared.read(container, time: now, moving: moving)
+        guard let read else { return }
         if read.layout != lastLayout {
             if lastLayout != nil { reflowedAt = now }
             lastLayout = read.layout
