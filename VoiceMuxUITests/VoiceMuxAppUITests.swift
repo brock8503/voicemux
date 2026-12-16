@@ -1115,7 +1115,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
                 + "bottomChrome \(initialContinuity.bottomChrome) → \(composerContinuity.bottomChrome), "
                 + "safeAreaBottom \(initialContinuity.safeAreaBottom) → \(composerContinuity.safeAreaBottom)."
         )
-        composerField.typeText("Keep this draft")
+        typeIntoTheComposerOnceItTakesKeys(composerField, "Keep this draft")
         XCTAssertEqual(composerField.value as? String, "Keep this draft")
         attachScreenshot(named: "composer-toggle-dock-open")
 
@@ -1246,7 +1246,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let initialTextWidth = composerField.frame.width
 
         let initialText = "Explain why this composer keeps its width"
-        composerField.typeText(initialText)
+        typeIntoTheComposerOnceItTakesKeys(composerField, initialText)
         XCTAssertEqual(composerField.value as? String, initialText)
 
         let composerBounds = app.otherElements["terminal.composer.bounds"]
