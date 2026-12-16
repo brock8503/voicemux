@@ -287,7 +287,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
 
     /// A search's frame is cut away however its hold ends: placed, or input while the search's position, or a
     /// cleared place still to be drawn, is under it, where a crossfade would show the two positions over each other.
-    /// Other holds crossfade, input or not.
+    /// A clear's frame is cut away too; a resize's and a switch's crossfade, input or not.
     func testAnAnchorSearchsFrameIsCutAwayEvenWhenInputEndsIt() {
         var settle = GhosttyRedrawSettle()
         settle.begin(.anchorSearch, at: at(0))
@@ -305,7 +305,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
 
         for cause in [GhosttyRedrawSettle.Cause.resize, .clear, .paneSwitch] {
             settle.begin(cause, at: at(500))
-            XCTAssertEqual(settle.noteInput(at: at(510))?.cutsAway, false, "\(cause) cut away at input")
+            XCTAssertEqual(settle.noteInput(at: at(510))?.cutsAway, cause == .clear, "\(cause) at input")
         }
         settle.begin(.paneSwitch, at: at(600))
         XCTAssertEqual(settle.expire(at: at(720))?.cutsAway, false)

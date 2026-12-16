@@ -101,10 +101,10 @@ struct GhosttyRedrawSettle {
             return summary
         }
 
-        /// Whether the frame is cut away rather than crossfaded: a held place's search set the position under it, or
-        /// input ended a search's hold, where the frame may show another position than the live terminal (a look's
-        /// frame, the place before a move, a cleared place still to be put back), and a crossfade would show both.
-        var cutsAway: Bool { ending == .placed || (cause == .anchorSearch && ending == .input) }
+        /// Whether the frame is cut away rather than crossfaded: a clear's (its reprint is new rows or another place),
+        /// a held place's search set the position under it, or input ended a search's hold, where the frame may show
+        /// another position than the live terminal, and a crossfade would show both (scroll matrix, 2026-12-15).
+        var cutsAway: Bool { cause == .clear || ending == .placed || (cause == .anchorSearch && ending == .input) }
 
         /// How long the frame takes to fade out to the live terminal when it isn't cut away. A switch's frame is
         /// the pane left, not the arriving one: a crossfade would only show the two panes over each other, and adds
