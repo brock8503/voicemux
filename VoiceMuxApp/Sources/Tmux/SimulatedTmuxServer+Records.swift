@@ -150,6 +150,14 @@ extension SimulatedTmuxServer {
         return true
     }
 
+    /// How many cells `pane` of `window` spans across its width, or its height when `stacked`, borders aside.
+    func span(of pane: UInt64, in window: Window, stacked: Bool) -> Int {
+        guard window.panes.count > 1, let index = window.panes.firstIndex(of: pane) else {
+            return stacked ? rows : windowColumns(of: window)
+        }
+        return spans(of: window)[index]
+    }
+
     /// tmux's layout string for `window`: its one pane, or its panes side by side (`{...}`) or stacked (`[...]`).
     private func layout(of window: Window) -> String {
         let spans = spans(of: window)

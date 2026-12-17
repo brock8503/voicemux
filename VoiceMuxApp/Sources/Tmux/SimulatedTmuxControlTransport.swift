@@ -346,6 +346,8 @@ struct SimulatedTmuxServer: Sendable {
     /// How far `resize-pane -L/-R` moved each window's first border, in cells, by window id; left is negative.
     var borderShifts: [UInt64: Int] = [:]
     private var commandNumber = 1
+    /// What tmux says when it refuses the command running now, which a handler sets for `answer` to send in `%error`.
+    var refusal: String?
     /// What tmux refuses, and the config reads that work before the rest fail (`SimulatedTmuxServer+Failures`).
     var failingCommands: Set<String> = [], configReads: (work: Int, done: Int)?
 
@@ -370,6 +372,11 @@ struct SimulatedTmuxServer: Sendable {
                 continue
             }
             let (notifications, output) = run(text)
+            if let refusal {
+                self.refusal = nil
+                answer += "%begin 1 \(commandNumber) 1\n\(refusal)\n%error 1 \(commandNumber) 1\n"
+                continue
+            }
             answer += notifications + "%begin 1 \(commandNumber) 1\n" + output + "%end 1 \(commandNumber) 1\n"
             if exited { answer += "%exit\n" }
         }

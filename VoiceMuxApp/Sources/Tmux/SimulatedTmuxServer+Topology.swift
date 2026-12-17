@@ -66,6 +66,12 @@ extension SimulatedTmuxServer {
     mutating func split(_ words: [String]) -> String {
         let pane = target(words, "%") ?? windows.first { $0.id == activeWindow }.map(activePane(of:))
         guard let pane, let index = windows.firstIndex(where: { $0.panes.contains(pane) }) else { return "" }
+        // tmux 3.8 halves the pane, and refuses one under 3 cells along the split: two of one cell and a border.
+        let stacked = windows[index].panes.count == 1 ? words.contains("-v") : windows[index].stacked
+        guard span(of: pane, in: windows[index], stacked: stacked) >= 3 else {
+            refusal = "no space for a new pane"
+            return ""
+        }
         let new = (windows.flatMap(\.panes).max() ?? 0) + 1
         if windows[index].panes.count == 1 { windows[index].stacked = words.contains("-v") }
         let after = words.contains("-b") ? 0 : 1
