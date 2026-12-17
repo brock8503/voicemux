@@ -173,6 +173,11 @@ final class AgentCheckInScheduler {
             && plan.agentHangUpGoesToStandby(at: now()):
             // The server's silence timeout hung up first: the same as our own standby.
             enterStandby(closing: false)
+        case .ended(let reason) where reason == nil && openingCheckIn:
+            // The user ended a check-in's call before it was live (the voice screen's End, VoiceOver's, the dock's
+            // X): Stop, not a call nobody answered. A failed or dropped one has a reason or fails.
+            VoiceMuxLog.info(.agent, "checkIn.endedByUser")
+            stop()
         case .ended, .failed:
             if openingCheckIn {
                 checkInCallDidNotOpen()
@@ -265,7 +270,7 @@ final class AgentCheckInScheduler {
                 VoiceMuxLog.info(.agent, "checkIn.passedHeld", ["number": number, "why": heldBackReason])
             case .giveUp(let number):
                 VoiceMuxLog.info(.agent, "checkIn.giveUp", ["number": number, "held": true])
-                return stop()
+                return endWithoutCall()
             default:
                 heldUntil = moment + Self.dictationHold
             }
@@ -320,17 +325,25 @@ final class AgentCheckInScheduler {
             self.rearm()
         }
     }
-
-    /// The check-in's call didn't open: as one nobody answered, back to standby, or done if it was the last.
-    private func checkInCallDidNotOpen() {
-        openingCheckIn = false
-        pendingOpening = nil
-        plan.wentLive(at: now(), isCheckInCall: true)
-        if isFinalCall { stop() } else { enterStandby(closing: false) }
-    }
 }
 
 extension AgentCheckInScheduler {
+    /// The check-in's call didn't open: as one nobody answered, back to standby, or done if it was the last.
+    fileprivate func checkInCallDidNotOpen() {
+        openingCheckIn = false
+        pendingOpening = nil
+        plan.wentLive(at: now(), isCheckInCall: true)
+        if isFinalCall { endWithoutCall() } else { enterStandby(closing: false) }
+    }
+
+    /// Standby gave up with no call to say so (held back, or its call didn't open): checking in ends, and the
+    /// dock, which standby held, goes once its line has had its while. `stop` alone left it up for good, as the
+    /// plan was already off.
+    fileprivate func endWithoutCall() {
+        stop()
+        session.hideAfterEnding()
+    }
+
     /// What holds a due check-in back, for the log.
     fileprivate var heldBackReason: String {
         isDictating() ? "dictation" : isOnPhoneCall() ? "phoneCall" : "usersCall"
