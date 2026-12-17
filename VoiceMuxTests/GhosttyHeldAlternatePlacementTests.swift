@@ -36,6 +36,27 @@ final class GhosttyHeldAlternatePlacementTests: XCTestCase {
         XCTAssertEqual(placement.picture.minY + 8 * cell, 5 * cell, accuracy: 0.01)
     }
 
+    /// A turn with the keyboard up gives a full-screen program only the rows above the toolbar's keys: landscape's 6,
+    /// from the first row under the 88-point band to 194.3, short of the window's followed bottom (265). Placed by
+    /// that bottom, portrait's 18 rows (ending at 406.3) showed 4 rows down and the 6-row cut showed only their first
+    /// 2 until the hold let go (M4 video, 2026-12-17). The rows end where the cut does.
+    func testAKeyboardTurnPlacesThePictureAtTheProgramsRowsNotTheWindowsBottom() {
+        let bottom = Container.heldLiveRowsBottom(followed: 15 * cell, alternateFloor: 11 * cell)
+        XCTAssertEqual(bottom, 11 * cell, accuracy: 0.01)
+        let placement = Container.alternateHeldPlacement(
+            picture: CGSize(width: 400, height: 547.7), rows: GhosttyScreenRows(bottom: 23 * cell, count: 18),
+            window: CGSize(width: 744, height: 15 * cell), live: GhosttyScreenRows(bottom: bottom, count: 6),
+            cellHeight: cell
+        )
+        XCTAssertEqual(placement.picture.minY, 0, accuracy: 0.01)
+    }
+
+    /// Rows that reach the window's bottom, or a pane shown whole (no cut), end at the followed bottom.
+    func testRowsPastTheFollowedBottomEndThere() {
+        XCTAssertEqual(Container.heldLiveRowsBottom(followed: 15 * cell, alternateFloor: nil), 15 * cell)
+        XCTAssertEqual(Container.heldLiveRowsBottom(followed: 15 * cell, alternateFloor: 20 * cell), 15 * cell)
+    }
+
     /// Before tmux's new size reaches the surface its rows are still the picture's: the picture's rows end at the
     /// followed bottom, as they will until the reprint.
     func testRowsNotYetResizedEndAtTheFollowedBottom() {

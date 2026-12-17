@@ -22,16 +22,7 @@ extension GhosttyPaneScrollContainerView {
     /// A pane fitted at a scale (a wider client owns the window) has the client's rows, and shows them whole. Asked
     /// with each frame on screen, the frame a program goes to or leaves its alternate screen with among them.
     func clipToAlternateScreenRows() {
-        var floor: CGFloat?
-        if let surface = attachedSurface, transform.isIdentity, window != nil, showsAlternateScreen(surface) {
-            let cellHeight = cellHeight(for: surface)
-            let shift = TerminalTopOverscan.gridShift(cellHeight: cellHeight, scale: traitCollection.displayScale)
-            let firstRowY = convert(CGPoint(x: 0, y: TerminalTopOverscan.points + shift), from: nil).y
-            floor = Self.alternateScreenFloor(
-                firstRowY: firstRowY, rows: surface.alternateScreenRows, cellHeight: cellHeight, paneBottom: bounds.maxY
-            )
-        }
-        guard let floor else {
+        guard let floor = attachedSurface.flatMap({ alternateScreenFloor(for: $0) }) else {
             if layer.mask != nil { layer.mask = nil }
             return
         }
@@ -42,5 +33,17 @@ extension GhosttyPaneScrollContainerView {
         mask.frame = CGRect(x: bounds.minX, y: bounds.minY, width: bounds.width, height: max(floor - bounds.minY, 0))
         CATransaction.commit()
         if layer.mask !== mask { layer.mask = mask }
+    }
+
+    /// Where `surface`'s full-screen program's rows end in the pane, where `clipToAlternateScreenRows` cuts it off;
+    /// nil while the pane shows whole.
+    func alternateScreenFloor(for surface: GhosttyManagedSurface) -> CGFloat? {
+        guard transform.isIdentity, window != nil, showsAlternateScreen(surface) else { return nil }
+        let cellHeight = cellHeight(for: surface)
+        let shift = TerminalTopOverscan.gridShift(cellHeight: cellHeight, scale: traitCollection.displayScale)
+        let firstRowY = convert(CGPoint(x: 0, y: TerminalTopOverscan.points + shift), from: nil).y
+        return Self.alternateScreenFloor(
+            firstRowY: firstRowY, rows: surface.alternateScreenRows, cellHeight: cellHeight, paneBottom: bounds.maxY
+        )
     }
 }

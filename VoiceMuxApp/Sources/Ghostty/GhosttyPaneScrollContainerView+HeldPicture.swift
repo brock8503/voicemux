@@ -248,6 +248,14 @@ extension GhosttyPaneScrollContainerView {
         return coverVisibleHeight > 0 ? min(coverVisibleHeight, window) : window
     }
 
+    /// Where the live surface's full-screen program's rows end, for its held picture to go by: at the window's
+    /// `followed` bottom, or above it where the pane cuts them off (`alternateFloor`), as a turn with the keyboard up
+    /// gives the program only the rows above the toolbar's keys.
+    nonisolated static func heldLiveRowsBottom(followed: CGFloat, alternateFloor: CGFloat?) -> CGFloat {
+        guard let alternateFloor, alternateFloor.isFinite else { return followed }
+        return min(followed, alternateFloor)
+    }
+
     /// Where a full-screen program's held picture `rows` goes over the window (`alternateHeldPlacement`).
     private func alternatePlacement(
         _ rows: GhosttyHeldPictureRows, surface: GhosttyManagedSurface, viewport: CGSize, lift: CGFloat
@@ -257,7 +265,12 @@ extension GhosttyPaneScrollContainerView {
             picture: CGSize(width: CGFloat(rows.frame.width) / scale, height: CGFloat(rows.frame.height) / scale),
             rows: GhosttyScreenRows(bottom: rows.screenBottom ?? rows.usedBottom, count: rows.screenRows),
             window: CGSize(width: viewport.width, height: scrollWindowHeight),
-            live: GhosttyScreenRows(bottom: heldRowsBottom(lift: lift), count: Int(surface.scrollState.len)),
+            live: GhosttyScreenRows(
+                bottom: Self.heldLiveRowsBottom(
+                    followed: heldRowsBottom(lift: lift), alternateFloor: alternateScreenFloor(for: surface)
+                ),
+                count: Int(surface.scrollState.len)
+            ),
             cellHeight: cellHeight(for: surface)
         )
     }
