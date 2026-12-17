@@ -826,9 +826,12 @@ final class TmuxTerminalSession: ObservableObject {
         else { return nil }
         let isVisibleZoomPane = window.zoomed && window.activePaneID == paneID
         let rows = pane.rows
+        // The screen lays the pane out in its layout cell (the window, zoomed), a row taller than tmux's pane under a
+        // `pane-border-status` line: that row is drawn below the grid too, so the surface is the size laid out.
+        let cellRows = isVisibleZoomPane ? window.height : pane.height
         let overscan = bottomOverscanRows(
             reachesBottom: isVisibleZoomPane || pane.y + pane.height >= window.height
-        )
+        ) + UInt16(clamping: cellRows > rows ? cellRows - rows : 0)
         let topOverscan = topOverscanRows(reachesTop: isVisibleZoomPane || pane.y == 0)
         surfacesByPaneID[paneID]?.renderer.bottomOverscanRows = overscan
         surfacesByPaneID[paneID]?.renderer.topOverscanRows = topOverscan

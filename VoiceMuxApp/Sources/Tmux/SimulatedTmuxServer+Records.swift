@@ -34,9 +34,10 @@ extension SimulatedTmuxServer {
     }
 
     /// A pane's state in the client's `list-panes -F` format, at a prompt or, on its alternate screen, in a
-    /// full-screen program. The zoomed pane fills its window.
+    /// full-screen program. The zoomed pane fills its window, less a row under a `pane-border-status` line.
     func paneRecord(_ pane: UInt64, in window: Window) -> String {
         let width = width(of: pane, in: window)
+        let rows = ["top", "bottom"].contains(options["pane-border-status"]) ? self.rows - 1 : self.rows
         let alternate = alternatePanes.contains(pane)
         // After printing its scrollback, the cursor waits under the last line, on the bottom row once the lines
         // fill the pane, and the rest is history. Grown taller, tmux keeps it under the last line. A full-screen

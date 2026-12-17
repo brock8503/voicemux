@@ -54,6 +54,38 @@ final class TmuxPaneSurfaceCreatorTests: XCTestCase {
         withExtendedLifetime(runtime) {}
     }
 
+    /// Under a `pane-border-status` line tmux's pane is a row shorter than its layout cell, which the screen lays the
+    /// pane out in: the surface is the cell's size, the extra row drawn below the grid, so the frame it draws (as
+    /// tall as its view) is the size its first frame is waited for at. One a row short never came.
+    func testAPaneARowShorterThanItsCellIsSizedToTheCell() async throws {
+        let runtime = try GhosttyKitRuntime()
+        let received = Received()
+        let session = TmuxTerminalSession(
+            app: runtime.appHandleForTesting,
+            transport: DeterministicTmuxControlTransport(chunks: []),
+            baseSurfaceConfig: { runtime.makeTmuxBaseSurfaceConfig() },
+            paneViewTheme: { .dracula },
+            createPaneSurface: { setup, _, _, failure, completion in
+                received.metrics = setup.metrics
+                received.failure = failure
+                received.completion = completion
+            }
+        )
+        let measurement = try XCTUnwrap(runtime.measureTmuxViewportLayout(
+            size: CGSize(width: 390, height: 600), scale: UIScreen.main.scale
+        ))
+        session.updateViewportMeasurement(measurement)
+        try await hydratePane(in: session, paneRows: 43)
+        try await waitUntil { received.metrics != nil }
+
+        let pane = try XCTUnwrap(session.controller.topology?.panes.first)
+        XCTAssertEqual([pane.height, pane.rows], [44, 43], "tmux's pane isn't a row shorter than its cell")
+        XCTAssertEqual(received.metrics, measurement.displayMetrics(columns: 83, rows: 44))
+        received.completion?(.failure(.registrationFailed(CancellationError())))
+        await session.shutdown()
+        withExtendedLifetime(runtime) {}
+    }
+
     /// A creation that fails fails the pane's presentation; nothing is left creating or created.
     func testAFailedCreationFailsThePane() async throws {
         let pending = try await sessionAwaitingCreation()
@@ -131,7 +163,9 @@ final class TmuxPaneSurfaceCreatorTests: XCTestCase {
         return PendingCreation(runtime: runtime, session: session, received: received)
     }
 
-    private func hydratePane(in session: TmuxTerminalSession) async throws {
+    /// Attaches a window of one pane in an 83x44 layout cell, which tmux gives `paneRows` rows when given (its state
+    /// line, `list-panes`, says so; the cell's rows without one).
+    private func hydratePane(in session: TmuxTerminalSession, paneRows: Int? = nil) async throws {
         try await withCheckedThrowingContinuation { (continuation: CheckedContinuation<Void, Error>) in
             session.controller.start(initialSize: .init(cols: 83, rows: 44)) {
                 continuation.resume(with: $0)
@@ -144,7 +178,11 @@ final class TmuxPaneSurfaceCreatorTests: XCTestCase {
                 + "%begin 4 4 1\n$42 @0 1 %0 83 44 b7dd,83x44,0,0,0 b7dd,83x44,0,0,0 test\n%end 4 4 1\n"
         ).utf8))
         await drain(session.controller)
-        let hydration = (5...9).map { "%begin \($0) \($0) 1\n%end \($0) \($0) 1\n" }.joined()
+        // The kit's list-panes fields: id, size, cursor, then modes, with the cursor's row and the command last.
+        let state = paneRows.map { "%0;83;\($0);0;0;1;block;;0;0;0;0;0;1;0;0;0;0;0;0;0;0;0;0;\($0 - 1);;zsh;/tmp\n" }
+        let hydration = (5...9).map {
+            "%begin \($0) \($0) 1\n\($0 == 5 ? state ?? "" : "")%end \($0) \($0) 1\n"
+        }.joined()
         session.controller.pump(Data(hydration.utf8))
         for _ in 0..<3 { await drain(session.controller) }
     }
