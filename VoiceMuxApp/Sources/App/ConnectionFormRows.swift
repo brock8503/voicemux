@@ -57,8 +57,13 @@ struct ConnectionTextInputRow<Field: Hashable>: View {
                     } label: {
                         Image(systemName: "xmark.circle.fill")
                             .foregroundStyle(.tertiary)
+                            // A target big enough to hit; the padding taken back below keeps the row's layout.
+                            // It never grows left of the glyph, so a tap at the end of the text is the field's.
+                            .padding(ClearTarget.outset)
+                            .contentShape(Rectangle())
                     }
                     .buttonStyle(.plain)
+                    .padding(ClearTarget.taken)
                     .accessibilityLabel("Clear")
                     .accessibilityIdentifier("\(accessibilityIdentifier).clear")
                 }
@@ -162,4 +167,11 @@ private extension View {
             self
         }
     }
+}
+
+/// The field's Clear button: a target at least 44 pt each way, from its glyph's left edge rightwards. It never
+/// reaches left of the glyph, so the 8 pt gap and a tap at the end of the text still place the cursor.
+private enum ClearTarget {
+    static let outset = EdgeInsets(top: 16, leading: 0, bottom: 16, trailing: 25)
+    static let taken = EdgeInsets(top: -16, leading: 0, bottom: -16, trailing: -25)
 }
