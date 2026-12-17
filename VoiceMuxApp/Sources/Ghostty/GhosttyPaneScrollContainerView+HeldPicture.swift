@@ -71,6 +71,20 @@ extension GhosttyPaneScrollContainerView {
         return (followed / cellHeight + GhosttyPaneScrollGeometry.slideRowTolerance).rounded(.down) * cellHeight
     }
 
+    /// Where a held picture's full-screen screen ends (`screenRowsBottom`), at most a row below the rows it uses: a
+    /// bottom noted while the window turned, or while the pane was drawn at a scale, can be the window's, rows below
+    /// the program's own (a turn back upright before landscape's reprint settled noted the window's 23 rows for a
+    /// 6-row screen). Its last row can be a blank one, as real vim's command line is, but no more than one.
+    nonisolated static func heldScreenRowsBottom(
+        followed: CGFloat?, usedBottom: CGFloat?, cellHeight: CGFloat
+    ) -> CGFloat? {
+        guard let noted = screenRowsBottom(followed: followed, cellHeight: cellHeight) else { return nil }
+        guard let usedBottom, usedBottom.isFinite,
+              let usedRows = screenRowsBottom(followed: usedBottom + cellHeight, cellHeight: cellHeight)
+        else { return noted }
+        return min(noted, usedRows)
+    }
+
     /// Whether a held picture `picture` points big was taken at another size than the pane's surface now has: a
     /// rotation or a zoom's frame, taken before tmux's new size reached the surface.
     nonisolated static func isResizedPicture(_ picture: CGSize, viewport: CGSize) -> Bool {
@@ -164,8 +178,9 @@ extension GhosttyPaneScrollContainerView {
             if let surface = attachedSurface, surface.isOnAlternateScreen {
                 let scale = displayScale
                 let size = CGSize(width: CGFloat(frame.width) / scale, height: CGFloat(frame.height) / scale)
-                heldPictureRows?.screenBottom = Self.screenRowsBottom(
-                    followed: heldPicture.followedBottom(surfaceSize: size), cellHeight: cellHeight(for: surface)
+                heldPictureRows?.screenBottom = Self.heldScreenRowsBottom(
+                    followed: heldPicture.followedBottom(surfaceSize: size), usedBottom: used,
+                    cellHeight: cellHeight(for: surface)
                 )
             }
             // The held view's place depends on the picture's size (`placeHeldPicture`).

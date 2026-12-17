@@ -51,6 +51,37 @@ final class GhosttyHeldAlternatePlacementTests: XCTestCase {
         XCTAssertEqual(placement.picture.minY, 0, accuracy: 0.01)
     }
 
+    /// Turned back upright before landscape's reprint settled, the pane drawn scaled down, the picture's size noted
+    /// the window's bottom, 23 rows down (406.3), for landscape's 6 rows, which end at 14 rows (247.3). Placed by it,
+    /// the picture's first row went 9 rows up, over the top bar and the clock, until the hold let go (M4 video,
+    /// 2026-12-17). Its rows end at most a row below the rows it uses, about where the reprint's 18 rows start.
+    func testAPictureNotedAtTheWindowsBottomEndsARowBelowItsUsedRows() throws {
+        let bottom = try XCTUnwrap(
+            Container.heldScreenRowsBottom(followed: 23 * cell, usedBottom: 14 * cell, cellHeight: cell)
+        )
+        XCTAssertEqual(bottom, 15 * cell, accuracy: 0.01)
+        let placement = Container.alternateHeldPlacement(
+            picture: CGSize(width: 744, height: 23 * cell), rows: GhosttyScreenRows(bottom: bottom, count: 6),
+            window: CGSize(width: 400, height: 883.3), live: GhosttyScreenRows(bottom: 26 * cell, count: 18),
+            cellHeight: cell
+        )
+        XCTAssertEqual(placement.picture.minY, -cell, accuracy: 0.01)
+    }
+
+    /// A screen whose last row is blank, as real vim's command line is, ends a row below its used rows: noted there,
+    /// it keeps the noted bottom, as it does with no used rows to go by.
+    func testAScreenEndingInABlankRowKeepsItsNotedBottom() {
+        XCTAssertEqual(
+            Container.heldScreenRowsBottom(followed: 15 * cell, usedBottom: 14 * cell, cellHeight: cell) ?? 0,
+            15 * cell, accuracy: 0.01
+        )
+        XCTAssertEqual(
+            Container.heldScreenRowsBottom(followed: 15 * cell, usedBottom: nil, cellHeight: cell) ?? 0,
+            15 * cell, accuracy: 0.01
+        )
+        XCTAssertNil(Container.heldScreenRowsBottom(followed: nil, usedBottom: 14 * cell, cellHeight: cell))
+    }
+
     /// Rows that reach the window's bottom, or a pane shown whole (no cut), end at the followed bottom.
     func testRowsPastTheFollowedBottomEndThere() {
         XCTAssertEqual(Container.heldLiveRowsBottom(followed: 15 * cell, alternateFloor: nil), 15 * cell)
