@@ -45,8 +45,18 @@ final class TerminalNavigationTitlePartTests: XCTestCase {
         XCTAssertNil(tinted(other, openedFrom: .window, sourceLevel: .windows))
     }
 
+    /// The title names the window on screen, so another window's actions or layouts, opened by Edit from the
+    /// windows or from History, tint no part.
+    func testAnotherWindowsGridTintsNoPart() {
+        let other = UUID()
+        XCTAssertNil(tinted(.window(windowID: other), openedFrom: .menu, sourceLevel: .history))
+        XCTAssertNil(tinted(.window(windowID: other), openedFrom: .window, sourceLevel: .windows))
+        XCTAssertNil(tinted(.layout(windowID: other), openedFrom: .window, sourceLevel: .windows))
+        XCTAssertEqual(tinted(.layout(windowID: currentWindowID), openedFrom: .window, sourceLevel: .windows), .window)
+    }
+
     func testAnEditLevelTintsThePartItBelongsTo() {
-        XCTAssertEqual(tinted(.window(windowID: UUID()), openedFrom: .pane, sourceLevel: nil), .window)
+        XCTAssertEqual(tinted(.window(windowID: currentWindowID), openedFrom: .pane, sourceLevel: nil), .window)
         XCTAssertEqual(
             tinted(.pane(windowID: currentWindowID, paneID: UUID()), openedFrom: .window, sourceLevel: .windows),
             .pane
