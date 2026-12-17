@@ -35,7 +35,12 @@ extension VoiceMuxRootModel {
     /// `remux_opening`, for an agent whose first message is `{{remux_opening}}`: a check-in's words, else the
     /// greeting the prompt editor kept when it made that change (empty when it didn't, as the agent then ignores it).
     func agentOpeningVariable() -> String {
-        agentCheckIn.takeOpening()
-            ?? ElevenLabsCheckInOpening.greeting(agentID: agentConfiguration?.agentID ?? "")
+        let agentID = agentConfiguration?.agentID ?? ""
+        guard let words = agentCheckIn.takeOpening() else { return ElevenLabsCheckInOpening.greeting(agentID: agentID) }
+        // A check-in's words went out: whether the agent will say them (its first message is the placeholder), as
+        // this iPhone last saw it. Never the words or the agent.
+        let speaksFirst = ElevenLabsCheckInOpening.speaksFirst(agentID: agentID)
+        VoiceMuxLog.info(.agent, "checkIn.opening", ["speaksFirst": speaksFirst])
+        return words
     }
 }

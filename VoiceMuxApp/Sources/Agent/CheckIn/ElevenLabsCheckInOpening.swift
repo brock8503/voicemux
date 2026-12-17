@@ -27,6 +27,22 @@ enum ElevenLabsCheckInOpening {
         setGreeting(before.firstMessage.trimmingCharacters(in: .whitespacesAndNewlines), agentID: agentID, defaults)
     }
 
+    static let speaksFirstKey = "agent.opensWithCheckIns"
+
+    /// Notes whether `settings`' first message lets a check-in speak first, as the Agent Prompt page last read or
+    /// saved it. Only for the log (`speaksFirst`): the app never reads the agent just to know.
+    static func noteFirstMessage(
+        _ settings: ElevenLabsAgentSettings, agentID: String, _ defaults: UserDefaults = .standard
+    ) {
+        defaults.set(settings.firstMessage.contains(placeholder), forKey: "\(speaksFirstKey).\(agentID)")
+    }
+
+    /// "yes" or "no" as last noted for `agentID`, "unknown" before the Agent Prompt page has read it on this iPhone.
+    static func speaksFirst(agentID: String, _ defaults: UserDefaults = .standard) -> String {
+        guard let noted = defaults.object(forKey: "\(speaksFirstKey).\(agentID)") as? Bool else { return "unknown" }
+        return noted ? "yes" : "no"
+    }
+
     private static func key(_ agentID: String) -> String {
         "\(greetingKey).\(agentID)"
     }

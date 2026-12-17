@@ -51,6 +51,7 @@ final class ElevenLabsPromptEditorModel {
         do {
             let settings = try await access.agentClient.load(agentID: agentID, apiKey: try await key())
             adopt(settings)
+            ElevenLabsCheckInOpening.noteFirstMessage(settings, agentID: agentID, greetingDefaults)
             phase = .ready
             VoiceMuxLog.info(.agent, "agent.config.loaded")
         } catch {
@@ -77,6 +78,7 @@ final class ElevenLabsPromptEditorModel {
                 ElevenLabsCheckInOpening.keepGreeting(
                     from: loaded, savedAs: saved, agentID: agentID, greetingDefaults
                 )
+                ElevenLabsCheckInOpening.noteFirstMessage(saved, agentID: agentID, greetingDefaults)
                 self.loaded = saved
                 saveState = .saved
                 VoiceMuxLog.info(.agent, "agent.config.saved", ["fields": fields.keys.sorted().joined(separator: ",")])
