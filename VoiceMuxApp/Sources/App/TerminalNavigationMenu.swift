@@ -385,9 +385,6 @@ struct TerminalNavigationMenu: View {
     /// The pending move has waited `moveGiveUpDelay` with neither an arrival nor a refusal.
     @State private var isPendingMoveExpired = false
 
-    /// How long the menu waits on a move tmux neither makes nor refuses before it stops waiting.
-    static let moveGiveUpDelay: Duration = .seconds(15)
-
     /// An alert with a text field is up.
     private var isPresentingTextInput: Bool { rename != nil || move != nil || windowMove != nil }
 
@@ -421,22 +418,7 @@ struct TerminalNavigationMenu: View {
         let confirmation: GhosttyCloseConfirmation
     }
 
-    /// The menu's width in `available` points: 16 points clear of each side, at least 280 points (three tiles of a
-    /// grid a row) and at most 340 (four), the share of a big phone's screen the menu took before it grew with the
-    /// screen, which the user preferred.
-    static func width(available: CGFloat) -> CGFloat {
-        min(340, max(280, available - 32))
-    }
-
     private var width: CGFloat { Self.width(available: availableWidth) }
-
-    static let rowHeight: CGFloat = 58
-    static let iconColumn: CGFloat = 48
-    static let indicatorColumn: CGFloat = 16
-    static let backingOpacity: CGFloat = 0.7
-
-    /// The header's height, back link and title, which the rows' scroll height leaves room for.
-    static let headerHeight: CGFloat = 52
 
     var body: some View {
         withWindowMove(withMove(menu))
@@ -680,10 +662,6 @@ struct TerminalNavigationMenu: View {
             return nil
         }
     }
-
-    /// How far in from the menu's edge a header button takes taps: well past its glyph, so a thumb that lands
-    /// beside or below the glyph still hits it.
-    static let headerButtonWidth: CGFloat = 64
 
     /// A glyph 18 points in from the menu's edge whose button fills the header's height and `headerButtonWidth`.
     private func headerButton(
