@@ -708,7 +708,7 @@ final class GhosttyRedrawSettleTests: XCTestCase {
     /// Build 33 on a phone: a switch to a pane that tmux widened from 3 columns paused it to recapture it, and the
     /// recapture took 750 ms. The switch's hold ended on quiet at 122 ms, and for those 750 ms the pane showed the
     /// rows its program had drawn 3 columns wide, one character per line. Until tmux continues the pane, its screen
-    /// is the one from before the pause, so the hold doesn't end on quiet or its size, and ends just after the continue.
+    /// is the one from before the pause, so the hold doesn't end on quiet or its size, and ends at the continue.
     func testASwitchHoldOverAPausedPaneEndsOnlyOnceTheRecaptureIsIn() {
         var settle = GhosttyRedrawSettle()
         settle.begin(.paneSwitch, at: at(0))
@@ -718,9 +718,9 @@ final class GhosttyRedrawSettleTests: XCTestCase {
         XCTAssertNil(settle.expire(at: at(500)), "its short cap")
         XCTAssertEqual(settle.deadline, at(0) + GhosttyRedrawSettle.cap)
         XCTAssertTrue(settle.noteOutputResumed(at: at(750)))
-        XCTAssertEqual(settle.deadline, at(750) + GhosttyRedrawSettle.placeDelay)
-        XCTAssertNil(settle.expire(at: at(799)))
-        let summary = settle.expire(at: at(800))
+        XCTAssertEqual(settle.deadline, at(750))
+        XCTAssertNil(settle.expire(at: at(749)))
+        let summary = settle.expire(at: at(750))
         XCTAssertEqual(summary?.ending, .recaptured)
         XCTAssertEqual(summary?.recaptured, true)
     }

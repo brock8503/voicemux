@@ -261,11 +261,13 @@ struct GhosttyRedrawSettle {
         return min(uncapped, freezeLimit)
     }
 
-    /// A switch's hold over a paused pane lasts until tmux continues it, to `cap` at most, and then `placeDelay` more
-    /// at least, so the renderer has drawn the recapture.
+    /// A switch's hold over a paused pane lasts until tmux continues it, to `cap` at most. A hold that waits for no
+    /// reprint ends at the continue; one that does waits `placeDelay` more at least, so the renderer has drawn the
+    /// recapture.
     private var uncappedDeadline: ContinuousClock.Instant? {
         guard let capsFrom else { return nil }
         if awaitsRecapture { return capsFrom + Self.cap }
+        if let recapturedAt, !waitsForReprint { return recapturedAt }
         guard let deadline = deadlineIgnoringRecapture else { return nil }
         return recaptureEnd.map { max(deadline, $0) } ?? deadline
     }
@@ -333,9 +335,10 @@ struct GhosttyRedrawSettle {
         return true
     }
 
-    /// tmux continued the paused pane (`%continue`): the client's recapture, which ends with the continue, is in. The
-    /// hold ends `placeDelay` from now at the earliest, once the renderer has drawn it, or later as it would have
-    /// without the pause (a reprint still to come, say). False when no hold awaits a recapture.
+    /// tmux continued the paused pane (`%continue`): the client's recapture, which ends with the continue, is in. A
+    /// hold that waits for no reprint ends now; one that does ends `placeDelay` from now at the earliest, once the
+    /// renderer has drawn it, or later as it would have without the pause (a reprint still to come, say). False when
+    /// no hold awaits a recapture.
     @discardableResult
     mutating func noteOutputResumed(at now: ContinuousClock.Instant) -> Bool {
         guard start != nil, awaitsRecapture else { return false }
@@ -530,7 +533,7 @@ struct GhosttyRedrawSettle {
     mutating func expire(at now: ContinuousClock.Instant) -> Summary? {
         guard let start, let capsFrom, let deadline, now >= deadline else { return nil }
         if awaitsRecapture { return end(.cap, at: now) }
-        if let recaptureEnd, deadlineIgnoringRecapture.map({ $0 <= recaptureEnd }) == true {
+        if let recaptureEnd, !waitsForReprint || deadlineIgnoringRecapture.map({ $0 <= recaptureEnd }) == true {
             return end(.recaptured, at: now)
         }
         if placedAt != nil { return end(.placed, at: now) }
