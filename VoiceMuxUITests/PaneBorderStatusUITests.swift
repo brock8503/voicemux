@@ -4,8 +4,16 @@ import XCTest
 /// in. Its first frame comes at the size it is waited for at, so after the 15 s the wait allows the pane shows its
 /// rows, not "Terminal did not publish its first frame".
 final class PaneBorderStatusUITests: VoiceMuxUITestCase {
-    func testAPaneUnderABorderStatusLineShowsItsFirstFrame() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"pane-border-status":"top"}"#
+    func testAPaneUnderATopBorderStatusLineShowsItsFirstFrame() {
+        checkFirstFrame(borderStatus: "top")
+    }
+
+    func testAPaneOverABottomBorderStatusLineShowsItsFirstFrame() {
+        checkFirstFrame(borderStatus: "bottom")
+    }
+
+    private func checkFirstFrame(borderStatus: String) {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"pane-border-status":""# + borderStatus + #""}"#
         launchSeededSimulatorTerminal()
 
         let failed = app.staticTexts.matching(identifier: "terminal.status.failed")
