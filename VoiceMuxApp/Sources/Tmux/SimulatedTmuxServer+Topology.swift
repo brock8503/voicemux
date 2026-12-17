@@ -53,7 +53,7 @@ extension SimulatedTmuxServer {
             notifications += "%window-pane-changed @\(windows[index].id) %\(pane)\n"
         }
         windows[index].zoomed = words.contains("-Z") ? !wasZoomed : false
-        let moved = moveBorder(of: windows[index], words)
+        let moved = moveBorder(of: windows[index], words, pane: pane ?? activePane(of: windows[index]))
         if moved || isZoomed(windows[index]) != wasZoomed || (wasZoomed && !notifications.isEmpty) {
             notifications += layoutChange(windows[index])
         }

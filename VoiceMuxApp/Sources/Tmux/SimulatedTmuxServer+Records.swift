@@ -139,13 +139,24 @@ extension SimulatedTmuxServer {
     }
 
     /// Moves `window`'s first border for `resize-pane -L` or `-R`, or `-U` or `-D` when stacked, by the count or one
-    /// cell, short of closing a pane; whether it was one.
-    mutating func moveBorder(of window: Window, _ words: [String]) -> Bool {
+    /// cell, or for `-x`, or `-y` when stacked, so `pane` is that many cells across, short of closing a pane; whether
+    /// it was one. Only the first border moves: a size for a pane that tmux would get from a later one is not kept.
+    mutating func moveBorder(of window: Window, _ words: [String], pane: UInt64) -> Bool {
         let (less, more) = window.stacked ? ("-U", "-D") : ("-L", "-R")
         let sign = words.contains(less) ? -1 : words.contains(more) ? 1 : 0
-        guard sign != 0, window.panes.count > 1 else { return false }
         let natural = naturalSpans(of: window)
-        let wanted = (borderShifts[window.id] ?? 0) + sign * (words.last.flatMap { Int($0) } ?? 1)
+        guard window.panes.count > 1 else { return false }
+        var wanted = (borderShifts[window.id] ?? 0) + sign * (words.last.flatMap { Int($0) } ?? 1)
+        let sizeFlag = words.firstIndex(of: window.stacked ? "-y" : "-x")
+        if let sizeFlag, let size = words.dropFirst(sizeFlag + 1).first.flatMap({ Int($0) }) {
+            switch window.panes.firstIndex(of: pane) {
+            case 0: wanted = size - natural[0]
+            case 1 where window.panes.count == 2: wanted = natural[1] - size
+            default: return false
+            }
+        } else if sign == 0 {
+            return false
+        }
         borderShifts[window.id] = min(max(wanted, 1 - natural[0]), natural[1] - 1)
         return true
     }
