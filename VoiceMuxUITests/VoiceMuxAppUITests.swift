@@ -1691,7 +1691,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         secondChip.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
         let markup = app.buttons["terminal.attachments.preview.markup-selected"]
         XCTAssertTrue(markup.waitToExist(timeout: 5))
-        XCTAssertEqual(solidPictureInView(), .blue, "Opening the second chip shows the second picture.")
+        // The drawer may still be rising when its button shows: look until the picture settles in the middle.
+        XCTAssertTrue(waitForSolidPicture(.blue, timeout: 8), "Opening the second chip shows the second picture.")
         attachScreenshot(named: "attachment-drawer")
 
         let pager = app.descendants(matching: .any)["terminal.attachments.preview.pager"].firstMatch
@@ -1705,7 +1706,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(cancel.waitToExist(timeout: 5))
         cancel.tap()
         XCTAssertTrue(markup.waitToExist(timeout: 5))
-        XCTAssertEqual(solidPictureInView(), .blue, "Cancelling markup keeps the same picture in view.")
+        XCTAssertTrue(waitForSolidPicture(.blue, timeout: 8), "Cancelling markup keeps the same picture in view.")
 
         // A stroke away from the middle, saved.
         let canvas = app.descendants(matching: .any)["terminal.attachments.markup.canvas"]
@@ -1718,7 +1719,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "attachment-markup-palette")
         done.tap()
         XCTAssertTrue(markup.waitToExist(timeout: 5))
-        XCTAssertEqual(solidPictureInView(), .blue, "Saving markup keeps the same picture in view.")
+        XCTAssertTrue(waitForSolidPicture(.blue, timeout: 8), "Saving markup keeps the same picture in view.")
 
         // Undo reaches only this markup's strokes: not the one saved before, nor the draft typed before it.
         markup.tap()
@@ -1732,11 +1733,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
         done.tap()
         XCTAssertTrue(markup.waitToExist(timeout: 5))
-        XCTAssertEqual(solidPictureInView(), .blue)
+        XCTAssertTrue(waitForSolidPicture(.blue, timeout: 8), "Undoing in markup keeps the same picture in view.")
 
         app.buttons["terminal.attachments.preview.remove"].tap()
         XCTAssertTrue(waitForCount(of: app.buttons.matching(identifier: "terminal.attachments.preview.thumbnail"), toBe: 0, timeout: 5))
-        XCTAssertEqual(solidPictureInView(), .red, "Remove takes out the picture in view and shows the other.")
+        XCTAssertTrue(waitForSolidPicture(.red, timeout: 8), "Remove takes out the picture in view, shows the other.")
         app.buttons["terminal.attachments.preview.close"].firstMatch.tap()
         XCTAssertTrue(waitForCount(of: chips, toBe: 1, timeout: 5))
         XCTAssertEqual(field.value as? String, draft, "The viewer leaves the draft as it was.")
