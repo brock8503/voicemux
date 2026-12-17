@@ -4,7 +4,7 @@ import XCTest
 final class ComposerSpeechModelUITests: VoiceMuxUITestCase {
     func testTheSpeechModelRowOpensTheListAndKeepsAPick() {
         let row = openSpeechModelRow()
-        XCTAssertTrue(row.label.contains("Apple"), "row: \(row.label)")
+        XCTAssertTrue(row.label.contains("Now:"), "row: \(row.label)")
         attach("settings row")
         row.tap()
 

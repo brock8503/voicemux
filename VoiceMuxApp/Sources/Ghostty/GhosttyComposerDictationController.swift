@@ -90,10 +90,7 @@ protocol GhosttyComposerDictationBackendProtocol: Sendable {
 
 enum GhosttyComposerDictationBackendFactory {
     static func makeDefault() -> any GhosttyComposerDictationBackendProtocol {
-        if #available(iOS 26.0, *) {
-            return GhosttySpeechAnalyzerComposerDictationBackend()
-        }
-        return GhosttyLegacyComposerDictationBackend()
+        GhosttyComposerRoutedDictationBackend(apple: makeApple())
     }
 }
 

@@ -33,9 +33,15 @@ final class ComposerSpeechModelTests: XCTestCase {
         XCTAssertTrue(ComposerSpeechModel.appleWithWords.expectsTerminalWords)
     }
 
-    func testEachModelSaysWhetherWordsShowAsYouSpeak() {
+    func testEachModelSaysWhenWordsShow() {
         for model in ComposerSpeechModel.allCases {
-            XCTAssertTrue(model.detail.contains("Words show as you speak"), model.rawValue)
+            let says = model.showsWordsWhileSpeaking ? "Words show as you speak" : "Words show after you tap Stop"
+            XCTAssertTrue(model.detail.contains(says), model.rawValue)
         }
+    }
+
+    func testOnlyNanoNeedsADownloadAndSaysItsSize() {
+        XCTAssertEqual(ComposerSpeechModel.allCases.filter(\.needsDownload), [.cohereNano])
+        XCTAssertTrue(ComposerSpeechModel.cohereNano.detail.contains("590 MB"))
     }
 }

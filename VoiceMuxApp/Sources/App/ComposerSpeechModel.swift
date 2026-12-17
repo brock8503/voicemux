@@ -8,6 +8,9 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
     /// Apple's, told to expect the user's tmux words and terminal terms (`ComposerDictationWords`). On iOS 26 this
     /// is DictationTranscriber, which takes them, instead of SpeechTranscriber, which ignores them.
     case appleWithWords
+    /// Cohere Transcribe 2.0 Nano (Apache-2.0), run on device by FluidAudio. It hears the whole recording at Stop,
+    /// so no words show while you speak. Its model downloads when first picked (`ComposerSpeechModelDownloads`).
+    case cohereNano
 
     static let defaultsKey = "dictation.speechModel"
 
@@ -21,6 +24,7 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
         switch self {
         case .apple: "Apple"
         case .appleWithWords: "Apple with terminal words"
+        case .cohereNano: "Cohere Transcribe Nano"
         }
     }
 
@@ -32,9 +36,17 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
         case .appleWithWords:
             "Apple’s recogniser, told to expect your tmux words and terms such as tmux, kubectl and TODO. "
                 + "Words show as you speak. Built in."
+        case .cohereNano:
+            "Cohere’s open model, run on this iPhone. Words show after you tap Stop. Downloads about 590 MB."
         }
     }
 
     /// Whether dictation hands the recogniser `ComposerDictationWords`.
     var expectsTerminalWords: Bool { self == .appleWithWords }
+
+    /// Whether the model must be downloaded before dictation can use it. Until it is, dictation uses Apple's.
+    var needsDownload: Bool { self == .cohereNano }
+
+    /// Whether words show in the composer while you speak, or only once you tap Stop.
+    var showsWordsWhileSpeaking: Bool { self != .cohereNano }
 }

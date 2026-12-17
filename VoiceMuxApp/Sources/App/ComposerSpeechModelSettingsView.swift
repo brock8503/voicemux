@@ -3,6 +3,7 @@ import SwiftUI
 /// Settings' "Speech model (experimental)": the recognisers dictation can use, the chosen one ticked.
 struct ComposerSpeechModelSettingsView: View {
     @AppStorage(ComposerSpeechModel.defaultsKey) private var selection = ComposerSpeechModel.apple.rawValue
+    @ObservedObject var downloads = ComposerSpeechModelDownloads.shared
 
     var body: some View {
         List {
@@ -11,10 +12,21 @@ struct ComposerSpeechModelSettingsView: View {
                     row(model)
                 }
             } footer: {
-                Text("Applies from the next dictation. Everything runs on this iPhone.")
+                Text(
+                    "Applies from the next dictation. Everything runs on this iPhone. Until a downloaded model is "
+                        + "ready, dictation uses Apple’s."
+                )
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
+            ForEach(ComposerSpeechModel.allCases.filter(\.needsDownload)) { model in
+                ComposerSpeechModelDownloadSection(model: model, downloads: downloads)
+            }
+            #if DEBUG
+            if ComposerSpeechModelProbe.isEnabled {
+                Section { ComposerSpeechModelProbeRow() }
+            }
+            #endif
         }
         .navigationTitle("Speech Model")
         .navigationBarTitleDisplayMode(.inline)
@@ -24,6 +36,7 @@ struct ComposerSpeechModelSettingsView: View {
         let isSelected = (ComposerSpeechModel(rawValue: selection) ?? .apple) == model
         return Button {
             selection = model.rawValue
+            if model.needsDownload { downloads.download(model) }
             VoiceMuxLog.info(.settings, "speechModel.changed", ["model": model.rawValue])
         } label: {
             HStack(alignment: .firstTextBaseline, spacing: 12) {
@@ -58,6 +71,50 @@ struct ComposerSpeechModelRowLabel: View {
             Text("Speech Model")
             Text("Experimental. Now: \((ComposerSpeechModel(rawValue: selection) ?? .apple).title)")
                 .voicemuxToggleSubtitle()
+        }
+    }
+}
+
+/// A downloadable model's state under the list: its progress while it downloads, and Delete once it has files.
+private struct ComposerSpeechModelDownloadSection: View {
+    let model: ComposerSpeechModel
+    @ObservedObject var downloads: ComposerSpeechModelDownloads
+
+    var body: some View {
+        let status = downloads.status(of: model)
+        if status != .absent {
+            Section {
+                switch status {
+                case .downloading(let fraction):
+                    ProgressView(value: fraction) {
+                        Text("Downloading \(model.title)").font(VoiceMuxFont.body)
+                    } currentValueLabel: {
+                        Text(fraction, format: .percent.precision(.fractionLength(0))).voicemuxToggleSubtitle()
+                    }
+                    .tint(VoiceMuxAccent.fill)
+                    .accessibilityIdentifier("settings.speechModel.\(model.rawValue).progress")
+                case .failed:
+                    Button("Download Again") { downloads.download(model) }
+                        .tint(VoiceMuxAccent.fill)
+                        .accessibilityIdentifier("settings.speechModel.\(model.rawValue).retry")
+                case .ready, .absent:
+                    EmptyView()
+                }
+                ConfirmedDestructiveButton(
+                    title: status == .ready ? "Delete Download" : "Stop and Delete",
+                    question: "Delete \(model.title)? Dictation goes back to Apple’s until you download it again.",
+                    confirm: "Delete",
+                    identifier: "settings.speechModel.\(model.rawValue).delete"
+                ) {
+                    downloads.delete(model)
+                }
+            } header: {
+                VoiceMuxSectionHeader(model.title)
+            } footer: {
+                Text(status == .failed ? "The download didn’t finish. Check the connection and try again." : "")
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            }
         }
     }
 }

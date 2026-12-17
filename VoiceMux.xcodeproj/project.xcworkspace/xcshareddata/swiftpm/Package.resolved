@@ -1,5 +1,5 @@
 {
-  "originHash" : "91745ec267b75ccca52198e1e614d3b27ce776c17d640158e2da4905195b2284",
+  "originHash" : "6c68b4686a810da1ce06811391e5a050a4078ee54de7a9f8b6087486fe937e4b",
   "pins" : [
     {
       "identity" : "bigint",
@@ -33,6 +33,14 @@
       "location" : "https://github.com/elevenlabs/elevenlabs-swift-sdk.git",
       "state" : {
         "revision" : "776a2a618ecf1144fbef9a9cf50edab64495b321"
+      }
+    },
+    {
+      "identity" : "fluidaudio",
+      "kind" : "remoteSourceControl",
+      "location" : "https://github.com/FluidInference/FluidAudio.git",
+      "state" : {
+        "revision" : "a4a2679591e9c9c2fa73c417f60c5cdc1930bdfb"
       }
     },
     {
