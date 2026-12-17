@@ -7,6 +7,9 @@ final class ConnectionFormAccessibilityUITests: VoiceMuxUITestCase {
     @MainActor
     func testAFieldStaysHittableOnceTheKeyboardHasGone() {
         openAddServer()
+        // The name field takes the keyboard as the form opens, and it rises over Advanced: a tap on Advanced
+        // while it rises is lost, so Advanced is looked for once the keyboard is up.
+        XCTAssertTrue(app.keyboards.firstMatch.waitToSettle(timeout: 5), "the name field took no keyboard")
         let advanced = app.buttons["Advanced"]
         for _ in 0..<4 where !advanced.isHittable { app.swipeUp() }
         // The form is still sliding up, or scrolling after a swipe: a tap on the moving button doesn't open it.
