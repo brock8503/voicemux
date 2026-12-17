@@ -11,6 +11,9 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
     /// Cohere Transcribe 2.0 Nano (Apache-2.0), run on device by FluidAudio. It hears the whole recording at Stop,
     /// so no words show while you speak. Its model downloads when first picked (`ComposerSpeechModelDownloads`).
     case cohereNano
+    /// NVIDIA Parakeet Realtime EOU 120M (NVIDIA Open Model License), run on device by FluidAudio. It hears audio
+    /// in 320 ms steps, so words show while you speak; English only. Its model downloads when first picked.
+    case parakeetRealtime
 
     static let defaultsKey = "dictation.speechModel"
 
@@ -25,6 +28,7 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
         case .apple: "Apple"
         case .appleWithWords: "Apple with terminal words"
         case .cohereNano: "Cohere Transcribe Nano"
+        case .parakeetRealtime: "NVIDIA Parakeet Realtime"
         }
     }
 
@@ -38,6 +42,8 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
                 + "Words show as you speak. Built in."
         case .cohereNano:
             "Cohere’s open model, run on this iPhone. Words show after you tap Stop. Downloads about 590 MB."
+        case .parakeetRealtime:
+            "NVIDIA’s open model, run on this iPhone. Words show as you speak. English only. Downloads about 225 MB."
         }
     }
 
@@ -45,7 +51,7 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
     var expectsTerminalWords: Bool { self == .appleWithWords }
 
     /// Whether the model must be downloaded before dictation can use it. Until it is, dictation uses Apple's.
-    var needsDownload: Bool { self == .cohereNano }
+    var needsDownload: Bool { self == .cohereNano || self == .parakeetRealtime }
 
     /// Whether words show in the composer while you speak, or only once you tap Stop.
     var showsWordsWhileSpeaking: Bool { self != .cohereNano }

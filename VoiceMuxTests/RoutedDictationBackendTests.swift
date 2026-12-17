@@ -38,7 +38,8 @@ final class RoutedDictationBackendTests: XCTestCase {
 
     private func makeRouter() -> GhosttyComposerRoutedDictationBackend {
         GhosttyComposerRoutedDictationBackend(
-            apple: apple, makeRecorded: { [recorded] in recorded }, usesRecorded: { [pick] in pick.recorded }
+            apple: apple, makeDownloaded: { [recorded] _ in recorded },
+            downloadedModel: { [pick] in pick.recorded ? .cohereNano : nil }
         )
     }
 
@@ -77,10 +78,10 @@ final class RoutedDictationBackendTests: XCTestCase {
     func testTheRecordedBackendIsMadeOnlyWhenADictationNeedsIt() {
         let made = Pick()
         let router = GhosttyComposerRoutedDictationBackend(
-            apple: apple, makeRecorded: { [recorded, made] in
+            apple: apple, makeDownloaded: { [recorded, made] _ in
                 made.recorded = true
                 return recorded
-            }, usesRecorded: { [pick] in pick.recorded }
+            }, downloadedModel: { [pick] in pick.recorded ? .cohereNano : nil }
         )
         router.prepare(locale: Locale(identifier: "en_US"))
         router.start(id: 1, locale: Locale(identifier: "en_US"), requestedAt: 0) { _ in }
@@ -95,7 +96,7 @@ final class RoutedDictationBackendTests: XCTestCase {
 
     func testAFinishedRunIsForgotten() {
         let ending = Ending()
-        let router = GhosttyComposerRoutedDictationBackend(apple: ending, usesRecorded: { false })
+        let router = GhosttyComposerRoutedDictationBackend(apple: ending, downloadedModel: { nil })
         router.start(id: 1, locale: Locale(identifier: "en_US"), requestedAt: 0) { _ in }
         XCTAssertEqual(router.activeRunCount, 1)
         ending.send(.hypothesis("words"))

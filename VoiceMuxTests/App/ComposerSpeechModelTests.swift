@@ -40,8 +40,9 @@ final class ComposerSpeechModelTests: XCTestCase {
         }
     }
 
-    func testOnlyNanoNeedsADownloadAndSaysItsSize() {
-        XCTAssertEqual(ComposerSpeechModel.allCases.filter(\.needsDownload), [.cohereNano])
+    func testOnlyNanoAndParakeetNeedADownloadAndSayTheirSize() {
+        XCTAssertEqual(ComposerSpeechModel.allCases.filter(\.needsDownload), [.cohereNano, .parakeetRealtime])
         XCTAssertTrue(ComposerSpeechModel.cohereNano.detail.contains("590 MB"))
+        XCTAssertTrue(ComposerSpeechModel.parakeetRealtime.detail.contains("225 MB"))
     }
 }

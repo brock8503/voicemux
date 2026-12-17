@@ -101,11 +101,14 @@ enum ComposerSpeechModelFiles {
     static func repo(for model: ComposerSpeechModel) -> Repo? {
         switch model {
         case .cohereNano: .cohereTranscribe2NanoCoreml
+        case .parakeetRealtime: .parakeetEou320
         case .apple, .appleWithWords: nil
         }
     }
 
-    /// The folder FluidAudio downloads `model` into: encoder, decoder and vocabulary together.
+    /// The folder FluidAudio downloads `model` into: encoder, decoder and vocabulary together. For Parakeet that is
+    /// the 320 ms variant's folder: its words come every 320 ms, at about 5.7% word error rate against 8 to 9% for
+    /// the 160 ms one (FluidAudio's LibriSpeech figures).
     static func directory(for model: ComposerSpeechModel, under root: URL = root) -> URL? {
         repo(for: model).map { root.appendingPathComponent($0.folderName, isDirectory: true) }
     }
@@ -145,6 +148,7 @@ enum ComposerSpeechModelFiles {
     static func requiredFiles(for model: ComposerSpeechModel) -> [String] {
         switch model {
         case .cohereNano: ModelNames.CohereTranscribe.requiredModelsWithWordTimestamps.sorted()
+        case .parakeetRealtime: ModelNames.ParakeetEOU.requiredModels.sorted()
         case .apple, .appleWithWords: []
         }
     }

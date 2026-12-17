@@ -2,9 +2,10 @@
 @preconcurrency import AVFoundation
 import SwiftUI
 
-/// DEBUG only, and only with `VOICEMUX_DEBUG_SPEECH_PROBE=1`: proves a downloaded model transcribes on this device.
-/// It speaks a sentence with the system voice into a buffer, never the speaker, feeds it to the model as dictation
-/// would, and shows what the model heard. `ComposerSpeechModelProbeSoakUITests` runs it by hand on the M4s.
+/// DEBUG only, and only with `VOICEMUX_DEBUG_SPEECH_PROBE=1`: proves the picked downloaded model transcribes on
+/// this device. It speaks a sentence with the system voice into a buffer, never the speaker, feeds it to the model
+/// as dictation would, and shows what the model heard. `ComposerSpeechModelProbeSoakUITests` (Nano) and
+/// `SpeechModelParakeetSoakUITests` run it by hand on the M4s.
 enum ComposerSpeechModelProbe {
     static let sentence = "Run the focused tests on the simulator."
 
@@ -12,12 +13,20 @@ enum ComposerSpeechModelProbe {
         ProcessInfo.processInfo.environment["VOICEMUX_DEBUG_SPEECH_PROBE"] == "1"
     }
 
+    /// The downloaded model the probe runs: the one picked, else Nano.
+    static var model: ComposerSpeechModel {
+        let picked = ComposerSpeechModel.current()
+        return picked.needsDownload ? picked : .cohereNano
+    }
+
     static func run() async -> String {
         do {
             let samples = try await spokenSamples(sentence)
-            let text = try await GhosttyCohereNanoDictationState().transcribe(
-                samples, locale: Locale(identifier: "en_US"), id: 0
-            )
+            let text = model == .parakeetRealtime
+                ? try await GhosttyParakeetDictationState().transcribe(samples)
+                : try await GhosttyCohereNanoDictationState().transcribe(
+                    samples, locale: Locale(identifier: "en_US"), id: 0
+                )
             return "heard: \(text)"
         } catch {
             return "failed: \(error)"
@@ -59,7 +68,7 @@ struct ComposerSpeechModelProbeRow: View {
     @State private var isRunning = false
 
     var body: some View {
-        Button(isRunning ? "Probing…" : "Probe Cohere Transcribe Nano") {
+        Button(isRunning ? "Probing…" : "Probe \(ComposerSpeechModelProbe.model.title)") {
             isRunning = true
             Task {
                 result = await ComposerSpeechModelProbe.run()

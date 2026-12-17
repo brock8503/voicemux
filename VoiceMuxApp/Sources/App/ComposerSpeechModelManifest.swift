@@ -19,6 +19,7 @@ struct ComposerSpeechModelManifest: Sendable {
     static func of(_ model: ComposerSpeechModel) -> ComposerSpeechModelManifest? {
         switch model {
         case .cohereNano: cohereNano
+        case .parakeetRealtime: parakeetRealtime
         case .apple, .appleWithWords: nil
         }
     }

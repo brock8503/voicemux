@@ -1,47 +1,47 @@
 import Foundation
 
-/// Hands each dictation to the recogniser Settings' speech model picks: Apple's (`apple`), or a downloaded model
-/// (`recorded`) once its files are ready. A dictation stays with the backend it started on, so finishing or
-/// cancelling it reaches the right one even if the pick changes meanwhile.
+/// Hands each dictation to the recogniser Settings' speech model picks: Apple's (`apple`), or a downloaded model's
+/// backend once its files are ready. A dictation stays with the backend it started on, so finishing or cancelling it
+/// reaches the right one even if the pick changes meanwhile.
 final class GhosttyComposerRoutedDictationBackend: GhosttyComposerDictationBackendProtocol, @unchecked Sendable {
     private let apple: any GhosttyComposerDictationBackendProtocol
-    private let makeRecorded: @Sendable () -> any GhosttyComposerDictationBackendProtocol
-    private let usesRecorded: @Sendable () -> Bool
+    private let makeDownloaded: @Sendable (ComposerSpeechModel) -> any GhosttyComposerDictationBackendProtocol
+    private let downloadedModel: @Sendable () -> ComposerSpeechModel?
     private let lock = NSLock()
-    /// Made on the first dictation that needs it, so a terminal opened with Apple's picked builds none of it.
-    private var recordedBackend: (any GhosttyComposerDictationBackendProtocol)?
+    /// Each made on the first dictation that needs it, so a terminal opened with Apple's picked builds none.
+    private var downloadedBackends: [ComposerSpeechModel: any GhosttyComposerDictationBackendProtocol] = [:]
     /// Dictations under way, until their backend reports an end (or they are cancelled).
     private var runs: [UInt64: any GhosttyComposerDictationBackendProtocol] = [:]
 
     init(
         apple: any GhosttyComposerDictationBackendProtocol,
-        makeRecorded: @escaping @Sendable () -> any GhosttyComposerDictationBackendProtocol = {
-            GhosttyComposerRecordedDictationBackend()
+        makeDownloaded: @escaping @Sendable (ComposerSpeechModel) -> any GhosttyComposerDictationBackendProtocol = {
+            GhosttyComposerDictationBackendFactory.makeDownloaded($0)
         },
-        usesRecorded: @escaping @Sendable () -> Bool = {
+        downloadedModel: @escaping @Sendable () -> ComposerSpeechModel? = {
             let model = ComposerSpeechModel.current()
-            return model.needsDownload && ComposerSpeechModelFiles.isReady(model)
+            return model.needsDownload && ComposerSpeechModelFiles.isReady(model) ? model : nil
         }
     ) {
         self.apple = apple
-        self.makeRecorded = makeRecorded
-        self.usesRecorded = usesRecorded
+        self.makeDownloaded = makeDownloaded
+        self.downloadedModel = downloadedModel
     }
 
     /// Runs under way, for tests.
     var activeRunCount: Int { lock.withLock { runs.count } }
 
-    private var recorded: any GhosttyComposerDictationBackendProtocol {
+    private func downloaded(_ model: ComposerSpeechModel) -> any GhosttyComposerDictationBackendProtocol {
         lock.withLock {
-            if let recordedBackend { return recordedBackend }
-            let made = makeRecorded()
-            recordedBackend = made
+            if let made = downloadedBackends[model] { return made }
+            let made = makeDownloaded(model)
+            downloadedBackends[model] = made
             return made
         }
     }
 
     private var current: any GhosttyComposerDictationBackendProtocol {
-        usesRecorded() ? recorded : apple
+        downloadedModel().map(downloaded) ?? apple
     }
 
     var requiresSpeechRecognitionAuthorization: Bool {
@@ -82,11 +82,17 @@ final class GhosttyComposerRoutedDictationBackend: GhosttyComposerDictationBacke
 
     func cancelAll(completion: @escaping @Sendable () -> Void) {
         lock.withLock { runs.removeAll() }
-        let recorded = lock.withLock { recordedBackend }
-        apple.cancelAll {
-            guard let recorded else { return completion() }
-            recorded.cancelAll(completion: completion)
-        }
+        let made = lock.withLock { Array(downloadedBackends.values) }
+        Self.cancelAll([apple] + made, completion: completion)
+    }
+
+    /// Cancels each backend's dictations in turn, then calls `completion`.
+    private static func cancelAll(
+        _ backends: [any GhosttyComposerDictationBackendProtocol],
+        completion: @escaping @Sendable () -> Void
+    ) {
+        guard let first = backends.first else { return completion() }
+        first.cancelAll { cancelAll(Array(backends.dropFirst()), completion: completion) }
     }
 
     private func backend(for id: UInt64) -> any GhosttyComposerDictationBackendProtocol {
@@ -101,5 +107,11 @@ extension GhosttyComposerDictationBackendFactory {
             return GhosttySpeechAnalyzerComposerDictationBackend()
         }
         return GhosttyLegacyComposerDictationBackend()
+    }
+
+    /// A downloaded model's backend: Parakeet streams its words as you speak, Nano hears the recording at Stop.
+    static func makeDownloaded(_ model: ComposerSpeechModel) -> any GhosttyComposerDictationBackendProtocol {
+        model == .parakeetRealtime
+            ? GhosttyComposerStreamingDictationBackend() : GhosttyComposerRecordedDictationBackend()
     }
 }
