@@ -170,11 +170,13 @@ class VoiceMuxUITestCase: XCTestCase {
     }
 
     /// `isTappableInSettings`, and below Settings' navigation bar: scrolled back to the top rows, a drag can stop with
-    /// a row under the bar, which takes the tap. (Dragging on past the top would pull Settings' sheet down.)
+    /// a row under the bar, which takes the tap. (Dragging on past the top would pull Settings' sheet down.) The bar
+    /// is checked first: asked of a row under it, isHittable throws ("Activation point invalid").
     func isClearOfSettingsBar(_ row: XCUIElement) -> Bool {
-        guard isTappableInSettings(row) else { return false }
+        guard row.exists else { return false }
         let bar = app.navigationBars["Settings"]
-        return !bar.exists || row.frame.minY >= bar.frame.maxY
+        if bar.exists, row.frame.minY < bar.frame.maxY { return false }
+        return isTappableInSettings(row)
     }
 
     /// Whether a tap on Settings' `row` reaches it: whole on screen, clear of the home indicator. Hittable isn't
