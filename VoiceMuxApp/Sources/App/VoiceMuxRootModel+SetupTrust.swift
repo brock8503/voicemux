@@ -50,7 +50,7 @@ extension VoiceMuxRootModel {
     func publicKeyInstallTarget(
         for draft: TmuxConnectionDraft
     ) throws -> SSHPublicKeyInstallTarget {
-        let host = draft.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let host = TmuxConnectionDraft.savedHost(draft.host)
         guard !host.isEmpty else {
             throw SSHPublicKeyInstallDraftError.invalidHost
         }

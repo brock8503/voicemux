@@ -633,7 +633,7 @@ struct TmuxConnectionDraft: Equatable, Sendable {
     }
 
     var resolvedPort: Int? {
-        let trimmed = port.trimmingCharacters(in: .whitespacesAndNewlines)
+        let trimmed = (portTypedInHost ?? port).trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return Self.defaultPort }
         guard let port = Int(trimmed), (1...65_535).contains(port) else { return nil }
         return port
@@ -689,7 +689,7 @@ struct TmuxConnectionDraft: Equatable, Sendable {
         case .tmux: tmuxExecutablePath
         }
         let path = draftPath.trimmingCharacters(in: .whitespacesAndNewlines)
-        return host.trimmingCharacters(in: .whitespacesAndNewlines) == server.host
+        return Self.savedHost(host) == server.host
             && resolvedPort == server.port
             && username.trimmingCharacters(in: .whitespacesAndNewlines) == server.username
             && (path.isEmpty ? nil : path) == server.executablePath(for: backend)
@@ -877,7 +877,7 @@ enum TmuxConnectionDraftValidator {
     ) -> TmuxServerDraftValidationResult {
         var validation = TmuxConnectionDraftValidation.empty
         let displayName = draft.displayName.trimmingCharacters(in: .whitespacesAndNewlines)
-        let host = draft.host.trimmingCharacters(in: .whitespacesAndNewlines)
+        let host = TmuxConnectionDraft.savedHost(draft.host)
         let username = draft.username.trimmingCharacters(in: .whitespacesAndNewlines)
         let trimmedTmuxExecutablePath = draft.tmuxExecutablePath
             .trimmingCharacters(in: .whitespacesAndNewlines)

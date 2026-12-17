@@ -152,7 +152,7 @@ import SwiftUI
     func connect() async {
         guard canConnect else { return }
         if draft.displayName.trimmingCharacters(in: .whitespaces).isEmpty {
-            let host = draft.host.trimmingCharacters(in: .whitespaces)
+            let host = TmuxConnectionDraft.savedHost(draft.host)
             update { $0.displayName = host }
         }
         let snapshot = draft
@@ -265,7 +265,7 @@ import SwiftUI
     }
 
     func doneSummary() -> String {
-        Self.summary(name: connectedServerName ?? draft.displayName, host: draft.host)
+        Self.summary(name: connectedServerName ?? draft.displayName, host: TmuxConnectionDraft.savedHost(draft.host))
     }
 
     static func summary(name: String, host: String) -> String {
@@ -308,9 +308,7 @@ struct ServerSetupPage: View {
     }
 
     /// The fields, in order, for the keyboard's Next.
-    enum Field: Hashable {
-        case host, user, port
-    }
+    enum Field: Hashable { case host, user, port }
 
     @FocusState private var focused: Field?
 
@@ -323,6 +321,8 @@ struct ServerSetupPage: View {
                     focused = nil
                     withAnimation { proxy.scrollTo(Self.checkID, anchor: .top) }
                 }
+                // A port typed after the host ("example.com:2222") moves to Port as the host is left.
+                .onChange(of: focused) { old, _ in if old == .host { step.update { $0.movePortOutOfHost() } } }
         }
         .onAppear { step.begin() }
     }

@@ -216,6 +216,8 @@ struct ConnectionSetupView: View {
                     withAnimation { proxy.scrollTo(Self.advancedPathRowID, anchor: .bottom) }
                 }
             }
+            // A port typed after the host ("example.com:2222") moves to Port as the host is left.
+            .onChange(of: focusedField) { old, _ in if old == .host { onChange { $0.movePortOutOfHost() } } }
         }
         .disabled(isActionInProgress)
         .connectionSetupChrome(usesLibraryChrome: showsEditableServerFields)
