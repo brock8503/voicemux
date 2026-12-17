@@ -240,7 +240,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
     static let events: Set<String> = [
         "clientSize.sent", "pane.resized", "pane.scaled", "pane.cleared", "pane.clearOnAlternateScreen", "pane.renderHoldTimedOut", "redraw.settled", "redraw.position",
         "redraw.place",
-        "redraw.holdFailed",
+        "redraw.holdFailed", "redraw.holdSkipped",
         "anchor.restored", "anchor.reapplied", "anchor.found", "anchor.released", "anchor.skipped",
         "anchor.awaiting", "anchor.stable",
         "pane.slid", "pane.slideAnimated",

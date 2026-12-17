@@ -443,6 +443,9 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             ("tops", samples.map { $0.isHeld ? "H" : $0.top.flatMap(Self.lineNumber).map(String.init) ?? "?" }
                 .joined(separator: ",")),
             ("events", events.map(\.name).joined(separator: ",")),
+            ("hold_skipped", events.last("redraw.holdSkipped").map { skipped in
+                skipped.fields.sorted { $0.key < $1.key }.map { "\($0.key)=\($0.value)" }.joined(separator: " ")
+            } ?? "none")
         ] as Metrics) + settledMetrics(events) + sampleMetrics(samples, from: turned))
 
         // Sampling misses a short gap, so the log says it too: the hold outlasted the update, ending once the

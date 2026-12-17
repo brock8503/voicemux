@@ -848,6 +848,7 @@ final class TerminalPaneRenderer {
         // The tall grid follows the bottom again, after the hold below, if any, has its frame (`resetGridScroll`).
         defer { managedSurface.resetGridScroll() }
         guard managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else {
+            if focused { logRedrawHoldSkipped(at: "tmux_size") }
             managedSurface.noteTmuxSizeOffScreen()
             return
         }
@@ -866,7 +867,10 @@ final class TerminalPaneRenderer {
     /// the reprint then replaces. Other panes hold from their own layout change. Until that change the surface is
     /// the old size, which the new view crops, so the hold lasts until it comes (`awaitsLayout`), to its cap at most.
     func noteClientSizeSent(at sentAt: ContinuousClock.Instant = .now) {
-        guard focused, let managedSurface, managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else { return }
+        guard focused, let managedSurface, managedSurface.isHoldingRedraw || isOnScreenForRedrawHold else {
+            if focused || isOnScreenForRedrawHold { logRedrawHoldSkipped(at: "client_size") }
+            return
+        }
         managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive, at: sentAt, awaitsLayout: true) {
             managedSurface.currentFrame()
         }
@@ -877,6 +881,16 @@ final class TerminalPaneRenderer {
     @discardableResult
     func noteSynchronizedUpdateEnded() -> Bool {
         managedSurface?.noteSynchronizedUpdateEnded() ?? false
+    }
+
+    /// A new size reached a pane that is focused or on screen, and it began no hold over the reprint: which of the
+    /// gates (`focused`, `isOnScreenForRedrawHold`) turned it away, so a rotation seen without a held frame says why.
+    private func logRedrawHoldSkipped(at step: String) {
+        VoiceMuxLog.info(.terminal, "redraw.holdSkipped", [
+            "pane": diagnosticName, "at": step, "focused": focused, "lifecycle": String(describing: lifecycle),
+            "window": view.window != nil, "published": hasPublishedFrame, "renderer": rendererIsAvailable,
+            "scene_active": sceneActive, "surface": managedSurface != nil
+        ])
     }
 
     /// Whether the pane shows a frame a redraw hold could take. On screen is the view's window, not `presented`:
