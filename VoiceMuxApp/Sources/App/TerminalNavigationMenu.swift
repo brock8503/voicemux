@@ -445,8 +445,8 @@ struct TerminalNavigationMenu: View {
                 // A tap on the title while the button's menu is open: its part's level, at the current row.
                 .onChange(of: opensAtTop) { _, atTop in if !atTop { scrollToCurrent(proxy) } }
             }
-            // Its rows scroll in what's left below the header, at most 420.
-            .frame(maxHeight: max(Self.rowHeight, min(420, maxHeight - Self.headerHeight)))
+            // Its rows scroll in what's left below the header, at most 420 unless the text is accessibility size.
+            .modifier(TerminalNavigationListHeight(available: maxHeight - Self.headerHeight, minimum: Self.rowHeight))
         }
         .frame(width: width)
         .fixedSize(horizontal: false, vertical: true)
