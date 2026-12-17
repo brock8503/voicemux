@@ -5,8 +5,8 @@ set -euo pipefail
 # places it at the path configured in project.yml, so building VoiceMux does not
 # require Zig or a Ghostty checkout.
 
-release_tag="ghosttykit-20261215-pane-border-size"
-asset_sha256="97c0ccdd486d95228c88b366e17ab912e856d3adff30613553b6ebe1026f5d4a"
+release_tag="ghosttykit-20261216-display-cb-race"
+asset_sha256="ba4cda5e7365a8d3c67794f2833de5572ad54bd01bd82ef944db1dd95733935a"
 asset_url="https://github.com/brock8503/remux-ghostty/releases/download/${release_tag}/GhosttyKit.xcframework.zip"
 
 repo_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
