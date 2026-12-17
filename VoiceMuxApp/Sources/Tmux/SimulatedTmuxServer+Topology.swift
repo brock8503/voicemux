@@ -40,7 +40,7 @@ extension SimulatedTmuxServer {
 
     /// `resize-pane -t T` unzooms T's window; `resize-pane -Z -t T` toggles its zoom, on T when T is a pane.
     /// `-L n` and `-R n` move the window's first border n cells (one without n), short of closing a pane; up and
-    /// down leave side-by-side panes as they are.
+    /// down leave side-by-side panes as they are. Stacked panes take up and down, and leave left and right.
     mutating func resizePane(_ words: [String]) -> String {
         let pane = target(words, "%")
         guard let index = windows.firstIndex(where: { window in
@@ -60,13 +60,16 @@ extension SimulatedTmuxServer {
         return notifications
     }
 
-    /// `split-window [-h|-v] [-t %pane]`: a new pane after the target, the active pane of the window on screen
-    /// without one, which becomes its window's active pane, as in tmux.
+    /// `split-window [-h|-v] [-b] [-t %pane]`: a new pane after the target, or before it with `-b`, the active pane
+    /// of the window on screen without one, which becomes its window's active pane, as in tmux. A window's first
+    /// split stacks its panes for `-v`, and sets them side by side otherwise; later ones keep that.
     mutating func split(_ words: [String]) -> String {
         let pane = target(words, "%") ?? windows.first { $0.id == activeWindow }.map(activePane(of:))
         guard let pane, let index = windows.firstIndex(where: { $0.panes.contains(pane) }) else { return "" }
         let new = (windows.flatMap(\.panes).max() ?? 0) + 1
-        let position = windows[index].panes.firstIndex(of: pane).map { $0 + 1 } ?? windows[index].panes.count
+        if windows[index].panes.count == 1 { windows[index].stacked = words.contains("-v") }
+        let after = words.contains("-b") ? 0 : 1
+        let position = windows[index].panes.firstIndex(of: pane).map { $0 + after } ?? windows[index].panes.count
         windows[index].panes.insert(new, at: position)
         activePanes[windows[index].id] = new
         return layoutChange(windows[index]) + "%window-pane-changed @\(windows[index].id) %\(new)\n"

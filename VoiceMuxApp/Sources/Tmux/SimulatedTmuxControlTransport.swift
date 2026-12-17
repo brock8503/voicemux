@@ -154,42 +154,9 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
 }
 
 /// The windows and panes of one tmux session, and what tmux answers each control-mode command with.
-/// Windows start 83x44; a window has one pane, or two side by side, and a window of two can be zoomed on one.
+/// Windows start 83x44; a window has one pane, or several side by side or stacked, and can be zoomed on one.
 /// A server that follows the client's size (`followsClientSize`) takes the size each `refresh-client -C` sends.
 struct SimulatedTmuxServer: Sendable {
-    struct Window: Sendable, Decodable {
-        var id: UInt64
-        var index: Int
-        var name: String
-        var panes: [UInt64]
-        /// Zoomed on its active pane, which then fills the window. Windows start unzoomed, the client zooming them,
-        /// unless the launch's windows say `"zoomed":true`, as tmux keeps a zoom an earlier client made.
-        var zoomed = false
-
-        init(id: UInt64, index: Int, name: String, panes: [UInt64], zoomed: Bool = false) {
-            self.id = id
-            self.index = index
-            self.name = name
-            self.panes = panes
-            self.zoomed = zoomed
-        }
-
-        init(from decoder: any Decoder) throws {
-            let container = try decoder.container(keyedBy: CodingKeys.self)
-            self.init(
-                id: try container.decode(UInt64.self, forKey: .id),
-                index: try container.decode(Int.self, forKey: .index),
-                name: try container.decode(String.self, forKey: .name),
-                panes: try container.decode([UInt64].self, forKey: .panes),
-                zoomed: try container.decodeIfPresent(Bool.self, forKey: .zoomed) ?? false
-            )
-        }
-
-        private enum CodingKeys: String, CodingKey {
-            case id, index, name, panes, zoomed
-        }
-    }
-
     var windows: [Window]
     /// This client's name, as `#{client_name}` gives it: a control client's tty.
     var clientName = "/dev/pts/0"
