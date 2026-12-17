@@ -14,7 +14,9 @@ extension SimulatedTmuxServer {
         }
         let windows = environment["VOICEMUX_UI_TEST_TMUX_WINDOWS"].flatMap {
             try? JSONDecoder().decode([Window].self, from: Data($0.utf8))
-        } ?? (options == nil ? [] : [Window(id: 0, index: 0, name: "window-0", panes: [0])])
+        } ?? (options == nil ? [] : [
+            Window(id: 0, index: Self.launchBaseIndex(options), name: "window-0", panes: [0])
+        ])
         guard !windows.isEmpty else { return nil }
         self.init(windows: windows)
         self.options = options ?? [:]
@@ -23,6 +25,11 @@ extension SimulatedTmuxServer {
         readOutput(environment)
         readPictures(environment)
         readPrograms(environment)
+    }
+
+    /// The `base-index` the launch's options give, for the one window options alone make: 0 unless they set it.
+    private static func launchBaseIndex(_ options: [String: String]?) -> Int {
+        options?["base-index"].flatMap { Int($0) } ?? 0
     }
 
     /// The panes' history, the zoom, the other clients and whether the windows follow this client's size.

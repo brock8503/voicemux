@@ -112,7 +112,7 @@ final class SimulatedTmuxServerCommandTests: XCTestCase {
             "rename-window -t @1 'renamed'",
             "rename-window -t @9 'none'",
             "rename-window -t @1",
-            "move-window -s @1 -t :5",
+            "move-window -s @1 -t :2",
             "move-window -s @1 -t :7",
             "move-window -s @1 -t :0",
             "move-window -s @9 -t :7",

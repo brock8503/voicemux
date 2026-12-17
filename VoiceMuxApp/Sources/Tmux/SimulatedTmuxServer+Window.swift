@@ -39,5 +39,11 @@ extension SimulatedTmuxServer {
             case id, index, name, panes, zoomed, stacked
         }
     }
+
+    /// tmux's `base-index` option: the lowest number a new window takes, 0 unless the launch's options set it.
+    var baseIndex: Int { options["base-index"].flatMap { Int($0) } ?? 0 }
+
+    /// tmux's `pane-base-index` option: the number of a window's first pane, 0 unless the launch's options set it.
+    var paneBaseIndex: Int { options["pane-base-index"].flatMap { Int($0) } ?? 0 }
 }
 #endif

@@ -132,9 +132,9 @@ final class SimulatedTmuxServerTests: XCTestCase {
         var tmux = server()
         let answer = tmux.answer("new-window -n 'tests'")
         XCTAssertTrue(answer.hasPrefix("%window-add @2\n%session-window-changed $42 @2\n%begin"), answer)
-        XCTAssertEqual(tmux.windows.last?.name, "tests")
-        XCTAssertEqual(tmux.windows.last?.index, 4)
-        XCTAssertEqual(tmux.windows.last?.panes, [5])
+        XCTAssertEqual(tmux.windows.map { "@\($0.id):\($0.index)" }, ["@0:0", "@2:1", "@1:3"]) // tmux 3.8: first gap
+        XCTAssertEqual(tmux.windows[1].name, "tests")
+        XCTAssertEqual(tmux.windows[1].panes, [5])
         XCTAssertEqual(tmux.activeWindow, 2)
     }
 

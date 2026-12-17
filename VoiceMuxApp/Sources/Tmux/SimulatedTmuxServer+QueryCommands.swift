@@ -95,7 +95,8 @@ extension SimulatedTmuxServer {
         return ("", windows.flatMap { window in
             window.panes.enumerated().map { position, pane in
                 let program = paneCommand(of: pane)
-                return "%\(pane) \(window.index) \(position)\t\(paneAgentStates[pane] ?? "")\t\(program)\t"
+                let number = position + paneBaseIndex
+                return "%\(pane) \(window.index) \(number)\t\(paneAgentStates[pane] ?? "")\t\(program)\t"
                     + "\(paneTitles[pane] ?? program)\n"
             }
         }.joined())

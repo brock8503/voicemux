@@ -1249,8 +1249,8 @@ final class AgentUITests: AgentUITestCase {
             typeFreely: true, tmuxWindows: Self.activityWindows
         )
         startAgentDocked()
-        // The new window is the third, at index 4 after 0 and 3.
-        let tab = element("agent.highlight.window.4")
+        // The new window takes index 1, the first free number after 0 (tmux fills the gap before 3).
+        let tab = element("agent.highlight.window.1")
         XCTAssertTrue(tab.waitToExist(timeout: 5), "calls: \(recordedControlCalls())")
         XCTAssertEqual(tab.value as? String, "new window")
         let title = app.buttons["terminal.navigation.title"]

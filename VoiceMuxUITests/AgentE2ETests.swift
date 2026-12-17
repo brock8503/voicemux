@@ -289,8 +289,8 @@ final class AgentE2ETests: AgentUITestCase {
             "calls: \(recordedControlCalls())"
         )
 
-        // The new window's tab: the third window, at index 4 after 0 and 3.
-        let tab = element("agent.highlight.window.4")
+        // The new window's tab: index 1, the first free number after 0 (tmux fills the gap before 3).
+        let tab = element("agent.highlight.window.1")
         XCTAssertTrue(tab.waitToExist(timeout: hold + navigation), "calls: \(recordedControlCalls())")
         XCTAssertEqual(tab.value as? String, "new window")
         XCTAssertTrue(recordedControlCalls().contains("newWindow(name: tests)"), "calls: \(recordedControlCalls())")

@@ -6,8 +6,11 @@ extension SimulatedTmuxServer {
     mutating func newWindow(named name: String?) -> String {
         let id = (windows.map(\.id).max() ?? 0) + 1
         let pane = (windows.flatMap(\.panes).max() ?? 0) + 1
-        let index = (windows.map(\.index).max() ?? -1) + 1
+        // As tmux does: the first number from `base-index` up that no window has, not one past the highest.
+        var index = baseIndex
+        while windows.contains(where: { $0.index == index }) { index += 1 }
         windows.append(Window(id: id, index: index, name: name ?? "zsh", panes: [pane]))
+        windows.sort { $0.index < $1.index }
         return "%window-add @\(id)\n" + select(id)
     }
 

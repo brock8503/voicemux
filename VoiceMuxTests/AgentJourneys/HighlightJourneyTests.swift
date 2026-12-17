@@ -33,8 +33,8 @@ final class HighlightJourneyTests: XCTestCase {
         XCTAssertFalse(journey.model.agentHighlights.highlights.contains { $0.style == .approval }, "an approval outline was drawn")
     }
 
-    /// AgentUITests.testNewWindowPulsesItsTab: new_window outlines the new window's tab (index 4), says "new
-    /// window", and shows that window; no pane is outlined.
+    /// AgentUITests.testNewWindowPulsesItsTab: new_window outlines the new window's tab (index 1, the first free
+    /// one), says "new window", and shows that window; no pane is outlined.
     func testNewWindowPulsesItsTab() async throws {
         let journey = try await makeAgentJourney(
             script: "activity-highlight",
@@ -44,9 +44,9 @@ final class HighlightJourneyTests: XCTestCase {
         await journey.openSession()
         await journey.launch()
         await journey.model.agent.send("open a tests window")
-        let outlined = await journey.waitUntil { self.actions(journey).contains { $0.windowKey == "4" } }
+        let outlined = await journey.waitUntil { self.actions(journey).contains { $0.windowKey == "1" } }
         XCTAssertTrue(outlined, "highlights: \(actions(journey)); calls: \(journey.controlCalls)")
-        let tab = try XCTUnwrap(actions(journey).first { $0.windowKey == "4" })
+        let tab = try XCTUnwrap(actions(journey).first { $0.windowKey == "1" })
         XCTAssertEqual(tab.verb, "new window")
         XCTAssertEqual(tab.animation, .tabPulse)
         guard case .terminal(let terminal) = journey.control.screen else { return XCTFail("not on the terminal") }
