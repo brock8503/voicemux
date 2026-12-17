@@ -78,6 +78,10 @@ final class TerminalPaneRenderer {
     /// (`VOICEMUX_UI_TEST_FIRST_FRAME_DELAY_MS`).
     var firstFrameDelayForTesting = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_FIRST_FRAME_DELAY_MS"]
         .flatMap(Int.init).map { Duration.milliseconds($0) }
+    /// Pixels added to the height the first frame is waited for, forcing a frame a row off
+    /// (`VOICEMUX_UI_TEST_FIRST_FRAME_HEIGHT_SKEW_PX`).
+    var firstFrameHeightSkewForTesting =
+        VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_FIRST_FRAME_HEIGHT_SKEW_PX"].flatMap(Int.init) ?? 0
     /// When the frame the delay holds back first came.
     private var firstFrameHeldSince: ContinuousClock.Instant?
     private var firstFrameDelayCheck: Task<Void, Never>?
@@ -158,7 +162,10 @@ final class TerminalPaneRenderer {
         }
     }
 
-    private func recordFirstFrameIfPublished(on layer: CALayer) {
+    /// Records the layer's frame as the pane's first once it is at the surface's size. With
+    /// `acceptingHeightMismatch`, as once the pane is slow, a frame at the surface's width but another height is
+    /// taken too, and logged: a layout a row off must not leave the pane blank and its keys refused.
+    private func recordFirstFrameIfPublished(on layer: CALayer, acceptingHeightMismatch: Bool = false) {
         #if DEBUG
         guard !suppressFirstPublicationForTesting,
               replacementCompletion == nil || !suppressReplacementPublicationForTesting else { return }
@@ -166,11 +173,13 @@ final class TerminalPaneRenderer {
         guard lifecycle == .active, rendererIsAvailable, presentationFailure == nil,
               !hasPublishedFrame, isPreparing || (presented && sceneActive && view.window != nil),
               appliedDisplayMetrics == canonicalViewportMetrics,
-              let dimensions = GhosttyIOSurfaceFrame.dimensions(in: layer),
-              let match = Self.firstFrameMatch(
-                  width: dimensions.width, height: dimensions.height, expected: canonicalViewportMetrics
-              )
+              let dimensions = GhosttyIOSurfaceFrame.dimensions(in: layer)
         else { return }
+        let expected = firstFrameExpectedMetrics
+        let match = Self.firstFrameMatch(width: dimensions.width, height: dimensions.height, expected: expected)
+        let isMismatchShown = match == nil && acceptingHeightMismatch
+            && Self.firstFrameFallback(width: dimensions.width, height: dimensions.height, expected: expected)
+        guard match != nil || isMismatchShown else { return }
         #if DEBUG
         if let delay = firstFrameDelayForTesting {
             let shownAt = firstFrameHeldSince ?? .now
@@ -186,7 +195,12 @@ final class TerminalPaneRenderer {
             }
         }
         #endif
-        if match == .withinAPixel {
+        if isMismatchShown {
+            VoiceMuxLog.info(.terminal, "pane.firstFrameMismatch", [
+                "pane": diagnosticName, "waited_ms": Self.milliseconds(frameWaited),
+                "layer_frame": "\(dimensions.width)x\(dimensions.height)", "expected": expectedFrameSize
+            ])
+        } else if match == .withinAPixel {
             // A frame a pixel off is one the renderer floored from a fractional size in points: shown rather than
             // left blank, and logged, as no layout should produce one.
             VoiceMuxLog.info(.terminal, "pane.firstFrameNearSize", [
@@ -202,6 +216,30 @@ final class TerminalPaneRenderer {
         )
         updatePresentationReadiness()
         finishReplacement(.replaced)
+    }
+
+    /// Whether a frame that isn't at the surface's size may still be shown as the first once the pane is slow: one
+    /// at the surface's width, give or take a pixel, of any height. Its rows are the pane's, a row more or fewer
+    /// than the surface's; a frame at another width was drawn for another size.
+    nonisolated static func firstFrameFallback(
+        width: Int, height: Int, expected: GhosttySurfaceDisplayMetrics
+    ) -> Bool {
+        height > 0 && abs(width - Int(expected.pixelWidth)) <= 1
+    }
+
+    /// The size the first frame is waited for: the surface's, or in a UI test a height skewed to force a mismatch
+    /// (`VOICEMUX_UI_TEST_FIRST_FRAME_HEIGHT_SKEW_PX`).
+    private var firstFrameExpectedMetrics: GhosttySurfaceDisplayMetrics {
+        #if DEBUG
+        if firstFrameHeightSkewForTesting != 0 {
+            let metrics = canonicalViewportMetrics
+            return GhosttySurfaceDisplayMetrics(
+                contentScale: metrics.contentScale, pixelWidth: metrics.pixelWidth,
+                pixelHeight: UInt32(max(1, Int(metrics.pixelHeight) + firstFrameHeightSkewForTesting))
+            )
+        }
+        #endif
+        return canonicalViewportMetrics
     }
 
     enum FirstFrameMatch: Equatable {
@@ -255,6 +293,12 @@ final class TerminalPaneRenderer {
                 return
             }
             if waited >= timeouts.slow {
+                // The renderer drew, at the surface's width but another height: show that, rather than a blank
+                // pane whose keys are refused until it fails.
+                if let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer) {
+                    recordFirstFrameIfPublished(on: layer, acceptingHeightMismatch: true)
+                    if hasPublishedFrame { return }
+                }
                 if !hasLoggedSlowFrame {
                     hasLoggedSlowFrame = true
                     VoiceMuxLog.info(.terminal, "pane.firstFrameSlow", [
@@ -290,7 +334,7 @@ final class TerminalPaneRenderer {
     }
 
     private var expectedFrameSize: String {
-        "\(canonicalViewportMetrics.pixelWidth)x\(canonicalViewportMetrics.pixelHeight)"
+        "\(firstFrameExpectedMetrics.pixelWidth)x\(firstFrameExpectedMetrics.pixelHeight)"
     }
 
     /// Why a pane failed to show, for the log; the message the user sees says it in words.
