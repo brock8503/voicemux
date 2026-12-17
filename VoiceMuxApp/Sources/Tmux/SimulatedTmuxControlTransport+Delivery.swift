@@ -41,7 +41,14 @@ extension SimulatedTmuxControlTransport {
         let arrived = inFlight.prefix { $0.arrives <= now }
         inFlight.removeFirst(arrived.count)
         if !arrived.isEmpty { continuation.yield(Data(arrived.map(\.text).joined().utf8)) }
+        if server.exited, inFlight.isEmpty { continuation.finish() }
         scheduleDelivery()
+    }
+
+    /// Closes the link once what is on it has arrived, as tmux closes a client it told `%exit`.
+    func finishOnceDelivered() {
+        finished = true
+        if inFlight.isEmpty { continuation.finish() }
     }
 
     /// The busy pane's output, unless tmux has paused it: then it goes nowhere, as tmux drops it, and the client's

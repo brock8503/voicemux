@@ -102,6 +102,10 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         let paused = server.clientPausedPanes
         let reply = server.answer(String(line))
         if network == nil { continuation.yield(Data(reply.utf8)) } else { yield(reply) }
+        if server.exited {
+            finishOnceDelivered()
+            return
+        }
         if server.racesPictureRestore, !pictureRaceStarted, line.contains("capture-pane"),
            let pane = server.windows.first?.panes.first, line.contains("-t %\(pane)") {
             pictureRaceStarted = true
@@ -167,6 +171,8 @@ struct SimulatedTmuxServer: Sendable {
     var store = SimulatedTmuxServerStore()
     /// The session's name, as tmux reports it on attach.
     var sessionName = "main"
+    /// Whether the attached session is gone, its client told with `%exit`; the transport then closes.
+    var exited = false
     /// Whether the launch script prints the server's identity before tmux starts, as it does for a session that
     /// exists; off for one it creates. Either way the identity query (`TmuxServerIdentity.queryCommand`) answers.
     var printsIdentityAtStartup = true
@@ -353,17 +359,21 @@ struct SimulatedTmuxServer: Sendable {
     var greeting: String { "%begin 1 1 0\n%end 1 1 0\n%session-changed $42 \(sessionName)\n" }
 
     /// The answer to one command line: a reply block for each of its `;`-separated commands, each after the
-    /// notifications its change makes.
+    /// notifications its change makes, and `%exit` after the one that ends the session, with nothing more.
     mutating func answer(_ line: String) -> String {
-        line.components(separatedBy: " ; ").map { command in
+        var answer = ""
+        for command in line.components(separatedBy: " ; ") where !exited {
             let text = command.trimmingCharacters(in: .whitespaces)
             commandNumber += 1
             if refuses(text) {
-                return "%begin 1 \(commandNumber) 1\nsimulated failure\n%error 1 \(commandNumber) 1\n"
+                answer += "%begin 1 \(commandNumber) 1\nsimulated failure\n%error 1 \(commandNumber) 1\n"
+                continue
             }
             let (notifications, output) = run(text)
-            return notifications + "%begin 1 \(commandNumber) 1\n" + output + "%end 1 \(commandNumber) 1\n"
-        }.joined()
+            answer += notifications + "%begin 1 \(commandNumber) 1\n" + output + "%end 1 \(commandNumber) 1\n"
+            if exited { answer += "%exit\n" }
+        }
+        return answer
     }
 }
 #endif

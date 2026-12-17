@@ -96,12 +96,13 @@ final class SimulatedTmuxServerCommandTests: XCTestCase {
             "detach-client -t '/dev/pts/1'",
             "detach-client",
             "list-clients -F '#{client_name}\t#{session_id}'",
-            "kill-session -t 'work'",
             "new-session -d -s 'other'",
             "kill-session -t '=other'",
-            "kill-session",
             "new-session -d",
-            "new-session -s 'attached'"
+            "new-session -s 'attached'",
+            // The attached session goes, and the client with it: nothing answers after.
+            "kill-session -t 'work'",
+            "kill-session"
         ]),
         Scenario(name: "windows", make: { twoWindows() }, lines: [
             "new-window -n 'tests'",

@@ -127,6 +127,11 @@ extension SimulatedTmuxServer {
     mutating func killWindow(_ window: UInt64) -> String {
         guard windows.contains(where: { $0.id == window }) else { return "" }
         windows.removeAll { $0.id == window }
+        // The session's last window: the session goes, and tmux 3.8 says only `%exit`, after the reply.
+        guard !windows.isEmpty else {
+            exited = true
+            return ""
+        }
         var notifications = "%window-close @\(window)\n"
         if activeWindow == window, let next = windows.first { notifications += select(next.id) }
         return notifications

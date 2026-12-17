@@ -395,28 +395,28 @@
       "reply": "%begin 1 7 1\n/dev/pts/0\t$42\n/dev/pts/2\t$42\n%end 1 7 1\n"
     },
     {
-      "line": "kill-session -t 'work'",
-      "reply": "%begin 1 8 1\n%end 1 8 1\n"
-    },
-    {
       "line": "new-session -d -s 'other'",
-      "reply": "%unlinked-window-add @901\n%sessions-changed\n%begin 1 9 1\n%end 1 9 1\n"
+      "reply": "%unlinked-window-add @901\n%sessions-changed\n%begin 1 8 1\n%end 1 8 1\n"
     },
     {
       "line": "kill-session -t '=other'",
-      "reply": "%sessions-changed\n%unlinked-window-close @901\n%begin 1 10 1\n%end 1 10 1\n"
-    },
-    {
-      "line": "kill-session",
-      "reply": "%begin 1 11 1\n%end 1 11 1\n"
+      "reply": "%sessions-changed\n%unlinked-window-close @901\n%begin 1 9 1\n%end 1 9 1\n"
     },
     {
       "line": "new-session -d",
-      "reply": "%begin 1 12 1\n%end 1 12 1\n"
+      "reply": "%begin 1 10 1\n%end 1 10 1\n"
     },
     {
       "line": "new-session -s 'attached'",
-      "reply": "%begin 1 13 1\n%end 1 13 1\n"
+      "reply": "%begin 1 11 1\n%end 1 11 1\n"
+    },
+    {
+      "line": "kill-session -t 'work'",
+      "reply": "%begin 1 12 1\n%end 1 12 1\n%exit\n"
+    },
+    {
+      "line": "kill-session",
+      "reply": ""
     }
   ],
   "version with pauses": [

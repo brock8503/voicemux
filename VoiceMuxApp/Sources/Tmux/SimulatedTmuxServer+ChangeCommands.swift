@@ -16,12 +16,14 @@ extension SimulatedTmuxServer {
         return ("", "")
     }
 
-    func killSession(_ command: Command) -> Reply? {
-        // The attached session goes on, simulated; tmux answers all the same. Another session goes, and tmux 3.8
-        // says the sessions changed before the killed session's window goes.
-        guard let name = name(in: command.text).map({ $0.hasPrefix("=") ? String($0.dropFirst()) : $0 }),
-              name != sessionName
-        else { return ("", "") }
+    mutating func killSession(_ command: Command) -> Reply? {
+        // The attached session, with no target or by its name or id, goes, and tmux 3.8 tells this client `%exit`
+        // after its reply (`answer`). Another goes, and tmux says the sessions changed before its window goes.
+        let name = name(in: command.text).map { $0.hasPrefix("=") ? String($0.dropFirst()) : $0 }
+        guard let name, name != sessionName, name != "$42" else {
+            exited = true
+            return ("", "")
+        }
         SimulatedSessionChanges.shared.kill(name)
         return ("%sessions-changed\n%unlinked-window-close @\(Self.madeSessionWindowID)\n", "")
     }
