@@ -34,6 +34,8 @@ final class AgentCheckInScheduler {
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let sleep: @MainActor (TimeInterval) async -> Void
     @ObservationIgnored private var observations: Set<AnyCancellable> = []
+    /// Whether the agent is speaking now: standby waits for it to finish.
+    @ObservationIgnored private var agentIsSpeaking = false
     @ObservationIgnored private var timer: Task<Void, Never>?
     /// A check-in's voice start, which may wait on dictation finishing or the microphone prompt.
     @ObservationIgnored private var starting: Task<Void, Never>?
@@ -188,8 +190,9 @@ final class AgentCheckInScheduler {
     }
 
     private func activityChanged(_ activity: AgentActivity) {
-        guard activity != .listening else { return }
-        plan.noteActivity(at: now(), byUser: false)
+        // The sink runs before `session.activity` changes, so the new value is kept here for `rearm`.
+        agentIsSpeaking = activity == .speaking
+        plan.noteAgent(activity, at: now())
         rearm()
     }
 
@@ -224,7 +227,8 @@ final class AgentCheckInScheduler {
     private func rearm() {
         timer?.cancel()
         let due: Date? = switch plan.state {
-        case .live: plan.standbyDue
+        // Never while the agent is speaking: going back to listening arms it again, at once if the quiet is due.
+        case .live: agentIsSpeaking ? nil : plan.standbyDue
         case .standby(_, let next, _, _, _): next
         case .off: nil
         }

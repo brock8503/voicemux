@@ -8,8 +8,9 @@ import Foundation
 /// with nothing new on screen passes without a call. The agent can ask for its first check-in itself
 /// (`schedule_check_in`), for when a build or another agent should be done.
 struct AgentCheckInPlan {
-    /// How long a live voice conversation stays quiet before it goes to standby. Past ElevenLabs' turn timeout
-    /// (at most 30 s), so the agent's own "still there?" has had its go.
+    /// How long a live voice conversation stays quiet before it goes to standby. Quiet counts from the user's last
+    /// word, the agent's answer to it, or the end of a tool or approval: the agent's own "still there?" prompts
+    /// (ElevenLabs' turn timeout, which may repeat every 30 s or so) don't restart it, or standby would never come.
     static let quietForStandby: TimeInterval = 45
     /// How long after its last word the agent goes to standby once it has asked to come back on.
     static let afterRequest: TimeInterval = 3
@@ -56,11 +57,22 @@ struct AgentCheckInPlan {
     private(set) var state: State = .off
     /// The check-in the agent asked for in this conversation, taken when it goes to standby.
     private(set) var request: Request?
+    /// Whether the agent has the turn: it is answering the user, a tool's result, or opening the call. Its lines
+    /// and activity count as sound only then; once it goes back to listening, more from it is a prompt for the
+    /// user, and the quiet goes on.
+    private(set) var agentHasTheTurn = false
+    /// The last sound in the live conversation, a prompt included: the agent hanging up soon after it is its own
+    /// end_call, not the server's silence timeout.
+    private var lastSound: Date?
 
     // MARK: Live
 
     /// A voice conversation went live, as the user started it or as a check-in reopened it.
     mutating func wentLive(at now: Date, isCheckInCall: Bool = false) {
+        // A check-in's call opens with the agent saying why: that is its turn. On the user's own call the quiet
+        // counts from going live, whatever the agent's greeting.
+        agentHasTheTurn = isCheckInCall
+        lastSound = nil
         switch state {
         case .standby(let since, _, let wait, let number, _) where isCheckInCall:
             state = .live(quietSince: now, isCheckInCall: true)
@@ -72,24 +84,49 @@ struct AgentCheckInPlan {
         }
     }
 
-    /// Someone spoke, or the agent acted. The user answering a check-in's call makes it an ordinary conversation,
-    /// and the backoff starts over.
+    /// Someone spoke, or the agent acted. The user speaking gives the agent the turn to answer; the agent counts
+    /// only while it has the turn. The user answering a check-in's call makes it an ordinary conversation, and the
+    /// backoff starts over.
     mutating func noteActivity(at now: Date, byUser: Bool) {
         guard case .live(let quietSince, let isCheckInCall) = state else { return }
+        lastSound = now
+        if byUser { agentHasTheTurn = true }
+        guard byUser || agentHasTheTurn else { return }
         let answered = isCheckInCall && byUser
         if answered { resumeAfterCheckIn = nil }
         state = .live(quietSince: quietSince == nil ? nil : now, isCheckInCall: isCheckInCall && !answered)
     }
 
-    /// Something that keeps the conversation from going quiet began (true) or ended (false) at `now`.
+    /// The agent's activity changed at `now`: thinking or speaking is activity, listening the end of its turn.
+    mutating func noteAgent(_ activity: AgentActivity, at now: Date) {
+        if activity == .listening {
+            noteAgentListening(at: now)
+        } else {
+            noteActivity(at: now, byUser: false)
+        }
+    }
+
+    /// The agent went back to listening at `now`: the end of its turn starts the quiet, and anything more it says
+    /// before the user speaks is a prompt that doesn't restart it.
+    mutating func noteAgentListening(at now: Date) {
+        guard agentHasTheTurn, case .live(let quietSince, let isCheckInCall) = state else { return }
+        agentHasTheTurn = false
+        state = .live(quietSince: quietSince == nil ? nil : now, isCheckInCall: isCheckInCall)
+    }
+
+    /// Something that keeps the conversation from going quiet began (true) or ended (false) at `now`. A tool's
+    /// end gives the agent the turn, to say what came of it.
     mutating func noteBusy(_ busy: Bool, at now: Date) {
         guard case .live(_, let isCheckInCall) = state else { return }
+        if !busy { agentHasTheTurn = true }
         state = .live(quietSince: busy ? nil : now, isCheckInCall: isCheckInCall)
     }
 
     /// The agent asked to come back on (`schedule_check_in`); a second ask replaces the first.
     mutating func noteRequest(_ request: Request) {
         self.request = request
+        // It asked mid-turn, and says so before it stops: its words are its turn.
+        agentHasTheTurn = true
     }
 
     mutating func cancelRequest() -> Bool {
@@ -104,7 +141,7 @@ struct AgentCheckInPlan {
         guard case .live(let quietSince, let isCheckInCall) = state else { return false }
         if isCheckInCall || request != nil { return true }
         guard let quietSince else { return false }
-        return now.timeIntervalSince(quietSince) >= Self.silenceHangUpQuiet
+        return now.timeIntervalSince(max(quietSince, lastSound ?? quietSince)) >= Self.silenceHangUpQuiet
     }
 
     /// When the live conversation goes to standby if nothing more happens; nil while something is under way.
@@ -183,6 +220,8 @@ struct AgentCheckInPlan {
         state = .off
         request = nil
         resumeAfterCheckIn = nil
+        agentHasTheTurn = false
+        lastSound = nil
     }
 
     /// The wait after `wait`: doubled, at most `longestWait`.

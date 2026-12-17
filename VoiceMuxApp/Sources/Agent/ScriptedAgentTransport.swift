@@ -152,6 +152,13 @@ import Foundation
         await settle()
     }
 
+    /// Plays `emissions` now, as if the agent did them mid-call unprompted (its "still there?", say), then waits
+    /// until they are applied. For tests.
+    func play(_ emissions: [AgentScript.Emission]) async {
+        for emission in emissions { await emit(emission, text: "") }
+        await settle()
+    }
+
     private func emit(_ emission: AgentScript.Emission, text: String) async {
         let yield = { (event: AgentTransportEvent) in self.channel?.yield(event) }
         switch emission {
