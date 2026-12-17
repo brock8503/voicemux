@@ -26,23 +26,46 @@ extension TmuxScreenModel {
         return true
     }
 
-    /// While the size waits, the keyboard's cover is taken and the wait starts again; false with no wait.
+    /// While the size waits, the keyboard's cover is taken and the wait starts again; false with no wait. A cover
+    /// the keyboard last settled on at this width (`settledCovers`) is where it comes to rest, so the size goes at
+    /// once: turned back, the rows above the keyboard went about 300 ms after it settled, with the other
+    /// orientation's rows showing all that while. The other orientation's cover can come first, so any other cover
+    /// still waits.
     func noteBottomCoverThroughTurn(_ points: CGFloat) -> Bool {
         guard turnCoverSettle != nil else { return false }
         bottomCover = points
-        armTurnCoverSettle(after: points > 0 ? Self.turnCoverQuiet : Self.turnCoverAway)
+        if points > 0, let width = lastViewportPointSize?.width, settledCovers[width] == points {
+            turnCoverSettle?()
+            settleTurnCover()
+        } else {
+            armTurnCoverSettle(after: points > 0 ? Self.turnCoverQuiet : Self.turnCoverAway)
+        }
         return true
+    }
+
+    /// The keyboard came to rest covering `points` at the viewport's width: a later turn back to it settles there.
+    /// On a turn with no hold, a cover can come before the new viewport and be kept under the old width; a turn
+    /// back that matches it then settles early, and the keyboard's real cover sends its rows after, as a cover
+    /// after the match does. That is a second size at worst, not wrong rows.
+    func noteSettledCover(_ points: CGFloat) {
+        guard points > 0, let width = lastViewportPointSize?.width else { return }
+        settledCovers[width] = points
     }
 
     private func armTurnCoverSettle(after delay: TimeInterval) {
         turnCoverSettle?()
         turnCoverSettle = clientSizeScheduler.schedule(delay) { [weak self] in
-            guard let self else { return }
-            self.turnCoverSettle = nil
-            let claim = self.turnCoverClaims
-            self.turnCoverClaims = false
-            guard let size = self.lastViewportPointSize, let scale = self.lastViewportScale else { return }
-            self.prepareInitialViewport(size: size, scale: scale, claimActiveViewport: claim)
+            self?.settleTurnCover()
         }
+    }
+
+    /// The wait is over: the size goes at the keyboard's cover, with a claim when any held size had one.
+    private func settleTurnCover() {
+        turnCoverSettle = nil
+        noteSettledCover(bottomCover)
+        let claim = turnCoverClaims
+        turnCoverClaims = false
+        guard let size = lastViewportPointSize, let scale = lastViewportScale else { return }
+        prepareInitialViewport(size: size, scale: scale, claimActiveViewport: claim)
     }
 }

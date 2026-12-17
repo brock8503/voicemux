@@ -69,6 +69,8 @@ final class TmuxScreenModel: ObservableObject {
     var bottomCover: CGFloat = 0
     /// Cancels the wait for the keyboard to settle after a turn (`holdsAlternateRowsThroughTurn`); nil with none.
     var turnCoverSettle: (() -> Void)?
+    /// The cover the keyboard last came to rest on at each viewport width (`noteSettledCover`).
+    var settledCovers: [CGFloat: CGFloat] = [:]
     /// Whether a size held through the turn claimed the active viewport, as the screen on show does with each.
     var turnCoverClaims = false
     /// The active pane's flag the client size was last worked out for (`noteActivePaneAlternateScreen`).

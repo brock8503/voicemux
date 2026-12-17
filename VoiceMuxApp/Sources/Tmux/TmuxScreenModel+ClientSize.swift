@@ -134,6 +134,7 @@ extension TmuxScreenModel {
         guard points != bottomCover else { return }
         if noteBottomCoverThroughTurn(points) { return }
         bottomCover = points
+        noteSettledCover(points)
         guard alternateScreenMonitor.isActivePaneOnAlternateScreen else { return }
         resubmitClientSize()
     }

@@ -98,7 +98,7 @@ extension TmuxScreenModelForegroundActiveCheckTests {
     }
 
     /// A portrait session whose one pane is on its alternate screen, with the keyboard covering `cover` points.
-    private func fullScreenProgramModel(cover: CGFloat) async throws -> (TmuxScreenModel, ManualClientSizeClock) {
+    func fullScreenProgramModel(cover: CGFloat) async throws -> (TmuxScreenModel, ManualClientSizeClock) {
         let transport = ForegroundInactiveTransport(isActive: true)
         let clock = ManualClientSizeClock()
         let model = TmuxScreenModel(
