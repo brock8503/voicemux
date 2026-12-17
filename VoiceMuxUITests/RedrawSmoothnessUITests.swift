@@ -404,7 +404,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
                 settled["from_send_ms"].flatMap(Int.init), "\(name): the hold's start isn't known: \(settled.fields)"
             )
             XCTAssertLessThanOrEqual(fromSend, 0, "\(name): the hold started after the client size was sent")
-            XCTAssertTrue(samples.contains(where: \.isHeld), "\(name): no held frame was sampled")
+            XCTAssertTrue(samples.contains(where: \.isHeld), "\(name): held 0/\(samples.count) \(settled.fields)")
             let visible = samples.filter { !$0.isHeld }.compactMap(\.top)
             let changes = zip(visible, visible.dropFirst()).filter { $0.0 != $0.1 }.count
             XCTAssertLessThanOrEqual(changes, 1, "\(name): screens of the reprint showed: \(settled.fields)")
