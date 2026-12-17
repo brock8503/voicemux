@@ -927,8 +927,9 @@ final class TerminalPaneRenderer {
         managedSurface?.noteSynchronizedUpdateEnded() ?? false
     }
 
-    /// A new size reached a pane that is focused or on screen, and it began no hold over the reprint: which of the
-    /// gates (`focused`, `isOnScreenForRedrawHold`) turned it away, so a rotation seen without a held frame says why.
+    /// A new size, a clear or a render hold's timeout (`step`) reached a pane that is focused or on screen, and it
+    /// began no hold over the reprint: which of the gates (`focused`, `isOnScreenForRedrawHold`) turned it away, so a
+    /// rotation or a reprint seen without a held frame says why. All gates true: the surface refused the hold.
     private func logRedrawHoldSkipped(at step: String) {
         VoiceMuxLog.info(.terminal, "redraw.holdSkipped", [
             "pane": diagnosticName, "at": step, "focused": focused, "lifecycle": String(describing: lifecycle),
@@ -993,7 +994,7 @@ final class TerminalPaneRenderer {
     /// scrolled up to a place it keeps, which is put back once the reprint is in.
     @discardableResult
     func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
-        guard let managedSurface else { return .offScreen }
+        guard let managedSurface else { return offScreen(at: "clear") }
         managedSurface.noteHistoryRewritten()
         // The tall grid's document starts again from the reprint's rows: under a held frame, once it goes.
         defer { managedSurface.resetGridScroll() }
@@ -1005,7 +1006,9 @@ final class TerminalPaneRenderer {
         // The controller withheld the renderer's wake for this clear (`TmuxClearWakeHolds`), so a later hop still
         // finds the frame from before it.
         let limit = max(clearHopLimit, GhosttyRedrawSettle.clearWakeHopLimit)
-        return holdFrameOverReprint(managedSurface, foundAt: scannedAt, now: now, limit: limit, keepsPlace: true)
+        return holdFrameOverReprint(
+            managedSurface, at: "clear", foundAt: scannedAt, now: now, limit: limit, keepsPlace: true
+        )
     }
 
     /// The fork ended the pane's render hold at `endedAt`, on the controller's queue, because the program's
@@ -1019,7 +1022,7 @@ final class TerminalPaneRenderer {
         blockBegan: ContinuousClock.Instant,
         now: ContinuousClock.Instant = .now
     ) -> ClearOutcome {
-        guard let managedSurface else { return .offScreen }
+        guard let managedSurface else { return offScreen(at: "render_hold_timeout") }
         // The block's freeze, the render hold's and this hold's together, is `totalFreezeCap`; past it, nothing starts
         // or extends, and a hold already up ends at once (its caps move to a deadline already past).
         let freezeBegan = GhosttyRedrawSettle.freezeBegan(
@@ -1031,7 +1034,7 @@ final class TerminalPaneRenderer {
             return isTooLate ? .tooLate : extended ? .extended : .holding
         }
         if isTooLate { return .tooLate }
-        let outcome = holdFrameOverReprint(managedSurface, foundAt: endedAt, now: now)
+        let outcome = holdFrameOverReprint(managedSurface, at: "render_hold_timeout", foundAt: endedAt, now: now)
         // A hold the timeout started counts its caps from it already; they don't move again.
         if outcome == .held { managedSurface.extendRedrawSettleForRenderHoldTimeout(blockBegan: blockBegan) }
         return outcome
@@ -1042,13 +1045,14 @@ final class TerminalPaneRenderer {
     /// `keepsPlace`, scrolled up to a kept place (`GhosttyManagedSurface.beginRedrawSettleKeepingPlace`).
     private func holdFrameOverReprint(
         _ managedSurface: GhosttyManagedSurface,
+        at step: String,
         foundAt: ContinuousClock.Instant,
         now: ContinuousClock.Instant,
         limit: Duration? = nil,
         keepsPlace: Bool = false
     ) -> ClearOutcome {
         guard lifecycle == .active, view.window != nil, hasPublishedFrame, rendererIsAvailable, sceneActive else {
-            return .offScreen
+            return offScreen(at: step)
         }
         let isAtBottom = managedSurface.followedScrollPosition == .bottom
         guard isAtBottom || (keepsPlace && managedSurface.scrolledAnchor != nil) else { return .scrolledUp }
@@ -1060,7 +1064,14 @@ final class TerminalPaneRenderer {
         } else {
             managedSurface.beginRedrawSettleKeepingPlace(isSceneActive: sceneActive)
         }
-        return managedSurface.isHoldingRedraw ? .held : .offScreen
+        return managedSurface.isHoldingRedraw ? .held : offScreen(at: step)
+    }
+
+    /// `offScreen` for a redraw at `step` that held no frame. A pane focused or on screen logs which gate turned it
+    /// away (`redraw.holdSkipped`): the phone logged `pane.cleared reason=off_screen` for the focused pane.
+    private func offScreen(at step: String) -> ClearOutcome {
+        if focused || isOnScreenForRedrawHold { logRedrawHoldSkipped(at: step) }
+        return .offScreen
     }
 
     private func currentRendererSnapshot() -> CGImage? {
