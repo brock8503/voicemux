@@ -113,15 +113,17 @@ extension GhosttyPaneScrollContainerView {
     /// (`live.bottom`) of a surface taller than they are, the band above them under the top bar, in the picture as on
     /// the live surface, so its first row is `rows.count` up from its `rows.bottom`, and the reprint's `live.count`
     /// up from there. Before tmux's new size reaches the surface its rows are the picture's, which then end there.
-    /// With no rows or cell height to place by, or a picture as wide as the window (no turn), the picture shows from
-    /// the window's top.
+    /// With no rows or cell height to place by, or a picture as wide as the window and at least as tall (a
+    /// program's entry, no turn), the picture shows from the window's top. One as wide but shorter was taken with
+    /// the keyboard's cover at another height, as a turn back's held picture from before the turn is: by the top,
+    /// its rows showed 3 rows above the reprint's through the fade (M4 video, 2026-12-17).
     nonisolated static func alternateHeldPlacement(
         picture: CGSize, rows: GhosttyScreenRows, window: CGSize, live: GhosttyScreenRows, cellHeight: CGFloat
     ) -> GhosttyHeldPicturePlacement {
         let view = CGRect(origin: .zero, size: window)
-        // Only a turn's picture is placed by its rows. A program's entry at the pane's own width holds its first
-        // frames, drawn at the tall grid's rows from its top, the cursor far below: they show from the top.
-        guard abs(picture.width - window.width) > 0.5,
+        // A program's entry at the pane's own width holds its first frames, drawn at the tall grid's rows from its
+        // top, the cursor far below: they show from the top. Any other picture is placed by its rows.
+        guard abs(picture.width - window.width) > 0.5 || picture.height < window.height - 0.5,
               rows.count > 0, live.count > 0, cellHeight.isFinite, cellHeight > 0,
               let bottom = rows.bottom.flatMap({ $0.isFinite ? min($0, picture.height) : nil })
         else { return GhosttyHeldPicturePlacement(view: view, picture: CGRect(origin: .zero, size: picture)) }
