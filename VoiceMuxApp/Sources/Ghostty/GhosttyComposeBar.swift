@@ -609,7 +609,7 @@ struct GhosttyComposeBar: View {
 
     private var composerRow: some View {
         GhosttyComposerInputLayout(
-            isDictationActive: dictationPhase.isActive,
+            isDictationActive: false,
             horizontalSpacing: 2,
             verticalSpacing: 2,
             editingContentInset: 8
@@ -756,6 +756,14 @@ struct GhosttyComposeBar: View {
                         .transition(.opacity)
                     }
                 }
+                if dictationPhase.isActive {
+                    GhosttyComposerLiveDictationField(
+                        live: composer.liveDictation,
+                        changingColor: AgentCaptionInk.color(.accent, on: .drawer, theme: appTheme),
+                        placeholder: "Listening…",
+                        identifier: options.identifier(".dictation.live")
+                    )
+                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -763,11 +771,7 @@ struct GhosttyComposeBar: View {
 
     @ViewBuilder
     private var composerCenterPresentation: some View {
-        if dictationPhase.isActive {
-            dictationCenterContent
-                .frame(maxWidth: .infinity)
-                .frame(height: 32)
-        } else if composer.draft.isEmpty {
+        if !dictationPhase.isActive, composer.draft.isEmpty {
             Text(composerPlaceholder)
                 .font(VoiceMuxFont.terminalInput)
                 .foregroundStyle(VoiceMuxAppPalette.placeholder)
@@ -781,12 +785,7 @@ struct GhosttyComposeBar: View {
     @ViewBuilder
     private var leadingControls: some View {
         if dictationPhase.isActive {
-            dictationModeButton(
-                systemName: "xmark",
-                accessibilityLabel: "Cancel dictation",
-                accessibilityIdentifier: options.identifier(".dictation.cancel"),
-                action: onCancelDictation
-            )
+            GhosttyComposerDictationLabel(phase: dictationPhase, identifier: options.identifier(".dictation.status"))
         } else {
             HStack(spacing: 2) {
                 if options.allowsAttachments { attachmentButton }
@@ -855,18 +854,6 @@ struct GhosttyComposeBar: View {
     }
 
     @ViewBuilder
-    private var dictationCenterContent: some View {
-        switch dictationPhase.composerStatus {
-        case .none:
-            EmptyView()
-        case .message(let title):
-            dictationStatus(title)
-        case .meter:
-            GhosttyComposerDictationMeter(model: dictationAudioLevelModel)
-        }
-    }
-
-    @ViewBuilder
     private var dictationControl: some View {
         switch dictationPhase.composerControl {
         case .dictate:
@@ -878,6 +865,7 @@ struct GhosttyComposeBar: View {
                 accessibilityIdentifier: options.identifier(".dictation.stop"),
                 action: onFinishDictation
             )
+            .overlay { GhosttyComposerDictationLevelRing(model: dictationAudioLevelModel, color: stopRingColor) }
         case .progress:
             ProgressView()
                 .controlSize(.small)
@@ -886,13 +874,7 @@ struct GhosttyComposeBar: View {
         }
     }
 
-    private func dictationStatus(_ title: String) -> some View {
-        Text(title)
-            .font(VoiceMuxFont.body)
-            .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
-            .lineLimit(1)
-            .accessibilityIdentifier(options.identifier(".dictation.status"))
-    }
+    private var stopRingColor: Color { AgentCaptionInk.color(.accent, on: .drawer, theme: appTheme) }
 
     private func dictationModeButton(
         systemName: String,
@@ -1106,41 +1088,6 @@ struct GhosttyComposerDictationMeterSizing {
             floor((targetWidth + barSpacing) / (barWidth + barSpacing))
         )
         return min(sampleCount, fittingCount)
-    }
-}
-
-private struct GhosttyComposerDictationMeter: View {
-    @ObservedObject var model: GhosttyComposerAudioLevelModel
-
-    var body: some View {
-        GeometryReader { geometry in
-            let visibleBarCount = GhosttyComposerDictationMeterSizing.visibleBarCount(
-                availableWidth: geometry.size.width,
-                sampleCount: model.levels.count
-            )
-            let firstVisibleIndex = model.levels.count - visibleBarCount
-
-            HStack(spacing: GhosttyComposerDictationMeterSizing.barSpacing) {
-                ForEach(0..<visibleBarCount, id: \.self) { offset in
-                    Capsule()
-                        .fill(GhosttyPhoneChromePalette.chromeForeground.opacity(0.72))
-                        .frame(
-                            width: GhosttyComposerDictationMeterSizing.barWidth,
-                            height: max(
-                                4,
-                                6 + (model.levels[firstVisibleIndex + offset] * 24)
-                            )
-                        )
-                }
-            }
-            .frame(height: geometry.size.height)
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-        .frame(maxWidth: .infinity)
-        .frame(height: GhosttyComposerDictationMeterSizing.height)
-        .clipped()
-        .accessibilityLabel("Recording audio")
-        .accessibilityIdentifier("terminal.composer.dictation.meter")
     }
 }
 

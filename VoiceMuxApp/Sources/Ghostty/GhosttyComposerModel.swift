@@ -243,13 +243,18 @@ final class GhosttyComposerModel: ObservableObject {
     @Published var isDictationBlocked = false
 
     var isDictating: Bool { dictationController.phase.isActive }
+    /// The draft as dictation hears it, settled words apart from those still changing, for the bar to show. Not
+    /// published: it changes only with `draft`, set just after it, whose change the bar redraws on.
+    private(set) var liveDictation = GhosttyComposerLiveDictation(snapshot: "")
 
     func startDictation() {
         guard !isDictationBlocked, dictationController.phase == .idle else { return }
         dictationFailure.map(toasts.dismiss(ifShowing:))
+        liveDictation = GhosttyComposerLiveDictation(snapshot: draft)
         dictationController.start(
             draft: draft,
             onTranscript: { [weak self] transcript in
+                self?.liveDictation.update(draft: transcript)
                 self?.draft = transcript
                 self?.usedDictation = true
             },

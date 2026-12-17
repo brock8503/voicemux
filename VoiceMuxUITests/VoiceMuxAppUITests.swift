@@ -839,22 +839,17 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(mic.waitToExist(timeout: 3))
         mic.tap()
 
-        let cancel = app.buttons["terminal.composer.dictation.cancel"]
         let stop = app.buttons["terminal.composer.dictation.stop"]
-        let meter = app.descendants(matching: .any)["terminal.composer.dictation.meter"]
+        let live = app.descendants(matching: .any)["terminal.composer.dictation.live"]
         let keyboardDismiss = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"]
-        XCTAssertTrue(cancel.waitToExist(timeout: 3))
         XCTAssertTrue(stop.waitToExist(timeout: 3))
-        XCTAssertTrue(meter.waitToExist(timeout: 3))
+        XCTAssertTrue(live.waitToExist(timeout: 3))
+        XCTAssertFalse(app.buttons["terminal.composer.dictation.cancel"].exists, "dictation has only Stop")
         XCTAssertFalse(placeholder.exists)
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "dictation started with keyboard hidden"))
         XCTAssertFalse(keyboardDismiss.exists)
+        XCTAssertTrue(waitForValue(transcript, of: live, timeout: 3), "the words heard didn't show before Stop")
         attachScreenshot(named: "composer-dictation-recording")
-        XCTAssertLessThan(
-            composer.frame.height,
-            editingComposerFrame.height,
-            "Active dictation must collapse the same composer surface into a compact row."
-        )
         XCTAssertEqual(
             composer.frame.width,
             editingComposerFrame.width,
@@ -889,21 +884,22 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             return
         }
         mic.tap()
-        XCTAssertTrue(cancel.waitToExist(timeout: 3))
+        XCTAssertTrue(stop.waitToExist(timeout: 3))
         XCTAssertFalse(placeholder.exists)
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "dictation kept keyboard visible"))
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
         XCTAssertFalse(keyboardDismiss.exists, "Transient dictation states must not show the keyboard drag affordance.")
+        XCTAssertTrue(waitForValue(originalDraft + " " + transcript, of: live, timeout: 3), "draft and words apart")
         attachScreenshot(named: "composer-dictation-recording-keyboard-visible")
-        RunLoop.current.run(until: Date().addingTimeInterval(0.6))
-        cancel.tap()
+        stop.tap()
 
+        // The words heard follow the draft, which stays as typed.
         XCTAssertTrue(field.waitToExist(timeout: 3))
-        XCTAssertEqual(field.value as? String, originalDraft)
-        XCTAssertNotNil(waitForKeyboardPresence(true, label: "dictation cancelled with keyboard visible"))
+        XCTAssertEqual(field.value as? String, originalDraft + " " + transcript)
+        XCTAssertNotNil(waitForKeyboardPresence(true, label: "dictation stopped with keyboard visible"))
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
         XCTAssertTrue(keyboardDismiss.waitToExist(timeout: 3))
-        attachScreenshot(named: "composer-dictation-cancelled")
+        attachScreenshot(named: "composer-dictation-appended")
 
         mic.tap()
         XCTAssertTrue(stop.waitToExist(timeout: 3))
@@ -986,10 +982,10 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(mic.waitToExist(timeout: 3))
         mic.tap()
 
-        let cancel = app.buttons["terminal.composer.dictation.cancel"]
-        let meter = app.descendants(matching: .any)["terminal.composer.dictation.meter"]
-        XCTAssertTrue(cancel.waitToExist(timeout: 3))
-        XCTAssertTrue(meter.waitToExist(timeout: 3))
+        let stop = app.buttons["terminal.composer.dictation.stop"]
+        let live = app.descendants(matching: .any)["terminal.composer.dictation.live"]
+        XCTAssertTrue(stop.waitToExist(timeout: 3))
+        XCTAssertTrue(live.waitToExist(timeout: 3))
         XCTAssertEqual(
             composer.frame.width,
             composerWidth,
@@ -998,7 +994,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
         attachScreenshot(named: "composer-dictation-width-stable")
 
-        cancel.tap()
+        stop.tap()
         XCTAssertTrue(mic.waitToExist(timeout: 3))
         XCTAssertEqual(composer.frame.width, composerWidth, accuracy: 1)
     }

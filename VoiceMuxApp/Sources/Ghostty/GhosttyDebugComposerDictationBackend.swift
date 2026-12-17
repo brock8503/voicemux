@@ -3,6 +3,9 @@ import Foundation
 
 struct GhosttyDebugComposerDictationConfiguration: Sendable {
     let transcript: String?
+    /// What the recogniser hears on the way to `transcript`, one hearing at a time
+    /// (`VOICEMUX_DEBUG_DICTATION_HEARINGS`, split at "|"), for the live text; none hears it all at once.
+    var hearings: [String] = []
     /// The microphone is off: dictation fails before it starts, with the toast that opens Settings.
     var microphoneDenied = false
 
@@ -19,7 +22,9 @@ struct GhosttyDebugComposerDictationConfiguration: Sendable {
               !transcript.isEmpty else {
             return nil
         }
-        return GhosttyDebugComposerDictationConfiguration(transcript: transcript)
+        let hearings = environment["VOICEMUX_DEBUG_DICTATION_HEARINGS"]?
+            .split(separator: "|").map(String.init) ?? []
+        return GhosttyDebugComposerDictationConfiguration(transcript: transcript, hearings: hearings)
     }
 }
 
@@ -105,8 +110,9 @@ final class GhosttyDebugComposerDictationBackend:
                           activeRun === run else {
                         return
                     }
-                    run.deliveredHypothesis = true
-                    run.handler(.hypothesis(transcript))
+                    run.deliveredHypothesis = configuration.hearings.isEmpty
+                    run.handler(.hypothesis(configuration.hearings.first ?? transcript))
+                    scheduleHearing(1, of: run)
                 }
                 run.hypothesisWork = hypothesisWork
                 queue.asyncAfter(
@@ -120,6 +126,22 @@ final class GhosttyDebugComposerDictationBackend:
                 execute: startWork
             )
         }
+    }
+
+    /// Delivers the hearing at `index`, then the next, until the transcript itself.
+    private func scheduleHearing(_ index: Int, of run: Run) {
+        guard index > 0, index <= configuration.hearings.count, let transcript = configuration.transcript else {
+            return
+        }
+        let work = DispatchWorkItem { [weak self, weak run] in
+            guard let self, let run, activeRun === run else { return }
+            let isLast = index == configuration.hearings.count
+            run.deliveredHypothesis = isLast
+            run.handler(.hypothesis(isLast ? transcript : configuration.hearings[index]))
+            scheduleHearing(index + 1, of: run)
+        }
+        run.hypothesisWork = work
+        queue.asyncAfter(deadline: .now() + .milliseconds(700), execute: work)
     }
 
     func finish(id: UInt64) {
