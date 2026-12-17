@@ -1,9 +1,16 @@
 import XCTest
 
-/// By hand only (a Soak test, so batches and gates skip it): downloads NVIDIA Parakeet Realtime (about 225 MB) on
-/// the simulator and checks it transcribes a sentence the system voice speaks, fed in steps as dictation feeds it.
-/// Run with `m4run.sh submit voice <ref> VoiceMuxUITests/SpeechModelParakeetSoakUITests`.
+/// By hand only: downloads NVIDIA Parakeet Realtime (about 225 MB) on the simulator and checks it transcribes a
+/// sentence the system voice speaks, fed in steps as dictation feeds it. Skipped unless `VOICEMUX_SOAK=1` reaches
+/// the test runner, so batches and gates never run it.
 final class SpeechModelParakeetSoakUITests: VoiceMuxUITestCase {
+    /// Every test here downloads about 225 MB: skipped unless asked for, whatever a test's name.
+    override func setUpWithError() throws {
+        let env = ProcessInfo.processInfo.environment
+        try XCTSkipUnless(env["VOICEMUX_SOAK"] == "1", "the Parakeet soak runs only with VOICEMUX_SOAK=1")
+        try super.setUpWithError()
+    }
+
     func testSoakParakeetDownloadsAndTranscribesASpokenSentence() {
         app.launchEnvironment["VOICEMUX_DEBUG_SPEECH_PROBE"] = "1"
         launchSeededSimulatorTerminal(attachesTmux: false)
