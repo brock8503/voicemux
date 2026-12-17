@@ -21,6 +21,7 @@ extension TmuxScreenModel {
     ) {
         guard !stopped else { return }
         guard let runtime else { return }
+        let turned = lastViewportPointSize.map { $0.width != size.width } ?? false
         lastViewportPointSize = size
         lastViewportScale = scale
 
@@ -34,6 +35,8 @@ extension TmuxScreenModel {
             let isFirstMeasurement = session?.viewportMeasurement == nil
             session?.updateViewportMeasurement(measurement)
             guard !isPreviewingTerminalFontSize || initialViewport == nil else { return }
+            if initialViewport != nil,
+               holdsAlternateRowsThroughTurn(turned: turned, claim: claimActiveViewport) { return }
             let policy = clientSizePolicy(for: measurement, viewportHeight: size.height)
             terminalScreenAdapter.setAlternateScreenRows(policy.rowsOnAlternateScreen)
             if initialViewport == nil {
@@ -129,6 +132,7 @@ extension TmuxScreenModel {
     func noteBottomCover(_ points: CGFloat) {
         let points = points.isFinite ? max(points, 0) : 0
         guard points != bottomCover else { return }
+        if noteBottomCoverThroughTurn(points) { return }
         bottomCover = points
         guard alternateScreenMonitor.isActivePaneOnAlternateScreen else { return }
         resubmitClientSize()

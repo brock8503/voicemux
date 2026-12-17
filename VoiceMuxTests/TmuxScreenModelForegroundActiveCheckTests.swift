@@ -859,7 +859,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         await model.stop()
     }
 
-    private static let topology = TmuxSessionController.TopologySnapshot(
+    static let topology = TmuxSessionController.TopologySnapshot(
         sessionName: "base",
         windows: [.init(id: 1, name: "w", active: true, zoomed: false, width: 47, height: 38, activePaneID: 1)],
         panes: [.init(
@@ -905,7 +905,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
     }
 
     /// Gives the model the one-pane topology and lets the size it asks for go to tmux.
-    private func settleSinglePane(_ model: TmuxScreenModel, _ clock: ManualClientSizeClock) async throws {
+    func settleSinglePane(_ model: TmuxScreenModel, _ clock: ManualClientSizeClock) async throws {
         try XCTUnwrap(model.session).handleTopology(Self.topology)
         try await waitUntil("the topology never reached the size policy") {
             await MainActor.run { model.clientSizePolicy?.isSplit == false }
@@ -926,7 +926,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         )
     }
 
-    private func waitUntil(
+    func waitUntil(
         _ failureMessage: String,
         timeout: Duration = .seconds(2),
         condition: () async -> Bool
@@ -942,7 +942,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
         XCTFail(failureMessage)
     }
 
-    private func makeTarget(terminalSettings: TerminalSettings = .default) -> SessionTarget {
+    func makeTarget(terminalSettings: TerminalSettings = .default) -> SessionTarget {
         let server = SavedServer(
             displayName: "Build Host",
             host: "build.example.test",
@@ -968,7 +968,7 @@ final class TmuxScreenModelForegroundActiveCheckTests: XCTestCase {
     )
 }
 
-private actor ForegroundInactiveTransport: TmuxControlTransport, TmuxControlTransportLivenessChecking {
+actor ForegroundInactiveTransport: TmuxControlTransport, TmuxControlTransportLivenessChecking {
     nonisolated let receivedBytes: AsyncThrowingStream<Data, Error>
 
     private let isActive: Bool

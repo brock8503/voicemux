@@ -67,6 +67,10 @@ final class TmuxScreenModel: ObservableObject {
     var topChromeObservation: AnyCancellable?
     /// How far the keyboard covers this session's terminal while its screen is in front (`noteBottomCover`).
     var bottomCover: CGFloat = 0
+    /// Cancels the wait for the keyboard to settle after a turn (`holdsAlternateRowsThroughTurn`); nil with none.
+    var turnCoverSettle: (() -> Void)?
+    /// Whether a size held through the turn claimed the active viewport, as the screen on show does with each.
+    var turnCoverClaims = false
     /// The active pane's flag the client size was last worked out for (`noteActivePaneAlternateScreen`).
     var isActivePaneOnAlternateScreen = false
     /// A pane's `@voicemux-hist` changed (empty when its shell has no hook), or Enter went to it: the session's
@@ -137,7 +141,7 @@ final class TmuxScreenModel: ObservableObject {
     var screenColumns: Int?
 
     private let initialClientSize: TmuxSessionController.ClientSize?
-    private let clientSizeScheduler: TmuxClientSizeDebouncer.Scheduler
+    let clientSizeScheduler: TmuxClientSizeDebouncer.Scheduler
     lazy var clientSizeDebouncer = TmuxClientSizeDebouncer(scheduler: clientSizeScheduler) { [weak self] size, claim in
         self?.sendClientSize(size, claimActiveViewport: claim)
     }
