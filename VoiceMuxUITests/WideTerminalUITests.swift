@@ -76,7 +76,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         let larger = try settledCellHeight()
         attachScreenshot("pinched-out")
 
-        let events = try readEvents().filter { $0.number > mark }
+        let events = try eventsOnceTheSizeIsSent(after: mark)
         XCTAssertEqual(events.filter { $0.name == "clientSize.sent" }.count, 1, "a pinch should send tmux one size")
         let lift = try XCTUnwrap(events.firstIndex { $0.name == "clientSize.sent" }, "the pinch sent tmux no size")
         let resizes = events[..<lift].filter { $0.name == "pane.resized" }
@@ -924,7 +924,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
     }
 
     @MainActor
-    private func readEvents() throws -> [Event] {
+    func readEvents() throws -> [Event] {
         let probe = element("terminal.log.events")
         XCTAssertTrue(probe.waitToExist(timeout: 5), "no log events probe")
         let text = try XCTUnwrap(probe.value as? String, "the log events probe has no value")
@@ -942,7 +942,7 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
 
     /// Waits for the latest `name` event that `matches`, and returns it.
     @MainActor
-    private func waitForEvent(
+    func waitForEvent(
         _ name: String, timeout: TimeInterval = 15, where matches: (Event) -> Bool = { _ in true }
     ) throws -> Event {
         let deadline = Date().addingTimeInterval(timeout)
