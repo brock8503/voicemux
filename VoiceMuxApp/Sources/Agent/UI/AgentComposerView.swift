@@ -61,7 +61,6 @@ struct AgentComposerView: View {
             onRemoveAttachment: { _ in },
             onPasteAttachment: { false },
             onStartDictation: composer.startDictation,
-            onCancelDictation: composer.cancelDictation,
             onFinishDictation: composer.finishDictation,
             onSend: send,
             options: GhosttyComposeBarOptions(

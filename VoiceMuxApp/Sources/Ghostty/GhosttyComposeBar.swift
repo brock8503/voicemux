@@ -156,7 +156,6 @@ extension GhosttyComposerDictationPhase {
 }
 
 struct GhosttyComposerInputLayout: Layout {
-    let isDictationActive: Bool
     let horizontalSpacing: CGFloat
     let verticalSpacing: CGFloat
     let editingContentInset: CGFloat
@@ -190,63 +189,46 @@ struct GhosttyComposerInputLayout: Layout {
         guard subviews.count == 4 else { return }
         let metrics = metrics(width: bounds.width, subviews: subviews)
 
-        if !isDictationActive {
-            subviews[1].place(
-                at: CGPoint(
-                    x: bounds.minX + editingContentInset,
-                    y: bounds.minY + editingContentInset
+        subviews[1].place(
+            at: CGPoint(
+                x: bounds.minX + editingContentInset,
+                y: bounds.minY + editingContentInset
+            ),
+            anchor: .topLeading,
+            proposal: ProposedViewSize(
+                width: max(0, bounds.width - (editingContentInset * 2)),
+                height: metrics.center.height
+            )
+        )
+        subviews[0].place(
+            at: CGPoint(x: bounds.minX, y: bounds.maxY),
+            anchor: .bottomLeading,
+            proposal: ProposedViewSize(
+                width: Self.leadingWidth(
+                    barWidth: bounds.width,
+                    dictationWidth: metrics.dictation.width,
+                    sendWidth: metrics.send.width,
+                    horizontalSpacing: horizontalSpacing
                 ),
-                anchor: .topLeading,
-                proposal: ProposedViewSize(
-                    width: max(0, bounds.width - (editingContentInset * 2)),
-                    height: metrics.center.height
-                )
+                height: metrics.leading.height
             )
-            subviews[0].place(
-                at: CGPoint(x: bounds.minX, y: bounds.maxY),
-                anchor: .bottomLeading,
-                proposal: ProposedViewSize(
-                    width: Self.leadingWidth(
-                        barWidth: bounds.width,
-                        dictationWidth: metrics.dictation.width,
-                        sendWidth: metrics.send.width,
-                        horizontalSpacing: horizontalSpacing
-                    ),
-                    height: metrics.leading.height
-                )
-            )
-            subviews[3].place(
-                at: CGPoint(x: bounds.maxX, y: bounds.maxY),
-                anchor: .bottomTrailing,
-                proposal: ProposedViewSize(metrics.send)
-            )
-            subviews[2].place(
-                at: CGPoint(
-                    x: bounds.maxX - metrics.send.width - horizontalSpacing,
-                    y: bounds.maxY
-                ),
-                anchor: .bottomTrailing,
-                proposal: ProposedViewSize(metrics.dictation)
-            )
-            return
-        }
-
-        var x = bounds.minX
-        for (index, size) in metrics.compactSizes.enumerated() {
-            let centersDictationContent = isDictationActive && index == 1
-            subviews[index].place(
-                at: CGPoint(
-                    x: x,
-                    y: centersDictationContent ? bounds.midY : bounds.maxY
-                ),
-                anchor: centersDictationContent ? .leading : .bottomLeading,
-                proposal: ProposedViewSize(size)
-            )
-            x += size.width + horizontalSpacing
-        }
+        )
+        subviews[3].place(
+            at: CGPoint(x: bounds.maxX, y: bounds.maxY),
+            anchor: .bottomTrailing,
+            proposal: ProposedViewSize(metrics.send)
+        )
+        subviews[2].place(
+            at: CGPoint(
+                x: bounds.maxX - metrics.send.width - horizontalSpacing,
+                y: bounds.maxY
+            ),
+            anchor: .bottomTrailing,
+            proposal: ProposedViewSize(metrics.dictation)
+        )
     }
 
-    /// Outside dictation, the width the leading controls (the + and the composer row) are offered: what the
+    /// The width the leading controls (the + and the composer row, or the dictation label) are offered: what the
     /// microphone and Send leave, less the spacing before each.
     static func leadingWidth(
         barWidth: CGFloat,
@@ -260,37 +242,27 @@ struct GhosttyComposerInputLayout: Layout {
     private func metrics(width: CGFloat, subviews: Subviews) -> Metrics {
         let dictation = subviews[2].sizeThatFits(.unspecified)
         let send = subviews[3].sizeThatFits(.unspecified)
-        let leading = isDictationActive
-            ? subviews[0].sizeThatFits(.unspecified)
-            : subviews[0].sizeThatFits(ProposedViewSize(
-                width: Self.leadingWidth(
-                    barWidth: width,
-                    dictationWidth: dictation.width,
-                    sendWidth: send.width,
-                    horizontalSpacing: horizontalSpacing
-                ),
-                height: nil
-            ))
+        let leading = subviews[0].sizeThatFits(ProposedViewSize(
+            width: Self.leadingWidth(
+                barWidth: width,
+                dictationWidth: dictation.width,
+                sendWidth: send.width,
+                horizontalSpacing: horizontalSpacing
+            ),
+            height: nil
+        ))
         let controlsHeight = max(leading.height, max(dictation.height, send.height))
-        let centerWidth = isDictationActive
-            ? max(
-                0,
-                width - leading.width - dictation.width - send.width - (horizontalSpacing * 3)
-            )
-            : max(0, width - (editingContentInset * 2))
+        let centerWidth = max(0, width - (editingContentInset * 2))
         let center = subviews[1].sizeThatFits(
             ProposedViewSize(width: centerWidth, height: nil)
         )
-        let height = isDictationActive
-            ? max(controlsHeight, center.height)
-            : editingContentInset + center.height + verticalSpacing + controlsHeight
+        let height = editingContentInset + center.height + verticalSpacing + controlsHeight
 
         return Metrics(
             leading: leading,
             center: center,
             dictation: dictation,
             send: send,
-            compactSizes: [leading, center, dictation, send],
             height: height
         )
     }
@@ -300,7 +272,6 @@ struct GhosttyComposerInputLayout: Layout {
         let center: CGSize
         let dictation: CGSize
         let send: CGSize
-        let compactSizes: [CGSize]
         let height: CGFloat
     }
 }
@@ -361,7 +332,6 @@ struct GhosttyComposeBar: View {
     let onRemoveAttachment: (GhosttyPendingAttachment.ID) -> Void
     let onPasteAttachment: () -> Bool
     let onStartDictation: () -> Void
-    let onCancelDictation: () -> Void
     let onFinishDictation: () -> Void
     let onSend: () -> Void
     /// What the bar offers and how it names itself; the terminal's by default.
@@ -609,7 +579,6 @@ struct GhosttyComposeBar: View {
 
     private var composerRow: some View {
         GhosttyComposerInputLayout(
-            isDictationActive: false,
             horizontalSpacing: 2,
             verticalSpacing: 2,
             editingContentInset: 8

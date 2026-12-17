@@ -95,7 +95,6 @@ extension GhosttySurfaceScreen {
                 onRemoveAttachment: removePendingAttachment,
                 onPasteAttachment: handleComposerAttachmentPaste,
                 onStartDictation: startComposerDictation,
-                onCancelDictation: cancelComposerDictation,
                 onFinishDictation: finishComposerDictation,
                 onSend: submitComposer,
                 options: terminalComposeBarOptions
@@ -162,10 +161,6 @@ extension GhosttySurfaceScreen {
 
     private func startComposerDictation() {
         composer.startDictation()
-    }
-
-    private func cancelComposerDictation() {
-        composer.cancelDictation()
     }
 
     private func finishComposerDictation() {
