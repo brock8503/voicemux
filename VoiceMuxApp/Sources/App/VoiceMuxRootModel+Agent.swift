@@ -158,6 +158,8 @@ extension VoiceMuxRootModel {
         // No path may start a VoiceMux conversation while the SDK widget stands in for it.
         guard !usesSDKWidget else { throw AgentWidgetActiveError() }
         #endif
+        // Beside the call, never before it: VoiceMux's tools and check-in opening on the agent, if they differ.
+        ElevenLabsAgentUpkeep.shared.callStarting(agentID: agentConfiguration.agentID)
         return dependencies.agentTransportFactory(agentConfiguration)
     }
 
