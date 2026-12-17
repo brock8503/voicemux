@@ -29,7 +29,7 @@ extension SimulatedTmuxServer {
             notifications += layoutChange(windows[index])
             windows[index].zoomed = true
         }
-        activePanes[windows[index].id] = pane
+        makeActive(pane, inWindowAt: index)
         if !keepingZoom { windows[index].zoomed = false }
         let window = windows[index]
         // As tmux does: the pane becomes its window's active pane, and no other window shows.
@@ -49,7 +49,7 @@ extension SimulatedTmuxServer {
         let wasZoomed = isZoomed(windows[index])
         var notifications = ""
         if let pane, activePane(of: windows[index]) != pane {
-            activePanes[windows[index].id] = pane
+            makeActive(pane, inWindowAt: index)
             notifications += "%window-pane-changed @\(windows[index].id) %\(pane)\n"
         }
         windows[index].zoomed = words.contains("-Z") ? !wasZoomed : false
@@ -71,18 +71,37 @@ extension SimulatedTmuxServer {
         let after = words.contains("-b") ? 0 : 1
         let position = windows[index].panes.firstIndex(of: pane).map { $0 + after } ?? windows[index].panes.count
         windows[index].panes.insert(new, at: position)
-        activePanes[windows[index].id] = new
+        makeActive(new, inWindowAt: index)
         return layoutChange(windows[index]) + "%window-pane-changed @\(windows[index].id) %\(new)\n"
     }
 
+    /// `kill-pane`: the window's layout changes, then, if `pane` was active, the pane active before it takes over,
+    /// else the one before it, else the one after, and tmux 3.8 says so. The window closes with its last pane.
     mutating func killPane(_ pane: UInt64) -> String {
         guard let index = windows.firstIndex(where: { $0.panes.contains(pane) }) else { return "" }
+        let id = windows[index].id
+        let wasActive = activePane(of: windows[index]) == pane
+        let position = windows[index].panes.firstIndex(of: pane) ?? 0
         windows[index].panes.removeAll { $0 == pane }
         paneTitles[pane] = nil
+        lastPanes[id]?.removeAll { $0 == pane }
         let window = windows[index]
-        if activePanes[window.id] == pane { activePanes[window.id] = nil }
-        guard window.panes.isEmpty else { return layoutChange(window) }
-        return killWindow(window.id)
+        guard !window.panes.isEmpty else { return killWindow(id) }
+        guard wasActive else { return layoutChange(window) }
+        let next = lastPanes[id]?.first(where: window.panes.contains) ?? window.panes[max(position - 1, 0)]
+        lastPanes[id]?.removeAll { $0 == next }
+        activePanes[id] = next
+        return layoutChange(window) + "%window-pane-changed @\(id) %\(next)\n"
+    }
+
+    /// Makes `pane` its window's active pane, as tmux does, keeping the one it replaces first among the earlier ones.
+    mutating func makeActive(_ pane: UInt64, inWindowAt index: Int) {
+        let id = windows[index].id
+        let previous = activePane(of: windows[index])
+        var earlier = (lastPanes[id] ?? []).filter { $0 != pane && $0 != previous }
+        if previous != pane { earlier.insert(previous, at: 0) }
+        lastPanes[id] = earlier
+        activePanes[id] = pane
     }
 
     /// `join-pane -d -s pane -t beside`: `pane` leaves its window, which closes if it was its last, and takes the

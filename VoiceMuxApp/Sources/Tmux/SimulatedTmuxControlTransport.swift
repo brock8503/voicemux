@@ -335,6 +335,8 @@ struct SimulatedTmuxServer: Sendable {
     /// The window on screen, by id.
     var activeWindow: UInt64
     var activePanes: [UInt64: UInt64] = [:]
+    /// Each window's earlier active panes, the latest first, which tmux goes back to when the active one is killed.
+    var lastPanes: [UInt64: [UInt64]] = [:]
     /// How far `resize-pane -L/-R` moved each window's first border, in cells, by window id; left is negative.
     var borderShifts: [UInt64: Int] = [:]
     private var commandNumber = 1
