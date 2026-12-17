@@ -1,7 +1,7 @@
 import SwiftUI
 import UIKit
 
-/// Colours for the agent's small (caption2) status, chip and tool card text, kept legible in every theme.
+/// Colours for the agent's small status, chip and tool card text, kept legible in every theme.
 ///
 /// Each tone starts as the colour it stands for (a palette entry, the accent, or the secondary text colour)
 /// and, where that falls short of `minimumContrast` against what it sits on, is moved toward the theme's
@@ -26,6 +26,8 @@ enum AgentCaptionInk {
         case pill
         /// A tool card, with a status pill's tint of `tint` over it when there is one.
         case toolCard(tint: Tone?)
+        /// The voice screen at the heart of its glow, the accent at `AgentVoiceView.glowOpacity` over the page.
+        case voiceGlow
     }
 
     static func color(_ tone: Tone, on surface: Surface, theme: TerminalTheme?) -> Color {
@@ -59,6 +61,9 @@ enum AgentCaptionInk {
             return background
         case .pill:
             return VoiceMuxAppPalette.rowSurface.uiColor(for: theme).composited(over: background)
+        case .voiceGlow:
+            return AgentAccent.uiColor(.fill, theme: theme).withAlphaComponent(AgentVoiceView.glowOpacity)
+                .composited(over: background)
         case .toolCard(let tint):
             let card = VoiceMuxAppPalette.rowIconSurface.uiColor(for: theme).composited(over: background)
             guard let tint else { return card }

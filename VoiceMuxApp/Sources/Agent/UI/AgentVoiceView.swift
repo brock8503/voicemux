@@ -30,6 +30,8 @@ struct AgentVoiceView: View {
     @State private var menuSource: GhosttyLocationTitlePart?
 
     static let orbDiameter: CGFloat = 150
+    /// How much of the accent the glow behind the orb is, at its heart.
+    static let glowOpacity: CGFloat = 0.22
     /// A landscape phone, or the largest text sizes, are short: a smaller orb and gaps leave the caption its lines.
     static let compactOrbDiameter: CGFloat = 72
     @Environment(\.verticalSizeClass) var verticalSizeClass
@@ -56,7 +58,7 @@ struct AgentVoiceView: View {
             Text(Self.activityLabel(phase: session.phase, activity: session.activity, isMicMuted: session.isMicMuted))
                 .font(VoiceMuxFont.font(.caption, weight: .semibold))
                 .tracking(2.5)
-                .foregroundStyle(AgentAccent.fill)
+                .foregroundStyle(AgentCaptionInk.color(.accent, on: .voiceGlow, theme: theme))
                 .accessibilityIdentifier("agent.voice.activity")
                 .padding(.bottom, isShort ? 6 : 16)
             AgentVoiceCaptionLines(
@@ -76,7 +78,7 @@ struct AgentVoiceView: View {
         .background {
             // A soft glow of the accent behind the orb.
             RadialGradient(
-                colors: [AgentAccent.fill.color(for: theme).opacity(0.22), .clear],
+                colors: [AgentAccent.fill.color(for: theme).opacity(Self.glowOpacity), .clear],
                 center: UnitPoint(x: 0.5, y: 0.38),
                 startRadius: 0,
                 endRadius: 300
