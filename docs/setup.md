@@ -90,36 +90,16 @@ The app works as a plain SSH and tmux client without this.
 The opt-in live agent tests use a separate test agent; see
 [tools/voicemux-agent/test-agent-prompt.md](../tools/voicemux-agent/test-agent-prompt.md).
 
-## 6. Shipping and automation (GitHub only)
+## 6. Shipping and automation
 
-Nothing below is needed on the Mac. Signing happens in GitHub Actions with an App Store Connect API key,
-so no certificates or keys belong on a development machine.
+GitHub Actions runs one workflow for code, `ci.yml`: on a pull request (or by hand from the Actions tab) it
+builds the app with its tests and runs the unit tests. `pages.yml` publishes [site/](../site) to
+https://brock8503.github.io/voicemux/ when it changes.
 
-Repository **variables** (Settings → Secrets and variables → Actions → Variables):
-
-| Name | Value |
-|------|-------|
-| `ASC_KEY_ID` | App Store Connect API key ID |
-| `ASC_ISSUER_ID` | App Store Connect issuer ID |
-| `DEVELOPMENT_TEAM` | Apple team ID |
-| `BUNDLE_ID` | `io.github.brock8503.voicemux` |
-
-Repository **secrets**:
-
-| Name | What it is |
-|------|------------|
-| `ASC_KEY_P8` | The contents of the `.p8` API key (App Store Connect → Users and Access → Integrations, role App Manager) |
-| `CLAUDE_CODE_OAUTH_TOKEN` | From `claude setup-token`, for [autopilot](../autopilot/README.md) |
-| `APPETIZE`, `APPETIZE_BUILD_ID` | Only for the Appetize trial workflow |
-
-Workflows (`.github/workflows/`):
-
-- `ci.yml`: checks on every push.
-- `testflight.yml`: archive and upload to TestFlight. Run it from the Actions tab or with
-  `gh workflow run testflight.yml`. Each run's build number is `100 + run number`.
-- `autopilot.yml`: plan to TestFlight with no pull request, owner only. See
-  [autopilot/README.md](../autopilot/README.md).
-- `pages.yml`: publishes [site/](../site) to https://brock8503.github.io/voicemux/ when it changes.
+Everything else (UI and live tests, the Release check, TestFlight uploads and their `testflight/<build>` tags)
+runs on the maintainer's own Macs, which sign through an App Store Connect API key kept in their keychain. Nothing
+here is needed to build and run VoiceMux yourself. Build numbers are minutes since 2026-01-01 UTC, so each upload's
+number is higher than the last.
 
 The App Store Connect app record, TestFlight groups and the privacy policy URL
 (https://brock8503.github.io/voicemux/privacy.html) are set up already and live in App Store Connect,

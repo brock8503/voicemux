@@ -1,5 +1,9 @@
 # Autopilot
 
+**Retired (2026-12-17).** Its workflows (`autopilot.yml`, `autopilot-agent.yml`, and the `test-shards.yml` gate)
+were removed with every GitHub Actions workflow but the pull request check; see
+[docs/setup.md](../docs/setup.md#6-shipping-and-automation). What follows describes how it worked.
+
 Autopilot takes a plan committed here, implements it with Claude, tests it, lands it on `main` and uploads a
 TestFlight build, with no pull request. Only the repository owner can start it, and only from `main`.
 
