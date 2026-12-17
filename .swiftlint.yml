@@ -58,6 +58,7 @@ custom_rules:
     excluded:
       - 'Agent/Debug/AgentWidgetReferenceOverlay\.swift'
       - 'Agent/UI/AgentTranscriptView\.swift'
+      - 'App/TerminalNavigationAgentDots\.swift'
       - 'App/TerminalNavigationMenu\.swift'
       - 'Ghostty/GhosttyAttachmentImageMarkupEditor\.swift'
       - 'Ghostty/GhosttyAttachmentPreviewSheet\.swift'
