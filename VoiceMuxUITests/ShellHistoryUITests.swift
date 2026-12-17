@@ -206,7 +206,7 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         )
         screenshot("shell-history-shell-pane")
 
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let editor = app.buttons["terminal.navigation.window.editor.connect"]
         XCTAssertTrue(editor.waitToExist(timeout: 3))
         editor.tap()

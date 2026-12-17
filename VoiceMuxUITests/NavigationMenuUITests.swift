@@ -24,7 +24,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_SESSION_AFTER"] = "12"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let back = app.buttons["terminal.navigation.back"]
         XCTAssertTrue(back.waitToExist(timeout: 3))
         back.tap()
@@ -39,7 +39,8 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), name: "sessions-after")
     }
 
-    func testTheTitleAndTheButtonOpenTheMenuOnItsWindows() {
+    /// With no places yet, as before tmux keeps history, the button opens the windows like the title.
+    func testTheTitleAndTheButtonOpenTheMenuOnItsWindowsUntilThereIsHistory() {
         launchSeededSimulatorTerminal()
         let title = app.buttons["terminal.navigation.title"]
         let button = app.buttons["terminal.navigation"]
@@ -49,7 +50,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertGreaterThan(button.frame.midX, width * 3 / 4, "the button isn't under a right thumb: \(button.frame)")
         XCTAssertFalse(app.buttons["terminal.home"].exists, "Home is in the menu now")
 
-        button.tap()
+        title.tap()
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
         XCTAssertTrue(menu.waitToExist(timeout: 3))
         attach(app.screenshot(), name: "menu-windows")
@@ -80,10 +81,11 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
         XCTAssertTrue(menu.waitForNonExistence(timeout: 2))
 
-        // The window half of the title opens the windows.
-        title.tap()
+        // With no places, the button opens the windows too, not an empty History.
+        button.tap()
         XCTAssertTrue(menu.waitToExist(timeout: 3))
-        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitToExist(timeout: 2))
+        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitToExist(timeout: 2), "it opened History")
+        XCTAssertFalse(app.buttons["terminal.navigation.flip"].exists)
         app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
         XCTAssertTrue(menu.waitForNonExistence(timeout: 2))
 
@@ -101,7 +103,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
     /// Home is on every level, at the top right of the menu across from the back chevron, and goes Home.
     func testHomeIsAtTheTopRightOfEveryLevel() {
         launchSeededSimulatorTerminal()
-        let button = app.buttons["terminal.navigation"]
+        let button = app.buttons["terminal.navigation.title"]
         XCTAssertTrue(button.waitToExist(timeout: 5))
         button.tap()
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
@@ -221,9 +223,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         launchSeededSimulatorTerminal()
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
         func openServers() {
-            let button = app.buttons["terminal.navigation"]
-            XCTAssertTrue(button.waitToExist(timeout: 5))
-            button.tap()
+            openWindowsMenu()
             XCTAssertTrue(menu.waitToExist(timeout: 3))
             let back = app.buttons["terminal.navigation.back"]
             while back.waitToExist(timeout: 1) { back.tap() }
@@ -260,7 +260,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
     /// closes it: only a tap outside the menu does.
     func testANearMissOnBackGoesBackAndNeverClosesTheMenu() {
         launchSeededSimulatorTerminal()
-        let button = app.buttons["terminal.navigation"]
+        let button = app.buttons["terminal.navigation.title"]
         XCTAssertTrue(button.waitToExist(timeout: 5))
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
         let back = app.buttons["terminal.navigation.back"]
@@ -305,7 +305,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 8))
         continuePastKeyboardTutorial()
 
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
         XCTAssertTrue(menu.waitToExist(timeout: 3))
         RunLoop.current.run(until: Date().addingTimeInterval(0.6))
@@ -375,7 +375,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(title.waitToExist(timeout: 5))
         XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
 
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let logs = app.buttons["terminal.navigation.window.logs"]
         XCTAssertTrue(logs.waitToExist(timeout: 3))
         attach(app.screenshot(), name: "menu-long-name")
@@ -401,7 +401,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":8,"name":"zsh","panes":[0,1]},{"id":1,"index":9,"name":"build","panes":[2]},{"id":2,"index":10,"name":"editor","panes":[3,4]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         for (name, label) in [("build", "9: build"), ("editor", "10: editor")] {
             let row = app.buttons["terminal.navigation.window.\(name)"]
             XCTAssertTrue(row.waitToExist(timeout: 3))
@@ -437,7 +437,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                 app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"latte"}"#
             }
             launchSeededSimulatorTerminal()
-            app.buttons["terminal.navigation"].tap()
+            openWindowsMenu()
             let agents = app.buttons["terminal.navigation.window.agents"]
             XCTAssertTrue(agents.waitToExist(timeout: 3))
             let read = NSPredicate(format: "label == %@", "1: agents, 6 panes, 1 agent needs attention, 2 working, 3 idle")
@@ -464,7 +464,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
@@ -504,7 +504,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":0,"name":"shell","panes":[0]},{"id":1,"index":1,"name":"logs","panes":[1]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let shell = app.buttons["terminal.navigation.window.shell"]
         let logs = app.buttons["terminal.navigation.window.logs"]
         XCTAssertTrue(logs.waitToExist(timeout: 3), "no logs window in the menu")
@@ -534,7 +534,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
@@ -585,7 +585,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         continuePastKeyboardTutorial()
         XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "the terminal's keyboard isn't up")
 
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
@@ -636,7 +636,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
@@ -687,7 +687,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4,5]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let logs = app.buttons["terminal.navigation.window.logs"]
         XCTAssertTrue(logs.waitToExist(timeout: 3), "no logs window in the menu")
         XCTAssertFalse(app.buttons["terminal.navigation.window.logs.edit"].exists, "Edit shows before a swipe")
@@ -727,7 +727,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         let title = app.buttons["terminal.navigation.title"]
         XCTAssertTrue(title.waitToExist(timeout: 5))
         let titleBefore = title.label
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitToExist(timeout: 3))
         app.buttons["terminal.navigation.back"].tap()
         XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitToExist(timeout: 3))
@@ -764,7 +764,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
 
     /// Opens the menu on the sessions and the session on screen's grid, from its row's Edit.
     private func openTheCurrentSessionsGrid() {
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitToExist(timeout: 3))
         app.buttons["terminal.navigation.back"].tap()
         let row = app.buttons.matching(NSPredicate(
@@ -828,7 +828,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         let windows = (0..<12).map { #"{"id":\#($0),"index":\#($0),"name":"window-\#($0)","panes":[\#($0)]}"# }
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = "[" + windows.joined(separator: ",") + "]"
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let first = app.buttons["terminal.navigation.window.window-1"]
         XCTAssertTrue(first.waitToExist(timeout: 3), "no windows in the menu")
         let last = app.buttons["terminal.navigation.window.window-11"]
@@ -855,7 +855,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         let title = app.buttons["terminal.navigation.title"]
         XCTAssertTrue(title.waitToExist(timeout: 5))
         XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let logs = app.buttons["terminal.navigation.window.logs"]
         XCTAssertTrue(logs.waitToExist(timeout: 3), "no logs window in the menu")
         logs.tap()
@@ -873,7 +873,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":0,"name":"zsh","panes":[0,1]},{"id":1,"index":1,"name":"zsh","panes":[4]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let rows = app.buttons.matching(identifier: "terminal.navigation.window.zsh")
         XCTAssertTrue(rows.firstMatch.waitToExist(timeout: 3), "no zsh windows in the menu")
         XCTAssertEqual(rows.count, 2)
@@ -889,7 +889,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
             #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
         launchSeededSimulatorTerminal()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let logs = app.buttons["terminal.navigation.window.logs"]
         XCTAssertTrue(logs.waitToExist(timeout: 3), "no logs window in the menu")
         logs.swipeLeft()
@@ -972,7 +972,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         continuePastKeyboardTutorial()
         XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "the terminal's keyboard isn't up")
 
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
@@ -1014,7 +1014,7 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
 
         func openFirstPanesGrid() {
             launchSeededSimulatorTerminal()
-            app.buttons["terminal.navigation"].tap()
+            openWindowsMenu()
             let window = app.buttons["terminal.navigation.window.window-0"]
             XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
             window.tap()

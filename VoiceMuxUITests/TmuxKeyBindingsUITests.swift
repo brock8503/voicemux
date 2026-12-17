@@ -40,7 +40,7 @@ final class TmuxKeyBindingsUITests: VoiceMuxUITestCase {
 
     /// The panes of `window`, from the navigation menu.
     private func paneRows(of window: String) -> XCUIElementQuery {
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let row = app.buttons["terminal.navigation.window.\(window)"]
         XCTAssertTrue(row.waitToExist(timeout: 3), "no \(window) window in the menu")
         row.tap()

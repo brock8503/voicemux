@@ -18,7 +18,7 @@ final class ToastUITests: VoiceMuxUITestCase {
             app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_FAIL"] = "split-window"
             launchSeededSimulatorTerminal()
 
-            app.buttons["terminal.navigation"].tap()
+            openWindowsMenu()
             let window = app.buttons.matching(NSPredicate(
                 format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'"
             )).firstMatch

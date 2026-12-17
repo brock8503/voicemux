@@ -590,7 +590,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             var tapped = Date()
             switch (kind, via) {
             case ("split", _):
-                app.buttons["terminal.navigation"].tap()
+                openWindowsMenu()
                 let window = app.buttons["terminal.navigation.window.window-0"]
                 XCTAssertTrue(window.waitToExist(timeout: 3))
                 window.tap()
@@ -604,7 +604,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
                 tapped = Date()
                 if target == 1 { terminal.swipeLeft(velocity: .fast) } else { terminal.swipeRight(velocity: .fast) }
             default:
-                app.buttons["terminal.navigation"].tap()
+                openWindowsMenu()
                 let connect = app.buttons["terminal.navigation.window.window-\(target).connect"]
                 XCTAssertTrue(connect.waitToExist(timeout: 3))
                 tapped = Date()
@@ -654,7 +654,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(4))
 
         let mark = try eventMark()
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let connect = app.buttons["terminal.navigation.window.window-1.connect"]
         XCTAssertTrue(connect.waitToExist(timeout: 3), "no window-1 in the menu")
         connect.tap()
@@ -1006,7 +1006,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
             let target = (index + 1) % 2
             let mark = try eventMark()
             // As goToPane, timed from the pane's own tap rather than the menu's.
-            app.buttons["terminal.navigation"].tap()
+            openWindowsMenu()
             let window = app.buttons["terminal.navigation.window.window-0"]
             XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
             window.tap()
@@ -1407,7 +1407,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// Zooms or unzooms the window's pane at `index` (in the menu's order) with the navigation menu's pane action.
     @MainActor
     func togglePaneZoom(at index: Int) {
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
@@ -1425,7 +1425,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// closed again by going to that pane.
     @MainActor
     func currentPaneIndex() -> Int? {
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()
@@ -1444,7 +1444,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// Goes to the window's pane at `index` (in the menu's order) through the navigation menu.
     @MainActor
     func goToPane(at index: Int, in windowName: String = "window-0") {
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.\(windowName)"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
         window.tap()

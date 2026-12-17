@@ -111,7 +111,7 @@ final class ComposerDraftUITests: VoiceMuxUITestCase {
     }
 
     private func goToWindow(_ name: String, title: XCUIElement) {
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let connect = app.buttons["terminal.navigation.window.\(name).connect"]
         XCTAssertTrue(connect.waitToExist(timeout: 3), "no \(name) in the menu")
         connect.tap()

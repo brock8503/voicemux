@@ -33,6 +33,13 @@ final class TerminalNavigationTitlePartTests: XCTestCase {
         XCTAssertEqual(tinted(.sessions(serverID), openedFrom: .menu, sourceLevel: .windows), .session)
     }
 
+    func testHistoryKeepsTheButtonsTintAndAWindowsEditFromItTintsTheWindow() {
+        let window = TerminalNavigationMenuLevel.window(windowID: currentWindowID)
+        XCTAssertEqual(tinted(.history, openedFrom: .menu, sourceLevel: .history), .menu)
+        XCTAssertEqual(tinted(window, openedFrom: .menu, sourceLevel: .history), .window)
+        XCTAssertEqual(tinted(.windows, openedFrom: .menu, sourceLevel: .history), .window)
+    }
+
     func testAnotherWindowsPanesTintNoPart() {
         let other = TerminalNavigationMenuLevel.panes(windowID: UUID())
         XCTAssertNil(tinted(other, openedFrom: .window, sourceLevel: .windows))

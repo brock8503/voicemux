@@ -12,7 +12,7 @@ extension TerminalNavigationMenuLevel {
     ) -> GhosttyLocationTitlePart? {
         if self == sourceLevel { return source }
         switch self {
-        case .servers:
+        case .servers, .history:
             return nil
         case .sessions, .session:
             return .session

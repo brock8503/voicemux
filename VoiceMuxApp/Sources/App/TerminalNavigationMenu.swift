@@ -147,6 +147,8 @@ struct TerminalLocationTitle: Equatable {
 
 /// Where the menu is: each level lists the children of the one before it.
 enum TerminalNavigationMenuLevel: Hashable {
+    /// The places the user has been, which the navigation button opens.
+    case history
     case servers
     case sessions(SavedServer.ID)
     /// A session's actions, which Edit on its row opens.
@@ -162,7 +164,7 @@ enum TerminalNavigationMenuLevel: Hashable {
     /// The level a back link goes to; nil at the top.
     var parent: TerminalNavigationMenuLevel? {
         switch self {
-        case .servers: nil
+        case .servers, .history: nil
         case .sessions: .servers
         case .session(let serverID, _): .sessions(serverID)
         case .windows: nil
@@ -188,6 +190,7 @@ struct TerminalNavigationContext {
     var addServer: () -> Void = {}
     var openSettings: () -> Void = {}
     var goHome: () -> Void = {}
+    var history = TerminalNavigationHistory()
 
     static var empty: TerminalNavigationContext { TerminalNavigationContext() }
 
@@ -607,7 +610,7 @@ struct TerminalNavigationMenu: View {
             .padding(.top, 6)
             .frame(height: Self.headerHeight)
             .overlay(alignment: .leading) {
-                if level == .servers {
+                if level == .servers || level == .history {
                     headerButton("gearshape", edge: .leading, label: "Settings", identifier: "terminal.navigation.settings") {
                         onClose(); context.openSettings()
                     }
@@ -692,7 +695,7 @@ struct TerminalNavigationMenu: View {
 
     private var backLink: (title: String, action: () -> Void)? {
         switch level {
-        case .servers:
+        case .servers, .history:
             return nil
         case .sessions:
             return ("Servers", { level = .servers })
@@ -715,6 +718,7 @@ struct TerminalNavigationMenu: View {
 
     private var levelTitle: String {
         switch level {
+        case .history: "History"
         case .servers: "Servers"
         case .sessions: "Sessions"
         case .session: "Session"
@@ -731,6 +735,8 @@ struct TerminalNavigationMenu: View {
     @ViewBuilder
     private var rows: some View {
         switch level {
+        case .history:
+            historyRows
         case .servers:
             serverRows
         case .sessions(let serverID):
@@ -748,6 +754,12 @@ struct TerminalNavigationMenu: View {
         case .layout(let windowID):
             layoutGrid(windowID)
         }
+    }
+
+    private var historyRows: some View {
+        TerminalNavigationHistoryRows(
+            context: context, topology: topology, editingRowID: $editingRowID, onClose: onClose
+        ) { level = .window(windowID: $0) }
     }
 
     @ViewBuilder
@@ -1242,7 +1254,7 @@ private struct TerminalNavigationSidewaysPan: UIGestureRecognizerRepresentable {
 }
 
 /// A row with two targets: the leading icon goes there now, the title opens the level under it.
-private struct TerminalNavigationRow: View {
+struct TerminalNavigationRow: View {
     @Environment(\.voicemuxAppTheme) private var theme
     let identifier: String
     let title: String
@@ -1263,6 +1275,8 @@ private struct TerminalNavigationRow: View {
     var highlightsCurrent = true
     /// A window's agents, as dots after its detail.
     var agentDots: TerminalNavigationAgentDots? = nil
+    /// VoiceOver reads the detail after the name even with no agents: a History row's session.
+    var readsDetail = false
     let onConnect: () -> Void
     let onOpen: () -> Void
     /// Opens the row's action grid, as its Edit button does: VoiceOver's way to it, since it can't swipe a row.
@@ -1376,8 +1390,8 @@ private struct TerminalNavigationRow: View {
     /// attention, 2 working, 1 idle".
     private var accessibilityTitle: String {
         let name = number.map { "\($0): \(title)" } ?? title
-        guard let agentDots else { return name }
-        return [name, detail, agentDots.accessibilityText].compactMap { $0 }.joined(separator: ", ")
+        guard agentDots != nil || readsDetail else { return name }
+        return [name, detail, agentDots?.accessibilityText].compactMap { $0 }.joined(separator: ", ")
     }
 
     @ViewBuilder
@@ -1412,7 +1426,7 @@ extension TerminalNavigationRow {
 }
 
 /// A row with only a centred glyph, as the + that adds a session or a window.
-private struct TerminalNavigationCenteredRow<Glyph: View>: View {
+struct TerminalNavigationCenteredRow<Glyph: View>: View {
     let identifier: String
     let label: String
     @ViewBuilder let glyph: () -> Glyph

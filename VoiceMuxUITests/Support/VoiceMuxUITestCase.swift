@@ -55,6 +55,14 @@ class VoiceMuxUITestCase: XCTestCase {
         home.tap()
     }
 
+    /// Opens the navigation menu on the session's windows, through the location title's window part: the navigation
+    /// button opens History.
+    func openWindowsMenu(file: StaticString = #filePath, line: UInt = #line) {
+        let part = app.buttons["terminal.navigation.title"]
+        XCTAssertTrue(part.waitToExist(timeout: 5), "no window part in the title", file: file, line: line)
+        part.tap()
+    }
+
     func launchSeededSimulatorTerminal(attachesTmux: Bool = true, sessionName: String? = nil) {
         if attachesTmux {
             app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"

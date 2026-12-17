@@ -1040,7 +1040,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         terminal.tap()
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard before the menu"))
 
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
         XCTAssertTrue(menu.waitToExist(timeout: 3))
         app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.window.' AND identifier ENDSWITH '.connect'")).firstMatch.tap()
@@ -7015,9 +7015,9 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         ))
     }
 
-    /// The menu, open on the session's windows: the level it opens on, or back up to it.
+    /// The menu, open on the session's windows, through the title's window part, or back up to them.
     private func openMenuOnWindows(file: StaticString = #filePath, line: UInt = #line) {
-        if !navigationMenu.exists { app.buttons["terminal.navigation"].firstMatch.tap() }
+        if !navigationMenu.exists { openWindowsMenu(file: file, line: line) }
         XCTAssertTrue(navigationMenu.waitToExist(timeout: 5), "the menu didn't open", file: file, line: line)
         let newWindow = app.buttons["terminal.navigation.new-window"]
         let back = app.buttons["terminal.navigation.back"]
@@ -7178,7 +7178,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     /// Goes to the current window's pane at `index` (in the menu's order) through the navigation menu.
     @MainActor
     func goToPane(at index: Int, file: StaticString = #filePath, line: UInt = #line) {
-        app.buttons["terminal.navigation"].tap()
+        openWindowsMenu()
         let window = app.buttons["terminal.navigation.window.window-0"]
         XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu", file: file, line: line)
         window.tap()

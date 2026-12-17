@@ -46,8 +46,10 @@ extension GhosttySurfaceScreen {
         switch part {
         case .session:
             navigationContext().currentServerID.map { .sessions($0) } ?? .servers
-        case .window, .menu:
+        case .window:
             .windows
+        case .menu:
+            navigationContext().history.buttonLevel
         case .pane:
             model.supportsPaneOverview
                 ? model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected).map {
@@ -78,7 +80,7 @@ extension GhosttySurfaceScreen {
         case .pane:
             navigationLocationPanesAction?()
         case .menu:
-            showNavigationMenu(at: .windows, from: .menu)
+            showNavigationMenu(at: navigationContext().history.buttonLevel, from: .menu)
         }
     }
 

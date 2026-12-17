@@ -8,7 +8,7 @@ extension VoiceMuxWorkspaceShell {
     /// The servers and sessions the terminal's navigation menu lists.
     var navigationContext: TerminalNavigationContext {
         let currentServerID = selectedActiveSession?.target.server.id
-        return TerminalNavigationContext(
+        var context = TerminalNavigationContext(
             servers: TerminalNavigationProjection.servers(model.library.servers, currentServerID: currentServerID),
             currentServerID: currentServerID,
             sessions: { serverID in
@@ -37,6 +37,13 @@ extension VoiceMuxWorkspaceShell {
             openSettings: { agentDrawerDocking.presentAfterDocking { isTerminalSettingsPresented = true } },
             goHome: { agentDrawerDocking.presentAfterDocking { Task { await model.showLibrary() } } }
         )
+        #if DEBUG
+        let sessionName = selectedActiveSession.flatMap { model.library.workspace(id: $0.id)?.sessionName }
+        if let stub = TerminalNavigationHistory.uiTestStub(serverID: currentServerID, sessionName: sessionName) {
+            context.history = stub
+        }
+        #endif
+        return context
     }
 
     private func openNavigationSession(_ route: TerminalNavigationSession.Route) {
