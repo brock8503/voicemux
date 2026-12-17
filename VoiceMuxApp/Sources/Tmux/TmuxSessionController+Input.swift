@@ -3,46 +3,59 @@ import GhosttyKit
 import OSLog
 
 extension TmuxSessionController {
+    /// Sends `bytes` in send-keys of at most `TmuxSendKeysChunks.maxBytes`, in order (`TmuxSendKeysChunks`); a send
+    /// tmux won't take stops the rest, and the pieces before it stay typed.
     func sendInput(paneID: TmuxPaneID, _ bytes: Data) -> Bool {
         guard !bytes.isEmpty else { return true }
         noteEnter(in: bytes, paneID: paneID)
         queue.async { [self, bytes] in
-            guard let client, outboundSink != nil, !shuttingDown else {
-                DispatchQueue.main.async { self.callbacks.onRequestFailed(.sendInput) }
-                return
-            }
-            // One send-keys at a time is timed for the round trip; tmux answering it reports a failure as an
-            // untracked send's error would.
-            if roundTripStarts.isEmpty {
-                admitTrackedInputOnWriter(completion: { _ in }, timedFor: paneID) { client, token in
-                    bytes.withUnsafeBytes { buffer in
-                        ghostty_tmux_client_send_pane_input_tracked(
-                            client,
-                            paneID.rawValue,
-                            buffer.bindMemory(to: UInt8.self).baseAddress,
-                            buffer.count,
-                            token
-                        )
-                    }
-                }
-                return
-            }
-            _ = admitActiveViewportClaimIfNeeded()
-            let result = bytes.withUnsafeBytes { buffer in
-                ghostty_tmux_client_send_pane_input(
-                    client,
-                    paneID.rawValue,
-                    buffer.bindMemory(to: UInt8.self).baseAddress,
-                    buffer.count
-                )
-            }
-            if result == GHOSTTY_TMUX_RESULT_OK {
-                keySent(to: paneID)
-                _ = drainOutbound()
-            } else {
-                reportImmediateFailure(result, request: .sendInput)
+            for chunk in TmuxSendKeysChunks.split(bytes) {
+                guard sendInputOnWriter(paneID: paneID, chunk) else { return }
             }
         }
+        return true
+    }
+
+    /// One send-keys; whether it was admitted. Writer queue only.
+    private func sendInputOnWriter(paneID: TmuxPaneID, _ bytes: Data) -> Bool {
+        guard let client, outboundSink != nil, !shuttingDown else {
+            DispatchQueue.main.async { self.callbacks.onRequestFailed(.sendInput) }
+            return false
+        }
+        // One send-keys at a time is timed for the round trip; tmux answering it reports a failure as an
+        // untracked send's error would.
+        if roundTripStarts.isEmpty {
+            var admitted = false
+            admitTrackedInputOnWriter(completion: { _ in }, timedFor: paneID) { client, token in
+                let result = bytes.withUnsafeBytes { buffer in
+                    ghostty_tmux_client_send_pane_input_tracked(
+                        client,
+                        paneID.rawValue,
+                        buffer.bindMemory(to: UInt8.self).baseAddress,
+                        buffer.count,
+                        token
+                    )
+                }
+                admitted = result == GHOSTTY_TMUX_RESULT_OK
+                return result
+            }
+            return admitted
+        }
+        _ = admitActiveViewportClaimIfNeeded()
+        let result = bytes.withUnsafeBytes { buffer in
+            ghostty_tmux_client_send_pane_input(
+                client,
+                paneID.rawValue,
+                buffer.bindMemory(to: UInt8.self).baseAddress,
+                buffer.count
+            )
+        }
+        guard result == GHOSTTY_TMUX_RESULT_OK else {
+            reportImmediateFailure(result, request: .sendInput)
+            return false
+        }
+        keySent(to: paneID)
+        _ = drainOutbound()
         return true
     }
 
@@ -54,7 +67,8 @@ extension TmuxSessionController {
     }
 
     /// Sends one terminal payload and completes only when tmux answers for
-    /// that exact send-keys command (or the session can no longer do so).
+    /// every send-keys it went in (`TmuxSendKeysChunks`), or the session can
+    /// no longer do so: true only if tmux ran them all.
     func sendTrackedInput(
         paneID: TmuxPaneID,
         _ bytes: Data,
@@ -63,16 +77,24 @@ extension TmuxSessionController {
         guard !bytes.isEmpty else { return false }
         noteEnter(in: bytes, paneID: paneID)
         queue.async { [self, bytes] in
-            admitTrackedInputOnWriter(completion: completion, timedFor: paneID) { client, token in
-                bytes.withUnsafeBytes { buffer in
-                    ghostty_tmux_client_send_pane_input_tracked(
-                        client,
-                        paneID.rawValue,
-                        buffer.bindMemory(to: UInt8.self).baseAddress,
-                        buffer.count,
-                        token
-                    )
+            let chunks = TmuxSendKeysChunks.split(bytes)
+            let group = TmuxSendKeysChunks.Completion(count: chunks.count, completion: completion)
+            for (index, chunk) in chunks.enumerated() {
+                var admitted = false
+                admitTrackedInputOnWriter(completion: group.finish, timedFor: paneID) { client, token in
+                    let result = chunk.withUnsafeBytes { buffer in
+                        ghostty_tmux_client_send_pane_input_tracked(
+                            client,
+                            paneID.rawValue,
+                            buffer.bindMemory(to: UInt8.self).baseAddress,
+                            buffer.count,
+                            token
+                        )
+                    }
+                    admitted = result == GHOSTTY_TMUX_RESULT_OK
+                    return result
                 }
+                guard admitted else { return group.skip(chunks.count - index - 1) }
             }
         }
         return true
