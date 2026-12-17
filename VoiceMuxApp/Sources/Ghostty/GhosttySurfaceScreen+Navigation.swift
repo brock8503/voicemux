@@ -157,6 +157,15 @@ extension GhosttySurfaceScreen {
         agentSheetEdge?.top != nil && topChromeOpacity == 1
     }
 
+    /// After Back, the title tints the part whose own menu now shows, as a tap on that part would.
+    private func tintTitlePart(for level: TerminalNavigationMenuLevel) {
+        navigationMenuSource = level.titlePart(
+            keeping: navigationMenuSource,
+            openedAt: navigationMenuSource.flatMap(navigationMenuLevel(for:)),
+            currentWindowID: model.windowSelectionSheetRenderProjection().windows.first(where: \.isSelected)?.id
+        )
+    }
+
     /// Closes at once: a row can take the app off this screen, and a removal still animating there would leave
     /// its tap-catching layer behind for the next visit.
     func closeNavigationMenu() {
@@ -188,6 +197,7 @@ extension GhosttySurfaceScreen {
                     opensAtTop: navigationMenuSource == .menu,
                     onTextInputChange: { isNavigationTextInputPresented = $0 }
                 )
+                .onChange(of: navigationMenuLevel) { _, level in tintTitlePart(for: level) }
                 // Asks tmux again every two seconds while open, so the panes' agent dots follow their agents.
                 .task {
                     while !Task.isCancelled {

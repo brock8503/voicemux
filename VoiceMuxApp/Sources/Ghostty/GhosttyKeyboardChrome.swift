@@ -1166,10 +1166,10 @@ private struct DisplayedKeyPage {
 }
 
 private extension View {
-    /// The open part of the title takes the theme's accent; a closed one keeps its line's own color.
+    /// The open part of the title takes the theme's accent, and reads as selected; a closed one keeps its color.
     @ViewBuilder
     func titlePartOpen(_ isOpen: Bool) -> some View {
-        if isOpen { foregroundStyle(VoiceMuxAccent.fill) } else { self }
+        if isOpen { foregroundStyle(VoiceMuxAccent.fill).accessibilityAddTraits(.isSelected) } else { self }
     }
 }
 
