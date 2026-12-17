@@ -2383,10 +2383,11 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         password.typeText("one-time-password")
         app.buttons["connection.private-key.install-confirm"].tap()
 
-        let inlineStatus = app.staticTexts["connection.private-key.install-status"]
+        // The install page, with its own status, can still be sliding out beside the form: read the button's.
+        let inlineStatus = install.staticTexts["connection.private-key.install-status"]
         XCTAssertTrue(inlineStatus.waitToExist(timeout: 5))
         XCTAssertEqual(inlineStatus.label, "Installed")
-        XCTAssertFalse(app.navigationBars["Install on Server"].exists)
+        XCTAssertTrue(waitForElementToDisappear(app.navigationBars["Install on Server"], timeout: 3))
         XCTAssertFalse(app.buttons["connection.private-key.install-cancel"].exists)
         XCTAssertTrue(app.buttons["connection.private-key.install"].exists)
         XCTAssertTrue(app.buttons["connection.private-key.install"].isEnabled)
