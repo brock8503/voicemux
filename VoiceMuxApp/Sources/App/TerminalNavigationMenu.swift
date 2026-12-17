@@ -1438,7 +1438,7 @@ struct TerminalNavigationCenteredRow<Glyph: View>: View {
                 .font(.system(size: 17, weight: .semibold))
                 .foregroundStyle(.tint)
                 .frame(maxWidth: .infinity)
-                .frame(height: TerminalNavigationMenu.rowHeight)
+                .frame(minHeight: TerminalNavigationMenu.rowHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
