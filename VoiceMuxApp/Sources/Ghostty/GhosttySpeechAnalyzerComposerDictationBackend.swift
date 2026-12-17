@@ -176,6 +176,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             var phase = RunPhase.starting
             var listening = GhosttySpeechAnalyzerListeningGate()
             var transcript = GhosttyComposerProgressiveTranscript()
+            var results = GhosttyDictationResultsTally()
             var captureSession: GhosttyComposerAudioCaptureSession?
             /// The capture's converted buffers, held until the analyzer starts reading them.
             var inputSequence: AsyncStream<AnalyzerInput>?
@@ -297,8 +298,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                                 onStarted: { [weak self] in
                                     Task {
                                         await self?.captureStarted(
-                                            runID: id,
-                                            requestedAt: requestedAt
+                                            runID: id, requestedAt: requestedAt
                                         )
                                     }
                                 },
@@ -316,6 +316,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                         traceStartup("analyzer.start.begin", id: id, requestedAt: requestedAt)
                         try await prepared.analyzer.start(inputSequence: inputSequence, with: run.transcriber.context)
                         traceStartup("analyzer.analysisStarted", id: id, requestedAt: requestedAt)
+                        GhosttyDictationStartClock.shared.mark(.analyzerStarted)
                         return activeRun === run && isDesired()
                     },
                     awaitCapture: { capture in
@@ -351,13 +352,10 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         }
 
         func finish(id: UInt64) async {
-            guard let run = activeRun,
-                  run.id == id,
-                  run.phase == .recording else {
-                return
-            }
+            guard let run = activeRun, run.id == id, run.phase == .recording else { return }
 
             run.phase = .transcribing
+            run.results.stopped(at: GhosttyRuntimeTrace.nowNanos())
             let inputFinished = await withCheckedContinuation { continuation in
                 run.captureSession?.finish { inputFinished in
                     continuation.resume(returning: inputFinished)
@@ -392,11 +390,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         }
 
         private func captureStarted(runID: UInt64, requestedAt: UInt64) {
-            guard let run = activeRun,
-                  run.id == runID,
-                  run.phase != .transcribing else {
-                return
-            }
+            guard let run = activeRun, run.id == runID, run.phase != .transcribing else { return }
             VoiceMuxLog.info(.dictation, "start.step", [
                 "backend": "analyzer", "step": "audio.firstBuffer", "id": runID,
                 "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: requestedAt),
@@ -410,6 +404,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         /// Once the analyzer is running and the microphone has started.
         private func startListening(_ run: Run, requestedAt: UInt64) {
             run.phase = .recording
+            run.results.listening(at: GhosttyRuntimeTrace.nowNanos())
             traceStartup("listening", id: run.id, requestedAt: requestedAt)
             run.handler(.started)
         }
@@ -436,8 +431,8 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             let runID = run.id
             return Task { [weak self] in
                 do {
-                    try await transcriber.forEachResult { text, isFinal in
-                        await self?.handle(text: text, isFinal: isFinal, runID: runID)
+                    try await transcriber.forEachResult { text, isFinal, range in
+                        await self?.handle(text: text, isFinal: isFinal, range: range, runID: runID)
                     }
                     await self?.resultsEnded(runID: runID, error: nil)
                 } catch {
@@ -446,12 +441,12 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             }
         }
 
-        private func handle(text: AttributedString, isFinal: Bool, runID: UInt64) {
+        private func handle(text: AttributedString, isFinal: Bool, range: CMTimeRange, runID: UInt64) {
             guard let run = activeRun, run.id == runID else { return }
 
             run.transcript.apply(text, isFinal: isFinal)
-
             let transcript = run.transcript.text
+            run.results.result(text, isFinal: isFinal, range: range, sentCharacters: transcript.count)
             if !transcript.isEmpty {
                 run.handler(.hypothesis(transcript))
             }
@@ -584,6 +579,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         private func cancelActiveRun() async {
             guard let run = activeRun else { return }
             activeRun = nil
+            run.results.log(id: run.id, end: "cancelled")
             run.captureSession?.cancel()
             run.resultsTask?.cancel()
             await run.analyzer.cancelAndFinishNow()
@@ -592,6 +588,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         private func release(_ run: Run) {
             guard activeRun === run else { return }
             activeRun = nil
+            run.results.log(id: run.id, end: "ended")
             run.captureSession?.cancel()
             run.resultsTask?.cancel()
             schedulePreparation(locale: run.locale)

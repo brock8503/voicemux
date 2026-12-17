@@ -49,6 +49,7 @@ final class GhosttyEarlyMicrophone<Engine: GhosttyEarlyEngine>: @unchecked Senda
                 return
             }
             engine = made
+            GhosttyDictationStartClock.shared.mark(.enginePrepared)
             VoiceMuxLog.info(.dictation, "engine.prepared", [
                 "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt)
             ])

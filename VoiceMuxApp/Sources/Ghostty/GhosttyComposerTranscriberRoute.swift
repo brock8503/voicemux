@@ -1,3 +1,4 @@
+import CoreMedia
 import Speech
 
 /// One dictation's transcriber, whichever route made it.
@@ -54,13 +55,13 @@ enum GhosttyComposerTranscriber: @unchecked Sendable {
         return context
     }
 
-    /// Each result's text and whether it is final, until the analyzer finishes.
-    func forEachResult(_ body: (AttributedString, Bool) async -> Void) async throws {
+    /// Each result's text, whether it is final and the audio it covers, until the analyzer finishes.
+    func forEachResult(_ body: (AttributedString, Bool, CMTimeRange) async -> Void) async throws {
         switch self {
         case .speech(let transcriber):
-            for try await result in transcriber.results { await body(result.text, result.isFinal) }
+            for try await result in transcriber.results { await body(result.text, result.isFinal, result.range) }
         case .dictation(let transcriber):
-            for try await result in transcriber.results { await body(result.text, result.isFinal) }
+            for try await result in transcriber.results { await body(result.text, result.isFinal, result.range) }
         }
     }
 }

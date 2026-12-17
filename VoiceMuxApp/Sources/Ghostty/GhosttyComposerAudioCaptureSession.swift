@@ -195,6 +195,8 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
     private var boundary = GhosttyComposerAudioCaptureBoundary()
     private var consumer: (any GhosttyComposerAudioCaptureConsumer)?
     private var engine: AVAudioEngine?
+    /// When the engine started (`GhosttyRuntimeTrace.nowNanos()`), for the first buffer's log line; under `lock`.
+    private var engineStartedAt: UInt64?
     private var notificationTokens: [NSObjectProtocol] = []
     private var onStarted: VoidHandler?
     private var onFailure: FailureHandler?
@@ -247,7 +249,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
         var step = "audioSession.activate"
         do {
             try GhosttyDictationAudioSession.shared.acquireForCapture()
-            isAudioSessionActive = true
+            audioSessionActivated()
             let session = AVAudioSession.sharedInstance()
             VoiceMuxLog.info(.dictation, "capture.step", [
                 "step": "audioSession.activated",
@@ -281,6 +283,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
             engine.prepare()
             step = "engine.start"
             try engine.start()
+            engineStarted()
             VoiceMuxLog.info(.dictation, "capture.step", [
                 "step": "engine.started",
                 "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
@@ -373,23 +376,7 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
         let completionGeneration = generation
 
         if shouldReportStarted {
-            let deliveryLagMilliseconds: Double?
-            if time.isHostTimeValid, deliveredAt >= time.hostTime {
-                deliveryLagMilliseconds = AVAudioTime.seconds(
-                    forHostTime: deliveredAt - time.hostTime
-                ) * 1_000
-            } else {
-                deliveryLagMilliseconds = nil
-            }
-            let deliveryLagLabel = deliveryLagMilliseconds.map {
-                String(format: "%.3f", $0)
-            } ?? "unavailable"
-            GhosttyRuntimeTrace.perf(
-                "composer.dictation.capture first_forwarded_buffer "
-                    + "frames=\(buffer.frameLength) "
-                    + "sample_rate=\(buffer.format.sampleRate) "
-                    + "delivery_lag_ms=\(deliveryLagLabel)"
-            )
+            logFirstBuffer(buffer, at: time, deliveredAt: deliveredAt)
             queue.async { [weak self] in
                 self?.reportStartedIfNeeded()
             }
@@ -563,5 +550,38 @@ final class GhosttyComposerAudioCaptureSession: @unchecked Sendable {
 
     private func metricLabel(_ value: Double?) -> String {
         value.map { String(format: "%.3f", $0) } ?? "unavailable"
+    }
+}
+
+private extension GhosttyComposerAudioCaptureSession {
+    func audioSessionActivated() {
+        isAudioSessionActive = true
+        GhosttyDictationStartClock.shared.mark(.audioSessionActive)
+    }
+
+    func engineStarted() {
+        lock.withLock { engineStartedAt = GhosttyRuntimeTrace.nowNanos() }
+        GhosttyDictationStartClock.shared.mark(.engineStarted)
+    }
+
+    /// The first buffer forwarded: how big, how late, and how long after the engine started, for the log.
+    func logFirstBuffer(_ buffer: AVAudioPCMBuffer, at time: AVAudioTime, deliveredAt: UInt64) {
+        let deliveryLagMilliseconds = time.isHostTimeValid && deliveredAt >= time.hostTime
+            ? AVAudioTime.seconds(forHostTime: deliveredAt - time.hostTime) * 1_000 : nil
+
+        let deliveryLagLabel = deliveryLagMilliseconds.map { String(format: "%.3f", $0) } ?? "unavailable"
+        GhosttyDictationStartClock.shared.mark(.firstBuffer)
+        let startedAt = lock.withLock { engineStartedAt }
+        VoiceMuxLog.info(.dictation, "capture.firstBuffer", [
+            "frames": buffer.frameLength, "sample_rate": buffer.format.sampleRate,
+            "delivery_lag_ms": deliveryLagLabel,
+            "since_engine_start_ms": startedAt.map { GhosttyRuntimeTrace.elapsedMilliseconds(from: $0) } ?? "none"
+        ])
+        GhosttyRuntimeTrace.perf(
+            "composer.dictation.capture first_forwarded_buffer "
+                + "frames=\(buffer.frameLength) "
+                + "sample_rate=\(buffer.format.sampleRate) "
+                + "delivery_lag_ms=\(deliveryLagLabel)"
+        )
     }
 }

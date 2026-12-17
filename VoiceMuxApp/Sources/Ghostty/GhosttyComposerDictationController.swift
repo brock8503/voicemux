@@ -663,6 +663,7 @@ final class GhosttyComposerDictationController: ObservableObject {
     private var draftSnapshot = ""
     private var latestHypothesis = ""
     private var onTranscript: ((String) -> Void)?
+    private var deliveries = GhosttyDictationDeliveryTally()
     private var onFailure: ((String) -> Void)?
     private var afterTranscription: (() -> Void)? {
         didSet {
@@ -906,7 +907,8 @@ final class GhosttyComposerDictationController: ObservableObject {
                 traceStartupFromUI("ui.firstHypothesis", id: requestedSessionID)
             }
             latestHypothesis = hypothesis
-            onTranscript?(GhosttyComposerDictationDraft.merging(snapshot: draftSnapshot, hypothesis: hypothesis))
+            let draft = GhosttyComposerDictationDraft.merging(snapshot: draftSnapshot, hypothesis: hypothesis)
+            deliveries.deliver(draft, to: onTranscript)
         case .completed, .recognitionFailed, .captureLost, .failed:
             handleEndEvent(event, sessionID: requestedSessionID)
         }
@@ -916,16 +918,8 @@ final class GhosttyComposerDictationController: ObservableObject {
         startDeadlineTask?.cancel()
         let startDeadline = startDeadline
         startDeadlineTask = Task { [weak self] in
-            do {
-                try await Task.sleep(for: startDeadline)
-            } catch {
-                return
-            }
-            guard let self,
-                  requestedSessionID == sessionID,
-                  phase == .starting else {
-                return
-            }
+            do { try await Task.sleep(for: startDeadline) } catch { return }
+            guard let self, requestedSessionID == sessionID, phase == .starting else { return }
 
             VoiceMuxLog.error(.dictation, "start.timedOut", [
                 "id": requestedSessionID, "limit_s": startDeadline.components.seconds,
@@ -964,6 +958,7 @@ final class GhosttyComposerDictationController: ObservableObject {
 
     private func invalidateSession() {
         let invalidatedSessionID = sessionID
+        deliveries.flush(id: invalidatedSessionID)
         let shouldCancelBackend = backendRunRequested
         sessionID &+= 1
         backendRunRequested = false
@@ -1044,6 +1039,7 @@ extension GhosttyComposerDictationController {
             startDeadlineTask = nil
             phase = .recording
             traceStartupFromUI("ui.recording", id: requestedSessionID)
+            GhosttyDictationStartClock.shared.mark(.listening)
             if finishesOnceStarted {
                 finishesOnceStarted = false
                 finish()

@@ -72,6 +72,7 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
         if isPressed {
             guard !isPressing else { return }
             isPressing = true
+            GhosttyDictationStartClock.shared.mark(.touchDown)
             release?.cancel()
             queue.async { [self] in
                 let startedAt = GhosttyRuntimeTrace.nowNanos()
@@ -79,6 +80,7 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
                 do {
                     try acquire()
                     pressHolds += 1
+                    GhosttyDictationStartClock.shared.mark(.audioSessionOn)
                     prepareEngine()
                     VoiceMuxLog.info(.dictation, "audioSession.touchDown", [
                         "activated": !wasOn, "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt)
@@ -106,6 +108,7 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
     /// The mic button's tap: the touch's hold waits for the capture `start` begins.
     @MainActor
     func tapped(then start: () -> Void) {
+        GhosttyDictationStartClock.shared.mark(.tap)
         if isPressing {
             isPressing = false
             release?.cancel()
