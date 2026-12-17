@@ -87,6 +87,12 @@ final class RepairPanelLargestTextUITests: VoiceMuxUITestCase {
             let button = app.buttons[title].firstMatch.frame
             XCTAssertFalse(room.intersects(button), "\(tag): the text at \(room) runs under \(title) at \(button)")
         }
+        // Before any drag the message has begun: its first line (about 50 pt at this size) is in view, not wholly
+        // below a title that fills the room.
+        XCTAssertLessThanOrEqual(
+            message.frame.minY + 40, room.maxY,
+            "\(tag): the message at \(message.frame) starts below the text's room \(room)"
+        )
         // Drags by coordinates: a swipe may not scroll on its side.
         let origin = app.coordinate(withNormalizedOffset: .zero)
         for _ in 0..<8 where message.frame.maxY > room.maxY {

@@ -193,6 +193,7 @@ struct GhosttySurfaceStatusOverlay: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Image(systemName: content.systemImage)
                         .font(VoiceMuxFont.font(.title3, weight: .semibold))
+                        .imageScale(repairPanelIsSideBySide ? .small : .medium)
                         .foregroundStyle(content.severity)
                         .accessibilityHidden(true)
                         .accessibilityIdentifier("terminal.status.glyph")
@@ -200,7 +201,9 @@ struct GhosttySurfaceStatusOverlay: View {
                         .font(VoiceMuxFont.font(.title3, weight: .semibold))
                         .foregroundStyle(GhosttySheetPalette.primary)
                         // One line, but at the accessibility sizes a title of a few words fills it: it wraps there.
-                        .lineLimit(dynamicTypeSize.isAccessibilitySize ? 3 : 1)
+                        // On its side two lines fill the whole room, so it shrinks onto one and the message shows.
+                        .lineLimit(dynamicTypeSize.isAccessibilitySize && !repairPanelIsSideBySide ? 3 : 1)
+                        .minimumScaleFactor(repairPanelIsSideBySide ? 0.4 : 1)
                         .truncationMode(.tail)
                 }
 
