@@ -19,7 +19,7 @@ extension TerminalNavigationMenuLevel {
             return .session
         case .windows:
             return .window
-        case .window(let windowID), .layout(let windowID):
+        case .window(let windowID, _), .layout(let windowID, _):
             return windowID == currentWindowID ? .window : nil
         case .panes(let windowID), .pane(let windowID, _):
             return windowID == currentWindowID ? .pane : nil

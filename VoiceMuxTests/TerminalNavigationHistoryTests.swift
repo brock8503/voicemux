@@ -86,6 +86,15 @@ final class TerminalNavigationHistoryTests: XCTestCase {
         XCTAssertEqual(history.buttonLevel, .history)
     }
 
+    /// Edit on a place opens its window's actions; Back from them returns to History, not to the windows.
+    func testBackFromAPlacesActionsReturnsToHistory() {
+        let windowID = UUID()
+        XCTAssertEqual(TerminalNavigationMenuLevel.window(windowID: windowID, backToHistory: true).parent, .history)
+        XCTAssertEqual(TerminalNavigationMenuLevel.window(windowID: windowID).parent, .windows)
+        let layout = TerminalNavigationMenuLevel.layout(windowID: windowID, backToHistory: true)
+        XCTAssertEqual(layout.parent, .window(windowID: windowID, backToHistory: true))
+    }
+
     func testHistoryIsTheTopLevelAndTintsNoPart() {
         XCTAssertNil(TerminalNavigationMenuLevel.history.parent)
         let history = TerminalNavigationMenuLevel.history

@@ -59,7 +59,7 @@ enum TerminalNavigationMove {
         panes: (UUID) -> [TerminalNavigationPane]
     ) -> TerminalNavigationMenuLevel? {
         switch level {
-        case .window(let windowID), .layout(let windowID), .panes(let windowID):
+        case .window(let windowID, _), .layout(let windowID, _), .panes(let windowID):
             return windows.contains(where: { $0.id == windowID }) ? nil : .windows
         default:
             break

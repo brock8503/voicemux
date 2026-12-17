@@ -77,6 +77,10 @@ final class HistoryMenuUITests: VoiceMuxUITestCase {
         shoot("history-3-edit-grid")
         let title = app.buttons["terminal.navigation.title"]
         XCTAssertTrue(title.label.hasSuffix("editor"), "Edit moved off the window on screen: \(title.label)")
+        // Back returns to History, where Edit came from.
+        app.buttons["terminal.navigation.back"].tap()
+        XCTAssertTrue(app.buttons["terminal.navigation.flip"].waitToExist(timeout: 2), "Back didn't return to History")
+        XCTAssertTrue(row("logs").exists, "History lost logs")
     }
 
     func testTheRowItsArrowAndItsChevronEachGoToTheWindow() {

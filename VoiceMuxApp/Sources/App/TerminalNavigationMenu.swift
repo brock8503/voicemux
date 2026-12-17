@@ -156,10 +156,10 @@ enum TerminalNavigationMenuLevel: Hashable {
     case windows
     case panes(windowID: UUID)
     case pane(windowID: UUID, paneID: UUID)
-    /// A window's actions, which Edit on its row opens.
-    case window(windowID: UUID)
+    /// A window's actions, which Edit on its row opens; from a History row, Back returns to History.
+    case window(windowID: UUID, backToHistory: Bool = false)
     /// The layouts a window's Layout offers.
-    case layout(windowID: UUID)
+    case layout(windowID: UUID, backToHistory: Bool = false)
 
     /// The level a back link goes to; nil at the top.
     var parent: TerminalNavigationMenuLevel? {
@@ -170,8 +170,8 @@ enum TerminalNavigationMenuLevel: Hashable {
         case .windows: nil
         case .panes: .windows
         case .pane(let windowID, _): .panes(windowID: windowID)
-        case .window: .windows
-        case .layout(let windowID): .window(windowID: windowID)
+        case .window(_, let backToHistory): backToHistory ? .history : .windows
+        case .layout(let windowID, let backToHistory): .window(windowID: windowID, backToHistory: backToHistory)
         }
     }
 }
@@ -654,9 +654,9 @@ struct TerminalNavigationMenu: View {
         case .pane(let windowID, let paneID):
             let pane = topology.panes(windowID).first { $0.id == paneID }
             return (pane?.index, pane?.title ?? "Pane")
-        case .window(let windowID):
+        case .window(let windowID, _):
             return (topology.windows.first { $0.id == windowID }?.index, windowName(windowID))
-        case .layout(let windowID):
+        case .layout(let windowID, _):
             return (topology.windows.first { $0.id == windowID }?.index, "Layout")
         case .session(let serverID, let route):
             // Sessions have no number: the header is the name alone.
@@ -709,10 +709,10 @@ struct TerminalNavigationMenu: View {
             return (topology.sessionName, { level = .windows })
         case .pane(let windowID, _):
             return (windowName(windowID), { level = .panes(windowID: windowID) })
-        case .window:
-            return (topology.windowNoun.plural, { level = .windows })
-        case .layout(let windowID):
-            return (windowName(windowID), { level = .window(windowID: windowID) })
+        case .window(_, let backToHistory):
+            return (backToHistory ? "History" : topology.windowNoun.plural, { level = level.parent ?? .windows })
+        case .layout(let windowID, _):
+            return (windowName(windowID), { level = level.parent ?? .windows })
         }
     }
 
@@ -749,9 +749,9 @@ struct TerminalNavigationMenu: View {
             paneRows(windowID)
         case .pane(let windowID, let paneID):
             paneGrid(windowID: windowID, paneID: paneID)
-        case .window(let windowID):
+        case .window(let windowID, _):
             windowGrid(windowID)
-        case .layout(let windowID):
+        case .layout(let windowID, _):
             layoutGrid(windowID)
         }
     }
@@ -759,7 +759,7 @@ struct TerminalNavigationMenu: View {
     private var historyRows: some View {
         TerminalNavigationHistoryRows(
             context: context, topology: topology, editingRowID: $editingRowID, onClose: onClose
-        ) { level = .window(windowID: $0) }
+        ) { level = .window(windowID: $0, backToHistory: true) }
     }
 
     @ViewBuilder
@@ -933,7 +933,7 @@ struct TerminalNavigationMenu: View {
             case .splitRight, .splitDown:
                 onClose(); topology.selectWindow(windowID); topology.splitPane(windowID, action == .splitDown)
             case .layout:
-                level = .layout(windowID: windowID)
+                level = .layout(windowID: windowID, backToHistory: level.parent == .history)
             case .move:
                 guard let window, let index = window.index else { return }
                 moveText = ""
