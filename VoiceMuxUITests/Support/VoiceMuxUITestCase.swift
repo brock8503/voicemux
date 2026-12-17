@@ -85,7 +85,8 @@ class VoiceMuxUITestCase: XCTestCase {
     }
 
     func waitForLiveTerminalInputReady(timeout: TimeInterval) {
-        let deadline = Date().addingTimeInterval(timeout)
+        let started = Date()
+        let deadline = started.addingTimeInterval(timeout)
         let inputReady = app.descendants(matching: .any)["terminal.input.ready"]
         let statusReady = app.staticTexts["terminal.status.ready"]
         let failedStatuses = app.staticTexts.matching(identifier: "terminal.status.failed")
@@ -111,7 +112,36 @@ class VoiceMuxUITestCase: XCTestCase {
         }
 
         let statusContext = statusReady.exists ? "terminal.status.ready existed" : "terminal.status.ready missing"
-        XCTFail("Timed out waiting for live SSH terminal input readiness (\(statusContext)).")
+        // Diagnostic only: the resume-not-ready flake (2 in about 30k runs, 2026-12-15 and 16) left no sign of
+        // whether input became ready late or never. Keep watching 30 s more, keep a screenshot and the app's last
+        // log events, and still fail.
+        let lateDeadline = Date().addingTimeInterval(30)
+        var readyAfter: TimeInterval?
+        while Date() < lateDeadline {
+            if inputReady.exists {
+                readyAfter = Date().timeIntervalSince(started)
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        attachInputReadinessDiagnostics()
+        let outcome = readyAfter.map { String(format: "ready late, at %.1f s", $0) }
+            ?? "never ready in \(Int(timeout) + 30) s"
+        XCTFail("Timed out waiting for live SSH terminal input readiness (\(statusContext); \(outcome)).")
+    }
+
+    /// A screenshot and the app's last log events (`terminal.log.events`), kept with a failed readiness wait.
+    private func attachInputReadinessDiagnostics() {
+        let screenshot = XCTAttachment(screenshot: app.screenshot())
+        screenshot.name = "input-not-ready"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        let events = app.descendants(matching: .any)["terminal.log.events"]
+        let text = events.exists ? (events.value as? String) ?? "" : "no terminal.log.events probe"
+        let log = XCTAttachment(string: text)
+        log.name = "input-not-ready-log-events"
+        log.lifetime = .keepAlways
+        add(log)
     }
 
     /// A press and downward drag of 60 pt from the centre of the composer's grabber.
