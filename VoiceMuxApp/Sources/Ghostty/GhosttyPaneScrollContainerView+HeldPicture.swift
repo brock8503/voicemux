@@ -85,6 +85,19 @@ extension GhosttyPaneScrollContainerView {
         return min(noted, usedRows)
     }
 
+    /// Where a held picture's full-screen screen ends. A frame drawn at the surface's size has its rows `topRows`
+    /// rows down (those drawn under the top bars, set with that size), so its `screenRows` rows end there whatever
+    /// its last row holds, blank or not. Another frame (nil `topRows`) goes by the followed bottom noted for its size
+    /// (`heldScreenRowsBottom`), which a turn can note at the window's.
+    nonisolated static func heldPictureScreenBottom(
+        topRows: UInt16?, screenRows: Int, followed: CGFloat?, usedBottom: CGFloat?, cellHeight: CGFloat
+    ) -> CGFloat? {
+        guard let topRows, screenRows > 0, cellHeight.isFinite, cellHeight > 0 else {
+            return heldScreenRowsBottom(followed: followed, usedBottom: usedBottom, cellHeight: cellHeight)
+        }
+        return CGFloat(Int(topRows) + screenRows) * cellHeight
+    }
+
     /// Whether a held picture `picture` points big was taken at another size than the pane's surface now has: a
     /// rotation or a zoom's frame, taken before tmux's new size reached the surface.
     nonisolated static func isResizedPicture(_ picture: CGSize, viewport: CGSize) -> Bool {
@@ -176,14 +189,9 @@ extension GhosttyPaneScrollContainerView {
                 frame: frame, usedBottom: used, hasHistory: scroll.map { $0.total > $0.len } ?? false,
                 isAlternateScreen: attachedSurface?.isOnAlternateScreen ?? false, screenRows: Int(scroll?.len ?? 0)
             )
-            // A full-screen program's screen ends where its window's followed bottom put it, at the picture's size.
+            // A full-screen program's screen ends where the surface drew its rows (`heldPictureScreenBottom`).
             if let surface = attachedSurface, surface.isOnAlternateScreen {
-                let scale = displayScale
-                let size = CGSize(width: CGFloat(frame.width) / scale, height: CGFloat(frame.height) / scale)
-                heldPictureRows?.screenBottom = Self.heldScreenRowsBottom(
-                    followed: heldPicture.followedBottom(surfaceSize: size), usedBottom: used,
-                    cellHeight: cellHeight(for: surface)
-                )
+                heldPictureRows?.screenBottom = screenBottom(of: frame, surface: surface, usedBottom: used)
             }
             // The held view's place depends on the picture's size (`placeHeldPicture`).
             setNeedsLayout()
@@ -195,6 +203,18 @@ extension GhosttyPaneScrollContainerView {
         }
         redrawSettleImageView.alpha = 1
         redrawSettleImageView.isHidden = false
+    }
+
+    /// Where `frame`'s full-screen screen ends in it (`heldPictureScreenBottom`), at `surface`'s rows now.
+    private func screenBottom(of frame: CGImage, surface: GhosttyManagedSurface, usedBottom: CGFloat?) -> CGFloat? {
+        let scale = displayScale
+        let size = CGSize(width: CGFloat(frame.width) / scale, height: CGFloat(frame.height) / scale)
+        let drawnAtSurfaceSize = !Self.isResizedPicture(size, viewport: surface.view.bounds.size)
+        return Self.heldPictureScreenBottom(
+            topRows: drawnAtSurfaceSize ? surface.controlSurface.topOverscanRows : nil,
+            screenRows: Int(surface.scrollState.len), followed: heldPicture.followedBottom(surfaceSize: size),
+            usedBottom: usedBottom, cellHeight: cellHeight(for: surface)
+        )
     }
 
     /// Empties the held view once it is hidden: its picture, and a resize's picture and background.

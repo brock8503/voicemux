@@ -32,4 +32,38 @@ final class GhosttyHeldFadePlacementTests: XCTestCase {
         )
         XCTAssertEqual(placement.picture.minY, 0)
     }
+
+    /// Landscape's 6 rows, 8 rows down a frame drawn at the surface's size, end 14 rows down whether their last row
+    /// is filled (content to 14 rows) or blank, as vim's command line is (content to 13): held over portrait's
+    /// window, they sit on the reprint's first 6 rows. Noted at the window's bottom (23 rows) they went a row high.
+    func testAFrameAtTheSurfacesSizeEndsBelowItsTopRowsWhateverItsLastRowHolds() throws {
+        for used in [14 * cell, 13 * cell] {
+            let bottom = try XCTUnwrap(Container.heldPictureScreenBottom(
+                topRows: 8, screenRows: 6, followed: 23 * cell, usedBottom: used,
+                cellHeight: cell
+            ))
+            XCTAssertEqual(bottom, 14 * cell, accuracy: 0.01)
+            let placement = Container.alternateHeldPlacement(
+                picture: CGSize(width: 744, height: 23 * cell), rows: GhosttyScreenRows(bottom: bottom, count: 6),
+                window: CGSize(width: 400, height: 35 * cell), live: GhosttyScreenRows(bottom: 26 * cell, count: 18),
+                cellHeight: cell
+            )
+            XCTAssertEqual(placement.picture.minY, 0, accuracy: 0.01)
+        }
+    }
+
+    /// A frame not at the surface's size has no top rows of its own to go by: it keeps the noted bottom's rule, so
+    /// noted at the window's bottom a filled last row still ends a row low (the case left), and a blank one right.
+    func testAFrameAtAnotherSizeGoesByItsNotedBottom() {
+        let filled = Container.heldPictureScreenBottom(
+            topRows: nil, screenRows: 6, followed: 23 * cell, usedBottom: 14 * cell,
+            cellHeight: cell
+        )
+        XCTAssertEqual(filled ?? 0, 15 * cell, accuracy: 0.01)
+        let blank = Container.heldPictureScreenBottom(
+            topRows: nil, screenRows: 6, followed: 23 * cell, usedBottom: 13 * cell,
+            cellHeight: cell
+        )
+        XCTAssertEqual(blank ?? 0, 14 * cell, accuracy: 0.01)
+    }
 }
