@@ -331,7 +331,7 @@ final class GhosttyLegacyComposerDictationBackend: GhosttyComposerDictationBacke
             request.shouldReportPartialResults = true
             request.requiresOnDeviceRecognition = true
             request.addsPunctuation = true
-            request.taskHint = .dictation
+            request.hint(.dictation, expecting: ComposerDictationWords.forCurrentModel)
 
             run.recognizer = recognizer
             run.request = request

@@ -145,13 +145,13 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
 
         private final class PreparedSession: @unchecked Sendable {
             let locale: Locale
-            let transcriber: SpeechTranscriber
+            let transcriber: GhosttyComposerTranscriber
             let analyzer: SpeechAnalyzer
             let analyzerFormat: AVAudioFormat
 
             init(
                 locale: Locale,
-                transcriber: SpeechTranscriber,
+                transcriber: GhosttyComposerTranscriber,
                 analyzer: SpeechAnalyzer,
                 analyzerFormat: AVAudioFormat
             ) {
@@ -160,6 +160,11 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 self.analyzer = analyzer
                 self.analyzerFormat = analyzerFormat
             }
+
+            /// Prepared for `locale`, with the transcriber Settings' speech model asks for now.
+            func serves(_ locale: Locale) -> Bool {
+                self.locale.identifier == locale.identifier && transcriber.isCurrent
+            }
         }
 
         private final class Run: @unchecked Sendable {
@@ -167,7 +172,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             let locale: Locale
             let handler: EventHandler
             let analyzer: SpeechAnalyzer
-            let transcriber: SpeechTranscriber
+            let transcriber: GhosttyComposerTranscriber
             var phase = RunPhase.starting
             var listening = GhosttySpeechAnalyzerListeningGate()
             var transcript = GhosttyComposerProgressiveTranscript()
@@ -184,7 +189,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 locale: Locale,
                 handler: @escaping EventHandler,
                 analyzer: SpeechAnalyzer,
-                transcriber: SpeechTranscriber
+                transcriber: GhosttyComposerTranscriber
             ) {
                 self.id = id
                 self.locale = locale
@@ -206,14 +211,14 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         func prepare(locale: Locale) async {
             guard activeRun == nil else { return }
             let startedAt = GhosttyRuntimeTrace.nowNanos()
-            let reused = preparedSession?.locale.identifier == locale.identifier
+            let reused = preparedSession?.serves(locale) == true
             do {
                 let prepared = try await preparedSession(for: locale)
                 // A session prepared a while ago may have had its model unloaded since: this loads it again, and
                 // costs little when it is still loaded.
                 if reused { try await prepared.analyzer.prepareToAnalyze(in: prepared.analyzerFormat) }
                 VoiceMuxLog.info(.dictation, "prepare.ready", [
-                    "backend": "analyzer", "reused": reused,
+                    "backend": "analyzer", "reused": reused, "transcriber": prepared.transcriber.name,
                     "elapsed_ms": GhosttyRuntimeTrace.elapsedMilliseconds(from: startedAt),
                 ])
                 GhosttyRuntimeTrace.perf(
@@ -309,7 +314,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                         guard let run = activeRun, let inputSequence = run.inputSequence else { return false }
                         // Loads the speech model: on a cold launch, the slow step.
                         traceStartup("analyzer.start.begin", id: id, requestedAt: requestedAt)
-                        try await prepared.analyzer.start(inputSequence: inputSequence)
+                        try await prepared.analyzer.start(inputSequence: inputSequence, with: run.transcriber.context)
                         traceStartup("analyzer.analysisStarted", id: id, requestedAt: requestedAt)
                         return activeRun === run && isDesired()
                     },
@@ -431,8 +436,8 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             let runID = run.id
             return Task { [weak self] in
                 do {
-                    for try await result in transcriber.results {
-                        await self?.handle(result: result, runID: runID)
+                    try await transcriber.forEachResult { text, isFinal in
+                        await self?.handle(text: text, isFinal: isFinal, runID: runID)
                     }
                     await self?.resultsEnded(runID: runID, error: nil)
                 } catch {
@@ -441,10 +446,10 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
             }
         }
 
-        private func handle(result: SpeechTranscriber.Result, runID: UInt64) {
+        private func handle(text: AttributedString, isFinal: Bool, runID: UInt64) {
             guard let run = activeRun, run.id == runID else { return }
 
-            run.transcript.apply(result.text, isFinal: result.isFinal)
+            run.transcript.apply(text, isFinal: isFinal)
 
             let transcript = run.transcript.text
             if !transcript.isEmpty {
@@ -489,7 +494,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
 
         private func preparedSession(for locale: Locale) async throws -> PreparedSession {
             if let preparedSession,
-               preparedSession.locale.identifier == locale.identifier {
+               preparedSession.serves(locale) {
                 return preparedSession
             }
 
@@ -497,7 +502,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 do {
                     let prepared = try await preparationTask.value
                     self.preparationTask = nil
-                    if prepared.locale.identifier == locale.identifier {
+                    if prepared.serves(locale) {
                         preparedSession = prepared
                         return prepared
                     }
@@ -543,27 +548,25 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
                 throw GhosttySpeechAnalyzerError.unsupportedLocale
             }
 
-            let transcriber = SpeechTranscriber(
+            let transcriber = GhosttyComposerTranscriber.make(
                 locale: supportedLocale,
-                transcriptionOptions: [],
-                reportingOptions: [.volatileResults],
-                attributeOptions: []
+                expectsTerminalWords: ComposerSpeechModel.current().expectsTerminalWords
             )
 
             if let installationRequest = try await AssetInventory.assetInstallationRequest(
-                supporting: [transcriber]
+                supporting: [transcriber.module]
             ) {
                 try await installationRequest.downloadAndInstall()
             }
 
             guard let analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(
-                compatibleWith: [transcriber]
+                compatibleWith: [transcriber.module]
             ) else {
                 throw GhosttySpeechAnalyzerError.unavailableAudioFormat
             }
 
             let analyzer = SpeechAnalyzer(
-                modules: [transcriber],
+                modules: [transcriber.module],
                 options: SpeechAnalyzer.Options(
                     priority: .userInitiated,
                     modelRetention: .lingering
@@ -595,7 +598,7 @@ private extension GhosttySpeechAnalyzerComposerDictationBackend {
         }
 
         private func schedulePreparation(locale: Locale) {
-            guard preparedSession?.locale.identifier != locale.identifier,
+            guard preparedSession?.serves(locale) != true,
                   preparationTask == nil else {
                 return
             }

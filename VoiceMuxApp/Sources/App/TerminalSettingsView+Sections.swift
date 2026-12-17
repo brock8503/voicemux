@@ -275,6 +275,12 @@ extension TerminalSettingsView {
             }
             .tint(VoiceMuxAccent.fill)
             .accessibilityIdentifier("settings.prepare-microphone-early")
+            NavigationLink {
+                ComposerSpeechModelSettingsView()
+            } label: {
+                ComposerSpeechModelRowLabel()
+            }
+            .accessibilityIdentifier("settings.speechModel")
             Button("Export Logs") { exportLogs() }
                 .tint(VoiceMuxAccent.fill)
                 .accessibilityIdentifier("settings.export-logs")

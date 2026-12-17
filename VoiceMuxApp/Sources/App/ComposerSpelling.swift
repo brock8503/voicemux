@@ -161,6 +161,7 @@ struct ComposerMisspelling: Equatable {
     func refresh() {
         let providerWords = Set(providers.values.flatMap { $0() }.compactMap(ShellWordList.normalized))
             .subtracting(ShellWordList.words)
+        ComposerDictationWords.update(providerWords: providerWords)
         let dropped = supplied.subtracting(providerWords).intersection(providerLearned)
         supplied.formUnion(providerWords)
         var learnedFromProviders = providerLearned
