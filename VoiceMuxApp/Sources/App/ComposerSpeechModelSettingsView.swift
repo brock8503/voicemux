@@ -19,15 +19,18 @@ struct ComposerSpeechModelSettingsView: View {
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
+            .homeListRowSurface()
             ForEach(ComposerSpeechModel.allCases.filter(\.needsDownload)) { model in
                 ComposerSpeechModelDownloadSection(model: model, downloads: downloads)
             }
             #if DEBUG
             if ComposerSpeechModelProbe.isEnabled {
                 Section { ComposerSpeechModelProbeRow() }
+                    .homeListRowSurface()
             }
             #endif
         }
+        .libraryHomeGroupedScrollBackground()
         .navigationTitle("Speech Model")
         .navigationBarTitleDisplayMode(.inline)
     }
@@ -43,7 +46,7 @@ struct ComposerSpeechModelSettingsView: View {
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.title)
                         .font(VoiceMuxFont.body)
-                        .foregroundStyle(Color(uiColor: .label))
+                        .foregroundStyle(.primary)
                     Text(model.detail).voicemuxToggleSubtitle()
                 }
                 Spacer(minLength: 0)
@@ -115,6 +118,7 @@ private struct ComposerSpeechModelDownloadSection: View {
                     .font(VoiceMuxFont.footnote)
                     .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
             }
+            .homeListRowSurface()
         }
     }
 }
