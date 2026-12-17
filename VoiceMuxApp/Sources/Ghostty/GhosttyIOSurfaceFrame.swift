@@ -131,6 +131,17 @@ struct GhosttyIOSurfaceFrame: Sendable {
         )
     }
 
+    /// Whether the frame has pixels. A hidden surface's released swap chain reads as zeros, alpha
+    /// and all, where any frame Ghostty drew is opaque: its corners and centre are sampled.
+    var hasPixels: Bool {
+        guard width > 0, height > 0 else { return false }
+        let points = [(0, 0), (width - 1, 0), (width / 2, height / 2), (0, height - 1), (width - 1, height - 1)]
+        return points.contains { column, row in
+            let alpha = row * bytesPerRow + column * 4 + 3
+            return alpha < bytes.count && bytes[bytes.startIndex + alpha] != 0
+        }
+    }
+
     func image() throws -> CGImage {
         guard let provider = CGDataProvider(data: bytes as CFData),
               let image = CGImage(

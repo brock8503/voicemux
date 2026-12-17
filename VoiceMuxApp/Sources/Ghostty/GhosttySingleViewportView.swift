@@ -627,28 +627,15 @@ final class GhosttyCompositeViewportContainerView: UIView,
         let retiredSurfaceIDs = containersBySurfaceID.keys.filter {
             !desiredIDs.contains($0)
         }
-        // One pane taking another's place (a switch in a zoomed window) holds the old pane's frame over the new
-        // one until its output is quiet: tmux resizes it to the window right after, and it redraws for that. A pane
-        // already at the size it shows at (a window of one pane) isn't resized, and shows at once. A full-screen
-        // program's pane holds its own screen as it hid, when that was at the size it shows at, instead: the
-        // program's, not the other pane's, while it reprints.
+        // One pane taking another's place (a switch in a zoomed window) holds a frame over the new one while tmux
+        // resizes it to the window and it redraws (`GhosttyPaneSwitchHold`).
         let arrivingSurfaces = desiredIDs.filter { containersBySurfaceID[$0] == nil }
             .compactMap { surfaceLookup.managedSurface(for: $0) }
         if retiredSurfaceIDs.count == 1, arrivingSurfaces.count == 1, let arriving = arrivingSurfaces.first,
            let leavingContainer = containersBySurfaceID[retiredSurfaceIDs[0]],
            let leaving = leavingContainer.attachedSurface,
-           let frame = projection.panes.first(where: { $0.id == arriving.id })?.visibleFrame,
-           arriving.switchHolds(toShowAt: frame) {
-            let widens = arriving.switchWidens(toShowAt: frame)
-            if let kept = arriving.keptFrame(toShowAt: frame) {
-                arriving.beginRedrawSettle(.paneSwitch, heldFrame: .kept, widens: widens) { kept }
-            } else {
-                // The pane left's frame is its whole surface: it sits where that pane showed it, its travel and
-                // all, not at the arriving pane's travel, which stays as it was under the hold.
-                arriving.beginRedrawSettle(
-                    .paneSwitch, heldFrame: .leaving, heldFrameRise: leavingContainer.surfaceRise, widens: widens
-                ) { leaving.currentFrame() }
-            }
+           let frame = projection.panes.first(where: { $0.id == arriving.id })?.visibleFrame {
+            arriving.beginSwitchHold(toShowAt: frame, leaving: leaving, leavingRise: leavingContainer.surfaceRise)
         }
         for surfaceID in retiredSurfaceIDs {
             guard let container = containersBySurfaceID.removeValue(forKey: surfaceID)
@@ -868,6 +855,7 @@ final class GhosttyCompositeViewportContainerView: UIView,
     /// The focused pane's new frame may have moved its cursor; for a second after the user's input
     /// (`GhosttyTerminalHorizontalPan.followSpan`) the pan follows it. Output with no input in that time never pans.
     private func paneShowedFrame(_ container: GhosttyPaneScrollContainerView) {
+        container.attachedSurface?.noteSwitchFirstRowsDrawn()
         // A frame alone must not move the view while new rows wait below a drag (the surface's `newRowsBelow` hold
         // has a count); the user's own input still follows as normal.
         guard horizontalPan.maxOffset > 0,

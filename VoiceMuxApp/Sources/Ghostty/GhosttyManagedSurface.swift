@@ -146,7 +146,7 @@ final class GhosttyManagedSurface {
     /// The scroll route changed (`GhosttySurfaceScrollRoute`): the pane went to or left its alternate screen, or
     /// its program took or let go of the mouse.
     var onScrollRouteChange: ((GhosttySurfaceScrollRoute) -> Void)?
-    private var redrawSettle = GhosttyRedrawSettle()
+    private(set) var redrawSettle = GhosttyRedrawSettle()
     private var redrawSettleTimer: DispatchWorkItem?
     /// The hold's next terminal change is the pane taking tmux's new size (`beginRedrawSettleForTmuxSize`).
     private var awaitsResizeChange = false
@@ -177,21 +177,6 @@ final class GhosttyManagedSurface {
             tmuxSizeChangedWidth = oldValue != nil && oldValue?.columns != tmuxCells?.columns
             keepAlternateFrameBeforeResize(from: oldValue)
         }
-    }
-
-    /// Whether a switch that shows the pane at `frame` holds the pane left's frame over it: unless the pane already
-    /// has that size, tmux resizes it for the switch, and its rows show at the old size until the resize, and its
-    /// program's reprint, if any, come. At that size already, nothing is coming, and the pane shows as it is.
-    func switchHolds(toShowAt frame: GhosttyTerminalGridRect) -> Bool {
-        guard let tmuxCells else { return true }
-        return tmuxCells.columns != frame.columns || tmuxCells.rows != frame.rows
-    }
-
-    /// Whether a switch that shows the pane at `frame` waits for tmux to widen it: a zoomed window's hidden pane keeps
-    /// its split width until tmux's answer to the switch, and a program that wraps its own rows (Ink) draws them again
-    /// only once it has the width.
-    func switchWidens(toShowAt frame: GhosttyTerminalGridRect) -> Bool {
-        tmuxCells.map { $0.columns < frame.columns } ?? false
     }
 
     /// Whether a switch to the pane waits for its program's reprint at the size tmux gives it for the switch.
@@ -354,7 +339,7 @@ final class GhosttyManagedSurface {
     /// The frame the pane showed as it was hidden, given as its frame while it stays hidden (`currentFrame`): Ghostty
     /// releases a hidden surface's swap chain, whose released buffer the layer goes on showing, so a switch's hold
     /// reading it after a hide that tmux's topology brought first read zeros, a black pane. Kept a second at most.
-    private var frameAsHidden: CGImage?
+    private(set) var frameAsHidden: CGImage?
     private static let frameAsHiddenLifetime: TimeInterval = 1
 
     /// The frame a pane on its alternate screen showed as it hid, and its size in cells then: its full-screen
@@ -746,6 +731,14 @@ final class GhosttyManagedSurface {
         awaitsResizeChange = false
         scheduleRedrawSettle()
         return true
+    }
+
+    func awaitSwitchFirstRows() { redrawSettle.awaitFirstRows() }
+
+    /// The arriving pane drew its first rows: the pane left's frame gives way to them.
+    func endRedrawSettleForFirstRows() {
+        guard let summary = redrawSettle.endForFirstRows(at: .now) else { return }
+        finishRedrawSettle(summary)
     }
 
     /// The app left the foreground: a held frame gives way now, as the suspended app couldn't run the cap.

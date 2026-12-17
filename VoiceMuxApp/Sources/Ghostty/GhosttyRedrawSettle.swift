@@ -65,6 +65,8 @@ struct GhosttyRedrawSettle {
         /// A switch's hold over a pane whose program drew frames at tmux's new size without pause and without a
         /// clear for `streamWindow`: no reprint is coming, and the pane is already drawing at its size.
         case streaming
+        /// A switch's hold over a pane with nothing drawn ended at its first rows.
+        case firstRows = "first_rows"
     }
 
     /// Whose frame a hold shows: the pane's own as it was (`current`), the leaving pane's over a switch to this one
@@ -519,6 +521,17 @@ struct GhosttyRedrawSettle {
         return true
     }
 
+    /// A switch's hold showing the pane left over a pane that never drew ends at the pane's first rows.
+    private(set) var awaitsFirstRows = false
+
+    mutating func awaitFirstRows() { awaitsFirstRows = start != nil && cause == .paneSwitch }
+
+    /// The arriving pane drew its first rows; nil unless the hold awaits them (`awaitFirstRows`).
+    mutating func endForFirstRows(at now: ContinuousClock.Instant) -> Summary? {
+        guard awaitsFirstRows else { return nil }
+        return end(.firstRows, at: now)
+    }
+
     /// Typing shows the live terminal at once, so the hold never delays an echo.
     mutating func noteInput(at now: ContinuousClock.Instant) -> Summary? {
         end(.input, at: now)
@@ -580,6 +593,7 @@ struct GhosttyRedrawSettle {
         sawPause = false
         switchSizedAt = nil
         streamFrom = nil
+        awaitsFirstRows = false
         return summary
     }
 }
