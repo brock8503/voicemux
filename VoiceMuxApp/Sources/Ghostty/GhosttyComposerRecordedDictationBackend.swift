@@ -7,7 +7,7 @@ import VoiceMuxSpeechModels
 /// Stop for the final words. The model loads while you speak; the first load can take a while.
 final class GhosttyComposerRecordedDictationBackend: GhosttyComposerDictationBackendProtocol, @unchecked Sendable {
     let requiresSpeechRecognitionAuthorization = false
-    private let state = GhosttyCohereNanoDictationState()
+    let state = GhosttyCohereNanoDictationState()
 
     func prepare(locale _: Locale) {
         Task { await state.warmUp() }
@@ -68,14 +68,18 @@ actor GhosttyCohereNanoDictationState {
     }
 
     private var run: Run?
-    private var models: CoherePipeline.LoadedModels?
-    private var loading: Task<CoherePipeline.LoadedModels, Error>?
+    /// The app's one copy of the model, shared with the other composer's dictation.
+    nonisolated let store: GhosttyDictationModelStore<CoherePipeline.LoadedModels>
     private let pipeline = CoherePipeline()
+
+    init(store: GhosttyDictationModelStore<CoherePipeline.LoadedModels> = GhosttyDictationModels.nano) {
+        self.store = store
+    }
 
     /// Loads the model ahead of a dictation, if it is downloaded.
     func warmUp() async {
         guard ComposerSpeechModelFiles.isReady(.cohereNano) else { return }
-        _ = try? await loadedModels()
+        _ = try? await store.loaded()
     }
 
     func start(
@@ -147,10 +151,7 @@ actor GhosttyCohereNanoDictationState {
     /// What Nano hears in 16 kHz mono `samples`. Logs only how long the audio and the work took.
     func transcribe(_ samples: [Float], locale: Locale, id: UInt64) async throws -> String {
         let started = ContinuousClock.now
-        let models = try await loadedModels()
-        let result = try await pipeline.transcribeLong(
-            audio: samples, models: models, language: Self.language(for: locale), transcriptMode: .clean
-        )
+        let result = try await transcribed(samples, locale: locale)
         VoiceMuxLog.info(.dictation, "transcribed", [
             "backend": "cohereNano", "id": id, "audio_s": samples.count / CohereAsrConfig.sampleRate,
             "elapsed_ms": Int((ContinuousClock.now - started) / .milliseconds(1))
@@ -158,23 +159,19 @@ actor GhosttyCohereNanoDictationState {
         return result.text.trimmingCharacters(in: .whitespacesAndNewlines)
     }
 
-    private func loadedModels() async throws -> CoherePipeline.LoadedModels {
-        if let models { return models }
-        if let loading { return try await loading.value }
-        guard let directory = ComposerSpeechModelFiles.directory(for: .cohereNano),
-              ComposerSpeechModelFiles.isReady(.cohereNano) else {
-            throw CohereAsrError.modelNotFound("Cohere Transcribe Nano isn't downloaded")
-        }
-        let task = Task {
-            try await CoherePipeline.loadModels(
-                encoderDir: directory, decoderDir: directory, vocabDir: directory, model: .transcribe2Nano
+    /// Runs Nano over `samples` once the other composer's dictation, if any, is done with it.
+    private func transcribed(_ samples: [Float], locale: Locale) async throws -> CoherePipeline.TranscriptionResult {
+        let lease = try await store.borrow()
+        do {
+            let result = try await pipeline.transcribeLong(
+                audio: samples, models: lease.model, language: Self.language(for: locale), transcriptMode: .clean
             )
+            await store.giveBack(lease)
+            return result
+        } catch {
+            await store.giveBack(lease)
+            throw error
         }
-        loading = task
-        defer { loading = nil }
-        let loaded = try await task.value
-        models = loaded
-        return loaded
     }
 
     /// The locale's language when Nano knows it, else English.
@@ -263,11 +260,7 @@ actor GhosttyCohereNanoDictationState {
     #endif
 
     private func transcribePass(_ samples: [Float], locale: Locale) async throws -> String {
-        let models = try await loadedModels()
-        let result = try await pipeline.transcribeLong(
-            audio: samples, models: models, language: Self.language(for: locale), transcriptMode: .clean
-        )
-        return result.text
+        try await transcribed(samples, locale: locale).text
     }
 
     private func publishLevel(_ level: CGFloat, runID: UInt64) {

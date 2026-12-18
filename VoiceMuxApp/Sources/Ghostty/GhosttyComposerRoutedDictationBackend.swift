@@ -26,6 +26,8 @@ final class GhosttyComposerRoutedDictationBackend: GhosttyComposerDictationBacke
         self.apple = apple
         self.makeDownloaded = makeDownloaded
         self.downloadedModel = downloadedModel
+        // The downloaded models are shared by every composer: let go of one once Settings stops using it.
+        _ = GhosttyDictationModels.watchesPick
     }
 
     /// Runs under way, for tests.

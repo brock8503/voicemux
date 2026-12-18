@@ -6,7 +6,7 @@ import VoiceMuxSpeechModels
 /// The model loads while you speak; audio heard before it is ready waits for it.
 final class GhosttyComposerStreamingDictationBackend: GhosttyComposerDictationBackendProtocol, @unchecked Sendable {
     let requiresSpeechRecognitionAuthorization = false
-    private let state = GhosttyParakeetDictationState()
+    let state = GhosttyParakeetDictationState()
 
     func prepare(locale _: Locale) {
         Task { await state.warmUp() }
@@ -48,6 +48,8 @@ actor GhosttyParakeetDictationState {
         let capture = GhosttyComposerAudioCaptureSession()
         var feeding: Task<Void, Error>?
         var isFinishing = false
+        /// The model, borrowed for the whole dictation: it keeps the dictation's stream between steps.
+        var lease: GhosttyDictationModelStore<StreamingEouAsrManager>.Lease?
 
         init(
             id: UInt64,
@@ -61,13 +63,28 @@ actor GhosttyParakeetDictationState {
     }
 
     private var run: Run?
-    private var manager: StreamingEouAsrManager?
-    private var loading: Task<StreamingEouAsrManager, Error>?
+    /// The run's lease, kept here too so `deinit` (which can't reach `run`) can give it back.
+    private var heldLease: GhosttyDictationModelStore<StreamingEouAsrManager>.Lease?
+    /// The app's one copy of the model, shared with the other composer's dictation.
+    nonisolated let store: GhosttyDictationModelStore<StreamingEouAsrManager>
+
+    init(store: GhosttyDictationModelStore<StreamingEouAsrManager> = GhosttyDictationModels.parakeet) {
+        self.store = store
+    }
+
+    deinit {
+        // A dictation never ended still has the model: give it back, or the other composer would wait for ever.
+        guard let lease = heldLease else { return }
+        Task { [store] in
+            await lease.model.reset()
+            await store.giveBack(lease)
+        }
+    }
 
     /// Loads the model ahead of a dictation, if it is downloaded.
     func warmUp() async {
         guard ComposerSpeechModelFiles.isReady(.parakeetRealtime) else { return }
-        _ = try? await loadedManager()
+        _ = try? await store.loaded()
     }
 
     func start(id: UInt64, handler: @escaping @Sendable (GhosttyComposerDictationBackendEvent) -> Void) async {
@@ -102,7 +119,8 @@ actor GhosttyParakeetDictationState {
         guard inputFinished else { return await end(run, with: .recognitionFailed) }
         do {
             try await run.feeding?.value
-            let text = try await loadedManager().finish().trimmingCharacters(in: .whitespacesAndNewlines)
+            guard let manager = run.lease?.model else { throw CancellationError() }
+            let text = try await manager.finish().trimmingCharacters(in: .whitespacesAndNewlines)
             guard self.run === run else { return }
             if !text.isEmpty { run.handler(.hypothesis(text)) }
             await end(run, with: .completed)
@@ -120,7 +138,18 @@ actor GhosttyParakeetDictationState {
 
     /// What the model hears in 16 kHz mono `samples`, fed as dictation would feed them. For the DEBUG probe.
     func transcribe(_ samples: [Float]) async throws -> String {
-        let manager = try await loadedManager()
+        let lease = try await store.borrow()
+        do {
+            let text = try await Self.transcribe(samples, with: lease.model)
+            await store.giveBack(lease)
+            return text
+        } catch {
+            await store.giveBack(lease)
+            throw error
+        }
+    }
+
+    private static func transcribe(_ samples: [Float], with manager: StreamingEouAsrManager) async throws -> String {
         await manager.reset()
         let step = 1_600
         for start in stride(from: 0, to: samples.count, by: step) {
@@ -134,8 +163,16 @@ actor GhosttyParakeetDictationState {
     }
 
     /// Feeds the run's audio to the model as it comes, once the model is loaded, showing its words as they change.
+    /// It waits for the other composer's dictation, if any, to be done with the model; audio heard meanwhile waits.
     private func feed(_ buffers: AsyncStream<AVAudioPCMBuffer>, runID: UInt64) async throws {
-        let manager = try await loadedManager()
+        let lease = try await store.borrow()
+        guard let run, run.id == runID, run.lease == nil else {
+            await store.giveBack(lease)
+            throw CancellationError()
+        }
+        run.lease = lease
+        heldLease = lease
+        let manager = lease.model
         await manager.reset()
         await manager.setPartialCallback { [weak self] text in
             Task { await self?.publishWords(text, runID: runID) }
@@ -147,27 +184,10 @@ actor GhosttyParakeetDictationState {
         }
         for await buffer in buffers {
             try Task.checkCancellation()
+            // Once the dictation has given the model back, it may be another's: stop feeding it.
+            guard run.lease != nil else { throw CancellationError() }
             _ = try await manager.process(audioBuffer: buffer)
         }
-    }
-
-    private func loadedManager() async throws -> StreamingEouAsrManager {
-        if let manager { return manager }
-        if let loading { return try await loading.value }
-        guard let directory = ComposerSpeechModelFiles.directory(for: .parakeetRealtime),
-              ComposerSpeechModelFiles.isReady(.parakeetRealtime) else {
-            throw CocoaError(.fileNoSuchFile)
-        }
-        let task = Task {
-            let manager = StreamingEouAsrManager(chunkSize: .ms320)
-            try await manager.loadModels(from: directory)
-            return manager
-        }
-        loading = task
-        defer { loading = nil }
-        let loaded = try await task.value
-        manager = loaded
-        return loaded
     }
 
     private func publishWords(_ text: String, runID: UInt64) {
@@ -194,7 +214,7 @@ actor GhosttyParakeetDictationState {
     private func end(_ run: Run, with event: GhosttyComposerDictationBackendEvent) async {
         run.handler(event)
         if self.run === run { self.run = nil }
-        await manager?.reset()
+        await giveBackModel(of: run)
     }
 
     private func cancelRun() async {
@@ -202,7 +222,16 @@ actor GhosttyParakeetDictationState {
         run.capture.cancel()
         run.feeding?.cancel()
         self.run = nil
-        await manager?.reset()
+        await giveBackModel(of: run)
+    }
+
+    /// Clears the dictation's stream from the model and lends it to whoever waits for it.
+    private func giveBackModel(of run: Run) async {
+        guard let lease = run.lease else { return }
+        run.lease = nil
+        heldLease = nil
+        await lease.model.reset()
+        await store.giveBack(lease)
     }
 }
 
