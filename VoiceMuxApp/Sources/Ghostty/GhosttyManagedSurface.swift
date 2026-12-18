@@ -117,6 +117,8 @@ final class GhosttyManagedSurface {
     /// For the pane viewport: the viewport is about to go to the bottom, so a scroll the user still has in
     /// flight has to stop first instead of carrying it back up.
     var onScrollToBottom: (() -> Void)?
+    /// For a clear's log line: the user's finger on the pane's scroll, read from the pane's viewport.
+    var readFingerState: (() -> GhosttyFingerState)?
     /// For the screen's scroll to bottom button, apart from the pane viewport that owns `onScrollStateChange`.
     var onScrollPositionChange: (() -> Void)?
     /// For the viewport: the user's input went to the pane, typed, from the toolbar or sent from the composer, so a
@@ -411,6 +413,7 @@ final class GhosttyManagedSurface {
         onScrollRouteChange = nil
         onScrollStateChange = nil
         onScrollToBottom = nil
+        readFingerState = nil
         onScrollPositionChange = nil
         onInputSent = nil
         setFocused(false)

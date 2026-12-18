@@ -453,6 +453,8 @@ final class TmuxTerminalSession: ObservableObject {
     private func handlePaneCleared(_ paneID: TmuxPaneID, scannedAt: ContinuousClock.Instant) {
         guard !isShutDown, let surface = surfacesByPaneID[paneID] else { return }
         let now = ContinuousClock.now
+        // The finger and the frame on screen as the clear reached main, before its hold.
+        let scene = surface.renderer.clearScene()
         let outcome = surface.renderer.noteCleared(scannedAt: scannedAt, now: now)
         syncRedrawHold(of: paneID)
         // The pane's renderer waited for this (`TmuxClearWakeHolds`): with the frame held, it may draw the reprint.
@@ -462,6 +464,10 @@ final class TmuxTerminalSession: ObservableObject {
             "held": outcome == .held,
             "reason": outcome.rawValue,
             "late_ms": String(format: "%.1f", (now - scannedAt) / .milliseconds(1)),
+            "touching": scene.finger.touching,
+            "coasting": scene.finger.coasting,
+            "live_rows_up": scene.liveRowsUp,
+            "shown_rows_up": scene.shownRowsUp
         ]
         if outcome.isLoggedAtInfo {
             VoiceMuxLog.info(.terminal, "pane.cleared", fields)

@@ -1055,22 +1055,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
                 contentView.addSubview(surface.view)
             }
 
-            surface.onScrollStateChange = { [weak self, weak surface] in
-                guard let self, self.surface === surface else { return }
-                self.synchronizeFromSurface()
-            }
-            surface.onScrollToBottom = { [weak self, weak surface] in
-                guard let self, self.surface === surface else { return }
-                self.stopViewportScroll()
-            }
-            surface.onRendererRecoveryChange = { [weak self, weak surface] in
-                guard let self, self.surface === surface else { return }
-                self.synchronizeRendererRecovery()
-            }
-            surface.onRedrawSettleChange = { [weak self, weak surface] in
-                guard let self, self.surface === surface else { return }
-                self.synchronizeRedrawSettle()
-            }
+            bindCallbacks(of: surface)
             needsLayout = true
         }
         surface.view.isHidden = false
@@ -1133,6 +1118,39 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     /// The surface the container shows, if any.
     var attachedSurface: GhosttyManagedSurface? { surface }
+
+    /// The surface's calls to this view, for the surface it shows only (`releaseCallbacks(of:)` undoes them).
+    private func bindCallbacks(of surface: GhosttyManagedSurface) {
+        surface.onScrollStateChange = { [weak self, weak surface] in
+            guard let self, self.surface === surface else { return }
+            self.synchronizeFromSurface()
+        }
+        surface.onScrollToBottom = { [weak self, weak surface] in
+            guard let self, self.surface === surface else { return }
+            self.stopViewportScroll()
+        }
+        surface.readFingerState = { [weak self, weak surface] in
+            guard let self, self.surface === surface else { return .lifted }
+            return self.fingerState
+        }
+        surface.onRendererRecoveryChange = { [weak self, weak surface] in
+            guard let self, self.surface === surface else { return }
+            self.synchronizeRendererRecovery()
+        }
+        surface.onRedrawSettleChange = { [weak self, weak surface] in
+            guard let self, self.surface === surface else { return }
+            self.synchronizeRedrawSettle()
+        }
+    }
+
+    /// The user's finger on the pane's scroll: down, moving or still, or lifted with the scroll still coasting.
+    private var fingerState: GhosttyFingerState {
+        GhosttyFingerState(
+            touching: isUserViewportScrolling || scrollView.isTracking || scrollView.isDragging || isPhysicsGestureActive
+                || physicsScrollView.isTracking || physicsScrollView.isDragging,
+            coasting: scrollView.isDecelerating || physicsScrollView.isDecelerating
+        )
+    }
 
 #if DEBUG
     /// For UI tests (`terminal.pane.rows`): the scroll state as `offset/maxRow/len`, whether a frame is held
@@ -1202,12 +1220,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let cell = max(cellHeight(for: surface), 1)
         let top = convert(CGPoint(x: 0, y: 0), to: surface.view).y
         let bottom = pictureBottom(in: surface.view, window: scrollWindowHeight)
+        let finger = fingerState
         var frame = GhosttyScrollFrame(
             time: time, topLine: nil, fromTop: Double(state.offset) + Double(top / cell), region: .grid,
-            blankRows: 0, visibleRows: 0,
-            touching: isUserViewportScrolling || scrollView.isTracking || scrollView.isDragging || isPhysicsGestureActive
-                || physicsScrollView.isTracking || physicsScrollView.isDragging,
-            decelerating: scrollView.isDecelerating || physicsScrollView.isDecelerating,
+            blankRows: 0, visibleRows: 0, touching: finger.touching, decelerating: finger.coasting,
             held: surface.redrawSettleFrame != nil,
             travel: Double(gridTravel(for: surface) ?? 0),
             slide: Double(slide.offset)

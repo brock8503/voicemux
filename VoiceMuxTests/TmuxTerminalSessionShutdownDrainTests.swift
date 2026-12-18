@@ -1421,7 +1421,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
     }
 
     /// A pane with 200 lines, scrolled to rest 60 rows above its bottom, and the rows it shows there.
-    private func scrolledUpFixture() async throws -> (NativeFixture, GhosttyManagedSurface, [String]) {
+    func scrolledUpFixture() async throws -> (NativeFixture, GhosttyManagedSurface, [String]) {
         let settings = VoiceMuxLogSettings.shared
         let wasDetailed = settings.isDetailed
         settings.setDetailed(true)
@@ -1442,7 +1442,7 @@ final class TmuxTerminalSessionShutdownDrainTests: XCTestCase {
         numbers.map { "%output %0 line \($0)\\015\\012\n" }.joined()
     }
 
-    private func logLines(_ store: VoiceMuxLogStore) -> [String] {
+    func logLines(_ store: VoiceMuxLogStore) -> [String] {
         store.flush()
         return store.files().map { (try? String(contentsOf: $0, encoding: .utf8)) ?? "" }.joined()
             .split(separator: "\n").map(String.init)

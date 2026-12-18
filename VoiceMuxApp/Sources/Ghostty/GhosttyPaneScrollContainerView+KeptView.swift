@@ -94,6 +94,7 @@ extension GhosttyPaneScrollContainerView {
     func releaseCallbacks(of surface: GhosttyManagedSurface) {
         surface.onScrollStateChange = nil
         surface.onScrollToBottom = nil
+        surface.readFingerState = nil
         surface.onRendererRecoveryChange = nil
         surface.onRedrawSettleChange = nil
     }
