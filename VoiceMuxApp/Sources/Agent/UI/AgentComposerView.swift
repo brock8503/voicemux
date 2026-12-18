@@ -15,6 +15,9 @@ struct AgentComposerView: View {
     var isDictationBlocked = false
     /// Set while nothing can take a message: Send then leaves the draft alone and calls `onBlockedSend` with it.
     var onBlockedSend: ((String) -> Void)?
+    /// The most height the composer may take, its padding included: the drawer's room under its top bar. Its text
+    /// scrolls inside sooner rather than run the bar under the keyboard, keeping one line.
+    var room: CGFloat?
     /// Called with the message and whether dictation wrote any of it.
     let onSend: (String, Bool) -> Void
 
@@ -23,6 +26,7 @@ struct AgentComposerView: View {
     @State private var isFocused = false
     @State private var activationToken = 0
     @Environment(\.scenePhase) private var scenePhase
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     static let placeholder = GhosttyComposeBar.placeholder
 
@@ -79,12 +83,17 @@ struct AgentComposerView: View {
                 onEndEditing: { isFocused = false }
             )
         )
+        // Re-read with the text size, as the field's font is.
+        .environment(\.composerTextCap, Self.textCap(dynamicTypeSize))
+        .environment(\.composerRoom, room.map {
+            GhosttyComposerRoom(height: $0 - Self.verticalPadding, minimumText: Self.oneLine(dynamicTypeSize))
+        })
         // Its own height whatever the drawer offers: giving way as the drawer resizes, it would trade height
         // with the transcript's lazy stack and never settle.
         .fixedSize(horizontal: false, vertical: true)
         .padding(.horizontal, 10)
-        .padding(.top, 8)
-        .padding(.bottom, 10)
+        .padding(.top, Self.topPadding)
+        .padding(.bottom, Self.verticalPadding - Self.topPadding)
         .onAppear {
             composer.draft = text
             composer.isDictationBlocked = isDictationBlocked
@@ -135,6 +144,27 @@ struct AgentComposerView: View {
             text = ""
             onSend(message, dictated)
         }
+    }
+
+    /// How tall the text may grow before it scrolls: six lines at the default text size, fewer at the largest
+    /// (`GhosttyComposerHeightLimit.drawerCap`). The field's text sits 5 points in from its top and bottom.
+    static func textCap(_ size: DynamicTypeSize) -> CGFloat {
+        GhosttyComposerHeightLimit.drawerCap(font: font(size), verticalInsets: textInsets)
+    }
+
+    /// One line of the field's text and the room above and below it: the least the room leaves it.
+    static func oneLine(_ size: DynamicTypeSize) -> CGFloat {
+        ceil(font(size).lineHeight + textInsets)
+    }
+
+    private static let topPadding: CGFloat = 8
+    /// The padding above and below the bar.
+    private static let verticalPadding: CGFloat = 18
+    private static let textInsets: CGFloat = 10
+
+    private static func font(_ size: DynamicTypeSize) -> UIFont {
+        let traits = UITraitCollection(preferredContentSizeCategory: UIContentSizeCategory(size))
+        return VoiceMuxFont.uiFont(.body, compatibleWith: traits, followsBoldText: false)
     }
 
     /// The conversation stopped while the user may be dictating: dictation stops, and what was heard stays in

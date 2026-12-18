@@ -13,6 +13,17 @@ enum GhosttyComposerHeightLimit {
     static func defaultCap(font: UIFont, verticalInsets: CGFloat) -> CGFloat {
         ceil((font.lineHeight * defaultLines) + verticalInsets)
     }
+
+    /// The agent drawer's cap: `defaultLines` at the default text size, so larger text scrolls inside sooner and
+    /// the bar stays above the keyboard (six lines of AX XXXL text ran its Send under it). Never under two lines of
+    /// `font`, nor over `defaultLines` of it.
+    static func drawerCap(font: UIFont, verticalInsets: CGFloat) -> CGFloat {
+        let reference = defaultCap(
+            font: font.withSize(VoiceMuxFontScale.referenceBodySize), verticalInsets: verticalInsets
+        )
+        let twoLines = ceil((font.lineHeight * 2) + verticalInsets)
+        return min(defaultCap(font: font, verticalInsets: verticalInsets), max(twoLines, reference))
+    }
 }
 
 /// The terminal composer's height in portrait (user, 2026-12-17). It opens at one line and grows with its text
@@ -139,15 +150,32 @@ private struct ComposerTextCapKey: EnvironmentKey {
     static let defaultValue: CGFloat? = nil
 }
 
+/// The most a bar without stops may take, text and all, and the least its text keeps (`composerRoom`).
+struct GhosttyComposerRoom: Equatable {
+    var height: CGFloat
+    var minimumText: CGFloat
+}
+
+private struct ComposerRoomKey: EnvironmentKey {
+    static let defaultValue: GhosttyComposerRoom? = nil
+}
+
 private struct ComposerHeightStopsKey: EnvironmentKey {
     static let defaultValue: GhosttyComposerHeightStopsModel? = nil
 }
 
 extension EnvironmentValues {
-    /// The most the composer's text may take, from `composerHeightStops`; nil for six lines.
+    /// The most the composer's text may take, from `composerHeightStops` or set around the bar; nil for six lines.
     var composerTextCap: CGFloat? {
         get { self[ComposerTextCapKey.self] }
         set { self[ComposerTextCapKey.self] = newValue }
+    }
+
+    /// The room the bar has where its stops don't apply (the drawer's, under its top bar and over the keyboard):
+    /// its text stops growing where the whole bar would pass it.
+    var composerRoom: GhosttyComposerRoom? {
+        get { self[ComposerRoomKey.self] }
+        set { self[ComposerRoomKey.self] = newValue }
     }
 
     /// The stops the composer's text tells its height to, when they apply.
@@ -189,12 +217,15 @@ private struct GhosttyComposerHeightStopsModifier: ViewModifier {
     let model: GhosttyComposerHeightStopsModel
     let isEnabled: Bool
     let isKeyboardVisible: Bool
+    /// A cap set around the bar (the drawer's), kept where the stops don't apply.
+    @Environment(\.composerTextCap) private var outerCap
+    @Environment(\.composerRoom) private var room
     @State private var barFrame: CGRect = .zero
     @State private var textHeight: CGFloat = 0
 
     func body(content: Content) -> some View {
         content
-            .environment(\.composerTextCap, cap)
+            .environment(\.composerTextCap, cap ?? [outerCap, roomCap].compactMap { $0 }.min())
             .environment(\.composerHeightStops, isEnabled ? model : nil)
             .onPreferenceChange(ComposerTextHeightKey.self) { textHeight = $0 }
             .onGeometryChange(for: CGRect.self) { proxy in
@@ -207,6 +238,12 @@ private struct GhosttyComposerHeightStopsModifier: ViewModifier {
                     .compactMap { ($0 as? UIWindowScene)?.screen.bounds.size }
                     .first ?? .zero
             }
+    }
+
+    /// What the text may take of `room`, less the rest of the bar; never under its one line.
+    private var roomCap: CGFloat? {
+        guard let room, textHeight > 0, barFrame.height > 0 else { return nil }
+        return max(room.minimumText, room.height - (barFrame.height - textHeight))
     }
 
     private var cap: CGFloat? {

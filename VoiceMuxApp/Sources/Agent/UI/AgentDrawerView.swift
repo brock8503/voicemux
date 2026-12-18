@@ -35,6 +35,7 @@ struct AgentDrawerView: View {
             VStack(spacing: 6) {
                 AgentTranscriptView(session: session, approvalCard: approvalCard)
                     .contentMargins(.top, topMargin, for: .scrollContent)
+                    .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { room.transcript = $0 })
                 // Why the conversation couldn't start or stopped, above the draft that waits for it. With no agent set
                 // up, the banner at the top says so; this line never repeats it.
                 if let status = shownStatus {
@@ -59,11 +60,16 @@ struct AgentDrawerView: View {
                         // Nothing to send to: the draft stays as it is, and the banner points itself out.
                         pointAtBanner()
                         if let note = Self.missingAgentNote { AccessibilityNotification.Announcement(note).post() }
-                    }
+                    },
+                    room: room.composerRoom(topMargin: topMargin)
                 ) { text, dictated in
                     Task { await session.sendStartingConversation(text, dictated: dictated) }
                 }
+                .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { room.composer = $0 })
             }
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { room.stack = $0 })
+            .frame(maxHeight: .infinity)
+            .onGeometryChange(for: CGFloat.self, of: { $0.size.height }, action: { room.container = $0 })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .animation(Self.lineAnimation, value: offscreenActivity?.id)
@@ -126,6 +132,7 @@ struct AgentDrawerView: View {
         }
     }
 
+    @State private var room = AgentDrawerComposerRoom()
     @State private var announcedMessageIDs: Set<String> = []
     /// Set for a moment after Send is tried with no agent set up, so the banner can point itself out.
     @State private var sendPointedAtBanner = false
