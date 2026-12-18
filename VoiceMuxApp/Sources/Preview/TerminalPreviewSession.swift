@@ -13,6 +13,9 @@ final class TerminalPreviewSession: ObservableObject {
     }
 
     @Published private(set) var state: State = .idle
+    /// The drawer's top edge in the window's points while it is up, nil once it goes: the terminal behind it
+    /// slides its bottom rows above it (`GhosttySurfaceScreen.previewDrawerTop`).
+    @Published var drawerTop: CGFloat?
 
     private let client: TerminalPreviewClient?
     let serverDisplayName: String

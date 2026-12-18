@@ -32,6 +32,9 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
     let presentation: GhosttySurfaceScreenPresentation
     let isSelected: Bool
     let isTerminalCovered: Bool
+    /// The preview drawer's top edge in the window's points while it is up, nil without one: its panes slide
+    /// their bottom rows above it as above the keyboard (`GhosttyTerminalCoverModel.paneSlideCover`).
+    let previewDrawerTop: CGFloat?
     let shortcutStore: ShortcutStore
     @State var inputCoordinator = GhosttyTerminalInputCoordinator()
     @State var terminalInputController = GhosttyTerminalInputController()
@@ -116,6 +119,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         composer: GhosttyComposerModel,
         reconnectCarryover: GhosttyReconnectCarryover,
         isTerminalCovered: Bool = false,
+        previewDrawerTop: CGFloat? = nil,
         shortcutStore: ShortcutStore,
         attachmentTransferServiceFactory: @escaping @Sendable () -> any GhosttyAttachmentTransferService,
         shellHistory: ShellHistorySource? = nil,
@@ -138,6 +142,7 @@ struct GhosttySurfaceScreen<Model: GhosttyTerminalScreenModeling>: View {
         self.presentation = presentation
         self.isSelected = isSelected
         self.isTerminalCovered = isTerminalCovered
+        self.previewDrawerTop = previewDrawerTop
         self.shortcutStore = shortcutStore
         self.attachmentTransferServiceFactory = attachmentTransferServiceFactory
         self.shellHistory = shellHistory
@@ -283,7 +288,10 @@ extension GhosttySurfaceScreen {
             dockPlaceHeight: dockPlaceHeight,
             spellingRowShortfall: spellingRowShortfall(in: screenProxy),
             terminalCover: terminalCover,
-            paneCover: GhosttyTerminalCoverModel.paneCover(terminalCover.coverHeight, isSelected: isSelected),
+            paneCover: GhosttyTerminalCoverModel.paneCover(
+                terminalCover.paneSlideCover(drawerOverlap: previewDrawerOverlap(in: screenProxy)),
+                isSelected: isSelected
+            ),
             programCover: GhosttyTerminalCoverModel.paneCover(terminalCover.programCover, isSelected: isSelected),
             screenProjection: model.terminalScreenPresentationProjection,
             terminalResponderFocusPolicy: terminalResponderFocusPolicy

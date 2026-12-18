@@ -101,6 +101,7 @@ struct ActiveTerminalSessionView: View {
             composer: composer,
             reconnectCarryover: entry.reconnectCarryover,
             isTerminalCovered: isAppSheetPresented || previewSession.isPresented,
+            previewDrawerTop: previewSession.drawerTop,
             shortcutStore: shortcutStore,
             attachmentTransferServiceFactory: entry.attachmentTransferServiceFactory,
             shellHistory: entry.shellHistory,

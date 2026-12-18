@@ -59,6 +59,9 @@ struct TerminalPreviewView: View {
         )
         .onChange(of: session.currentCandidate, initial: true) { _, candidate in webState.show(candidate) }
         .terminalPreviewDrawerPresentation(terminalTheme, detent: $detent)
+        // Where the sheet starts, through its detents and drags, for the terminal behind it.
+        .onGeometryChange(for: CGFloat.self, of: { $0.frame(in: .global).minY }, action: { session.drawerTop = $0 })
+        .onDisappear { session.drawerTop = nil }
     }
 
     /// The page's own title and address, once the page on show has them; never another link's.

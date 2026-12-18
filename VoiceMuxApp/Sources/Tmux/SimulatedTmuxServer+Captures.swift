@@ -58,7 +58,9 @@ extension SimulatedTmuxServer {
                 String(characters[$0..<min($0 + self.columns, characters.count)])
             }
         }
-        let numbered = (1..<lineCount(of: pane) + 1).flatMap { wrapped(line($0, of: pane)) }
+        // A wrapped path's copies follow the first pane's numbered lines, as `scrollbackOutput` prints them.
+        let path = pane == windows.first?.panes.first ? wrappedPath.map(wrappedPathRows) ?? [] : []
+        let numbered = (1..<lineCount(of: pane) + 1).flatMap { wrapped(line($0, of: pane)) } + path
             + (liveRegions[pane] ?? [])
         guard let lostPictureID, pictureHeld == nil || picturePrinted, pane == windows.first?.panes.first else {
             return numbered
