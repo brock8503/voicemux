@@ -96,4 +96,23 @@ extension TmuxTerminalSessionShutdownDrainTests {
 
         await fixture.session.shutdown()
     }
+
+    /// A pause's recapture rewrites the history in place as a clear does: the follow limit, a row of the old history,
+    /// goes with it, and the next frame at the bottom sets it again.
+    func testAPauseDropsTheFollowLimitUnderARestInTheGrid() async throws {
+        let (fixture, surface) = try await makeGridFixture()
+        defer { fixture.window.isHidden = true }
+        surface.updateGridScroll { $0.rest(atRows: 12, targetRows: 20) }
+        surface.rendererShowedFrame(scroll: surface.scrollState)
+        XCTAssertNotNil(surface.followLimitRow, "the rest in the grid set no follow limit")
+
+        fixture.surface.renderer.notePanePaused()
+        XCTAssertNil(surface.followLimitRow, "the pause kept the old history's follow limit")
+        XCTAssertEqual(surface.gridScroll.restRows, 12, "the pause dropped the rest in the grid")
+
+        surface.rendererShowedFrame(scroll: surface.scrollState)
+        XCTAssertNotNil(surface.followLimitRow, "the frame after the pause set no follow limit")
+
+        await fixture.session.shutdown()
+    }
 }

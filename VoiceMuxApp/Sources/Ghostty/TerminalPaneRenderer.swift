@@ -980,9 +980,9 @@ final class TerminalPaneRenderer {
     var clearHopLimit = GhosttyRedrawSettle.clearHopLimit
 
     /// tmux paused the pane (`TmuxPauseScanner`): the client's recapture of it follows, and can rewrite its history in
-    /// place (`GhosttyManagedSurface.noteHistoryRewritten`).
+    /// place (`GhosttyManagedSurface.noteHistoryReplaced`).
     func notePanePaused() {
-        managedSurface?.noteHistoryRewritten()
+        managedSurface?.noteHistoryReplaced()
         managedSurface?.noteOutputPaused()
     }
 
@@ -999,7 +999,7 @@ final class TerminalPaneRenderer {
     @discardableResult
     func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
         guard let managedSurface else { return offScreen(at: "clear") }
-        managedSurface.noteClearRewroteHistory()
+        managedSurface.noteHistoryReplaced()
         // The tall grid's document starts again from the reprint's rows: under a held frame, once it goes. A rest the
         // user holds in the grid stays (`resetGridScrollAfterClear`).
         defer { managedSurface.resetGridScrollAfterClear() }
