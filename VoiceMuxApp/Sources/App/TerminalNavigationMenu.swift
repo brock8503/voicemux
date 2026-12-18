@@ -1108,9 +1108,7 @@ struct TerminalNavigationSwipe {
     static let threshold: CGFloat = 40
 
     /// Whether a drag is mostly sideways.
-    static func isHorizontal(_ translation: CGSize) -> Bool {
-        abs(translation.width) > abs(translation.height) * 1.5
-    }
+    static func isHorizontal(_ translation: CGSize) -> Bool { abs(translation.width) > abs(translation.height) * 1.5 }
 
     /// Where a row rests after a drag of `translation`: `-editWidth` (open) or 0 (closed).
     static func settledOffset(translation: CGSize, wasOpen: Bool) -> CGFloat {
@@ -1157,6 +1155,7 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
     func body(content: Content) -> some View {
         content
             .offset(x: offset)
+            .environment(\.terminalNavigationSlide, -offset / TerminalNavigationSwipe.editWidth)
             // While open, a tap on the row closes it rather than going anywhere.
             .overlay {
                 if isOpen {
@@ -1214,9 +1213,7 @@ private struct TerminalNavigationSwipeModifier: ViewModifier {
         .accessibilityIdentifier("\(identifier).edit")
     }
 
-    private func close() {
-        if isOpen { editingRowID = nil }
-    }
+    private func close() { if isOpen { editingRowID = nil } }
 }
 
 /// A pan that begins only when it starts mostly sideways, so a drag up or down goes to the scroll view around it.
@@ -1256,6 +1253,7 @@ private struct TerminalNavigationSidewaysPan: UIGestureRecognizerRepresentable {
 /// A row with two targets: the leading icon goes there now, the title opens the level under it.
 struct TerminalNavigationRow: View {
     @Environment(\.voicemuxAppTheme) private var theme
+    @Environment(\.terminalNavigationSlide) private var slide
     let identifier: String
     let title: String
     /// tmux's number for the row, padded to its list's column ("\u{2007}9:"); nil draws no column.
@@ -1301,6 +1299,7 @@ struct TerminalNavigationRow: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(.plain)
+            .opacity(1 - slide)
             .accessibilityLabel("Go to \(title)")
             .accessibilityIdentifier("\(identifier).connect")
 
@@ -1317,7 +1316,7 @@ struct TerminalNavigationRow: View {
                         .font(VoiceMuxFont.font(.body, weight: isCurrent ? .semibold : .regular))
                         .monospacedDigit()
                         .foregroundStyle(.secondary)
-                        .opacity(indexIsBlank ? 0 : 0.7)
+                        .opacity(indexIsBlank ? 0 : 0.7 * (1 - slide))
                         .lineLimit(1)
                         .fixedSize()
                         .padding(.leading, -3)

@@ -70,6 +70,7 @@
 		0B283ABC6646AE98F8CF0814 /* TmuxWordList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C4CF6E7BF8048538557E7E /* TmuxWordList.swift */; };
 		0B4C29ECA2E6191C32B30CCC /* VoiceSetupPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44E43AD71D88AF8EADD51B85 /* VoiceSetupPages.swift */; };
 		FA53E94BC5DB94F4184FB685 /* HistoryFlipLargestTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D2C3DDDFF33F91CED2C456B /* HistoryFlipLargestTextUITests.swift */; };
+		043BF0187F4B4F58C08B1BE4 /* NavigationSwipeLeadingFadeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 102155F0CF96794D1F367354 /* NavigationSwipeLeadingFadeUITests.swift */; };
 		1BF51B94B8188E08999A033D /* HistoryMenuLargestTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5973DE515FD75D139664AC47 /* HistoryMenuLargestTextUITests.swift */; };
 		8CA7A20B2985B533E4EA67B7 /* ConnectionFieldClearHitUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 929F5E3085538588AECAEB9C /* ConnectionFieldClearHitUITests.swift */; };
 		DF5A99D9CEC1CE1C1E07347F /* HistoryMenuUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9FF3B5EE332F8F8D19A7E968 /* HistoryMenuUITests.swift */; };
@@ -449,6 +450,7 @@
 		947CF2ED49B2CCE0ED3B3311 /* TerminalNavigationAgentDots.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E42BD736A67FEFEF2D5E5EB /* TerminalNavigationAgentDots.swift */; };
 		FB7BB0B1CCCEFD2D57ADBFB7 /* TerminalNavigationHistory.swift in Sources */ = {isa = PBXBuildFile; fileRef = F8D460743DA5692F6F8E92CF /* TerminalNavigationHistory.swift */; };
 		CC11A70D05CA7684C3050B17 /* TerminalNavigationHistoryRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = A749F0C9EA8115D1C71263C3 /* TerminalNavigationHistoryRows.swift */; };
+		BC27AAB670E19B61702A81E9 /* TerminalNavigationSlide.swift in Sources */ = {isa = PBXBuildFile; fileRef = 75C2776398ABC0251E2EFBA8 /* TerminalNavigationSlide.swift */; };
 		0AFE88895BDC5026DFEC8F98 /* TerminalNavigationHistory+UITestStub.swift in Sources */ = {isa = PBXBuildFile; fileRef = D42E4E6EEF75A515747AA80D /* TerminalNavigationHistory+UITestStub.swift */; };
 		DB5B242E7E22E79EAE3D6E14 /* TerminalNavigationMenu+Metrics.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B1F9B5B9231E7A95F8D37EA /* TerminalNavigationMenu+Metrics.swift */; };
 		B8BAC916B5B3B0230A6F44AF /* TerminalNavigationListHeight.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5B90F8E593CA7B0DA310C3F6 /* TerminalNavigationListHeight.swift */; };
@@ -2022,6 +2024,7 @@
 		4557D3D3E32C35B541F65B38 /* ActiveTerminalSession.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ActiveTerminalSession.swift; sourceTree = "<group>"; };
 		4C7520B1D8653E6C4EBA9276 /* UnreachableRetryTimer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = UnreachableRetryTimer.swift; sourceTree = "<group>"; };
 		3D2C3DDDFF33F91CED2C456B /* HistoryFlipLargestTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryFlipLargestTextUITests.swift; sourceTree = "<group>"; };
+		102155F0CF96794D1F367354 /* NavigationSwipeLeadingFadeUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationSwipeLeadingFadeUITests.swift; sourceTree = "<group>"; };
 		5973DE515FD75D139664AC47 /* HistoryMenuLargestTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryMenuLargestTextUITests.swift; sourceTree = "<group>"; };
 		929F5E3085538588AECAEB9C /* ConnectionFieldClearHitUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConnectionFieldClearHitUITests.swift; sourceTree = "<group>"; };
 		9FF3B5EE332F8F8D19A7E968 /* HistoryMenuUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryMenuUITests.swift; sourceTree = "<group>"; };
@@ -3040,6 +3043,7 @@
 		3E42BD736A67FEFEF2D5E5EB /* TerminalNavigationAgentDots.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalNavigationAgentDots.swift; sourceTree = "<group>"; };
 		F8D460743DA5692F6F8E92CF /* TerminalNavigationHistory.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalNavigationHistory.swift; sourceTree = "<group>"; };
 		A749F0C9EA8115D1C71263C3 /* TerminalNavigationHistoryRows.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalNavigationHistoryRows.swift; sourceTree = "<group>"; };
+		75C2776398ABC0251E2EFBA8 /* TerminalNavigationSlide.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalNavigationSlide.swift; sourceTree = "<group>"; };
 		D42E4E6EEF75A515747AA80D /* TerminalNavigationHistory+UITestStub.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TerminalNavigationHistory+UITestStub.swift"; sourceTree = "<group>"; };
 		3B1F9B5B9231E7A95F8D37EA /* TerminalNavigationMenu+Metrics.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TerminalNavigationMenu+Metrics.swift"; sourceTree = "<group>"; };
 		5B90F8E593CA7B0DA310C3F6 /* TerminalNavigationListHeight.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalNavigationListHeight.swift; sourceTree = "<group>"; };
@@ -3296,6 +3300,7 @@
 				3E42BD736A67FEFEF2D5E5EB /* TerminalNavigationAgentDots.swift */,
 				F8D460743DA5692F6F8E92CF /* TerminalNavigationHistory.swift */,
 				A749F0C9EA8115D1C71263C3 /* TerminalNavigationHistoryRows.swift */,
+				75C2776398ABC0251E2EFBA8 /* TerminalNavigationSlide.swift */,
 				D42E4E6EEF75A515747AA80D /* TerminalNavigationHistory+UITestStub.swift */,
 				3B1F9B5B9231E7A95F8D37EA /* TerminalNavigationMenu+Metrics.swift */,
 				5B90F8E593CA7B0DA310C3F6 /* TerminalNavigationListHeight.swift */,
@@ -3629,6 +3634,7 @@
 				96393830C0DFEF90982A395E /* LocalNetworkHintUITests.swift */,
 				BA616BEAF35B9C956513755C /* LogPrivacyUITests.swift */,
 				3D2C3DDDFF33F91CED2C456B /* HistoryFlipLargestTextUITests.swift */,
+				102155F0CF96794D1F367354 /* NavigationSwipeLeadingFadeUITests.swift */,
 				5973DE515FD75D139664AC47 /* HistoryMenuLargestTextUITests.swift */,
 				929F5E3085538588AECAEB9C /* ConnectionFieldClearHitUITests.swift */,
 				9FF3B5EE332F8F8D19A7E968 /* HistoryMenuUITests.swift */,
@@ -5707,6 +5713,7 @@
 				947CF2ED49B2CCE0ED3B3311 /* TerminalNavigationAgentDots.swift in Sources */,
 				FB7BB0B1CCCEFD2D57ADBFB7 /* TerminalNavigationHistory.swift in Sources */,
 				CC11A70D05CA7684C3050B17 /* TerminalNavigationHistoryRows.swift in Sources */,
+				BC27AAB670E19B61702A81E9 /* TerminalNavigationSlide.swift in Sources */,
 				0AFE88895BDC5026DFEC8F98 /* TerminalNavigationHistory+UITestStub.swift in Sources */,
 				DB5B242E7E22E79EAE3D6E14 /* TerminalNavigationMenu+Metrics.swift in Sources */,
 				B8BAC916B5B3B0230A6F44AF /* TerminalNavigationListHeight.swift in Sources */,
@@ -6663,6 +6670,7 @@
 				17B9EC1AC39D3E4EB0551531 /* LocalNetworkHintUITests.swift in Sources */,
 				48362D14FAAF8FE5418CCE36 /* LogPrivacyUITests.swift in Sources */,
 				FA53E94BC5DB94F4184FB685 /* HistoryFlipLargestTextUITests.swift in Sources */,
+				043BF0187F4B4F58C08B1BE4 /* NavigationSwipeLeadingFadeUITests.swift in Sources */,
 				1BF51B94B8188E08999A033D /* HistoryMenuLargestTextUITests.swift in Sources */,
 				8CA7A20B2985B533E4EA67B7 /* ConnectionFieldClearHitUITests.swift in Sources */,
 				DF5A99D9CEC1CE1C1E07347F /* HistoryMenuUITests.swift in Sources */,
