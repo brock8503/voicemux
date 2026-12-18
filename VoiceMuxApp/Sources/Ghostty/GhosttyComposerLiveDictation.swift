@@ -47,39 +47,70 @@ struct GhosttyComposerLiveDictation: Equatable {
     }
 }
 
+extension GhosttyComposerDictationPhase {
+    /// What the live field says before any words are in it: the phase's message while dictation starts or
+    /// finishes, "Listening…" while it listens.
+    var liveFieldPlaceholder: String {
+        if case .message(let message) = composerStatus { return message }
+        return "Listening\u{2026}"
+    }
+}
+
 /// The field while dictation runs: the draft as it was and the settled words in the text colour, then the words
-/// still changing in the accent with a dotted underline. It shows the newest lines, up to three, and no caret;
-/// it takes no touches, as the draft can't be edited until dictation ends.
+/// still changing in the accent with a dotted underline. It grows a line at a time with what is heard, up to the
+/// six lines the typed text stops at, then scrolls inside, always to the newest words; the growth and the
+/// scroll ease, or jump with Reduce Motion. No caret, and it takes no touches, as the draft can't be edited until
+/// dictation ends.
 struct GhosttyComposerLiveDictationField: View {
-    static let maximumLines: CGFloat = 3
+    private static let end = "end"
+    /// The typed field's one idle line and the room above and below it.
+    private static let idleHeight: CGFloat = 36
+    static let maximumLines: CGFloat = 6
 
     let live: GhosttyComposerLiveDictation
     let changingColor: Color
     let placeholder: String
     let identifier: String
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var contentHeight: CGFloat = 0
 
     var body: some View {
-        content
-            .font(VoiceMuxFont.terminalInput)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 4)
-            .padding(.vertical, 5)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .frame(maxHeight: maximumHeight, alignment: .bottom)
-            .clipped()
-            .allowsHitTesting(false)
-            .accessibilityElement(children: .ignore)
-            .accessibilityLabel("Dictating")
-            .accessibilityValue(live.text)
-            .accessibilityIdentifier(identifier)
-            .onChange(of: live.settledHeard) { old, new in
-                guard UIAccessibility.isVoiceOverRunning, new.hasPrefix(old), new.count > old.count else { return }
-                let phrase = new.dropFirst(old.count).trimmingCharacters(in: .whitespaces)
-                guard !phrase.isEmpty else { return }
-                var announcement = AttributedString(phrase)
-                announcement.accessibilitySpeechAnnouncementPriority = .low
-                AccessibilityNotification.Announcement(announcement).post()
+        ScrollViewReader { reader in
+            ScrollView(.vertical, showsIndicators: false) {
+                VStack(spacing: 0) {
+                    content
+                        .font(VoiceMuxFont.terminalInput)
+                        .fixedSize(horizontal: false, vertical: true)
+                        .padding(.horizontal, 4)
+                        .padding(.vertical, 5)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .onGeometryChange(for: CGFloat.self) { proxy in
+                            proxy.size.height
+                        } action: { height in
+                            withAnimation(motion) { contentHeight = height }
+                        }
+                    Color.clear.frame(height: 1).id(Self.end)
+                }
             }
+            .defaultScrollAnchor(.bottom)
+            .frame(height: min(max(Self.idleHeight, contentHeight + 1), maximumHeight))
+            .onChange(of: live.text) {
+                withAnimation(motion) { reader.scrollTo(Self.end, anchor: .bottom) }
+            }
+        }
+        .allowsHitTesting(false)
+        .accessibilityElement(children: .ignore)
+        .accessibilityLabel("Dictating")
+        .accessibilityValue(live.text)
+        .accessibilityIdentifier(identifier)
+        .onChange(of: live.settledHeard) { old, new in
+            guard UIAccessibility.isVoiceOverRunning, new.hasPrefix(old), new.count > old.count else { return }
+            let phrase = new.dropFirst(old.count).trimmingCharacters(in: .whitespaces)
+            guard !phrase.isEmpty else { return }
+            var announcement = AttributedString(phrase)
+            announcement.accessibilitySpeechAnnouncementPriority = .low
+            AccessibilityNotification.Announcement(announcement).post()
+        }
     }
 
     @ViewBuilder
@@ -101,57 +132,10 @@ struct GhosttyComposerLiveDictationField: View {
         return settled + changing
     }
 
-    /// Three lines of the field's font, and the room above and below them.
+    private var motion: Animation? { reduceMotion ? nil : .smooth(duration: 0.35) }
+
+    /// Six lines of the field's font, and the room above and below them, as the typed text.
     private var maximumHeight: CGFloat {
         ceil(VoiceMuxFont.uiTerminalInput.lineHeight * Self.maximumLines) + 10
-    }
-}
-
-/// What sits where the + and the composer's row are while dictation runs: a red dot and "Dictating" while it
-/// listens, and the phase's message while it starts or finishes.
-struct GhosttyComposerDictationLabel: View {
-    let phase: GhosttyComposerDictationPhase
-    let identifier: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            if phase == .recording {
-                Circle()
-                    .fill(Color(uiColor: .systemRed))
-                    .frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-            }
-            Text(title)
-                .font(VoiceMuxFont.caption.weight(.semibold))
-                .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
-                .lineLimit(1)
-        }
-        .padding(.leading, 12)
-        .frame(height: GhosttyComposeBar.controlSide)
-        .accessibilityElement(children: .combine)
-        .accessibilityIdentifier(identifier)
-    }
-
-    private var title: String {
-        switch phase.composerStatus {
-        case .message(let message): message
-        case .none, .meter: "Dictating"
-        }
-    }
-}
-
-/// A ring around the Stop button that swells with the voice: the bar's level meter, folded into the button.
-struct GhosttyComposerDictationLevelRing: View {
-    @ObservedObject var model: GhosttyComposerAudioLevelModel
-    let color: Color
-
-    var body: some View {
-        let level = min(1, max(0, model.levels.last ?? 0))
-        Circle()
-            .strokeBorder(color, lineWidth: 1.5 + (level * 3))
-            .frame(width: 40, height: 40)
-            .animation(.easeOut(duration: 0.08), value: level)
-            .allowsHitTesting(false)
-            .accessibilityHidden(true)
     }
 }

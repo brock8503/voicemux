@@ -17,7 +17,8 @@ struct GhosttyComposerGrabber: Equatable {
     let isDictationActive: Bool
     let isKeyboardDismissalActive: Bool
 
-    private var canClose: Bool { closesComposer && isCloseAllowed }
+    /// Dictation keeps the composer open: the grabber then only hides the keyboard.
+    private var canClose: Bool { closesComposer && isCloseAllowed && !isDictationActive }
 
     /// The action a drag performs, or nil when the grabber has none to give.
     private var action: GhosttyComposerGrabberAction? {
@@ -26,7 +27,7 @@ struct GhosttyComposerGrabber: Equatable {
     }
 
     var isShown: Bool {
-        !isDictationActive && action != nil
+        action != nil
     }
 
     /// Inert while the keyboard is already on its way down, so one drag can't also close.

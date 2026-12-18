@@ -411,7 +411,7 @@ struct GhosttyComposeBar: View {
 
             composerRow
         }
-        .padding(.top, dictationPhase.isActive ? 0 : 12)
+        .padding(.top, 12)
         .padding(.vertical, 4)
         .padding(.horizontal, 3)
         .frame(minHeight: GhosttyKeyboardChromeSizing.baselineHeight)
@@ -708,7 +708,6 @@ struct GhosttyComposeBar: View {
                     onSelectionChange: { [composer] in composer.draftSelection = $0 },
                     caretAfterExternalEdit: { [composer] in composer.caretAfterInsert(showing: $0) }
                 )
-                .frame(height: dictationPhase.isActive ? 32 : nil)
                 .opacity(dictationPhase.isActive ? 0 : 1)
                 .allowsHitTesting(!dictationPhase.isActive)
                 .accessibilityHidden(dictationPhase.isActive)
@@ -729,7 +728,7 @@ struct GhosttyComposeBar: View {
                     GhosttyComposerLiveDictationField(
                         live: composer.liveDictation,
                         changingColor: AgentCaptionInk.color(.accent, on: .drawer, theme: appTheme),
-                        placeholder: "Listening…",
+                        placeholder: dictationPhase.liveFieldPlaceholder,
                         identifier: options.identifier(".dictation.live")
                     )
                 }
@@ -751,15 +750,10 @@ struct GhosttyComposeBar: View {
         }
     }
 
-    @ViewBuilder
     private var leadingControls: some View {
-        if dictationPhase.isActive {
-            GhosttyComposerDictationLabel(phase: dictationPhase, identifier: options.identifier(".dictation.status"))
-        } else {
-            HStack(spacing: 2) {
-                if options.allowsAttachments { attachmentButton }
-                if !options.rowItems.isEmpty { composerItemRow }
-            }
+        HStack(spacing: 2) {
+            if options.allowsAttachments { attachmentButton }
+            if !options.rowItems.isEmpty { composerItemRow }
         }
     }
 
@@ -828,48 +822,20 @@ struct GhosttyComposeBar: View {
         case .dictate:
             dictationButton
         case .stop:
-            dictationModeButton(
-                systemName: "stop.fill",
-                accessibilityLabel: "Stop dictation",
-                accessibilityIdentifier: options.identifier(".dictation.stop"),
-                action: onFinishDictation
+            GhosttyComposerDictatingMic(
+                model: dictationAudioLevelModel, accent: dictatingMicColor,
+                identifier: options.identifier(".dictation.stop"), action: onFinishDictation
             )
-            .overlay { GhosttyComposerDictationLevelRing(model: dictationAudioLevelModel, color: stopRingColor) }
         case .progress:
             ProgressView()
                 .controlSize(.small)
                 .tint(GhosttyPhoneChromePalette.chromeForeground)
                 .frame(width: Self.controlSide, height: Self.controlSide)
+                .accessibilityLabel(dictationPhase.liveFieldPlaceholder)
         }
     }
 
-    private var stopRingColor: Color { AgentCaptionInk.color(.accent, on: .drawer, theme: appTheme) }
-
-    private func dictationModeButton(
-        systemName: String,
-        accessibilityLabel: String,
-        accessibilityIdentifier: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        return Button {
-            Haptic.chromeControlPress()
-            action()
-        } label: {
-            Image(systemName: systemName)
-                .font(.system(size: 15, weight: .semibold))
-                .symbolRenderingMode(.monochrome)
-                .foregroundStyle(GhosttyPhoneChromePalette.chromeForeground)
-                .frame(width: 34, height: 34)
-                .background(
-                    GhosttyPhoneChromePalette.toolbarButtonPressedFill,
-                    in: Circle()
-                )
-                .frame(width: Self.controlSide, height: Self.controlSide)
-        }
-        .buttonStyle(GhosttyComposerPressButtonStyle())
-        .accessibilityLabel(accessibilityLabel)
-        .accessibilityIdentifier(accessibilityIdentifier)
-    }
+    private var dictatingMicColor: Color { AgentCaptionInk.color(.accent, on: .drawer, theme: appTheme) }
 
     private var composerPlaceholder: String {
         if let placeholder = options.placeholder { return placeholder }
@@ -1108,7 +1074,7 @@ private struct GhosttyComposerClearButton: View {
     }
 }
 
-private struct GhosttyComposerTextView: UIViewRepresentable {
+struct GhosttyComposerTextView: UIViewRepresentable {
     @Binding var text: String
     let spelling: ComposerSpellingModel
     let caretColor: UIColor
@@ -1192,8 +1158,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
         textView.accessibilityLabel = accessibilityLabel
         textView.isComposerEnabled = !isDimmed
         if textView.textContainerInset.right != trailingInset {
-            textView.textContainerInset.right = trailingInset
-            textView.invalidateIntrinsicContentSize()
+            textView.trailingInsetChanged(to: trailingInset)
         }
         textView.textColor = isDimmed ? .secondaryLabel : .label
         responderHandoff.register(textView, as: .composer)
@@ -1206,7 +1171,7 @@ private struct GhosttyComposerTextView: UIViewRepresentable {
                 length: 0
             )
             context.coordinator.isSettingText = false
-            textView.tellSpellingOfReplacedText(spelling)
+            textView.textWasReplaced(spelling)
         }
 
         context.coordinator.reconcileFirstResponder(

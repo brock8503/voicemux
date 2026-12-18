@@ -36,11 +36,21 @@ final class GhosttyComposerGrabberTests: XCTestCase {
         XCTAssertNil(sending.swipeUpAction)
     }
 
-    func testDictationHidesGrabber() {
-        let g = GhosttyComposerGrabber(closesComposer: true, isCloseAllowed: true, isSoftwareKeyboardVisible: true, isDictationActive: true, isKeyboardDismissalActive: false)
-        XCTAssertFalse(g.isShown)
-        XCTAssertNil(g.dragAction)
-        XCTAssertEqual(g.accessibilityActions, [])
+    /// Dictation keeps the composer's layout: the grabber still hides the keyboard, but can't close the composer.
+    func testWhileDictatingTheGrabberOnlyHidesTheKeyboard() {
+        let keyboardUp = GhosttyComposerGrabber(
+            closesComposer: true, isCloseAllowed: true, isSoftwareKeyboardVisible: true,
+            isDictationActive: true, isKeyboardDismissalActive: false
+        )
+        XCTAssertTrue(keyboardUp.isShown)
+        XCTAssertEqual(keyboardUp.dragAction, .hideKeyboard)
+        let keyboardDown = GhosttyComposerGrabber(
+            closesComposer: true, isCloseAllowed: true, isSoftwareKeyboardVisible: false,
+            isDictationActive: true, isKeyboardDismissalActive: false
+        )
+        XCTAssertFalse(keyboardDown.isShown)
+        XCTAssertNil(keyboardDown.dragAction)
+        XCTAssertEqual(keyboardDown.accessibilityActions, [])
     }
 
     func testWhileKeyboardDismissingGrabberIsInert() {

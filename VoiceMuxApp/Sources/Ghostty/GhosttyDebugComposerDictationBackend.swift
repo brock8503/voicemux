@@ -6,6 +6,11 @@ struct GhosttyDebugComposerDictationConfiguration: Sendable {
     /// What the recogniser hears on the way to `transcript`, one hearing at a time
     /// (`VOICEMUX_DEBUG_DICTATION_HEARINGS`, split at "|"), for the live text; none hears it all at once.
     var hearings: [String] = []
+    /// Milliseconds between hearings (`VOICEMUX_DEBUG_DICTATION_HEARING_MS`).
+    var hearingGap = 700
+    /// A speech-like input level every 50 ms while dictation runs (`VOICEMUX_DEBUG_DICTATION_LEVELS=1`), so the
+    /// microphone's fill moves as it would with a voice.
+    var speaksLevels = false
     /// The microphone is off: dictation fails before it starts, with the toast that opens Settings.
     var microphoneDenied = false
 
@@ -24,7 +29,12 @@ struct GhosttyDebugComposerDictationConfiguration: Sendable {
         }
         let hearings = environment["VOICEMUX_DEBUG_DICTATION_HEARINGS"]?
             .split(separator: "|").map(String.init) ?? []
-        return GhosttyDebugComposerDictationConfiguration(transcript: transcript, hearings: hearings)
+        return GhosttyDebugComposerDictationConfiguration(
+            transcript: transcript,
+            hearings: hearings,
+            hearingGap: environment["VOICEMUX_DEBUG_DICTATION_HEARING_MS"].flatMap { Int($0) } ?? 700,
+            speaksLevels: environment["VOICEMUX_DEBUG_DICTATION_LEVELS"] == "1"
+        )
     }
 }
 
@@ -102,6 +112,7 @@ final class GhosttyDebugComposerDictationBackend:
                 for index in 0..<GhosttyComposerAudioLevelModel.historyCapacity {
                     run.handler(.audioLevel(0.14 + (CGFloat(index % 7) * 0.1)))
                 }
+                if configuration.speaksLevels { speakLevel(at: 0, of: run) }
 
                 guard let transcript = configuration.transcript else { return }
                 let hypothesisWork = DispatchWorkItem { [weak self, weak run] in
@@ -141,7 +152,20 @@ final class GhosttyDebugComposerDictationBackend:
             scheduleHearing(index + 1, of: run)
         }
         run.hypothesisWork = work
-        queue.asyncAfter(deadline: .now() + .milliseconds(700), execute: work)
+        queue.asyncAfter(deadline: .now() + .milliseconds(configuration.hearingGap), execute: work)
+    }
+
+    /// Syllables within phrases: a level every 50 ms while the run lasts.
+    private func speakLevel(at tick: Int, of run: Run) {
+        guard activeRun === run else { return }
+        let time = Double(tick) * 0.05
+        let syllables = 0.5 + (0.5 * sin(time * 11))
+        let phrases = 0.55 + (0.45 * sin(time * 1.7))
+        run.handler(.audioLevel(CGFloat(min(1, max(0, 0.12 + (0.8 * syllables * phrases))))))
+        queue.asyncAfter(deadline: .now() + .milliseconds(50)) { [weak self, weak run] in
+            guard let self, let run else { return }
+            speakLevel(at: tick + 1, of: run)
+        }
     }
 
     func finish(id: UInt64) {

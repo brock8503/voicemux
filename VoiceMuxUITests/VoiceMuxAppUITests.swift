@@ -888,7 +888,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertFalse(placeholder.exists)
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "dictation kept keyboard visible"))
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
-        XCTAssertFalse(keyboardDismiss.exists, "Transient dictation states must not show the keyboard drag affordance.")
+        XCTAssertTrue(keyboardDismiss.exists, "While dictating, the grabber stays to hide the keyboard.")
         XCTAssertTrue(waitForValue(originalDraft + " " + transcript, of: live, timeout: 3), "draft and words apart")
         attachScreenshot(named: "composer-dictation-recording-keyboard-visible")
         stop.tap()
@@ -905,7 +905,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(stop.waitToExist(timeout: 3))
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "second dictation kept keyboard visible"))
         XCTAssertEqual(app.keyboards.firstMatch.frame, visibleKeyboardFrame)
-        XCTAssertFalse(keyboardDismiss.exists)
+        XCTAssertTrue(keyboardDismiss.exists, "the grabber stays to hide the keyboard")
         stop.tap()
 
         XCTAssertTrue(field.waitToExist(timeout: 3))
