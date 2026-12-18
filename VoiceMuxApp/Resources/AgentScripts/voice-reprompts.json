@@ -1,0 +1,21 @@
+{"steps":[
+  {"on":"start","emit":[
+    {"type":"phase","phase":"live"},
+    {"type":"user","text":"keep an eye on the build"},
+    {"type":"activity","activity":"speaking"},
+    {"type":"agent","text":"Will do.","final":true},
+    {"type":"activity","activity":"listening"},
+    {"type":"delay","ms":14000},
+    {"type":"activity","activity":"speaking"},
+    {"type":"agent","text":"Are you still there?","final":true},
+    {"type":"activity","activity":"listening"},
+    {"type":"delay","ms":14000},
+    {"type":"activity","activity":"speaking"},
+    {"type":"agent","text":"Are you still there?","final":true},
+    {"type":"activity","activity":"listening"},
+    {"type":"delay","ms":14000},
+    {"type":"activity","activity":"speaking"},
+    {"type":"agent","text":"Are you still there?","final":true},
+    {"type":"activity","activity":"listening"}
+  ]}
+]}
