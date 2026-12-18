@@ -401,7 +401,7 @@ struct GhosttySlideTiming: Equatable {
 /// - Rows pushed into the history while the user rests in the grid move the rest up with the rows they read.
 /// - Under a held redraw frame (`freeze`) the travel and the rest stay as they are, since they place the held
 ///   picture; a reset and rows pushed into the history wait for the hold's end (`thaw`). The user's scroll coming
-///   to rest under it (`userRest`) moves only the rest, and drops neither.
+///   to rest under it (`userRest`) moves only the rest; one in the grid drops a reset that came before it.
 /// - The user's scroll can also rest in the slide's room (`slideRestRows`), today's size or tall. It stays while
 ///   output comes, until the bottom is followed again (`follow`, the scroll to bottom button or input) or a reset.
 /// - A rest output pushes up the grid (`wantsPin`) has Ghostty's viewport go up ahead of it (`pin`): a
@@ -522,16 +522,16 @@ struct GhosttyPaneGridScroll: Equatable {
     }
 
     /// The user's scroll came to rest, as `rest` takes it. Under a held redraw frame the frame on screen is a
-    /// reprint's middle, and a scroll doesn't end the hold: only the place is kept, while the travel stays and a reset
-    /// or rows pushed into the history that came under the hold still apply at its end (`thaw`). So a clear under the
-    /// hold drops a place the user picked in the grid: the hold's end follows the bottom.
+    /// reprint's middle, and a scroll doesn't end the hold: only the place is kept, and rows pushed into the history
+    /// still move it at the hold's end (`thaw`). A rest in the grid is newer than a reset that came before it, as a
+    /// clear's under a coast from the bottom, and stands, as over a clear with no hold (`resetGridScrollAfterClear`).
     @discardableResult
     mutating func userRest(atRows: UInt64?, targetRows: UInt64?) -> Bool {
         guard isFrozen else { return rest(atRows: atRows, targetRows: targetRows) }
         historyRowsAwaitingFrame = 0
         let previous = self
         restRows = atRows
-        if atRows != nil { slideRestRows = nil }
+        if atRows != nil { (slideRestRows, pendingReset) = (nil, false) }
         unpin()
         clampRest()
         return self != previous
