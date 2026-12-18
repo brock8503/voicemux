@@ -202,6 +202,7 @@ extension GhosttySurfaceScreen {
             .applying { observingInputOwners($0) }
             .applying { presentingSheets($0) }
             .applying { presentingPickers($0) }
+            .applying { acceptingComposerDrops($0) }
             .applying {
                 observingTerminalState(
                     $0,
