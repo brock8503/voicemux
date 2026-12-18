@@ -274,7 +274,7 @@
 		2981F89867176F6867495E92 /* TerminalSettingsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C1B1597D5379FFC95879A75 /* TerminalSettingsTests.swift */; };
 		299640740939CD7822D3BAF5 /* AgentActivityTrackerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31C4E553B524E1DE8B5939FB /* AgentActivityTrackerTests.swift */; };
 		299AD4ED60CD7A49684A21D1 /* InputSurfaceItemRunnerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2AC5CA7EB728A24E93D590AA /* InputSurfaceItemRunnerTests.swift */; };
-		29A46A6873C0974DC279FD0E /* GhosttyDictationModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CC3989924D845A1C2D8DA2F /* GhosttyDictationModelStore.swift */; };
+		29A46A6873C0974DC279FD0E /* GhosttyComposerDictationModelStore.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CC3989924D845A1C2D8DA2F /* GhosttyComposerDictationModelStore.swift */; };
 		2A0EE46CC256CB782151972F /* VoiceSetupUITestFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = B04C52FFB09749CA72D25CA9 /* VoiceSetupUITestFakes.swift */; };
 		2A2A214AC30160D0F1E8CF1F /* TmuxAlternateScreenMonitorTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 651555393D777E60C9DF1572 /* TmuxAlternateScreenMonitorTests.swift */; };
 		2A4B7846C9771187E5CEB0AB /* ConnectionSetupView+Fields.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9C9D4C7C88A6419E734C68E /* ConnectionSetupView+Fields.swift */; };
@@ -2075,7 +2075,7 @@
 		5C5C988C01F2A23A5EAA1D2C /* AgentLongToolRunUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLongToolRunUITests.swift; sourceTree = "<group>"; };
 		5C799FD5E560DC38B505F42B /* ConversationJourneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ConversationJourneyTests.swift; sourceTree = "<group>"; };
 		5CBACDB5380333B56C68E961 /* TerminalSettingsResolverTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalSettingsResolverTests.swift; sourceTree = "<group>"; };
-		5CC3989924D845A1C2D8DA2F /* GhosttyDictationModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyDictationModelStore.swift; sourceTree = "<group>"; };
+		5CC3989924D845A1C2D8DA2F /* GhosttyComposerDictationModelStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyComposerDictationModelStore.swift; sourceTree = "<group>"; };
 		5D1FAB37B6D771BE02FAF280 /* VoiceMuxSFTPUploadWindowTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxSFTPUploadWindowTests.swift; sourceTree = "<group>"; };
 		5D44624986844F3D99525815 /* AgentLiveE2ETests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLiveE2ETests.swift; sourceTree = "<group>"; };
 		AEBA1A8F7B900DC068E56AAF /* ServerHostPortUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerHostPortUITests.swift; sourceTree = "<group>"; };
@@ -4569,7 +4569,7 @@
 				125C844B3E13F43C3EF0322D /* GhosttyDebugComposerDictationBackend.swift */,
 				57AE516678555BC40418933D /* GhosttyDebugTestMovie.swift */,
 				E8EC500053299447F23A2471 /* GhosttyDictationAudioSession.swift */,
-				5CC3989924D845A1C2D8DA2F /* GhosttyDictationModelStore.swift */,
+				5CC3989924D845A1C2D8DA2F /* GhosttyComposerDictationModelStore.swift */,
 				4C0C303AB93BFBC367BC83E2 /* GhosttyDictationResultsTally.swift */,
 				03248AE6BE861B6406CE04D3 /* GhosttyDictationRollingWindow.swift */,
 				4AE0451E1E2BCA1BA494A3FE /* GhosttyDictationStartTimeline.swift */,
@@ -5269,7 +5269,7 @@
 				8513EE2051CBADCD0AB26BF4 /* GhosttyDebugComposerDictationBackend.swift in Sources */,
 				0618591219C09EC0409AF0EA /* GhosttyDebugTestMovie.swift in Sources */,
 				C4DB8DE10747AD64EEBCE249 /* GhosttyDictationAudioSession.swift in Sources */,
-				29A46A6873C0974DC279FD0E /* GhosttyDictationModelStore.swift in Sources */,
+				29A46A6873C0974DC279FD0E /* GhosttyComposerDictationModelStore.swift in Sources */,
 				AF473F994E750126255327E3 /* GhosttyDictationResultsTally.swift in Sources */,
 				0C38E020258714C66523E553 /* GhosttyDictationRollingWindow.swift in Sources */,
 				510AE71043FC01E6A7B68B94 /* GhosttyDictationStartTimeline.swift in Sources */,

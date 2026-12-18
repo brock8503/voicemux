@@ -63,7 +63,7 @@ final class GhosttyDictationModelStoreTests: XCTestCase {
         let store = makeStore(loads)
         let first = try await store.borrow()
         let second = Task { try await store.borrow() }
-        try await Task.sleep(for: .milliseconds(100))
+        while await store.waitingCount == 0 { await Task.yield() }
         let order = Order()
         let waiter = Task {
             let lease = try await second.value
@@ -85,13 +85,14 @@ final class GhosttyDictationModelStoreTests: XCTestCase {
         let first = try await store.borrow()
         let order = Order()
         var waiters: [Task<Void, Error>] = []
-        for name in ["second", "third"] {
+        for (index, name) in ["second", "third"].enumerated() {
             waiters.append(Task {
                 let lease = try await store.borrow()
                 order.note(name)
                 await store.giveBack(lease)
             })
-            try await Task.sleep(for: .milliseconds(50))
+            // Let this ask join the queue before the next one asks.
+            while await store.waitingCount <= index { await Task.yield() }
         }
         await store.giveBack(first)
         for waiter in waiters { try await waiter.value }
@@ -146,7 +147,8 @@ final class GhosttyDictationModelStoreTests: XCTestCase {
         let loads = Loads()
         let store = makeStore(loads)
         let loading = Task { try await store.loaded() }
-        try await Task.sleep(for: .milliseconds(5))
+        // Release only once the load has begun (it takes 20 ms).
+        while loads.total == 0 { await Task.yield() }
         await store.release()
         _ = try await loading.value
         let isLoaded = await store.isLoaded

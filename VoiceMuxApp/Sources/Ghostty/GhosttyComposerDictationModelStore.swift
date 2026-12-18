@@ -34,6 +34,9 @@ actor GhosttyDictationModelStore<Model: Sendable> {
     /// Whether a copy is kept, for tests.
     var isLoaded: Bool { model != nil }
 
+    /// How many asks wait for the model, for tests.
+    var waitingCount: Int { waiting.count }
+
     /// The model, loaded if it wasn't, without borrowing it: to load it ahead of a dictation.
     func loaded() async throws -> Model {
         guard isReady() else {
@@ -137,10 +140,13 @@ enum GhosttyDictationModels {
     }
 
     /// Releases a model as soon as Settings picks another or deletes it (which also picks Apple's again), not only
-    /// at the next dictation. Started by the first dictation backend made.
+    /// at the next dictation. Started by the first dictation backend made. Any change to the app's defaults posts,
+    /// often on the main thread, so the file check runs off it.
     static let watchesPick: Void = {
         NotificationCenter.default.addObserver(
             forName: UserDefaults.didChangeNotification, object: nil, queue: nil
-        ) { _ in releaseUnpicked(picked()) }
+        ) { _ in
+            Task.detached(priority: .utility) { releaseUnpicked(picked()) }
+        }
     }()
 }
