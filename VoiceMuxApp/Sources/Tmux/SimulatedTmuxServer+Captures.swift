@@ -66,8 +66,12 @@ extension SimulatedTmuxServer {
             return numbered
         }
         let picture = "\u{1b}[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\u{1b}[39m"
-        let below = pictureHeld == nil ? (1...12).flatMap { wrapped("after \($0)") } : ["$"]
-        return numbered + ["$ kitty-img photo.png"] + Array(repeating: picture, count: 3) + below
+        let block = ["$ kitty-img photo.png"] + Array(repeating: picture, count: 3)
+        guard pictureHeld == nil else { return numbered + block + ["$"] }
+        // `scrollbackOutput` printed the lost picture after the scrollback's lines; lines streamed since come below.
+        let historyRows = (1..<scrollbackLines + 1).flatMap { wrapped(line($0, of: pane)) }.count
+        let after: [String] = (1...12).flatMap { wrapped("after \($0)") }
+        return Array(numbered.prefix(historyRows)) + block + after + Array(numbered.dropFirst(historyRows))
     }
 }
 #endif
