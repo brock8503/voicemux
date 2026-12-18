@@ -14,8 +14,16 @@ struct ChromeShadow: Equatable {
 struct TopEdgeFade: Equatable {
     let height: CGFloat
     let edgeOpacity: Double
+    /// How far down from the top the view stays at `edgeOpacity` before the fade starts.
+    var clearDepth: CGFloat = 0
 
-    var stops: [(opacity: Double, location: Double)] { [(edgeOpacity, 0), (1, 1)] }
+    /// The clear part and the fade together.
+    var totalHeight: CGFloat { clearDepth + height }
+
+    var stops: [(opacity: Double, location: Double)] {
+        guard clearDepth > 0 else { return [(edgeOpacity, 0), (1, 1)] }
+        return [(edgeOpacity, 0), (edgeOpacity, Double(clearDepth / totalHeight)), (1, 1)]
+    }
 
     /// B1 (2026-12-17): 20 pt, from 45% at the edge.
     static let light = TopEdgeFade(height: 20, edgeOpacity: 0.45)
@@ -47,7 +55,7 @@ extension View {
                         startPoint: .top,
                         endPoint: .bottom
                     )
-                    .frame(height: fade.height)
+                    .frame(height: fade.totalHeight)
                     Color.black
                 }
             }

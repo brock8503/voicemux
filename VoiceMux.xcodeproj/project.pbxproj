@@ -616,6 +616,7 @@
 		4BA4EB8B958F62E26B168E5E /* ComposerHeightStopsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1276AD955A6FFFCC31E493C0 /* ComposerHeightStopsTests.swift */; };
 		670F49CB1A9F4DFADBAC70DF /* ComposerChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2E722DF98BB7A2BC22C35240 /* ComposerChromeTests.swift */; };
 		02FD16D103B9088FAD5342B2 /* AgentDrawerChromeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 30FF4BB486DEF2AB48AADB2F /* AgentDrawerChromeTests.swift */; };
+		77BC81871FA411EF3F8674D9 /* AgentDrawerFadePastControlsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 350AA5694DFCD2E2DA39BD72 /* AgentDrawerFadePastControlsTests.swift */; };
 		63AEA94896DE6F4B15458131 /* AgentStopButtonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3B14A230AEB4E8B3B9367269 /* AgentStopButtonTests.swift */; };
 		63BFB4AD890CC11DC3C12497 /* VoiceMuxAppControl.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02CCC1DC5255DEE909234869 /* VoiceMuxAppControl.swift */; };
 		63D51B1680E72AB4B4F50E2B /* TerminalSettingsRepository.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D05B0ACD4A17EDAD7FC0F66 /* TerminalSettingsRepository.swift */; };
@@ -1898,6 +1899,7 @@
 		1276AD955A6FFFCC31E493C0 /* ComposerHeightStopsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerHeightStopsTests.swift; sourceTree = "<group>"; };
 		2E722DF98BB7A2BC22C35240 /* ComposerChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerChromeTests.swift; sourceTree = "<group>"; };
 		30FF4BB486DEF2AB48AADB2F /* AgentDrawerChromeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDrawerChromeTests.swift; sourceTree = "<group>"; };
+		350AA5694DFCD2E2DA39BD72 /* AgentDrawerFadePastControlsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDrawerFadePastControlsTests.swift; sourceTree = "<group>"; };
 		3B14A230AEB4E8B3B9367269 /* AgentStopButtonTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentStopButtonTests.swift; sourceTree = "<group>"; };
 		3B9CD8AE0584C41C617FAAE4 /* AgentCheckInScheduler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCheckInScheduler.swift; sourceTree = "<group>"; };
 		3BC2DF579E806BE63EF6CBBD /* AgentReplyReveal.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentReplyReveal.swift; sourceTree = "<group>"; };
@@ -4209,6 +4211,7 @@
 				1276AD955A6FFFCC31E493C0 /* ComposerHeightStopsTests.swift */,
 				2E722DF98BB7A2BC22C35240 /* ComposerChromeTests.swift */,
 				30FF4BB486DEF2AB48AADB2F /* AgentDrawerChromeTests.swift */,
+				350AA5694DFCD2E2DA39BD72 /* AgentDrawerFadePastControlsTests.swift */,
 				3B14A230AEB4E8B3B9367269 /* AgentStopButtonTests.swift */,
 				F7C10FB8D8CC2E591965E327 /* BackendProblemTests.swift */,
 				98A88EEDCFCA362CC1D68AD6 /* ChangelogTests.swift */,
@@ -5937,6 +5940,7 @@
 				4BA4EB8B958F62E26B168E5E /* ComposerHeightStopsTests.swift in Sources */,
 				670F49CB1A9F4DFADBAC70DF /* ComposerChromeTests.swift in Sources */,
 				02FD16D103B9088FAD5342B2 /* AgentDrawerChromeTests.swift in Sources */,
+				77BC81871FA411EF3F8674D9 /* AgentDrawerFadePastControlsTests.swift in Sources */,
 				63AEA94896DE6F4B15458131 /* AgentStopButtonTests.swift in Sources */,
 				0AF5C3F002C4A1E5A67B8460 /* AgentStyleInstructionTests.swift in Sources */,
 				05A58585710F700B3F9EBB1F /* AgentTestSupport.swift in Sources */,

@@ -1,12 +1,12 @@
 import XCTest
 
-/// The agent drawer's text runs on up to the sheet's top, faded out only in a short band under the grabber, with the
-/// orb row floating over it with nothing behind.
+/// The agent drawer's text scrolls up under the orb row, which floats over it with nothing behind, but stays clear
+/// beside the orb and the Stop X and fades in below their row (option a, user 2026-12-18).
 @MainActor
 final class AgentDrawerTopFadeUITests: AgentUITestCase {
-    /// With the keyboard up and the transcript swiped to its foot, its text runs under the orb row: beside the orb and
-    /// the Stop X, below the short fade, the text shows as plainly as it does lower down.
-    func testTextShowsBesideTheOrbBelowTheShortFade() {
+    /// With the keyboard up and the transcript swiped to its foot, its text runs under the orb row, but none of it
+    /// shows beside the orb and the Stop X, while lower down it shows plainly.
+    func testNoTextShowsBesideTheOrbAndStop() {
         app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = "dracula"
         launchWithAgentScript("review-approval-after-messages", recordControl: true)
         openAgentDrawer()
@@ -44,9 +44,9 @@ final class AgentDrawerTopFadeUITests: AgentUITestCase {
         }
         let besideShare = beside.contentShare(), lowerShare = lower.contentShare()
         XCTAssertGreaterThan(lowerShare, 0.02, "no text lower in the transcript to compare with: \(lowerDown)")
-        XCTAssertGreaterThan(
-            besideShare, lowerShare * 0.5,
-            "the text beside the orb is covered: \(besideShare) of \(besideTheOrb) against \(lowerShare) lower down"
+        XCTAssertLessThan(
+            besideShare, lowerShare * 0.1,
+            "text shows beside the orb: \(besideShare) of \(besideTheOrb) against \(lowerShare) lower down"
         )
     }
 }

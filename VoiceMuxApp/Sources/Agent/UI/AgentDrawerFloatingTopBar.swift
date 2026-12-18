@@ -7,8 +7,8 @@ import SwiftUI
 /// the bar isn't a safe area bar.) Lines in the bar that aren't controls carry their own surface
 /// (`agentDrawerLineSurface`).
 ///
-/// `content` gets the top margin its scroll view takes, the bar's height less the gap, so the bar can grow (a
-/// banner under the orb, another button in its row) and the text still starts below it.
+/// `content` gets the top margin its scroll view takes, the bar's height less the gap and no less than the fade's
+/// foot, so the bar can grow (a banner under the orb, another button in its row) and the text still starts below it.
 struct AgentDrawerFloatingTopBar<Bar: View, Content: View>: View {
     @ViewBuilder let bar: () -> Bar
     @ViewBuilder let content: (_ topMargin: CGFloat) -> Content
@@ -18,11 +18,17 @@ struct AgentDrawerFloatingTopBar<Bar: View, Content: View>: View {
     /// How deep the fade at the sheet's top runs, from the sheet's top edge to clear.
     static var topFadeHeight: CGFloat { 30 }
 
+    /// The transcript's top margin: below the bar, and at least past the fade under the orb's row
+    /// (`AgentDrawerChrome.fadeClearDepth`), so the first row starts fully drawn at rest.
+    static func contentTopMargin(barHeight: CGFloat) -> CGFloat {
+        max(barHeight - textTopGap, AgentDrawerChrome.fadeClearDepth + (AgentDrawerChrome.topFade?.height ?? 0))
+    }
+
     /// The bar's height as last laid out; until then, the orb row's alone.
     @State private var barHeight = AgentDrawerView.orbRowTopPadding + AgentOrbButtonMetrics.target.height
 
     var body: some View {
-        content(max(barHeight - Self.textTopGap, 0))
+        content(Self.contentTopMargin(barHeight: barHeight))
             .padding(.top, Self.textTopGap)
             .overlay(alignment: .top) { topFade }
             .overlay(alignment: .top) {
