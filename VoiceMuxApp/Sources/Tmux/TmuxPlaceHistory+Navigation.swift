@@ -22,9 +22,7 @@ struct TmuxPlaceSessions {
     /// How a place's session opens again, and whether it is open now: open, else saved, else by the server's list;
     /// nil when it is none of them, as when it ended or was deleted.
     func route(of place: TmuxPlace) -> (route: TerminalNavigationSession.Route, open: Open?)? {
-        if let open = open.first(where: { $0.serverID == place.serverID && $0.sessionName == place.sessionName }) {
-            return (.active(open.id), open)
-        }
+        if let open = openSession(of: place) { return (.active(open.id), open) }
         let saved = saved.first {
             $0.serverID == place.serverID && $0.backend == .tmux && $0.sessionName == place.sessionName
         }
@@ -32,6 +30,20 @@ struct TmuxPlaceSessions {
         guard discovered[place.serverID]?.contains(place.sessionName) == true else { return nil }
         let locator = SessionLocator(backend: .tmux, name: place.sessionName)
         return (.available(RemoteSessionIdentity(serverID: place.serverID, locator: locator)), nil)
+    }
+
+    /// The open session `place` is in. Two connections may show sessions of one name, so first the connection it
+    /// was recorded in, while it still shows that session or its windows aren't known yet (its saved name may not
+    /// be tmux's); then a session of its name that has its window; then any of its name.
+    private func openSession(of place: TmuxPlace) -> Open? {
+        let named = open.filter { $0.serverID == place.serverID && $0.sessionName == place.sessionName }
+        let recorded = open.first {
+            $0.id == place.workspaceID && ($0.topology == nil || $0.sessionName == place.sessionName)
+        }
+        let withWindow = named.first { open in
+            open.topology?.windows.contains { TmuxPlace.windowID($0.id) == place.windowID } == true
+        }
+        return recorded ?? withWindow ?? named.first
     }
 }
 

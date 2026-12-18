@@ -9,6 +9,18 @@ struct TmuxPlace: Codable, Hashable, Sendable {
     let windowID: String
     /// tmux's pane id ("%5").
     let paneID: String
+    /// The connection the place was recorded in, the open session's workspace: two connections may show sessions
+    /// of one name. Nil for a place saved before places kept it.
+    var workspaceID: UUID?
+
+    /// Whether `other` is this place: the same pane, in the same connection, or with either saved before places kept
+    /// their connection, so an upgrade's places don't come back as second copies.
+    func isSame(as other: TmuxPlace?) -> Bool {
+        guard let other else { return false }
+        return serverID == other.serverID && sessionName == other.sessionName && windowID == other.windowID
+            && paneID == other.paneID
+            && (workspaceID == nil || other.workspaceID == nil || workspaceID == other.workspaceID)
+    }
 }
 
 /// Where the user has been, newest first, for History and Flip. Arriving at a place and staying there a second
@@ -46,8 +58,13 @@ struct TmuxPlaceHistory: Codable, Equatable, Sendable {
     mutating func arrive(at place: TmuxPlace, now: Date) {
         settle(now: now)
         // A topology update on the way in arrives again at the same place, and keeps its time.
-        guard pending?.place != place else { return }
-        pending = place == current ? nil : Pending(place: place, since: now)
+        guard pending?.place.isSame(as: place) != true else { return }
+        if place.isSame(as: current) {
+            current = place
+            pending = nil
+        } else {
+            pending = Pending(place: place, since: now)
+        }
     }
 
     /// Keeps the place left once the pending arrival has had its second. Called on each arrival and by a timer.
@@ -55,10 +72,10 @@ struct TmuxPlaceHistory: Codable, Equatable, Sendable {
         guard let pending, now.timeIntervalSince(pending.since) >= Self.dwell else { return }
         self.pending = nil
         if let current {
-            places.removeAll { $0 == current }
+            places.removeAll { $0.isSame(as: current) }
             places.insert(current, at: 0)
         }
-        places.removeAll { $0 == pending.place }
+        places.removeAll { $0.isSame(as: pending.place) }
         places = Array(places.prefix(Self.limit))
         current = pending.place
     }

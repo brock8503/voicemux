@@ -651,6 +651,7 @@
 		89BF43C0E6458CB04A556A85 /* TmuxPlaceHistoryTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1B5F1180DE6A2A5DD20421BD /* TmuxPlaceHistoryTests.swift */; };
 		9BF3EBF227598DEF51FF902D /* TmuxPlaceRecorderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB41DC386961273F7FDE3300 /* TmuxPlaceRecorderTests.swift */; };
 		C0FAA724C497C5A4143658B5 /* TmuxPlaceNavigationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5E2A7B8B169AAB4882834D5D /* TmuxPlaceNavigationTests.swift */; };
+		4B5FAD4650AE5FEB8CA54D93 /* TmuxPlaceSameNameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA20100869D91E6923ACF4AA /* TmuxPlaceSameNameTests.swift */; };
 		E70A932A644FD6661C38BD66 /* TmuxPlaceAcrossSessionsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F7AFCAE44349AEE2BE9E9915 /* TmuxPlaceAcrossSessionsTests.swift */; };
 		2EE6CF92A15B54462741F9D1 /* TmuxPlaceHistoryStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E05E592CD7C0B5F32A2469E3 /* TmuxPlaceHistoryStoreTests.swift */; };
 		CCFA91FD27E59FC062835874 /* SimulatedTmuxResizeToTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E5E8462E23ED5E180F1391CD /* SimulatedTmuxResizeToTests.swift */; };
@@ -3004,6 +3005,7 @@
 		1B5F1180DE6A2A5DD20421BD /* TmuxPlaceHistoryTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPlaceHistoryTests.swift; sourceTree = "<group>"; };
 		AB41DC386961273F7FDE3300 /* TmuxPlaceRecorderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPlaceRecorderTests.swift; sourceTree = "<group>"; };
 		5E2A7B8B169AAB4882834D5D /* TmuxPlaceNavigationTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPlaceNavigationTests.swift; sourceTree = "<group>"; };
+		AA20100869D91E6923ACF4AA /* TmuxPlaceSameNameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPlaceSameNameTests.swift; sourceTree = "<group>"; };
 		F7AFCAE44349AEE2BE9E9915 /* TmuxPlaceAcrossSessionsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPlaceAcrossSessionsTests.swift; sourceTree = "<group>"; };
 		E05E592CD7C0B5F32A2469E3 /* TmuxPlaceHistoryStoreTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPlaceHistoryStoreTests.swift; sourceTree = "<group>"; };
 		E5E8462E23ED5E180F1391CD /* SimulatedTmuxResizeToTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SimulatedTmuxResizeToTests.swift; sourceTree = "<group>"; };
@@ -4540,6 +4542,7 @@
 				1B5F1180DE6A2A5DD20421BD /* TmuxPlaceHistoryTests.swift */,
 				AB41DC386961273F7FDE3300 /* TmuxPlaceRecorderTests.swift */,
 				5E2A7B8B169AAB4882834D5D /* TmuxPlaceNavigationTests.swift */,
+				AA20100869D91E6923ACF4AA /* TmuxPlaceSameNameTests.swift */,
 				F7AFCAE44349AEE2BE9E9915 /* TmuxPlaceAcrossSessionsTests.swift */,
 				E05E592CD7C0B5F32A2469E3 /* TmuxPlaceHistoryStoreTests.swift */,
 				E5E8462E23ED5E180F1391CD /* SimulatedTmuxResizeToTests.swift */,
@@ -6399,6 +6402,7 @@
 				89BF43C0E6458CB04A556A85 /* TmuxPlaceHistoryTests.swift in Sources */,
 				9BF3EBF227598DEF51FF902D /* TmuxPlaceRecorderTests.swift in Sources */,
 				C0FAA724C497C5A4143658B5 /* TmuxPlaceNavigationTests.swift in Sources */,
+				4B5FAD4650AE5FEB8CA54D93 /* TmuxPlaceSameNameTests.swift in Sources */,
 				E70A932A644FD6661C38BD66 /* TmuxPlaceAcrossSessionsTests.swift in Sources */,
 				2EE6CF92A15B54462741F9D1 /* TmuxPlaceHistoryStoreTests.swift in Sources */,
 				CCFA91FD27E59FC062835874 /* SimulatedTmuxResizeToTests.swift in Sources */,

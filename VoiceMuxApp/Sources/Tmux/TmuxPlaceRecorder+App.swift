@@ -16,7 +16,8 @@ extension TmuxPlaceRecorder {
             topology: topology,
             paneIndexes: screen.terminalScreenAdapter.paneIndexes
         ))
-        guard let place = TmuxPlace(serverID: serverID, topology: topology) else { return }
+        guard var place = TmuxPlace(serverID: serverID, topology: topology) else { return }
+        place.workspaceID = session.id
         arrive(at: place)
     }
 
