@@ -36,6 +36,7 @@ extension SimulatedTmuxServer {
     private mutating func readSession(_ environment: [String: String]) {
         scrollbackLines = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"].flatMap(Int.init) ?? 0
         zoomsMultipaneWindows = environment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] == "1"
+        version = environment["VOICEMUX_UI_TEST_TMUX_VERSION"].flatMap { $0.isEmpty ? nil : $0 }
         let otherClients = environment["VOICEMUX_UI_TEST_TMUX_OTHER_CLIENTS"].flatMap(Int.init) ?? 0
         otherClientNames = (0..<max(0, otherClients)).map { "/dev/pts/\($0 + 1)" }
         // As tmux does for its only client; `VOICEMUX_UI_TEST_TMUX_FIXED_SIZE=1` holds the windows at their own

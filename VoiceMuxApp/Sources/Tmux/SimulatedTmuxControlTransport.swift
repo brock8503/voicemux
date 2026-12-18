@@ -182,6 +182,8 @@ struct SimulatedTmuxServer: Sendable {
     var scrollbackLines = 0
     /// Whether the app zooms windows of several panes by default, as on a phone, instead of showing them whole.
     var zoomsMultipaneWindows = false
+    /// The version `#{version}` names (`VOICEMUX_UI_TEST_TMUX_VERSION`); nil keeps the old answer.
+    var version: String?
     /// How long the first connection lasts before it drops, as a network drop does; nil keeps it.
     var dropAfter: Duration?
     /// How long the first connection lasts before the stream breaks the control protocol, which ends the session

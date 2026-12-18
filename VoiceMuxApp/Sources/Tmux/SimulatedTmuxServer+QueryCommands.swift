@@ -8,8 +8,9 @@ extension SimulatedTmuxServer {
 
     func displayVersion(_ command: Command) -> Reply? {
         guard command.text.contains("#{version}") else { return nil }
-        // tmux 3.1 can't pause a pane, so the client recaptures without; from 3.2 it pauses the pane first.
-        return ("", redraw.pausesForRecaptures ? "3.4\n" : "3.1\n")
+        // A test names the version to run libghostty against; otherwise tmux 3.1 can't pause a pane, so the
+        // client recaptures without, and from 3.2 it pauses the pane first.
+        return ("", (version ?? (redraw.pausesForRecaptures ? "3.4" : "3.1")) + "\n")
     }
 
     func displayPluginRevision(_ command: Command) -> Reply? {
