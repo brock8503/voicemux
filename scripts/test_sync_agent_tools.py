@@ -375,4 +375,5 @@ class NetworkTests(unittest.TestCase):
 
 
 if __name__ == "__main__":
+    from test_sync_agent_tools_retired import RetiredToolTests  # noqa: E402,F401
     unittest.main()

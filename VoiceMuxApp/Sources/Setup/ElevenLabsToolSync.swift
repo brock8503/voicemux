@@ -129,9 +129,9 @@ struct ElevenLabsToolSync: Sendable {
         let adopt: [String]
         /// Unattached workspace tools with a catalog name that already match: attached as they are.
         let attach: [String]
-        /// Attached catalog tools the catalog no longer has: detached, never deleted.
+        /// Attached catalog tools the catalog no longer has, and retired tools: detached, never deleted.
         let detach: [String]
-        /// Catalog tools the agent has only as legacy inline copies, dropped once their replacements are attached.
+        /// Catalog and retired tools the agent has as legacy inline copies, dropped once any replacements are attached.
         let dropInline: [String]
         /// Attached and already matching.
         let unchanged: [String]
@@ -236,15 +236,16 @@ struct ElevenLabsToolSync: Sendable {
         let held = try held(toolIDs: toolIDs, inline: inline, workspace: workspace)
         var sorted = Sorted()
         for config in desired { sort(config, held: held, workspace: workspace, into: &sorted) }
-        let removedIDs = Set(held.attached.filter { !sorted.desiredNames.contains($0.key) }.map(\.value))
-        let detach = held.attached.keys.filter { !sorted.desiredNames.contains($0) }.sorted()
+        let removed = held.attached.filter { !sorted.desiredNames.contains($0.key) }
+        let removedIDs = Set(removed.values).union(held.retired.keys)
+        let detach = Set(removed.keys).union(held.retired.values).sorted()
         let dropInline = held.inlineCatalog.sorted()
 
         // Legacy inline copies go only once their replacements are attached; every catalog copy is replaced or,
         // gone from the catalog, dropped.
         let remainingInline = inline.filter { tool in
             guard let config = tool.object else { return true }
-            return !isCatalogClient(config)
+            return !isCatalogClient(config) && !isRetiredClient(config)
         }
         let inlineChanged = remainingInline.count != inline.count
         let changesIDs = !removedIDs.isEmpty || !sorted.attachments.isEmpty
@@ -364,6 +365,8 @@ extension ElevenLabsToolSync {
         var attached: [String: String] = [:]
         var inlineCatalog: Set<String> = []
         var byName: [String: String] = [:]
+        /// Attached tools the app has retired, by id: every copy is detached, however many share the name.
+        var retired: [String: String] = [:]
     }
 
     /// The plan's lists so far, and the names the catalog wants.
@@ -380,14 +383,13 @@ extension ElevenLabsToolSync {
     ) throws -> Held {
         var held = Held()
         for id in toolIDs {
-            if let config = workspace[id], isCatalogClient(config), let name = config["name"]?.string {
-                held.attached[name] = id
-            }
+            guard let config = workspace[id], let name = config["name"]?.string else { continue }
+            if isCatalogClient(config) { held.attached[name] = id }
+            if isRetiredClient(config) { held.retired[id] = name }
         }
         for tool in inline {
-            if let config = tool.object, isCatalogClient(config), let name = config["name"]?.string {
-                held.inlineCatalog.insert(name)
-            }
+            guard let config = tool.object, let name = config["name"]?.string else { continue }
+            if isCatalogClient(config) || isRetiredClient(config) { held.inlineCatalog.insert(name) }
         }
         for (id, config) in workspace where isCatalogClient(config) {
             guard let name = config["name"]?.string else { continue }

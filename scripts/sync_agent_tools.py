@@ -25,7 +25,8 @@ the same conversation_config shape as the PATCH response, and PATCH /v1/convai/t
 Preservation rule: only `type: client` tools whose names are in CATALOG_NAMES (read from the committed
 agent-tools.names.json, the union of every catalog tool name including the full-control `tmux` tool,
 kept in sync by a Swift test) are ever touched. Webhook, system, MCP and
-any client tool with another name are left exactly as they are. Removal only detaches a tool from the
+any client tool with another name are left exactly as they are, except the RETIRED_NAMES the app removed,
+which are detached. Removal only detaches a tool from the
 agent's tool_ids (or drops the inline copy); workspace tool resources are never deleted.
 
 Shared workspace tools: an unattached workspace client tool that already has a catalog name and already
@@ -62,6 +63,10 @@ def load_catalog_names(path=NAMES_FIXTURE):
     except (OSError, ValueError) as error:
         raise SystemExit("cannot read catalog names from %s: %s" % (path, error))
 
+
+# Tools the app has removed (Herdr went 2026-11-28): detached and their inline copies dropped, as a catalog tool
+# the catalog no longer has, so the agent stops calling them. Mirrors ElevenLabsToolSync.retiredNames.
+RETIRED_NAMES = frozenset(["list_agents", "open_herdr_workspace"])
 
 # Every tool name in VoiceMuxToolCatalog (26, including full-control `tmux`).
 CATALOG_NAMES = load_catalog_names()
@@ -101,6 +106,11 @@ def api_request(method, path, body=None):
 
 def is_catalog_client(config):
     return isinstance(config, dict) and config.get("type") == "client" and config.get("name") in CATALOG_NAMES
+
+
+def is_retired_client(config):
+    return (isinstance(config, dict) and config.get("type") == "client" and config.get("name") in RETIRED_NAMES
+            and config.get("name") not in CATALOG_NAMES)
 
 
 def strip_nulls(value):
@@ -158,7 +168,8 @@ def plan_sync(agent_id, desired, adopt_existing=False):
     workspace = list_workspace_client_tools()
 
     attached = {workspace[i]["name"]: i for i in tool_ids if i in workspace and is_catalog_client(workspace[i])}
-    inline_catalog = {t["name"]: t for t in inline if is_catalog_client(t)}
+    inline_catalog = {t["name"]: t for t in inline if is_catalog_client(t) or is_retired_client(t)}
+    retired = [(i, workspace[i]["name"]) for i in tool_ids if i in workspace and is_retired_client(workspace[i])]
     by_name = {}
     for tool_id, config in workspace.items():
         if not is_catalog_client(config):
@@ -204,12 +215,16 @@ def plan_sync(agent_id, desired, adopt_existing=False):
         if name not in desired_by_name:
             lines.append("- %s (detach from agent)" % name)
             removed_ids.add(tool_id)
+    for tool_id, name in retired:
+        lines.append("- %s (retired; detach from agent)" % name)
+        removed_ids.add(tool_id)
     for name in inline_catalog:
         if name not in desired_by_name:
             lines.append("- %s (drop legacy inline copy)" % name)
 
     # Legacy inline copies go away only once their workspace replacement is in place.
-    remaining_inline = [t for t in inline if not is_catalog_client(t) or t["name"] in skipped]
+    remaining_inline = [t for t in inline
+                        if not (is_catalog_client(t) or is_retired_client(t)) or t["name"] in skipped]
     inline_changed = len(remaining_inline) != len(inline)
     kept_ids = [i for i in tool_ids if i not in removed_ids]
     ids_changed = bool(removed_ids) or bool(attach)
