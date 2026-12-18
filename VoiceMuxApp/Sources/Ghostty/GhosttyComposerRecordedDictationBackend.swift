@@ -112,6 +112,7 @@ actor GhosttyCohereNanoDictationState {
 
     func finish(id: UInt64) async {
         guard let run, run.id == id, !run.isTranscribing else { return }
+        let stopped = ContinuousClock.now
         run.isTranscribing = true
         run.partials?.cancel()
         await run.partials?.value
@@ -120,10 +121,16 @@ actor GhosttyCohereNanoDictationState {
         }
         guard self.run === run else { return }
         guard inputFinished else { return end(run, with: .recognitionFailed) }
+        let waited = ContinuousClock.now
         do {
             let text = try await transcribe(run.recorder.samples, locale: run.locale, id: id)
             guard self.run === run else { return }
             if !text.isEmpty { run.handler(.hypothesis(text)) }
+            let timing = GhosttyDictationStopTiming(stopped: stopped, waited: waited, finished: .now)
+            VoiceMuxLog.info(.dictation, "final", [
+                "backend": "cohereNano", "id": id, "wait_ms": timing.waitMs,
+                "transcribe_ms": timing.transcribeMs, "stop_to_final_ms": timing.stopToFinalMs
+            ])
             end(run, with: .completed)
         } catch {
             guard self.run === run else { return }

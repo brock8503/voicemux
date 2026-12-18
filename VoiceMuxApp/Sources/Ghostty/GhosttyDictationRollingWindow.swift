@@ -79,3 +79,18 @@ struct GhosttyDictationRollingWindow: Equatable {
         return head + " " + tail
     }
 }
+
+/// What Stop cost with Nano, logged as `dictation.final`: the wait for the pass in flight and the microphone to
+/// finish, then the final pass over the whole recording. Times only, never words.
+struct GhosttyDictationStopTiming: Equatable {
+    let waitMs: Int
+    let transcribeMs: Int
+
+    /// From Stop to the final words in the composer.
+    var stopToFinalMs: Int { waitMs + transcribeMs }
+
+    init(stopped: ContinuousClock.Instant, waited: ContinuousClock.Instant, finished: ContinuousClock.Instant) {
+        waitMs = max(0, Int((waited - stopped) / .milliseconds(1)))
+        transcribeMs = max(0, Int((finished - waited) / .milliseconds(1)))
+    }
+}
