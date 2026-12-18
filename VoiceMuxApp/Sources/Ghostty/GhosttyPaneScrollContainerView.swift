@@ -1764,10 +1764,11 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
     /// Whether the pane shows its followed bottom: Ghostty's viewport at its bottom row, and no rest in the tall
-    /// grid's region above it or in the slide's room.
+    /// grid's region above it or in the slide's room. A pin going back isn't: Ghostty's viewport is at its bottom
+    /// already, but the frame on screen is still the pinned one, laid out at its pinned row.
     private func isAtFollowedBottom(_ surface: GhosttyManagedSurface) -> Bool {
         Self.isAtBottom(surface.scrollState) && (tallWindowHeight == nil || surface.gridScroll.restRows == nil)
-            && surface.gridScroll.slideRestRows == nil
+            && surface.gridScroll.slideRestRows == nil && surface.gridScroll.pinReturnRow == nil
     }
 
     /// The rows up from the slid bottom where the user's scroll rests in the slide's room, while Ghostty's viewport
@@ -1827,7 +1828,10 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             guard !surface.gridScroll.isFrozen else { return surface.updateGridScroll { $0.take(targetRows: 0) } }
             return surface.updateGridScroll { $0.stopTraveling() }
         }
-        guard Self.isAtBottom(surface.scrollState), let (target, used) = frameTravel(for: surface) else { return false }
+        // A pin going back: the frame on screen was drawn at the pinned row, not the bottom, so it sets no travel.
+        guard Self.isAtBottom(surface.scrollState), surface.gridScroll.pinReturnRow == nil,
+              let (target, used) = frameTravel(for: surface)
+        else { return false }
         let previous = surface.gridScroll.travelRows
         guard surface.updateGridScroll({ $0.take(targetRows: target, usedRows: used) }) else { return false }
         VoiceMuxLog.debug(.terminal, "pane.followed", [
