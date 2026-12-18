@@ -479,9 +479,9 @@ struct GhosttyPaneGridScroll: Equatable {
     }
 
     /// The travel a frame at Ghostty's bottom asks for: it grows to it, or, after a reset or a rest, takes it. So does
-    /// a frame whose rows (`usedRows`, `GhosttyPaneScrollGeometry.usedRows`) all end above the window's top while the
-    /// bottom is followed: it would show nothing there, as after an erase no clear was counted for (bash's `clear`
-    /// inside tmux, a home and an erase below). True when anything changed.
+    /// a frame whose rows (`usedRows`) all end above the window's top while the bottom is followed: it would show
+    /// nothing there (bash's `clear` inside tmux). While the user's scroll is under way (`isPinHeld`) it only grows, as
+    /// a clear's reprint would pull the rows under a coast; the scroll's rest takes it. True when anything changed.
     @discardableResult
     mutating func take(targetRows: UInt64, usedRows: UInt64? = nil) -> Bool {
         guard !isFrozen else {
@@ -490,8 +490,8 @@ struct GhosttyPaneGridScroll: Equatable {
         }
         let previous = self
         let showsNothing = restRows == nil && slideRestRows == nil && usedRows.map { $0 <= travelRows } == true
-        travelRows = awaitsRows || showsNothing ? targetRows : max(travelRows, targetRows)
-        awaitsRows = false
+        travelRows = (awaitsRows || showsNothing) && !isPinHeld ? targetRows : max(travelRows, targetRows)
+        awaitsRows = awaitsRows && isPinHeld
         clampRest()
         return self != previous
     }

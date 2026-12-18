@@ -201,6 +201,7 @@
 		97D8BFD167A1051DB1977E1B /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D65A23CCA4BC645E665AB0E /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift */; };
 		6DBA0561A9984B428041CDB6 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71DBE3340804783EE2486051 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift */; };
 		C6ECEBA46F3F30DC98C8348E /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E52F387F852B87446AA7968 /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift */; };
+		ADC22C25FF3BBF8DD075B34A /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2718B658A1FAFFCCBEDA8EEB /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift */; };
 		7D66B0625586C4785B827CE2 /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift in Sources */ = {isa = PBXBuildFile; fileRef = 696DD3C97D7C6A45B78C779A /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift */; };
 		8C679EB615169B9F2321B7F0 /* TmuxTerminalSessionShutdownDrainTests+FirstFrameHold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ADB24F3FB680818557CF340 /* TmuxTerminalSessionShutdownDrainTests+FirstFrameHold.swift */; };
 		1EE456CE72A75182B6FCE676 /* GhosttyHeldAnchorPolicyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AA6C7BB00E3C24CE39E8CEC7 /* GhosttyHeldAnchorPolicyTests.swift */; };
@@ -1340,6 +1341,7 @@
 		DF7818A2BFF0446B40C4BC44 /* RedrawSmoothnessSlowLinkShellUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32FB22843EB76C3A9869385D /* RedrawSmoothnessSlowLinkShellUITests.swift */; };
 		3B046096557E0FDE4668178F /* RedrawSmoothnessRepaintUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE0F4E51A2E886E360F82A6 /* RedrawSmoothnessRepaintUITests.swift */; };
 		003B7444FAFBEF19D9945E97 /* ScrollReplayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B63263E669BD347B89EC255 /* ScrollReplayUITests.swift */; };
+		47310EB338F121DF6E00CBDD /* RedrawSmoothnessFlickUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44A44E785B5362AED10A1469 /* RedrawSmoothnessFlickUITests.swift */; };
 		3B1AC5F39A5590DC4FD7B7AF /* AgentActionOutlineLineTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 666ECBD1EC6E7270AAEA4322 /* AgentActionOutlineLineTests.swift */; };
 		DFAABAF076D3EA5C06580236 /* VoiceMuxRootModel+ServerSaving.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A518354663E30B93D392D5F /* VoiceMuxRootModel+ServerSaving.swift */; };
 		DFB2D5F8E1A31094ED61486C /* SimulatedTmuxServerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 33F341A094BFE7A7454A0FAC /* SimulatedTmuxServerTests.swift */; };
@@ -1917,6 +1919,7 @@
 		32FB22843EB76C3A9869385D /* RedrawSmoothnessSlowLinkShellUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessSlowLinkShellUITests.swift; sourceTree = "<group>"; };
 		5AE0F4E51A2E886E360F82A6 /* RedrawSmoothnessRepaintUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessRepaintUITests.swift; sourceTree = "<group>"; };
 		8B63263E669BD347B89EC255 /* ScrollReplayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollReplayUITests.swift; sourceTree = "<group>"; };
+		44A44E785B5362AED10A1469 /* RedrawSmoothnessFlickUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessFlickUITests.swift; sourceTree = "<group>"; };
 		33723CC76281704C801B04DD /* TmuxConfigGrammar.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxConfigGrammar.swift; sourceTree = "<group>"; };
 		33928E0D1492ADB47D61F7EF /* VoiceSetupToolsSections.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceSetupToolsSections.swift; sourceTree = "<group>"; };
 		33D8EA1678274767E5848281 /* shell-history-fish.txt */ = {isa = PBXFileReference; lastKnownFileType = text; path = "shell-history-fish.txt"; sourceTree = "<group>"; };
@@ -1955,6 +1958,7 @@
 		7D65A23CCA4BC645E665AB0E /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift"; sourceTree = "<group>"; };
 		71DBE3340804783EE2486051 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+SearchLook.swift"; sourceTree = "<group>"; };
 		8E52F387F852B87446AA7968 /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift"; sourceTree = "<group>"; };
+		2718B658A1FAFFCCBEDA8EEB /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift"; sourceTree = "<group>"; };
 		696DD3C97D7C6A45B78C779A /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift"; sourceTree = "<group>"; };
 		6ADB24F3FB680818557CF340 /* TmuxTerminalSessionShutdownDrainTests+FirstFrameHold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+FirstFrameHold.swift"; sourceTree = "<group>"; };
 		3950256E606293EFDBC5D12D /* RedrawSmoothnessUITests+AlternateRotation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RedrawSmoothnessUITests+AlternateRotation.swift"; sourceTree = "<group>"; };
@@ -3696,6 +3700,7 @@
 				32FB22843EB76C3A9869385D /* RedrawSmoothnessSlowLinkShellUITests.swift */,
 				5AE0F4E51A2E886E360F82A6 /* RedrawSmoothnessRepaintUITests.swift */,
 				8B63263E669BD347B89EC255 /* ScrollReplayUITests.swift */,
+				44A44E785B5362AED10A1469 /* RedrawSmoothnessFlickUITests.swift */,
 				B163D0DB105BE4888CCA96D2 /* RedrawSmoothnessUITests.swift */,
 				D42F59BB391D20B328FFE2BF /* RedrawSmoothnessUITests+AlternateEntry.swift */,
 				D0DCF5E9A68CD459CB24112D /* RedrawSmoothnessUITests+HeldCoverage.swift */,
@@ -4704,6 +4709,7 @@
 				7D65A23CCA4BC645E665AB0E /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift */,
 				71DBE3340804783EE2486051 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift */,
 				8E52F387F852B87446AA7968 /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift */,
+				2718B658A1FAFFCCBEDA8EEB /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift */,
 				696DD3C97D7C6A45B78C779A /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift */,
 				6ADB24F3FB680818557CF340 /* TmuxTerminalSessionShutdownDrainTests+FirstFrameHold.swift */,
 				C99A89F48568D4869A4CD724 /* TmuxTerminalSessionVisibilityTests.swift */,
@@ -6581,6 +6587,7 @@
 				97D8BFD167A1051DB1977E1B /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift in Sources */,
 				6DBA0561A9984B428041CDB6 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift in Sources */,
 				C6ECEBA46F3F30DC98C8348E /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift in Sources */,
+				ADC22C25FF3BBF8DD075B34A /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift in Sources */,
 				7D66B0625586C4785B827CE2 /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift in Sources */,
 				8C679EB615169B9F2321B7F0 /* TmuxTerminalSessionShutdownDrainTests+FirstFrameHold.swift in Sources */,
 				729DA186DE332E32407A8367 /* TmuxTerminalSessionShutdownDrainTests.swift in Sources */,
@@ -6775,6 +6782,7 @@
 				DF7818A2BFF0446B40C4BC44 /* RedrawSmoothnessSlowLinkShellUITests.swift in Sources */,
 				3B046096557E0FDE4668178F /* RedrawSmoothnessRepaintUITests.swift in Sources */,
 				003B7444FAFBEF19D9945E97 /* ScrollReplayUITests.swift in Sources */,
+				47310EB338F121DF6E00CBDD /* RedrawSmoothnessFlickUITests.swift in Sources */,
 				5AB912E11FF41DC7E363B92A /* RedrawSmoothnessUITests+AlternateEntry.swift in Sources */,
 				C78CA8353438F0EA3E2E392B /* RedrawSmoothnessUITests+HeldCoverage.swift in Sources */,
 				6DE5629056AEFCECA3722892 /* RedrawSmoothnessUITests+History.swift in Sources */,
