@@ -66,4 +66,34 @@ extension TmuxTerminalSessionShutdownDrainTests {
 
         await fixture.session.shutdown()
     }
+
+    /// A rest in the grid has Ghostty's viewport stop at the place's row rather than follow its bottom past it (the
+    /// follow limit). A clear and its reprint are no output past the place: the limit, which the clear leaves on
+    /// some row of the reprint, would stop the viewport partway up the reprint's history, and its frame would read as
+    /// output that took the place past the grid's top, dropping the rest for that row (the jump where a flick
+    /// settled over the pipeline dashboard). The viewport follows the reprint's bottom and the rest stays.
+    func testAClearAndItsReprintLeaveTheViewportAtTheBottomUnderARestInTheGrid() async throws {
+        let (fixture, surface) = try await makeGridFixture()
+        defer { fixture.window.isHidden = true }
+        surface.updateGridScroll { $0.rest(atRows: 12, targetRows: 20) }
+        surface.rendererShowedFrame(scroll: surface.scrollState)
+        XCTAssertGreaterThanOrEqual(surface.scrollState.offset, surface.scrollState.maxRow)
+        XCTAssertNotNil(surface.followLimitRow, "the rest in the grid set no follow limit")
+
+        let controller = try XCTUnwrap(fixture.session.controller)
+        let rows = (0..<120).map { "reprint \($0)" }.joined(separator: #"\015\012"#)
+        let reprint = #"%output %0 \033[?2026h\033[H\033[2J\033[3J"# + rows + #"\033[?2026l"# + "\n"
+        controller.pump(Data(reprint.utf8))
+        for _ in 0..<3 { await drain(controller) }
+        for _ in 0..<100 where surface.isHoldingRedraw { try await Task.sleep(for: .milliseconds(10)) }
+        XCTAssertFalse(surface.isHoldingRedraw, "the clear's hold never ended")
+        surface.terminalDidChange()
+        let scroll = surface.scrollState
+        XCTAssertGreaterThanOrEqual(scroll.offset, scroll.maxRow, "the viewport stopped partway up the reprint")
+        surface.rendererShowedFrame(scroll: scroll)
+        XCTAssertEqual(surface.gridScroll.restRows, 12, "the reprint's frame dropped the rest in the grid")
+        XCTAssertNil(surface.gridScroll.pinLiftRows, "the reprint's frame pinned the place")
+
+        await fixture.session.shutdown()
+    }
 }

@@ -1761,7 +1761,7 @@ final class GhosttyManagedSurface {
 
     /// The row Ghostty's viewport stops at rather than follow its bottom past it (`GhosttyKitControlSurface
     /// .setFollowLimit`), as last asked; nil for none.
-    private var followLimitRow: UInt64?
+    var followLimitRow: UInt64?
 
     /// A rest in the grid with no pin (`GhosttyPaneGridScroll.wantsPin`) has Ghostty stop following its bottom at the
     /// place's row, the window's top counted from the frame on screen: a burst that takes the place past the grid's
