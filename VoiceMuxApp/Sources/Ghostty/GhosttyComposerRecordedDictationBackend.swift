@@ -222,10 +222,21 @@ actor GhosttyCohereNanoDictationState {
                 let words = window.words(withTail: heard)
                 if !words.isEmpty { run.handler(.hypothesis(words)) }
             } catch {
-                VoiceMuxLog.error(.dictation, "partial.failed", ["backend": "cohereNano", "id": run.id, "pass": pass])
+                let current = self.run === run
+                if Self.passFailed(cancelled: Task.isCancelled, isCurrent: current, stopping: run.isTranscribing) {
+                    VoiceMuxLog.error(
+                        .dictation, "partial.failed", ["backend": "cohereNano", "id": run.id, "pass": pass]
+                    )
+                }
                 return
             }
         }
+    }
+
+    /// Whether a pass that threw failed. Stop cancels a pass in flight and Nano throws when cancelled, so a pass
+    /// Stop or a cancel cut short ended as asked and isn't logged as a failure.
+    nonisolated static func passFailed(cancelled: Bool, isCurrent: Bool, stopping: Bool) -> Bool {
+        !cancelled && isCurrent && !stopping
     }
 
     #if DEBUG
