@@ -652,7 +652,8 @@ final class GhosttyComposerModel: ObservableObject {
         if result.didDeliverDraft {
             // Only what was sent goes: a reconnect may have offered held input after it meanwhile.
             draft = Self.draft(draft, afterSending: session.draft)
-            attachments.removeAll()
+            let sent = Set(session.attachments.map(\.id))
+            attachments.removeAll { sent.contains($0.id) }
             GhosttyAttachmentStagingStore.cleanup(session.attachments)
         }
 
