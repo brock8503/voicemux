@@ -94,14 +94,14 @@ struct SessionLibraryRow: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            LibraryHomeRowIcon(systemName: workspace.backend.homeRowSymbol)
+            LibraryHomeRowIconAndNames(systemName: workspace.backend.homeRowSymbol) {
+                VStack(alignment: .leading, spacing: 4) {
+                    Text(workspace.sessionName)
+                        .font(VoiceMuxFont.body)
+                        .voicemuxRowLineLimit()
 
-            VStack(alignment: .leading, spacing: 4) {
-                Text(workspace.sessionName)
-                    .font(VoiceMuxFont.body)
-                    .voicemuxRowLineLimit()
-
-                subtitle
+                    subtitle
+                }
             }
 
             Spacer()
@@ -185,29 +185,7 @@ struct ServerLibraryRow: View {
 
     var body: some View {
         HStack(alignment: .center, spacing: 12) {
-            LibraryHomeRowIcon(systemName: "server.rack")
-
-            VStack(alignment: .leading, spacing: 4) {
-                Text(server.displayName)
-                    .font(VoiceMuxFont.body)
-                    .voicemuxRowLineLimit()
-
-                Text(server.displayAddress)
-                    .font(VoiceMuxFont.footnote)
-                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                    .voicemuxRowLineLimit()
-
-                if let status {
-                    ServerStatusBadge(status: status)
-                }
-                // Beside the names at these sizes the count squeezed them into a narrow column: it goes under
-                // them, in words, as a recent session's time does.
-                if dynamicTypeSize.isAccessibilitySize, let sessionCount {
-                    Text(summary(sessionCount))
-                        .font(VoiceMuxFont.footnote)
-                        .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
-                }
-            }
+            LibraryHomeRowIconAndNames(systemName: "server.rack") { names }
 
             Spacer(minLength: 0)
 
@@ -221,6 +199,30 @@ struct ServerLibraryRow: View {
         }
         .frame(maxWidth: .infinity, alignment: .leading)
         .contentShape(Rectangle())
+    }
+
+    private var names: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(server.displayName)
+                .font(VoiceMuxFont.body)
+                .voicemuxRowLineLimit()
+
+            Text(server.displayAddress)
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+                .voicemuxRowLineLimit()
+
+            if let status {
+                ServerStatusBadge(status: status)
+            }
+            // Beside the names at these sizes the count squeezed them into a narrow column: it goes under
+            // them, in words, as a recent session's time does.
+            if dynamicTypeSize.isAccessibilitySize, let sessionCount {
+                Text(summary(sessionCount))
+                    .font(VoiceMuxFont.footnote)
+                    .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+            }
+        }
     }
 
     private func summary(_ sessionCount: Int) -> String {

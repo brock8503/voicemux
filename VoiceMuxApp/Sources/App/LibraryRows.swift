@@ -106,6 +106,27 @@ struct LibraryHomeRowIcon: View {
     }
 }
 
+/// A Home row's glyph and names: side by side, or, at the accessibility text sizes, the glyph above, so the names
+/// take the row's width rather than a column of a few letters beside it, where a long word broke mid-word.
+/// Side by side they are two children of the row's own stack, laid out as they were before this view.
+struct LibraryHomeRowIconAndNames<Names: View>: View {
+    let systemName: String
+    @ViewBuilder let names: () -> Names
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    @ViewBuilder var body: some View {
+        if dynamicTypeSize.isAccessibilitySize {
+            VStack(alignment: .leading, spacing: 6) {
+                LibraryHomeRowIcon(systemName: systemName)
+                names()
+            }
+        } else {
+            LibraryHomeRowIcon(systemName: systemName)
+            names()
+        }
+    }
+}
+
 extension SessionBackend {
     /// A session's glyph on Home, which names its backend for VoiceOver through the row's label.
     var homeRowSymbol: String {
