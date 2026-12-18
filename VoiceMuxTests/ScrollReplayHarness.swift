@@ -151,13 +151,15 @@ final class ScrollReplayHarness {
         sample(.tick)
     }
 
-    /// The finger moves `rows` toward older lines at `pointsPerSecond`, a step a display frame. The default is the
-    /// slow drag of the phone's recording, well under the scroll matrix's slowest 400.
+    /// The finger moves `rows` toward older lines at `pointsPerSecond`, a step a display frame; negative `rows`
+    /// move it back toward newer ones. The default is the slow drag of the phone's recording, well under the scroll
+    /// matrix's slowest 400.
     func drag(rows: Double, pointsPerSecond: Double = 80) async throws {
         let step = CGFloat(pointsPerSecond / Self.stepsPerSecond)
-        var left = CGFloat(rows) * cellHeight
+        let direction: CGFloat = rows < 0 ? -1 : 1
+        var left = CGFloat(abs(rows)) * cellHeight
         while left > 0.001 {
-            move(points: min(step, left))
+            move(points: direction * min(step, left))
             left -= step
             try await tick()
         }
@@ -333,6 +335,9 @@ final class ScrollReplayHarness {
             return sample
         }
         sample.text = DrawnPlaceOracle.textCheck(
+            rows: frame.rows, offset: Int(position.row), firstRow: first, lastRow: last, read: read
+        )
+        sample.textTop = DrawnPlaceOracle.textTop(
             rows: frame.rows, offset: Int(position.row), firstRow: first, lastRow: last, read: read
         )
         if sample.text == .blank { sample.reading = .blank }
