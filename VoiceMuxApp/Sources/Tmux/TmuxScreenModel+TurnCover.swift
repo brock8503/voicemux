@@ -17,6 +17,7 @@ extension TmuxScreenModel {
     func holdsAlternateRowsThroughTurn(turned: Bool, claim: Bool) -> Bool {
         if turnCoverSettle != nil {
             turnCoverClaims = turnCoverClaims || claim
+            if turned { noteTurnDuringWait() }
             return true
         }
         guard turned, bottomCover > 0, alternateScreenMonitor.isActivePaneOnAlternateScreen else { return false }
@@ -50,6 +51,20 @@ extension TmuxScreenModel {
     func noteSettledCover(_ points: CGFloat) {
         guard points > 0, let width = lastViewportPointSize?.width else { return }
         settledCovers[width] = points
+    }
+
+    /// Turned again while the size waits (a quick turn back): the wait was for the other width's keyboard, and ran
+    /// out under its cover, sending this width's rows above that keyboard and keeping its cover as where this
+    /// width's rests; the right rows went a size later. Under the cover the keyboard last settled at here it rests
+    /// already, and nothing more may come, so the size goes now; under any other the wait starts again.
+    private func noteTurnDuringWait() {
+        if bottomCover > 0, let width = lastViewportPointSize?.width, settledCovers[width] == bottomCover {
+            turnCoverSettle?()
+            settleTurnCover()
+        } else {
+            VoiceMuxLog.info(.tmux, "clientSize.turnHeldAgain", ["cover": Int(bottomCover)])
+            armTurnCoverSettle(after: Self.turnCoverAway)
+        }
     }
 
     private func armTurnCoverSettle(after delay: TimeInterval) {
