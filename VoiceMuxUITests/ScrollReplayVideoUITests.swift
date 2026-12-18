@@ -37,6 +37,10 @@ extension RedrawSmoothnessUITests {
         videoFlick(from: 0.35, to: 0.43, caught: false)
         videoFlick(from: 0.5, to: 0.42, caught: true)
         attachScreenshot("scroll-replay-video-short")
+        let probe = app.descendants(matching: .any)["terminal.log.events"].firstMatch
+        print("SATRACE-BEGIN")
+        (probe.value as? String ?? "no log events probe").split(separator: "\n").forEach { print("SAT \($0)") }
+        print("SATRACE-END")
     }
 
     /// A drag at 90 points a second, between heights given as parts of the screen, the finger then held down and
