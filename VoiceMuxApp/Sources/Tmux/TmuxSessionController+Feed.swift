@@ -17,10 +17,13 @@ extension TmuxSessionController {
             guard !data.isEmpty else { return }
             // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
             // draw the cleared screen.
-            announceClears(in: data)
-            announceSwitchOutput(in: data)
-            let continued = notePauses(in: data)
-            scanSideChannels(in: data)
+            // A reply's raw text (a capture of a pane that shows tmux's own protocol) only looks like notifications.
+            let notices = lineFraming.notifications(in: data)
+            announceClears(in: notices)
+            announceSwitchOutput(in: notices)
+            let continued = notePauses(in: notices)
+            scanSideChannels(in: notices)
+            logHydrationReplies(in: data)
             stages.mark(\.scanned)
             var result = feedClient(client, data)
             stages.mark(\.fed)
@@ -98,7 +101,7 @@ extension TmuxSessionController {
         return pauseScanner.continued
     }
 
-    /// The chunk's kitty uploads, sessions changes, session renames and line framing.
+    /// The chunk's kitty uploads, sessions changes and session renames.
     private func scanSideChannels(in data: Data) {
         let kittyEvents = kittyUploadScanner.scan(data)
         if !kittyEvents.isEmpty {
@@ -115,8 +118,6 @@ extension TmuxSessionController {
             adoptSessionRename(to: name)
             DispatchQueue.main.async { self.callbacks.onSessionRenamed(name) }
         }
-        lineFraming.scan(data)
-        logHydrationReplies(in: data)
     }
 
     /// Feeds the chunk to the client, then tells main where the run of topologies it brought ends.
