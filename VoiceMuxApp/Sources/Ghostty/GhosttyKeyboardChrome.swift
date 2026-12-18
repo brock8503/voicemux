@@ -307,6 +307,7 @@ enum GhosttyKeyboardChromeSection: Equatable {
 }
 
 struct GhosttyKeyboardChrome<ComposerContent: View>: View {
+    @Environment(\.dynamicTypeSize) var dynamicTypeSize
     var section: GhosttyKeyboardChromeSection = .bottom
     let keyboardMode: GhosttyKeyboardChromeMode
     let isEnabled: Bool
@@ -495,7 +496,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
     /// Each toolbar item's width: keys at their fixed width, text labels as wide as they need.
     private var toolbarItemWidths: [CGFloat] {
         let keyWidth = toolbarKeyWidth
-        let font = VoiceMuxFont.uiFixed(GhosttyKeyboardChromeSizing.keyLabelFontSize, weight: .semibold)
+        let font = VoiceMuxFont.uiFixed(keyLabelFontSize, weight: .semibold)
         let measure: (String) -> CGFloat = { ($0 as NSString).size(withAttributes: [.font: font]).width }
         return toolbarItems.map {
             GhosttyKeyboardChromeSizing.toolbarItemWidth($0, keyWidth: keyWidth, measure: measure)
@@ -517,10 +518,6 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             .map { range in
                 DisplayedKeyPage(start: range.lowerBound, values: Array(zip(toolbarItems[range], widths[range])))
             }
-    }
-
-    private var toolbarKeyWidth: CGFloat {
-        isCompact ? GhosttyKeyboardChromeSizing.compactToolbarKeyWidth : GhosttyKeyboardChromeSizing.toolbarKeyWidth
     }
 
     private func shownPageIndex(_ pages: [DisplayedKeyPage]) -> Int {
@@ -556,10 +553,10 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     ShellHistoryMenuButton(
                         item: item,
                         cache: shellHistory.source.cache,
-                        pane: shellHistory.source.focusedPane(),
-                        serverName: shellHistory.source.serverName,
+                        pane: shellHistory.source.focusedPane(), serverName: shellHistory.source.serverName,
                         accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
                         accessibilityHint: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityHint(item),
+                        fontSize: keyLabelFontSize,
                         width: entry.width,
                         touchInsets: insets[slot],
                         isEnabled: areTerminalKeysUsable,
@@ -568,10 +565,10 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
                     )
                 } else if case .menu(let menu) = item.action {
                     InputSurfaceMenuButton(
-                        item: item,
-                        menu: menu,
+                        item: item, menu: menu,
                         accessibilityIdentifier: "terminal.toolbar-key.\(page.start + slot)",
                         accessibilityHint: GhosttyKeyboardChromeSizing.toolbarItemAccessibilityHint(item),
+                        fontSize: keyLabelFontSize,
                         width: entry.width,
                         touchInsets: insets[slot],
                         isEnabled: areTerminalKeysUsable,
@@ -750,7 +747,7 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
             accessibilityHint: accessibilityHint,
             accessibilityIdentifier: accessibilityIdentifier,
             accessibilityValue: accessibilityValue,
-            fontSize: GhosttyKeyboardChromeSizing.keyLabelFontSize,
+            fontSize: keyLabelFontSize,
             width: width,
             height: GhosttyKeyboardChromeSizing.dockButtonHeight,
             touchInsets: touchInsets,

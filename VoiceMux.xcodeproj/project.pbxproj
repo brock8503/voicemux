@@ -228,6 +228,7 @@
 		2322F0BA39B5CAEB1240987D /* GhosttySurfaceScreen+KeyboardViewport.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7B548F88E720818DA36CE20A /* GhosttySurfaceScreen+KeyboardViewport.swift */; };
 		2368DD288CD5A975E212B141 /* ElevenLabsToolSyncApplyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C4907D5D46F674B1F4F44270 /* ElevenLabsToolSyncApplyTests.swift */; };
 		236FFF9C8F47F6B3C1C1CBA8 /* GhosttyKeyboardChrome.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80DDC96B7EDCDCC1A759F6D5 /* GhosttyKeyboardChrome.swift */; };
+		E06C8823AC73782BB3DD0214 /* GhosttyKeyboardChromeSizing+KeyLabelSize.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5CBB85A8067EDDD46485FDA7 /* GhosttyKeyboardChromeSizing+KeyLabelSize.swift */; };
 		A2FC4183E685B866BE6FAF21 /* GhosttyPhoneChromeContrast.swift in Sources */ = {isa = PBXBuildFile; fileRef = 076CE6FC78186F2DBD0E8C1D /* GhosttyPhoneChromeContrast.swift */; };
 		E40786939552DFBD5442B4C5 /* TerminalTextDirection.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7915D42AAD07F3C0D454999B /* TerminalTextDirection.swift */; };
 		2377E04BC47C3EFB23A6F460 /* TestLogSink.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2FCB43CFA79CF6B184013D98 /* TestLogSink.swift */; };
@@ -731,6 +732,7 @@
 		71ACF88EBA078D0699653702 /* ElevenLabsCheckInOpening.swift in Sources */ = {isa = PBXBuildFile; fileRef = A31CB8F0B32EE0603041226D /* ElevenLabsCheckInOpening.swift */; };
 		71EF82ECC2E15CF90D25BDD1 /* GhosttyAttachmentInputOwnerProjection.swift in Sources */ = {isa = PBXBuildFile; fileRef = E7C1F1149243FE938A64386A /* GhosttyAttachmentInputOwnerProjection.swift */; };
 		723C2E5FE55F8A787D328348 /* GhosttyAlternateScreenRowsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B14E930AF434B22AE5FC80A1 /* GhosttyAlternateScreenRowsTests.swift */; };
+		5E00622DBD54F6B5627A9347 /* GhosttyKeyboardChromeKeyLabelSizeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9597D2B17E869AE211B142E5 /* GhosttyKeyboardChromeKeyLabelSizeTests.swift */; };
 		72624C7E82FD76EBEB94CF9D /* GhosttyPaneScrollContainerView.swift in Sources */ = {isa = PBXBuildFile; fileRef = A21BFDD7C5E5AE6BB9E62F51 /* GhosttyPaneScrollContainerView.swift */; };
 		7273DF7D14E90214B7D89C34 /* TerminalRuntimeStatusPresentation.swift in Sources */ = {isa = PBXBuildFile; fileRef = F14E9922C0FC1E9B946A9CD4 /* TerminalRuntimeStatusPresentation.swift */; };
 		728B97A28952AF0DED7C1C8F /* TmuxPassthroughFilterTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E1802BDA7211813A2106E730 /* TmuxPassthroughFilterTests.swift */; };
@@ -2326,6 +2328,7 @@
 		80A32D9E71EACF737FB77A05 /* VoiceMuxWorkspaceShell+Agent.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VoiceMuxWorkspaceShell+Agent.swift"; sourceTree = "<group>"; };
 		80C557BA667A0645C6D5E64B /* GhosttyAttachmentPhotoPreparation.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyAttachmentPhotoPreparation.swift; sourceTree = "<group>"; };
 		80DDC96B7EDCDCC1A759F6D5 /* GhosttyKeyboardChrome.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardChrome.swift; sourceTree = "<group>"; };
+		5CBB85A8067EDDD46485FDA7 /* GhosttyKeyboardChromeSizing+KeyLabelSize.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GhosttyKeyboardChromeSizing+KeyLabelSize.swift"; sourceTree = "<group>"; };
 		076CE6FC78186F2DBD0E8C1D /* GhosttyPhoneChromeContrast.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyPhoneChromeContrast.swift; sourceTree = "<group>"; };
 		7915D42AAD07F3C0D454999B /* TerminalTextDirection.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalTextDirection.swift; sourceTree = "<group>"; };
 		80F61FEAABCE8BAC477B5B38 /* ApprovalJourneyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ApprovalJourneyTests.swift; sourceTree = "<group>"; };
@@ -2607,6 +2610,7 @@
 		B0FE9DC69F6D5AA30C873845 /* AgentVoiceSideCaptionUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentVoiceSideCaptionUITests.swift; sourceTree = "<group>"; };
 		B11C674C073F090F3BAF5A59 /* AgentTranscriptReviewAnchorTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentTranscriptReviewAnchorTests.swift; sourceTree = "<group>"; };
 		B14E930AF434B22AE5FC80A1 /* GhosttyAlternateScreenRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyAlternateScreenRowsTests.swift; sourceTree = "<group>"; };
+		9597D2B17E869AE211B142E5 /* GhosttyKeyboardChromeKeyLabelSizeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardChromeKeyLabelSizeTests.swift; sourceTree = "<group>"; };
 		B163D0DB105BE4888CCA96D2 /* RedrawSmoothnessUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessUITests.swift; sourceTree = "<group>"; };
 		B1881D9FAC110BE62E4F04FF /* TerminalPreviewLiveWeb.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPreviewLiveWeb.swift; sourceTree = "<group>"; };
 		B1AF947303D7F49B78C82425 /* GhosttyRedrawSettleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyRedrawSettleTests.swift; sourceTree = "<group>"; };
@@ -4267,6 +4271,7 @@
 				3FEC93D841EC42ACFED1C4A8 /* FeedbackFailureToastTests.swift */,
 				8187066AACD63D8DE4E51617 /* FeedbackReportTests.swift */,
 				B14E930AF434B22AE5FC80A1 /* GhosttyAlternateScreenRowsTests.swift */,
+				9597D2B17E869AE211B142E5 /* GhosttyKeyboardChromeKeyLabelSizeTests.swift */,
 				64399B443B1126670BF5CDC6 /* GhosttyAttachmentCleanupLogTests.swift */,
 				515D72103383DF09997E8D0D /* GhosttyAttachmentImageMarkupRendererTests.swift */,
 				252AF1D2B395FB46642B058D /* GhosttyAttachmentImagePreviewDataTests.swift */,
@@ -4668,6 +4673,7 @@
 				2DE41F38386521242D688A6C /* GhosttyPaneSwitchHold.swift */,
 				5BCF4F566B2A591879EDCC53 /* GhosttyKeyboardBackdropExperiment.swift */,
 				80DDC96B7EDCDCC1A759F6D5 /* GhosttyKeyboardChrome.swift */,
+				5CBB85A8067EDDD46485FDA7 /* GhosttyKeyboardChromeSizing+KeyLabelSize.swift */,
 				076CE6FC78186F2DBD0E8C1D /* GhosttyPhoneChromeContrast.swift */,
 				7915D42AAD07F3C0D454999B /* TerminalTextDirection.swift */,
 				30A5A0B092BE44C61CE209FF /* GhosttyKeyboardCursorTrackpad.swift */,
@@ -5376,6 +5382,7 @@
 				C99F94DFCCDE49216F3F7D63 /* GhosttyPaneSwitchHold.swift in Sources */,
 				92D2DCF4FD1820528F2BF232 /* GhosttyKeyboardBackdropExperiment.swift in Sources */,
 				236FFF9C8F47F6B3C1C1CBA8 /* GhosttyKeyboardChrome.swift in Sources */,
+				E06C8823AC73782BB3DD0214 /* GhosttyKeyboardChromeSizing+KeyLabelSize.swift in Sources */,
 				A2FC4183E685B866BE6FAF21 /* GhosttyPhoneChromeContrast.swift in Sources */,
 				E40786939552DFBD5442B4C5 /* TerminalTextDirection.swift in Sources */,
 				72F142CD2573E3D1314C08D3 /* GhosttyKeyboardCursorTrackpad.swift in Sources */,
@@ -6055,6 +6062,7 @@
 				C4D4AFF70ED77A4536CBC7B2 /* FeedbackFailureToastTests.swift in Sources */,
 				7D3B6212EF5836D2F9BBAEC5 /* FeedbackReportTests.swift in Sources */,
 				723C2E5FE55F8A787D328348 /* GhosttyAlternateScreenRowsTests.swift in Sources */,
+				5E00622DBD54F6B5627A9347 /* GhosttyKeyboardChromeKeyLabelSizeTests.swift in Sources */,
 				1B43AB0897B412751998B8DA /* GhosttyAttachmentCleanupLogTests.swift in Sources */,
 				FE052E9CF4E94ACFCFBB0929 /* GhosttyAttachmentImageMarkupRendererTests.swift in Sources */,
 				42AE95D1876ECA4DD65CC809 /* GhosttyAttachmentImagePreviewDataTests.swift in Sources */,
