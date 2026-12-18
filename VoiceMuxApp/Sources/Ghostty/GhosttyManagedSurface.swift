@@ -150,7 +150,18 @@ final class GhosttyManagedSurface {
     /// The scroll route changed (`GhosttySurfaceScrollRoute`): the pane went to or left its alternate screen, or
     /// its program took or let go of the mouse.
     var onScrollRouteChange: ((GhosttySurfaceScrollRoute) -> Void)?
-    private(set) var redrawSettle = GhosttyRedrawSettle()
+    private(set) var redrawSettle = GhosttyRedrawSettle() {
+        didSet {
+            #if DEBUG
+            guard oldValue.isHolding != redrawSettle.isHolding else { return }
+            // Probe: a hold over the pane began or ended.
+            let cause = (redrawSettle.holdCause ?? oldValue.holdCause)?.rawValue ?? "none"
+            GhosttyScrollTrace.note(
+                "hold", "on=\(redrawSettle.isHolding ? 1 : 0) cause=\(cause) \(GhosttyScrollTrace.text(scrollState))"
+            )
+            #endif
+        }
+    }
     private var redrawSettleTimer: DispatchWorkItem?
     /// The hold's next terminal change is the pane taking tmux's new size (`beginRedrawSettleForTmuxSize`).
     private var awaitsResizeChange = false
@@ -1541,7 +1552,16 @@ final class GhosttyManagedSurface {
         #endif
         // Ghostty drops a follow limit when its viewport is moved.
         followLimitRow = nil
-        return scrollEngine(row: row, cellOffset: cellOffset)
+        let told = scrollEngine(row: row, cellOffset: cellOffset)
+        #if DEBUG
+        GhosttyScrollTrace.note(
+            "vp",
+            "row=\(row) cell=\(GhosttyScrollTrace.text(cellOffset)) hold=\(redrawSettle.isHolding ? 1 : 0)"
+                + " pending=\(keptPlace.pending ? 1 : 0) told-\(GhosttyScrollTrace.text(told))"
+                + " was-\(GhosttyScrollTrace.text(scrollState))"
+        )
+        #endif
+        return told
     }
 
     #if DEBUG
@@ -1888,6 +1908,9 @@ final class GhosttyManagedSurface {
     /// the tall grid travels. Under a held redraw frame, once the hold ends (`thawGridScroll`).
     func resetGridScroll() {
         let wasResting = gridScroll.restRows != nil || gridScroll.slideRestRows != nil
+        #if DEBUG
+        GhosttyScrollTrace.note("grs", "resting=\(wasResting ? 1 : 0) \(GhosttyScrollTrace.text(scrollState))")
+        #endif
         gridScroll.reset()
         // Only a rest given up moves the pane now; the travel waits for the next frame.
         guard wasResting, gridScroll.restRows == nil, gridScroll.slideRestRows == nil else { return }

@@ -26,6 +26,15 @@ extension GhosttyManagedSurface {
     /// from that number, the return would count a rest from the old row against the new history's end, or never
     /// end when the place put back has that very number.
     private func noteRestore(_ state: GhosttySurfaceInteractionState) -> GhosttySurfaceInteractionState {
+        #if DEBUG
+        // Probe: the kept place as told changed (taken, put back or dropped). One pending arms the trace.
+        let place = state.keptPlace
+        let changed = GhosttyScrollTrace.noteChange(
+            "kp", key: "\(place.pending)/\(place.restores)",
+            "pending=\(place.pending ? 1 : 0) restores=\(place.restores) \(GhosttyScrollTrace.text(state.scrollState))"
+        )
+        if changed, place.pending { GhosttyScrollTrace.arm() }
+        #endif
         guard keptPlaceTracker.takeStaleFrame() else { return state }
         shownFrameScroll = nil
         if gridScroll.pinReturnRow != nil { _ = updateGridScroll { $0.unpin() } }
@@ -40,13 +49,23 @@ extension GhosttyManagedSurface {
     /// lays out from it. Taking it clears it, so one taken with no finger or coast on the pane is dropped on purpose:
     /// with nothing to carry on, the next layout reads the restored scroll state as it reads any other.
     func takeRestoredPlace() -> Bool {
-        keptPlaceTracker.takeRestore()
+        let taken = keptPlaceTracker.takeRestore()
+        #if DEBUG
+        if taken {
+            GhosttyScrollTrace.note("kpt", "restores=\(keptPlace.restores) \(GhosttyScrollTrace.text(scrollState))")
+        }
+        #endif
+        return taken
     }
 
     /// True once after the terminal dropped a pending place (its rows never came back): the pane stays at the
     /// bottom, where the terminal left its viewport.
     func takeDroppedPlace() -> Bool {
-        keptPlaceTracker.takeDrop()
+        let dropped = keptPlaceTracker.takeDrop()
+        #if DEBUG
+        if dropped { GhosttyScrollTrace.note("kpd", GhosttyScrollTrace.text(scrollState)) }
+        #endif
+        return dropped
     }
 
     /// Reads the scroll state again if the terminal's kept place changed since main last read it. The renderer puts
@@ -64,6 +83,14 @@ extension GhosttyManagedSurface {
         refreshKeptPlace()
         let kept = keptPlaceTracker.keepsPlaceOverClear()
         let finger = readFingerState?() ?? .lifted
+        #if DEBUG
+        GhosttyScrollTrace.arm()
+        GhosttyScrollTrace.note(
+            "rst",
+            "kept=\(kept ? 1 : 0) touching=\(finger.touching ? 1 : 0) coasting=\(finger.coasting ? 1 : 0)"
+                + " pending=\(keptPlace.pending ? 1 : 0) \(GhosttyScrollTrace.text(scrollState))"
+        )
+        #endif
         guard kept || finger.touching || finger.coasting else { return resetGridScroll() }
         VoiceMuxLog.debug(.terminal, "grid.resetSkipped", [
             "surface": ghosttyDiagnosticShortID(id), "kept": kept,

@@ -918,6 +918,7 @@ final class GhosttyCompositeViewportContainerView: UIView,
     private func placeRedrawProbes() {
         guard !reclaimsSurfaces else { return }
         var probes = [paneRowsProbe, paneDocumentProbe, logEventsProbe, panProbe]
+        if GhosttyScrollTrace.isEnabled { probes.append(scrollTraceProbe) }
         if GhosttyScrollFrameProbe.isEnabled {
             probes.append(scrollOracleProbe)
             GhosttyScrollFrameProbe.shared.start { [weak self] in self?.focusedContainer }
@@ -927,6 +928,11 @@ final class GhosttyCompositeViewportContainerView: UIView,
             if probe.superview !== self { addSubview(probe) }
         }
     }
+
+    /// Probe: the scroll trace around a full clear (`GhosttyScrollTrace`), only in a run that asks for it.
+    private lazy var scrollTraceProbe = GhosttyTestingProbeView(
+        identifier: "terminal.scrollTrace", label: "Scroll trace"
+    ) { GhosttyScrollTrace.shared.text }
 
     /// The scroll soak's oracle report (`GhosttyScrollFrameProbe`).
     private lazy var scrollOracleProbe = GhosttyTestingProbeView(

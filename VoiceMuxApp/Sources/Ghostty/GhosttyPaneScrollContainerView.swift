@@ -950,6 +950,8 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// For the scroll soak's probe: the rows of the frame on screen and the viewport's offset they were read at
     /// (`scrollFrameForTesting`).
     private var publishedFrameRows = GhosttyPublishedFrameRows<PublishedRows>()
+    /// Probe (`GhosttyScrollTrace`): watches every change of the scroll view's offset and content size.
+    private var scrollTraceObservations: [NSKeyValueObservation] = []
 #endif
     private var rendererFrameObservation: NSKeyValueObservation?
     private var lastFrameRowsData: Data?
@@ -1153,6 +1155,46 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     }
 
 #if DEBUG
+    /// Probe (`GhosttyScrollTrace`): the scroll view's offset `y`, content height `h`, bounds height `b` and scroll
+    /// window `w` in points, the cell height `ch`, the offset and height in rows (`r`, `hr`), and whether the scroll
+    /// view is tracking, dragging or decelerating (`t`, `d`, `c`) and the change is one of ours (`p`).
+    var scrollTraceGeometry: String {
+        let cell = surface.map(cellHeight(for:)) ?? 0
+        let offsetY = scrollView.contentOffset.y
+        let height = scrollView.contentSize.height
+        func text(_ value: CGFloat) -> String { GhosttyScrollTrace.text(value) }
+        func flag(_ value: Bool) -> Int { value ? 1 : 0 }
+        return "y=\(text(offsetY)) h=\(text(height)) b=\(text(scrollView.bounds.height))"
+            + " w=\(text(scrollWindowHeight)) ch=\(text(cell))"
+            + " r=\(text(cell > 0 ? offsetY / cell : -1)) hr=\(text(cell > 0 ? height / cell : -1))"
+            + " t=\(flag(scrollView.isTracking)) d=\(flag(scrollView.isDragging))"
+            + " c=\(flag(scrollView.isDecelerating)) p=\(flag(isApplyingProgrammaticUpdate))"
+    }
+
+    /// Probe: observations that note every change of the offset (`off`) and the content height (`csz`), whoever
+    /// made it, the scroll view's own pull of an offset into a shorter document included.
+    private func makeScrollTraceObservations() -> [NSKeyValueObservation] {
+        guard GhosttyScrollTrace.isEnabled else { return [] }
+        let owner = GhosttyPaneFrameObserverReference(self)
+        let offset = scrollView.observe(\.contentOffset, options: [.old]) { _, change in
+            let old = change.oldValue?.y ?? -1
+            guard Thread.isMainThread else { return }
+            MainActor.assumeIsolated { owner.container?.noteScrollTraceChange("off", from: old) }
+        }
+        let size = scrollView.observe(\.contentSize, options: [.old]) { _, change in
+            let old = change.oldValue?.height ?? -1
+            guard Thread.isMainThread else { return }
+            MainActor.assumeIsolated { owner.container?.noteScrollTraceChange("csz", from: old) }
+        }
+        return [offset, size]
+    }
+
+    private func noteScrollTraceChange(_ tag: String, from old: CGFloat) {
+        let new = tag == "off" ? scrollView.contentOffset.y : scrollView.contentSize.height
+        guard old != new else { return }
+        GhosttyScrollTrace.note(tag, "from=\(GhosttyScrollTrace.text(old)) \(scrollTraceGeometry)")
+    }
+
     /// For UI tests (`terminal.pane.rows`): the scroll state as `offset/maxRow/len`, whether a frame is held
     /// over the pane (`held=1`), how many times the surface set its viewport (`sets=`) and how many of those with no
     /// frame held (`unheld=`), how many of the viewport's rows have anything on them (`filled=`), then its top three
@@ -1339,6 +1381,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
             return
         }
 
+#if DEBUG
+        GhosttyScrollTrace.note("dsc", scrollTraceGeometry)
+#endif
         pinSurfaceToVisibleBounds()
         guard !isApplyingProgrammaticUpdate else { return }
         guard surface?.scrollRoute == .viewport else { return }
@@ -1362,6 +1407,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
 
         guard surface?.scrollRoute == .viewport else { return }
+#if DEBUG
+        GhosttyScrollTrace.note("dbg", scrollTraceGeometry)
+#endif
         cancelSlideAnimation()
         surface?.releaseHeldAnchor()
         isUserViewportScrolling = true
@@ -1401,6 +1449,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
 
         guard surface?.scrollRoute == .viewport else { return }
+#if DEBUG
+        GhosttyScrollTrace.note("den", "dec=\(decelerate ? 1 : 0) \(scrollTraceGeometry)")
+#endif
         guard !decelerate else { return }
         finishUserViewportScroll()
     }
@@ -1449,6 +1500,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         backgroundColor = .clear
 
         scrollView.delegate = self
+#if DEBUG
+        scrollTraceObservations = makeScrollTraceObservations()
+#endif
         scrollView.backgroundColor = .clear
         scrollView.clipsToBounds = true
         scrollView.contentInsetAdjustmentBehavior = .never
@@ -1561,6 +1615,16 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         )
         let contentSize = CGSize(width: max(bounds.width, 1), height: contentHeight)
         let maxOffsetY = max(0, contentHeight - viewportHeight)
+#if DEBUG
+        GhosttyScrollTrace.note(
+            "syn",
+            "act=\(isActiveViewportScrollInteraction ? 1 : 0) restored=\(restored ? 1 : 0)"
+                + " doc=\(GhosttyScrollTrace.text(contentHeight)) \(GhosttyScrollTrace.text(documentState))"
+                + " live=\(GhosttyScrollTrace.text(surface.scrollState))"
+                + " travel=\(GhosttyScrollTrace.text(travel ?? -1))"
+                + " y=\(GhosttyScrollTrace.text(scrollView.contentOffset.y))"
+        )
+#endif
 
         if isActiveViewportScrollInteraction {
             if restored {
@@ -1630,6 +1694,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
               let sent = lastSentViewportScrollPosition, state.maxRow > sent.row
         else { return }
         VoiceMuxLog.debug(.terminal, "pane.heldUnderDrag", ["rows": Int(state.maxRow - sent.row)])
+#if DEBUG
+        GhosttyScrollTrace.note("snd", "s=finger sentRow=\(sent.row) \(GhosttyScrollTrace.text(state))")
+#endif
         // The offset maps to its row in the document with the rows that came, the live state's: the drag's document
         // waits for the frame that shows them, which comes after the state has them, and its end is still where the
         // finger is, which would map to the new bottom. Rows keep their numbers from the history's top, so the
@@ -1710,6 +1777,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     private func applyProgrammaticContentOffset(_ offset: CGPoint) {
         guard scrollView.contentOffset != offset else { return }
+#if DEBUG
+        GhosttyScrollTrace.noteSet("sync", from: scrollView.contentOffset.y, to: offset.y)
+#endif
         scrollView.setContentOffset(offset, animated: false)
     }
 
@@ -2071,6 +2141,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
         @MainActor
         func apply(to container: GhosttyPaneScrollContainerView) {
+#if DEBUG
+            GhosttyScrollTrace.noteSet("slide", from: container.scrollView.contentOffset.y, to: offset.y)
+#endif
             container.scrollView.contentOffset = offset
             if let surface { container.surface?.view.frame = surface }
             container.redrawSettleImageView.frame = held
@@ -2151,6 +2224,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
                 scrollView.panGestureRecognizer.isEnabled = true
             }
             // Setting the offset without animation stops a deceleration or an offset animation.
+#if DEBUG
+            GhosttyScrollTrace.noteSet("stop", from: scrollView.contentOffset.y, to: scrollView.contentOffset.y)
+#endif
             scrollView.setContentOffset(scrollView.contentOffset, animated: false)
         }
         finishUserViewportScroll()
@@ -2191,6 +2267,15 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         }
 
         guard !position.approximatelyEquals(lastSentViewportScrollPosition) else { return }
+#if DEBUG
+        GhosttyScrollTrace.note(
+            "snd",
+            "s=scroll y=\(GhosttyScrollTrace.text(offsetY)) max=\(GhosttyScrollTrace.text(maxOffsetY))"
+                + " row=\(position.row) cell=\(GhosttyScrollTrace.text(position.cellOffset))"
+                + " lastRow=\(lastSentViewportScrollPosition.map { Int($0.row) } ?? -1)"
+                + " \(GhosttyScrollTrace.text(surface.scrollState))"
+        )
+#endif
         lastSentViewportScrollPosition = position
 
         surface.scrollToPosition(

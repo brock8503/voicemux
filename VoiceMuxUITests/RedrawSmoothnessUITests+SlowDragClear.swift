@@ -19,6 +19,7 @@ extension RedrawSmoothnessUITests {
     /// finger still across it, and drags back up: the place ends where it started.
     @MainActor
     func testASlowDragThroughAFullClearStaysUnderTheFinger() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_TRACE"] = "1"
         launch(redraw: "clear_3j_after=\(Self.dragClearAfter)", scrollback: 600, settle: 0)
         try scrollUpIntoHistory(screens: 2, maxSwipes: 6, untilSettled: true)
         let before = try readRows()
@@ -36,6 +37,11 @@ extension RedrawSmoothnessUITests {
         RunLoop.current.run(until: Date().addingTimeInterval(2))
         let after = try readRows()
         print("slowDragClear: before \(before) after \(after)")
+        // Probe: what moved the scroll offset through the clear and the drag back (`GhosttyScrollTrace`).
+        let trace = element("terminal.scrollTrace").value as? String ?? "no scroll trace probe"
+        print("M6TRACE-BEGIN")
+        trace.split(separator: "\n").forEach { print($0) }
+        print("M6TRACE-END")
         attachScreenshot("after-drag")
         // The drag went down and back up by as much, so the place ends where it started, give or take the
         // pan's slop; a place dropped while the reprint streams in jumps hundreds of rows.

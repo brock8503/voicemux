@@ -55,6 +55,9 @@ extension GhosttyPaneScrollContainerView {
             gridTravel: gridTravel(for: surface) ?? 0
         )
         let moved = offsetY - scrollView.contentOffset.y
+#if DEBUG
+        noteScrollTraceRebase(rebase, on: surface, contentSize: contentSize, result: offsetY)
+#endif
         withProgrammaticScrollSynchronization {
             synchronizeContentSize(contentSize)
             scrollView.contentOffset.y = offsetY
@@ -66,3 +69,92 @@ extension GhosttyPaneScrollContainerView {
         ])
     }
 }
+
+#if DEBUG
+extension GhosttyPaneScrollContainerView {
+    /// Probe (`GhosttyScrollTrace`): a rebase as computed (`reb`: the restored place's offset, the offset read, the
+    /// row last sent, the cell height, the document's end and the result), then the offset set from it.
+    func noteScrollTraceRebase(
+        _ rebase: GhosttyPlaceRebase, on surface: GhosttyManagedSurface, contentSize: CGSize, result: CGFloat
+    ) {
+        guard GhosttyScrollTrace.isEnabled else { return }
+        let restored = surface.scrollState
+        let maxOffsetY = max(0, contentSize.height - max(scrollWindowHeight, 1))
+        let place = GhosttyPaneScrollGeometry.contentOffsetY(
+            for: restored, cellHeight: rebase.cellHeight, maxContentOffsetY: maxOffsetY,
+            gridTravel: gridTravel(for: surface) ?? 0
+        )
+        func text(_ value: CGFloat) -> String { GhosttyScrollTrace.text(value) }
+        GhosttyScrollTrace.note(
+            "reb",
+            "place=\(text(place)) y=\(text(rebase.contentOffsetY))"
+                + " sentRow=\(rebase.sent.map { Int($0.row) } ?? -1) sentCell=\(text(rebase.sent?.cellOffset ?? -1))"
+                + " ch=\(text(rebase.cellHeight)) max=\(text(maxOffsetY)) doc=\(text(contentSize.height))"
+                + " result=\(text(result)) \(GhosttyScrollTrace.text(restored))"
+        )
+        GhosttyScrollTrace.noteSet("rebase", from: scrollView.contentOffset.y, to: result)
+    }
+}
+
+/// Probe, for one UI test run (`VOICEMUX_UI_TEST_SCROLL_TRACE=1`, read at `terminal.scrollTrace`): what moved the
+/// pane's scroll offset around a full clear, a line an event: milliseconds since the trace began, a tag, numbers.
+/// It keeps the last `capacity` events, and after a full clear arms it only `afterArm` more, so the clear and the
+/// drag after it stay in it. Numbers only: no terminal text.
+@MainActor
+final class GhosttyScrollTrace {
+    static let shared = GhosttyScrollTrace()
+    static let isEnabled = ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_SCROLL_TRACE"] == "1"
+    private static let capacity = 2000
+    private static let afterArm = 1800
+
+    private let start = CACurrentMediaTime()
+    private var lines: [String] = []
+    private var remaining: Int?
+    private var dropped = 0
+    private var lastByTag: [String: String] = [:]
+
+    /// The trace, a line an event, then how many events came after it was full.
+    var text: String { (lines + ["dropped=\(dropped)"]).joined(separator: "\n") }
+
+    static func note(_ tag: String, _ detail: @autoclosure () -> String) {
+        guard isEnabled else { return }
+        shared.append(tag, detail())
+    }
+
+    /// Notes `detail` under `tag` when `key` isn't the one last noted under it; true when it was noted.
+    @discardableResult
+    static func noteChange(_ tag: String, key: String, _ detail: @autoclosure () -> String) -> Bool {
+        guard isEnabled, shared.lastByTag[tag] != key else { return false }
+        shared.lastByTag[tag] = key
+        shared.append(tag, detail())
+        return true
+    }
+
+    /// An offset our code sets, by call site.
+    static func noteSet(_ site: String, from old: CGFloat, to new: CGFloat) {
+        note("set", "s=\(site) from=\(text(old)) to=\(text(new))")
+    }
+
+    /// A full clear came: the next `afterArm` events are kept, and nothing after them.
+    static func arm() {
+        guard isEnabled else { return }
+        shared.remaining = afterArm
+    }
+
+    static func text(_ value: Double) -> String { String(format: "%.1f", value) }
+
+    static func text(_ state: GhosttySurfaceScrollState) -> String {
+        "st=\(state.offset)/\(state.total)/\(state.len)+\(text(state.cellOffset))"
+    }
+
+    private func append(_ tag: String, _ detail: String) {
+        if let remaining {
+            guard remaining > 0 else { return dropped += 1 }
+            self.remaining = remaining - 1
+        }
+        let ms = Int((CACurrentMediaTime() - start) * 1000)
+        lines.append("\(ms) \(tag) \(detail)")
+        if lines.count > Self.capacity { lines.removeFirst(lines.count - Self.capacity) }
+    }
+}
+#endif
