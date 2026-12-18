@@ -875,7 +875,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertNotNil(waitForKeyboardPresence(false, label: "dictation stopped with keyboard hidden"))
         attachScreenshot(named: "composer-dictation-result")
 
-        field.tap()
+        // Past the text, under the clear button, as a finger puts the caret at its end; a plain tap puts it first.
+        field.coordinate(withNormalizedOffset: CGVector(dx: 0.9, dy: 0.95)).tap()
         XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer field focused"))
         let visibleKeyboardFrame = app.keyboards.firstMatch.frame
         field.typeTextKeepingFirstKey(" Keep this draft")
@@ -883,6 +884,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             XCTFail("Composer field did not expose its edited draft")
             return
         }
+        XCTAssertEqual(originalDraft, transcript + " Keep this draft", "the caret wasn't at the end")
         mic.tap()
         XCTAssertTrue(stop.waitToExist(timeout: 3))
         XCTAssertFalse(placeholder.exists)
