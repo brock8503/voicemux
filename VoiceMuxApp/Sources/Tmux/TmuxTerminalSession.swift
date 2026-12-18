@@ -340,6 +340,7 @@ final class TmuxTerminalSession: ObservableObject {
         memoryWarningObserver = nil
         livePaneIDs.removeAll()
         pendingTerminalsByPaneID.removeAll()
+        clearWakesAwaitingChange.removeAll()
 
         if !creatingPaneIDs.isEmpty {
             await withCheckedContinuation { shutdownDrainContinuation = $0 }
@@ -399,6 +400,7 @@ final class TmuxTerminalSession: ObservableObject {
         livePaneIDs = Set(snapshot.panes.lazy.filter { $0.phase == .live }.map(\.id))
         pendingTerminalsByPaneID = pendingTerminalsByPaneID.filter { paneIDs.contains($0.key) }
         presentationFailures = presentationFailures.filter { paneIDs.contains($0.key) }
+        clearWakesAwaitingChange.formIntersection(paneIDs)
         reconcileSurfaceDisplayMetrics()
         for paneID in pendingTerminalsByPaneID.keys.sorted() {
             createSurfaceIfPossible(paneID: paneID)
@@ -413,6 +415,7 @@ final class TmuxTerminalSession: ObservableObject {
         pendingTerminalsByPaneID.removeValue(forKey: paneID)
         presentationFailures.removeValue(forKey: paneID)
         synchronizedUpdateEndedAt.removeValue(forKey: paneID)
+        clearWakesAwaitingChange.remove(paneID)
         presentationDidChange()
         guard let surface = surfacesByPaneID[paneID] else { return }
         closeRetainedSurface(surface)
@@ -463,8 +466,9 @@ final class TmuxTerminalSession: ObservableObject {
         // The pane's renderer waited for this (`TmuxClearWakeHolds`): with the frame held, it may draw the reprint.
         // The active pane scrolled up holds no frame, and its viewport went to the bottom in the feed; the place comes
         // back with the reprint's change on main (`handleActivePaneChanged`), so its renderer waits for that, the cap
-        // at most. Another pane's changes don't reach main.
-        if outcome == .scrolledUp, activeWindow?.activePaneID == paneID {
+        // at most. Another pane's changes don't reach main. A change that reached main before this clear doesn't
+        // count: the wait is for the next one, so a reprint with no later change waits the cap.
+        if outcome == .scrolledUp, controller?.activePaneID(in: topology) == paneID {
             clearWakesAwaitingChange.insert(paneID)
         } else {
             controller?.clearHeard(paneID)
