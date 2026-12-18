@@ -182,6 +182,8 @@ final class TmuxSessionController: @unchecked Sendable {
     /// Renderer wakes withheld after a clear until main hears of it (`holdWakes(afterClearing:)`), and their caps.
     var clearWakeHolds = TmuxClearWakeHolds()
     var clearWakeTimers: [TmuxPaneID: DispatchWorkItem] = [:]
+    /// Whether a pane's output was fed in a chunk after its clear's, for main to tell the reprint's change.
+    let clearChangeGate = TmuxClearChangeGate()
     /// The active pane's changes, and a held one's (`notePaneHoldsRedraw`), reach main at most once a display frame.
     lazy var paneChangeCoalescer = TmuxPaneChangeCoalescer(queue: queue) { [callbacks] paneID in
         callbacks.onActivePaneChanged(paneID)

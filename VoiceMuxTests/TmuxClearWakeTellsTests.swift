@@ -57,4 +57,14 @@ final class TmuxClearWakeTellsTests: XCTestCase {
         tells.removeAll()
         XCTAssertFalse(tells.changed(3))
     }
+
+    func testAPaneWaitsFromItsClearUntilItsWaitEnds() {
+        var tells = TmuxClearWakeTells()
+        XCTAssertFalse(tells.waits(1))
+        tells.wait(1)
+        tells.fed(1)
+        XCTAssertTrue(tells.waits(1), "feeding the clear ends no wait")
+        XCTAssertTrue(tells.told(1))
+        XCTAssertFalse(tells.waits(1))
+    }
 }

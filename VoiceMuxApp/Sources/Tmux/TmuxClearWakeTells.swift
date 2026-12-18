@@ -30,7 +30,13 @@ struct TmuxClearWakeTells {
         return true
     }
 
+    /// Whether `paneID`'s wake waits for its place.
+    func waits(_ paneID: TmuxPaneID) -> Bool {
+        waiting[paneID] != nil
+    }
+
     /// The pane changed on main, which puts its place back. True when that ends a wait.
+    @discardableResult
     mutating func changed(_ paneID: TmuxPaneID) -> Bool {
         waiting.removeValue(forKey: paneID) != nil
     }

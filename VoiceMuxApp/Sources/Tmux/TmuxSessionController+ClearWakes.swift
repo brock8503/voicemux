@@ -37,6 +37,14 @@ extension TmuxSessionController {
         }
     }
 
+    /// Main heard of a change of `paneID`, scrolled up over a clear: the renderer may draw if the change holds output
+    /// fed after the clear's chunk, the reprint that puts the place back. False, still waiting, for the clear's own.
+    func reprintHeard(_ paneID: TmuxPaneID) -> Bool {
+        guard clearChangeGate.changedSinceClear(paneID) else { return false }
+        clearHeard(paneID)
+        return true
+    }
+
     /// The cap ran out before main heard of the clear: the pane draws now, and the log says how long it waited.
     private func capClearWake(of paneID: TmuxPaneID, generation: UInt64) {
         guard !shuttingDown, let released = clearWakeHolds.release(paneID, generation: generation, at: .now) else {
@@ -54,12 +62,14 @@ extension TmuxSessionController {
     /// `paneID` went: nothing waits for it, and its cap doesn't fire.
     func forgetClearWake(of paneID: TmuxPaneID) {
         clearWakeHolds.forget(paneID)
+        clearChangeGate.forget(paneID)
         clearWakeTimers.removeValue(forKey: paneID)?.cancel()
     }
 
     /// The session ended: nothing waits, and no cap fires against its surfaces or the next connection's.
     func endClearWakes() {
         clearWakeHolds.removeAll()
+        clearChangeGate.forget()
         for item in clearWakeTimers.values { item.cancel() }
         clearWakeTimers.removeAll()
     }

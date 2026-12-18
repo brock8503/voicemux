@@ -19,6 +19,7 @@ extension TmuxSessionController {
             // draw the cleared screen.
             // A reply's raw text (a capture of a pane that shows tmux's own protocol) only looks like notifications.
             let notices = lineFraming.notifications(in: data)
+            clearChangeGate.beginChunk()
             let cleared = announceClears(in: notices)
             announceSwitchOutput(in: notices)
             let continued = notePauses(in: notices)
@@ -77,6 +78,7 @@ extension TmuxSessionController {
             }
         }
         if !cleared.isEmpty {
+            clearChangeGate.cleared(cleared)
             holdWakes(afterClearing: cleared)
             let scannedAt = ContinuousClock.now
             DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }

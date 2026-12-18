@@ -464,9 +464,8 @@ final class TmuxTerminalSession: ObservableObject {
         syncRedrawHold(of: paneID)
         // The pane's renderer waited for this (`TmuxClearWakeHolds`): with the frame held, it may draw the reprint.
         // The active pane scrolled up holds no frame, and its viewport went to the bottom in the feed; the place comes
-        // back with the reprint's change on main (`handleActivePaneChanged`), or a tell once the clear is fed, so its
-        // renderer waits for either, the cap at most. Another pane's changes don't reach main. A change or a tell
-        // before this clear doesn't count, so a reprint with no later change or tell waits the cap.
+        // back with the reprint's change on main (`handleActivePaneChanged`: output fed in a chunk after the clear's,
+        // `TmuxClearChangeGate`), or a tell once the clear is fed, so its renderer waits for either, the cap at most.
         if outcome == .scrolledUp, controller?.activePaneID(in: topology) == paneID {
             clearWakeTells.wait(paneID)
         } else {
@@ -519,7 +518,8 @@ final class TmuxTerminalSession: ObservableObject {
     private func handleActivePaneChanged(_ paneID: TmuxPaneID) {
         activePaneChangeCount &+= 1
         surfacesByPaneID[paneID]?.renderer.terminalDidChange()
-        if clearWakeTells.changed(paneID) { controller?.clearHeard(paneID) }
+        guard clearWakeTells.waits(paneID), controller?.reprintHeard(paneID) != false else { return }
+        clearWakeTells.changed(paneID)
     }
 
     private func handleRendererFailure(_ paneID: TmuxPaneID) {

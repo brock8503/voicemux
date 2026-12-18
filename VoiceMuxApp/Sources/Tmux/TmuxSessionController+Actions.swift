@@ -313,6 +313,7 @@ extension TmuxSessionController {
     }
 
     func paneTerminalChanged(_ paneID: TmuxPaneID) {
+        clearChangeGate.changed(paneID)
         guard redrawPane(paneID) else { return }
 
         paneChangeCoalescer.paneChanged(paneID, isActive: activePaneID(in: topology) == paneID)
