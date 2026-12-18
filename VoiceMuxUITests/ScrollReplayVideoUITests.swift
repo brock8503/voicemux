@@ -22,9 +22,21 @@ extension RedrawSmoothnessUITests {
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard came up: a move read as a tap")
     }
 
+    /// The short replay with the tall screen on and "Tall terminal" off, as a user who turned it off has it.
+    @MainActor
+    func testScrollReplayVideoWithTallTerminalOff() throws {
+        app.launchEnvironment["VOICEMUX_UI_TEST_TALL_TERMINAL"] = "0"
+        try testScrollReplayVideoOnTheShortScreen(tallScreen: "1")
+    }
+
     @MainActor
     func testScrollReplayVideoOnTheShortScreen() throws {
-        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "0"
+        try testScrollReplayVideoOnTheShortScreen(tallScreen: "0")
+    }
+
+    @MainActor
+    private func testScrollReplayVideoOnTheShortScreen(tallScreen: String) throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = tallScreen
         launch(redraw: "pipeline_every=0.5,pipeline_marks", scrollback: 160)
         let painted = Date().addingTimeInterval(10)
         while try !readRows().rows.contains(where: { $0.contains("pipe line ") }), Date() < painted {
