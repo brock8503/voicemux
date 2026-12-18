@@ -368,7 +368,7 @@ struct SimulatedTmuxServer: Sendable {
     /// What tmux sends a client as it attaches.
     var greeting: String { "%begin 1 1 0\n%end 1 1 0\n%session-changed $42 \(sessionName)\n" }
 
-    /// The answer to one command line: a reply block for each of its `;`-separated commands, each after the
+    /// The answer to one command line: a reply block for each of its `;`-separated commands, each followed by the
     /// notifications its change makes, and `%exit` after the one that ends the session, with nothing more.
     mutating func answer(_ line: String) -> String {
         var answer = ""
@@ -385,7 +385,7 @@ struct SimulatedTmuxServer: Sendable {
                 answer += "%begin 1 \(commandNumber) 1\n\(refusal)\n%error 1 \(commandNumber) 1\n"
                 continue
             }
-            answer += notifications + "%begin 1 \(commandNumber) 1\n" + output + "%end 1 \(commandNumber) 1\n"
+            answer += "%begin 1 \(commandNumber) 1\n" + output + "%end 1 \(commandNumber) 1\n" + notifications
             answer += paneSizeChanges()
             if exited { answer += "%exit\n" }
         }

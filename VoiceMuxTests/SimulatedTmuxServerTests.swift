@@ -131,7 +131,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
     func testNewWindowIsAddedAndShown() {
         var tmux = server()
         let answer = tmux.answer("new-window -n 'tests'")
-        XCTAssertTrue(answer.hasPrefix("%window-add @2\n%session-window-changed $42 @2\n%begin"), answer)
+        XCTAssertTrue(answer.afterReply == "%window-add @2\n%session-window-changed $42 @2\n", answer)
         XCTAssertEqual(tmux.windows.map { "@\($0.id):\($0.index)" }, ["@0:0", "@2:1", "@1:3"]) // tmux 3.8: first gap
         XCTAssertEqual(tmux.windows[1].name, "tests")
         XCTAssertEqual(tmux.windows[1].panes, [5])
@@ -166,7 +166,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
     func testSplitWindowAddsAPaneAfterTheTargetAndSelectsIt() {
         var tmux = server()
         let answer = tmux.answer("split-window -t %0 -h")
-        XCTAssertTrue(answer.hasPrefix("%layout-change @0 "), answer)
+        XCTAssertTrue(answer.afterReply.hasPrefix("%layout-change @0 "), answer)
         XCTAssertTrue(answer.contains("%window-pane-changed @0 %5\n"), answer)
         XCTAssertEqual(tmux.windows.first?.panes, [0, 5, 1])
     }
@@ -180,9 +180,9 @@ final class SimulatedTmuxServerTests: XCTestCase {
 
     func testSelectPaneByDirectionMovesToTheNeighbour() {
         var tmux = server()
-        XCTAssertTrue(tmux.answer("select-pane -t %1 -L").hasPrefix("%window-pane-changed @0 %0\n"))
-        XCTAssertTrue(tmux.answer("select-pane -t %0 -R").hasPrefix("%window-pane-changed @0 %1\n"))
-        XCTAssertTrue(tmux.answer("select-pane -t %0 -L").hasPrefix("%begin"))
+        XCTAssertTrue(tmux.answer("select-pane -t %1 -L").afterReply.hasPrefix("%window-pane-changed @0 %0\n"))
+        XCTAssertTrue(tmux.answer("select-pane -t %0 -R").afterReply.hasPrefix("%window-pane-changed @0 %1\n"))
+        XCTAssertTrue(tmux.answer("select-pane -t %0 -L").afterReply.isEmpty)
     }
 
     /// As tmux 3.8 tells a control client of another session: a new one's window, unlinked from this client's
@@ -191,19 +191,19 @@ final class SimulatedTmuxServerTests: XCTestCase {
         var tmux = server()
         let name = "made-\(UUID().uuidString.prefix(8))"
         let made = tmux.answer("new-session -d -s '\(name)'")
-        XCTAssertTrue(made.hasPrefix("%unlinked-window-add @901\n%sessions-changed\n%begin"), made)
+        XCTAssertTrue(made.afterReply == "%unlinked-window-add @901\n%sessions-changed\n", made)
         XCTAssertEqual(SimulatedSessionChanges.shared.applied(to: ["first"]), ["first", name])
 
         let killed = tmux.answer("kill-session -t '=\(name)'")
-        XCTAssertTrue(killed.hasPrefix("%sessions-changed\n%unlinked-window-close @901\n%begin"), killed)
+        XCTAssertTrue(killed.afterReply == "%sessions-changed\n%unlinked-window-close @901\n", killed)
         XCTAssertEqual(SimulatedSessionChanges.shared.applied(to: ["first"]), ["first"])
     }
 
     func testKillingAPaneRelaysTheWindowOrClosesIt() {
         var tmux = server()
-        XCTAssertTrue(tmux.answer("kill-pane -t %1").hasPrefix("%layout-change @0 b7dd,83x44,0,0,0 b7dd,83x44,0,0,0 *\n"))
+        XCTAssert(tmux.notes("kill-pane -t %1").hasPrefix("%layout-change @0 b7dd,83x44,0,0,0 b7dd,83x44,0,0,0 *\n"))
         let closed = tmux.answer("kill-pane -t %0")
-        XCTAssertTrue(closed.hasPrefix("%window-close @0\n%session-window-changed $42 @1\n"), closed)
+        XCTAssertTrue(closed.afterReply.hasPrefix("%window-close @0\n%session-window-changed $42 @1\n"), closed)
         XCTAssertEqual(tmux.activeWindow, 1)
     }
 
@@ -225,11 +225,11 @@ final class SimulatedTmuxServerTests: XCTestCase {
         var tmux = server()
         let moved = tmux.answer("move-window -d -s @1 -t :5")
         XCTAssertTrue(
-            moved.hasPrefix("%window-add @1\n%session-window-changed $42 @0\n%window-close @1\n%begin"),
+            moved.afterReply == "%window-add @1\n%session-window-changed $42 @0\n%window-close @1\n",
             "tmux 3.8's notifications for a move: \(moved)"
         )
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@0 0\n@1 5\n"))
-        XCTAssertTrue(tmux.answer("move-window -d -s @1 -t :0").hasPrefix("%begin"), "a refused move tells nothing")
+        XCTAssertTrue(tmux.answer("move-window -d -s @1 -t :0").afterReply.isEmpty, "a refused move tells nothing")
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@0 0\n@1 5\n"), "took a number in use")
         XCTAssertEqual(tmux.activeWindow, 0, "-d keeps the client on its window")
     }
@@ -239,13 +239,13 @@ final class SimulatedTmuxServerTests: XCTestCase {
     /// select-window brings it back to the window it showed.
     func testSwapWindowSwapsIndexes() {
         var tmux = server()
-        XCTAssertTrue(tmux.answer("swap-window -s @1 -t @0").hasPrefix("%begin"), "a swap adds and closes nothing")
+        XCTAssertTrue(tmux.answer("swap-window -s @1 -t @0").afterReply.isEmpty, "a swap adds and closes nothing")
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@1 0\n@0 3\n"))
         let titles = tmux.answer(TmuxTerminalScreenAdapter.paneTitlesCommand)
         XCTAssertTrue(titles.contains("%4 0 0\t"), titles)
         XCTAssertTrue(titles.contains("%0 3 0\t"), titles)
         XCTAssertEqual(tmux.activeWindow, 1, "the client stayed on window number 0, which logs now has")
-        XCTAssertTrue(tmux.answer("select-window -t @0").hasPrefix("%session-window-changed $42 @0\n"))
+        XCTAssertTrue(tmux.answer("select-window -t @0").afterReply.hasPrefix("%session-window-changed $42 @0\n"))
         XCTAssertEqual(tmux.activeWindow, 0)
     }
 
@@ -256,7 +256,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
             .init(id: 1, index: 3, name: "logs", panes: [1]),
             .init(id: 2, index: 4, name: "build", panes: [2]),
         ])
-        XCTAssertTrue(tmux.answer("swap-window -s @1 -t @2").hasPrefix("%begin"))
+        XCTAssertTrue(tmux.answer("swap-window -s @1 -t @2").afterReply.isEmpty)
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_id} #{window_index}'").contains("@0 0\n@2 3\n@1 4\n"))
         XCTAssertEqual(tmux.activeWindow, 0)
     }
@@ -269,28 +269,28 @@ final class SimulatedTmuxServerTests: XCTestCase {
             .init(id: 1, index: 3, name: "logs", panes: [1]),
             .init(id: 2, index: 4, name: "build", panes: [2]),
         ])
-        XCTAssertTrue(background.answer("swap-window -d -s @1 -t @2").hasPrefix("%session-window-changed $42 @1\n%begin"))
+        XCTAssertTrue(background.answer("swap-window -d -s @1 -t @2").afterReply == "%session-window-changed $42 @1\n")
         XCTAssertEqual(background.activeWindow, 1)
 
         var shown = server()
-        XCTAssertTrue(shown.answer("swap-window -d -s @1 -t @0").hasPrefix("%begin"), "the client's number didn't change")
+        XCTAssertTrue(shown.notes("swap-window -d -s @1 -t @0").isEmpty, "the client's number didn't change")
         XCTAssertEqual(shown.activeWindow, 1)
     }
 
     func testSelectLayoutAnswersWithALayoutChange() {
         var tmux = server()
         let answer = tmux.answer("select-layout -t @0 tiled")
-        XCTAssertTrue(answer.hasPrefix("%layout-change @0 "), answer)
-        XCTAssertTrue(tmux.answer("select-layout -t @9 tiled").hasPrefix("%begin"), "no window, no change")
+        XCTAssertTrue(answer.afterReply.hasPrefix("%layout-change @0 "), answer)
+        XCTAssertTrue(tmux.answer("select-layout -t @9 tiled").afterReply.isEmpty, "no window, no change")
     }
 
     /// As tmux 3.8 does: select-pane makes the pane its window's active pane, and shows no other window, so a
     /// client can pick a window's pane before it selects the window.
     func testSelectingAPaneInAnotherWindowKeepsTheWindowShown() {
         var tmux = server()
-        XCTAssertTrue(tmux.answer("select-window -t @1").hasPrefix("%session-window-changed $42 @1\n"))
+        XCTAssertTrue(tmux.answer("select-window -t @1").afterReply.hasPrefix("%session-window-changed $42 @1\n"))
         let selected = tmux.answer("select-pane -t %1")
-        XCTAssertTrue(selected.hasPrefix("%window-pane-changed @0 %1\n"), selected)
+        XCTAssertTrue(selected.afterReply.hasPrefix("%window-pane-changed @0 %1\n"), selected)
         XCTAssertFalse(selected.contains("%session-window-changed"), selected)
         XCTAssertEqual(tmux.activeWindow, 1)
     }
@@ -307,7 +307,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
         XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%0;83;44;"))
 
         let moved = tmux.answer("select-pane -Z -t %1")
-        XCTAssertTrue(moved.hasPrefix(
+        XCTAssertTrue(moved.afterReply.hasPrefix(
             "%layout-change @0 \(split) \(split) *\n%window-pane-changed @0 %1\n%layout-change @0 \(split) \(onSecond) *Z\n"
         ), "tmux unzooms the window first: \(moved)")
         XCTAssertTrue(tmux.answer("list-panes -t @0").contains("%1;83;44;"))
@@ -421,7 +421,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
         let split = SimulatedTmuxServer.checksum("100x30,0,0{49x30,0,0,0,50x30,50,0,1}") + ",100x30,0,0{49x30,0,0,0,50x30,50,0,1}"
         let single = SimulatedTmuxServer.checksum("100x30,0,0,4") + ",100x30,0,0,4"
         let changes = "%layout-change @0 \(split) \(split) *\n%layout-change @1 \(single) \(single) \n"
-        XCTAssertEqual(answer, changes + "%begin 1 2 1\n%end 1 2 1\n")
+        XCTAssertEqual(answer, "%begin 1 2 1\n%end 1 2 1\n" + changes)
         XCTAssertEqual([tmux.columns, tmux.rows], [100, 30])
         XCTAssertEqual(tmux.resizes, 1)
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_layout}'").contains("$42 @1 0 %4 100 30 "))
