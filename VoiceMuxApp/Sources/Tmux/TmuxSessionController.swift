@@ -151,6 +151,13 @@ final class TmuxSessionController: @unchecked Sendable {
     var deferredNavigationIntent: NavigationIntent?
     var successfulMutationRequiredAfterRevision: UInt64?
     var viewportClaimAwaitingTopology = false
+    /// How long an answered claim or switch waits for the layout it should bring: another client can take the size
+    /// back first, or tmux may change nothing, and no layout comes. Tests shorten it.
+    var topologyWait: DispatchTimeInterval = .seconds(1)
+    /// When the answered claim began waiting for its layout.
+    var viewportClaimAwaitingSince: DispatchTime?
+    /// Counts the answered switches' waits, so a wait's end lifts only its own barrier.
+    var mutationBarrierWaits: UInt64 = 0
     var topologyRevision: UInt64 = 0
     /// Whether the client is taking a chunk from tmux (`pump`): the topologies it reports then wait for the next
     /// other action or the chunk's end (`pendingTopology`).

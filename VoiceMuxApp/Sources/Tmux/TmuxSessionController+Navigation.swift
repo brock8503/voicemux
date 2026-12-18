@@ -347,7 +347,7 @@ extension TmuxSessionController {
             viewportClaimAwaitingTopology = false
             if !force { return false }
         }
-        guard !viewportClaimAwaitingTopology,
+        guard !viewportClaimStillAwaitsTopology(),
               !hasOutstandingViewportClaim
         else { return false }
 

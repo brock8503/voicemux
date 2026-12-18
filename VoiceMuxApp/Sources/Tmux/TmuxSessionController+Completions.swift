@@ -11,6 +11,7 @@ extension TmuxSessionController {
         case .viewportClaim:
             viewportClaimAwaitingTopology = completion.status == GHOSTTY_TMUX_COMMAND_SUCCESS
                 && !activeViewportMatchesClientSize
+            viewportClaimAwaitingSince = viewportClaimAwaitingTopology ? .now() : nil
         case .trackedInput(let completionHandler):
             completeTrackedInput(completion, completionHandler)
         case .paneCurrentDirectory(let query, let completionHandler):
@@ -84,6 +85,7 @@ extension TmuxSessionController {
                     successfulMutationRequiredAfterRevision ?? 0,
                     topologyRevisionAtSubmission
                 )
+                waitForMutationLayout()
             }
         case GHOSTTY_TMUX_COMMAND_SKIPPED:
             break
