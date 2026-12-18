@@ -19,10 +19,16 @@ extension GhosttyManagedSurface {
     }
 
     /// A restored scroll state numbers the rows anew. The frame on screen was drawn before it, so its scroll state
-    /// no longer says where its rows are: nothing is placed or counted by it until the next frame comes.
+    /// no longer says where its rows are: nothing is placed or counted by it until the next frame comes. Nor by the
+    /// row a pin's return waits at (`GhosttyPaneGridScroll.pinReturnRow`), a number from before the erase that the
+    /// clear left set (`resetGridScrollAfterClear`): the return is over, and the place is the terminal's own, where
+    /// it put the viewport back, or the bottom for a place dropped. Ended later, by the first frame drawn away
+    /// from that number, the return would count a rest from the old row against the new history's end, or never
+    /// end when the place put back has that very number.
     private func noteRestore(_ state: GhosttySurfaceInteractionState) -> GhosttySurfaceInteractionState {
         guard keptPlaceTracker.takeStaleFrame() else { return state }
         shownFrameScroll = nil
+        if gridScroll.pinReturnRow != nil { _ = updateGridScroll { $0.unpin() } }
         VoiceMuxLog.debug(.terminal, "place.renumbered", [
             "surface": ghosttyDiagnosticShortID(id), "restores": Int(state.keptPlace.restores),
             "rows_up": Int(state.scrollState.rowsAboveBottom), "total": Int(state.scrollState.total)
