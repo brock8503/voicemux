@@ -22,7 +22,7 @@
   "client size and pauses": [
     {
       "line": "refresh-client -C 100x50",
-      "reply": "%layout-change @0 847f,100x50,0,0{49x50,0,0,0,50x50,50,0,1} 847f,100x50,0,0{49x50,0,0,0,50x50,50,0,1} *\n%layout-change @1 ac81,100x50,0,0,4 ac81,100x50,0,0,4 *\n%begin 1 2 1\n%end 1 2 1\n"
+      "reply": "%layout-change @0 847f,100x50,0,0{49x50,0,0,0,50x50,50,0,1} 847f,100x50,0,0{49x50,0,0,0,50x50,50,0,1} *\n%layout-change @1 ac81,100x50,0,0,4 ac81,100x50,0,0,4 \n%begin 1 2 1\n%end 1 2 1\n"
     },
     {
       "line": "refresh-client -C 100,50",

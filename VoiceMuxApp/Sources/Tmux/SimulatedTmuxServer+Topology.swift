@@ -16,6 +16,10 @@ extension SimulatedTmuxServer {
 
     mutating func select(_ window: UInt64) -> String {
         guard windows.contains(where: { $0.id == window }) else { return "" }
+        if window != activeWindow {
+            lastWindows.removeAll { $0 == window }
+            lastWindows.insert(activeWindow, at: 0)
+        }
         activeWindow = window
         return "%session-window-changed $42 @\(window)\n"
     }
@@ -143,6 +147,7 @@ extension SimulatedTmuxServer {
         }
         var notifications = "%window-close @\(window)\n"
         if activeWindow == window, let next = windows.first { notifications += select(next.id) }
+        lastWindows.removeAll { $0 == window }
         return notifications
     }
 }

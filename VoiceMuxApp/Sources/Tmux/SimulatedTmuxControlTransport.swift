@@ -342,6 +342,8 @@ struct SimulatedTmuxServer: Sendable {
     var historyBump: (after: Duration, command: String)?
     /// The window on screen, by id.
     var activeWindow: UInt64
+    /// The windows shown before it, the latest first; tmux marks the first one `-` in `%layout-change`.
+    var lastWindows: [UInt64] = []
     var activePanes: [UInt64: UInt64] = [:]
     /// Each window's earlier active panes, the latest first, which tmux goes back to when the active one is killed.
     var lastPanes: [UInt64: [UInt64]] = [:]

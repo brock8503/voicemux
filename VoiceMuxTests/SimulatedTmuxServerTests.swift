@@ -420,9 +420,9 @@ final class SimulatedTmuxServerTests: XCTestCase {
         let answer = tmux.answer("refresh-client -C 100x30")
         let split = SimulatedTmuxServer.checksum("100x30,0,0{49x30,0,0,0,50x30,50,0,1}") + ",100x30,0,0{49x30,0,0,0,50x30,50,0,1}"
         let single = SimulatedTmuxServer.checksum("100x30,0,0,4") + ",100x30,0,0,4"
-        XCTAssertEqual(answer, "%layout-change @0 \(split) \(split) *\n%layout-change @1 \(single) \(single) *\n%begin 1 2 1\n%end 1 2 1\n")
-        XCTAssertEqual(tmux.columns, 100)
-        XCTAssertEqual(tmux.rows, 30)
+        let changes = "%layout-change @0 \(split) \(split) *\n%layout-change @1 \(single) \(single) \n"
+        XCTAssertEqual(answer, changes + "%begin 1 2 1\n%end 1 2 1\n")
+        XCTAssertEqual([tmux.columns, tmux.rows], [100, 30])
         XCTAssertEqual(tmux.resizes, 1)
         XCTAssertTrue(tmux.answer("list-windows -F '#{window_layout}'").contains("$42 @1 0 %4 100 30 "))
         XCTAssertTrue(tmux.answer("list-panes -t @1").contains("%4;100;30;0;0;1;;;;0;"))
@@ -629,7 +629,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
         _ = tmux.answer("refresh-client -C 60x30")
         let wide = tmux.attachWideClient()
         let single = SimulatedTmuxServer.checksum("120x30,0,0,4") + ",120x30,0,0,4"
-        XCTAssertTrue(wide.contains("%layout-change @1 \(single) \(single) *\n"), wide)
+        XCTAssertTrue(wide.contains("%layout-change @1 \(single) \(single) \n"), wide)
         XCTAssertEqual(wide.components(separatedBy: "%layout-change").count - 1, 2)
         XCTAssertEqual(tmux.resizes, 2)
         // This client's own size changes the rows, but the windows stay as wide as the other client.

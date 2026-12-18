@@ -23,7 +23,10 @@ extension SimulatedTmuxServer {
 
     /// The `%layout-change` tmux sends when `window`'s layout or zoom changes.
     func layoutChange(_ window: Window) -> String {
-        "%layout-change @\(window.id) \(layout(of: window)) \(visibleLayout(of: window)) *\(isZoomed(window) ? "Z" : "")\n"
+        // As tmux 3.8 does: `*` on the window on screen, `-` on the one shown before it, then `Z` when zoomed.
+        let shown = window.id == activeWindow ? "*" : window.id == lastWindows.first ? "-" : ""
+        let flags = shown + (isZoomed(window) ? "Z" : "")
+        return "%layout-change @\(window.id) \(layout(of: window)) \(visibleLayout(of: window)) \(flags)\n"
     }
 
     /// The layout tmux shows: the whole window's, or the zoomed pane's alone, filling it.
