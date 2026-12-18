@@ -31,16 +31,33 @@ extension RedrawSmoothnessUITests {
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        var printed = 0
+        printTrace(after: &printed)
         videoSlowDrag(from: 0.25, to: 0.65, hold: 2)
+        printTrace(after: &printed)
         videoSlowDrag(from: 0.65, to: 0.3, hold: 2)
-        for _ in 0..<3 { videoSlowDrag(from: 0.4, to: 0.46, hold: 0.7) }
+        printTrace(after: &printed)
+        for _ in 0..<3 {
+            videoSlowDrag(from: 0.4, to: 0.46, hold: 0.7)
+            printTrace(after: &printed)
+        }
         videoFlick(from: 0.35, to: 0.43, caught: false)
+        printTrace(after: &printed)
         videoFlick(from: 0.5, to: 0.42, caught: true)
+        printTrace(after: &printed)
         attachScreenshot("scroll-replay-video-short")
+    }
+
+    /// Probe: prints the log events probe's lines numbered after `printed`, each as `SAT <line>`.
+    @MainActor
+    private func printTrace(after printed: inout Int) {
         let probe = app.descendants(matching: .any)["terminal.log.events"].firstMatch
-        print("SATRACE-BEGIN")
-        (probe.value as? String ?? "no log events probe").split(separator: "\n").forEach { print("SAT \($0)") }
-        print("SATRACE-END")
+        let text = probe.value as? String ?? ""
+        for line in text.split(separator: "\n") {
+            guard let number = Int(line.split(separator: " ").first ?? ""), number > printed else { continue }
+            print("SAT \(line)")
+            printed = number
+        }
     }
 
     /// A drag at 90 points a second, between heights given as parts of the screen, the finger then held down and
