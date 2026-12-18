@@ -718,7 +718,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
     // MARK: Client pauses
 
     /// With `client_pause` (or `recapture_delay`) the server is tmux 3.4, which pauses a pane for the client's
-    /// recapture: `%pause` inside the pause's reply, `%continue` inside the continue's, and the pane paused between,
+    /// recapture: `%pause` after the pause's reply, `%continue` after the continue's, and the pane paused between,
     /// which a capture doesn't end. Without it the server stays tmux 3.1, which can't pause a pane.
     func testAClientPauseHoldsThePaneUntilItsContinue() {
         var plain = server()
@@ -727,12 +727,12 @@ final class SimulatedTmuxServerTests: XCTestCase {
         var tmux = redrawingServer("client_pause")
         XCTAssertTrue(tmux.answer("display-message -p '#{version}'").contains("\n3.4\n"))
         let pause = tmux.answer("refresh-client -A '%1:pause'")
-        XCTAssertTrue(pause.hasPrefix("%begin ") && pause.contains(" 1\n%pause %1\n%end "), pause)
+        XCTAssertTrue(pause.hasPrefix("%begin ") && pause.hasSuffix(" 1\n%pause %1\n"), pause)
         XCTAssertEqual(tmux.clientPausedPanes, [1])
         _ = tmux.answer("capture-pane -p -t %1")
         XCTAssertEqual(tmux.clientPausedPanes, [1], "a capture ended the pause")
         let resume = tmux.answer("refresh-client -A '%1:continue'")
-        XCTAssertTrue(resume.hasPrefix("%begin ") && resume.contains(" 1\n%continue %1\n%end "), resume)
+        XCTAssertTrue(resume.hasPrefix("%begin ") && resume.hasSuffix(" 1\n%continue %1\n"), resume)
         XCTAssertEqual(tmux.clientPausedPanes, [])
 
         let slow = redrawingServer("recapture_delay=750")

@@ -50,8 +50,9 @@ extension SimulatedTmuxServer {
     }
 
     /// `refresh-client -A '%<pane>:pause'` or `':continue'`, which a client sends around a recapture: tmux pauses the
-    /// pane, saying `%pause` inside the command's reply, and sends nothing of it until the continue, which it answers
-    /// with `%continue`. Any other `-A` request changes nothing.
+    /// pane, saying `%pause` after the command's reply (a notification never comes inside one; tmux 3.8 checked), and
+    /// sends nothing of it until the continue, which it answers with `%continue` the same way. Any other `-A` request
+    /// changes nothing.
     mutating func pauseOrContinue(_ words: [String]) -> String {
         guard let flag = words.firstIndex(of: "-A"), flag + 1 < words.count else { return "" }
         let request = unquoted(words[flag + 1]).split(separator: ":")

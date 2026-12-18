@@ -30,11 +30,11 @@
     },
     {
       "line": "refresh-client -A '%0:pause'",
-      "reply": "%begin 1 4 1\n%pause %0\n%end 1 4 1\n"
+      "reply": "%begin 1 4 1\n%end 1 4 1\n%pause %0\n"
     },
     {
       "line": "refresh-client -A '%0:continue'",
-      "reply": "%begin 1 5 1\n%continue %0\n%end 1 5 1\n"
+      "reply": "%begin 1 5 1\n%end 1 5 1\n%continue %0\n"
     },
     {
       "line": "refresh-client -A '%9:on'",

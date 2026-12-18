@@ -44,7 +44,7 @@ extension SimulatedTmuxServer {
 
     mutating func refreshClientPauses(_ command: Command) -> Reply? {
         guard command.words.contains("-A") else { return nil }
-        return ("", pauseOrContinue(command.words))
+        return (pauseOrContinue(command.words), "")
     }
 
     /// `refresh-client -f pause-after=<s>`: the age tmux pauses a pane at once the client's that far behind on it.
