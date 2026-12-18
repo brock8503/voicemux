@@ -37,6 +37,40 @@ final class ComposerEditWhileDictatingUITests: VoiceMuxUITestCase {
         attach("stopped")
     }
 
+    func testBackspaceWhileDictatingDeletesLiveAndNewWordsFollow() {
+        app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = "one two three four"
+        app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_HEARINGS"] = "one|one two|one two three|one two three four"
+        app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_HEARING_MS"] = "4000"
+        launchSeededSimulatorTerminal(attachesTmux: false)
+
+        let toggle = app.buttons["terminal.composer.toggle"]
+        XCTAssertTrue(toggle.waitForExistence(timeout: 5))
+        toggle.tap()
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitForExistence(timeout: 3))
+        field.tap()
+        field.typeTextKeepingFirstKey("Start")
+        let mic = app.buttons["terminal.composer.mic"]
+        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        mic.tap()
+
+        let stop = app.buttons["terminal.composer.dictation.stop"]
+        XCTAssertTrue(stop.waitForExistence(timeout: 3))
+        XCTAssertTrue(waitForValue(field, "Start one two", timeout: 10), "the first words didn't show")
+        attach("heard")
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 4))
+        XCTAssertTrue(waitForValue(field, "Start one", operator: "BEGINSWITH"), "the backspace didn't show")
+        XCTAssertFalse((field.value as? String ?? "").contains("two"), "the deleted word came back")
+        attach("deleted")
+        XCTAssertTrue(waitForValue(field, "Start one three four", timeout: 12), "new words didn't follow")
+        attach("more heard")
+
+        stop.tap()
+        XCTAssertTrue(mic.waitForExistence(timeout: 3))
+        XCTAssertEqual(field.value as? String, "Start one three four")
+        attach("stopped")
+    }
+
     private func waitForValue(
         _ element: XCUIElement, _ value: String, operator comparison: String = "==", timeout: TimeInterval = 5
     ) -> Bool {
