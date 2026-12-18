@@ -480,11 +480,10 @@ final class ShortcutStore: ObservableObject {
     private let repository: any ShortcutRepository
     private var pendingSaveSnapshot: ShortcutStoreSnapshot?
     private var isSaveLoopRunning = false
+    /// The last load failed: edits stay in memory, so the defaults never replace a file this build couldn't read.
+    private var loadFailed = false
 
-    init(
-        repository: any ShortcutRepository,
-        initialSnapshot: ShortcutStoreSnapshot = ShortcutStoreSnapshot()
-    ) {
+    init(repository: any ShortcutRepository, initialSnapshot: ShortcutStoreSnapshot = ShortcutStoreSnapshot()) {
         self.repository = repository
         self.snapshot = initialSnapshot
     }
@@ -492,9 +491,9 @@ final class ShortcutStore: ObservableObject {
     func load() async {
         do {
             snapshot = try await repository.loadSnapshot()
-            persistenceError = nil
+            (persistenceError, loadFailed) = (nil, false)
         } catch {
-            persistenceError = String(describing: error)
+            (persistenceError, loadFailed) = (String(describing: error), true)
         }
     }
 
@@ -504,6 +503,7 @@ final class ShortcutStore: ObservableObject {
     }
 
     private func persist() {
+        guard !loadFailed else { return }
         pendingSaveSnapshot = snapshot
         guard !isSaveLoopRunning else { return }
         isSaveLoopRunning = true
