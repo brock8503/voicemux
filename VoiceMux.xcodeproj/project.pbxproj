@@ -653,6 +653,7 @@
 		B5EF1D5E4086D66761AF2919 /* IncreaseContrastPaletteTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 693D25B96872F631A73869E3 /* IncreaseContrastPaletteTests.swift */; };
 		6DA9401C986AD003FD8293BA /* ErrorSeverityTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FEA97005D41B5E8B10C07239 /* ErrorSeverityTests.swift */; };
 		6DE5629056AEFCECA3722892 /* RedrawSmoothnessUITests+History.swift in Sources */ = {isa = PBXBuildFile; fileRef = D64DD3B11DF4011B238F1B1D /* RedrawSmoothnessUITests+History.swift */; };
+		7E699B61F613BD9C1A166CDF /* RedrawSmoothnessUITests+SlowDragClear.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7755549F9A44774B2C04D5DA /* RedrawSmoothnessUITests+SlowDragClear.swift */; };
 		6DFE1C61D78C2017E75CD9D2 /* AcknowledgementsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D9704554E54EC495150F5FF /* AcknowledgementsTests.swift */; };
 		6E055395FA448EE0F1CBB6ED /* GhosttyPaneScrollContainerView+HeldPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B82A944274C58699D313556 /* GhosttyPaneScrollContainerView+HeldPicture.swift */; };
 		4909159B85E6DE06975CD200 /* GhosttyPaneScrollContainerView+KeptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E537CD8BC509C2DFF840170 /* GhosttyPaneScrollContainerView+KeptView.swift */; };
@@ -2664,6 +2665,7 @@
 		D5FCEA7B91DC66B2ADC8BEC2 /* VoiceMuxSpeechModels */ = {isa = PBXFileReference; lastKnownFileType = folder; name = VoiceMuxSpeechModels; path = VoiceMuxApp/Packages/VoiceMuxSpeechModels; sourceTree = SOURCE_ROOT; };
 		D63A7E1AE750D36521CBB53E /* TmuxVoiceMuxConfigParseOrderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxVoiceMuxConfigParseOrderTests.swift; sourceTree = "<group>"; };
 		D64DD3B11DF4011B238F1B1D /* RedrawSmoothnessUITests+History.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RedrawSmoothnessUITests+History.swift"; sourceTree = "<group>"; };
+		7755549F9A44774B2C04D5DA /* RedrawSmoothnessUITests+SlowDragClear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RedrawSmoothnessUITests+SlowDragClear.swift"; sourceTree = "<group>"; };
 		D661AD185BF2B40922EFBE8A /* ComposerUITestSupport.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerUITestSupport.swift; sourceTree = "<group>"; };
 		D66849348FD737B734BB59D5 /* GhosttyFrameRowsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyFrameRowsTests.swift; sourceTree = "<group>"; };
 		D6A34476E473C066477DBD9F /* GhosttyManagedSurface+AgentScroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GhosttyManagedSurface+AgentScroll.swift"; sourceTree = "<group>"; };
@@ -3419,6 +3421,7 @@
 				D0DCF5E9A68CD459CB24112D /* RedrawSmoothnessUITests+HeldCoverage.swift */,
 				3950256E606293EFDBC5D12D /* RedrawSmoothnessUITests+AlternateRotation.swift */,
 				D64DD3B11DF4011B238F1B1D /* RedrawSmoothnessUITests+History.swift */,
+				7755549F9A44774B2C04D5DA /* RedrawSmoothnessUITests+SlowDragClear.swift */,
 				97C96E502C907EC334240F10 /* RedrawSmoothnessUITests+Turning.swift */,
 				04BC41794FFFCE5AA377DCBF /* RepairPanelKeyboardUITests.swift */,
 				6F09AD0BB5CFD134FFA87841 /* ScrollSoakUITests.swift */,
@@ -6272,6 +6275,7 @@
 				5AB912E11FF41DC7E363B92A /* RedrawSmoothnessUITests+AlternateEntry.swift in Sources */,
 				C78CA8353438F0EA3E2E392B /* RedrawSmoothnessUITests+HeldCoverage.swift in Sources */,
 				6DE5629056AEFCECA3722892 /* RedrawSmoothnessUITests+History.swift in Sources */,
+				7E699B61F613BD9C1A166CDF /* RedrawSmoothnessUITests+SlowDragClear.swift in Sources */,
 				35AB131F1A4A98B02724B574 /* RedrawSmoothnessUITests+AlternateRotation.swift in Sources */,
 				1D889A296D1D0D70641ED864 /* RedrawSmoothnessUITests+Turning.swift in Sources */,
 				D9D60B5293C015D4639C0CF4 /* RedrawSmoothnessUITests.swift in Sources */,
