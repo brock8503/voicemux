@@ -1,0 +1,1134 @@
+{
+ "steps": [
+  {
+   "on": "start",
+   "emit": [
+    {
+     "type": "phase",
+     "phase": "live"
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q01",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q01",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q01",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q02",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q02",
+     "name": "read_pane",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q02",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q03",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q03",
+     "name": "read_pane",
+     "arguments": {
+      "lines": 0
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q03",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q04",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q04",
+     "name": "read_pane",
+     "arguments": {
+      "lines": 501
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q04",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q05",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q05",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%999"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q05",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q06",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q06",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "garbage"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q06",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q07",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q07",
+     "name": "type_text",
+     "arguments": {
+      "text": "seq 1 300000",
+      "submit": true
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q07",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q08",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q08",
+     "name": "read_pane",
+     "arguments": {
+      "lines": 500
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q08",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q09",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q09",
+     "name": "scroll_terminal",
+     "arguments": {
+      "direction": "up",
+      "pages": 20
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q09",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q10",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q10",
+     "name": "scroll_terminal",
+     "arguments": {
+      "find": "123456"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q10",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q11",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q11",
+     "name": "scroll_terminal",
+     "arguments": {
+      "find": "zzz-not-there-zzz"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q11",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q12",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q12",
+     "name": "scroll_terminal",
+     "arguments": {
+      "direction": "bottom"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q12",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q13",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q13",
+     "name": "scroll_terminal",
+     "arguments": {
+      "direction": "sideways"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q13",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q14",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q14",
+     "name": "scroll_terminal",
+     "arguments": {
+      "pages": 0
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q14",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q15",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q15",
+     "name": "type_text",
+     "arguments": {
+      "text": "clear; printf 'one https://example.com/a two http://127.0.0.1:9/x three file:///etc/hosts\\n'",
+      "submit": true
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q15",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q16",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q16",
+     "name": "list_links",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q16",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q17",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q17",
+     "name": "open_link",
+     "arguments": {
+      "link": "99"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q17",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q18",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q18",
+     "name": "list_links",
+     "arguments": {
+      "pane": "%999"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q18",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q19",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q19",
+     "name": "run_command",
+     "arguments": {
+      "command": "less /etc/services"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q19",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q20",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q20",
+     "name": "read_pane",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q20",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q21",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q21",
+     "name": "scroll_terminal",
+     "arguments": {
+      "direction": "up"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q21",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q22",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q22",
+     "name": "list_links",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q22",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q23",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q23",
+     "name": "run_command",
+     "arguments": {
+      "command": "echo hi"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q23",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q24",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q24",
+     "name": "send_keys",
+     "arguments": {
+      "keys": [
+       "q"
+      ]
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q24",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q25",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q25",
+     "name": "send_keys",
+     "arguments": {
+      "keys": [
+       "NotAKey"
+      ]
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q25",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q26",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q26",
+     "name": "send_keys",
+     "arguments": {
+      "keys": []
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q26",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q27",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q27",
+     "name": "new_window",
+     "arguments": {
+      "name": "explore"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q27",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q28",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q28",
+     "name": "split_pane",
+     "arguments": {
+      "direction": "right"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q28",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q29",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q29",
+     "name": "type_text",
+     "arguments": {
+      "text": "tmux set -p remain-on-exit on; exit",
+      "submit": true
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q29",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q30",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q30",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q30",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q31",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q31",
+     "name": "read_pane",
+     "arguments": {
+      "pane": "%3"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q31",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q32",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q32",
+     "name": "type_text",
+     "arguments": {
+      "text": "hello",
+      "pane": "%3"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q32",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q33",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q33",
+     "name": "run_command",
+     "arguments": {
+      "command": "echo x",
+      "pane": "%3"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q33",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q34",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q34",
+     "name": "send_keys",
+     "arguments": {
+      "keys": [
+       "Enter"
+      ],
+      "pane": "%3"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q34",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q35",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q35",
+     "name": "focus_pane",
+     "arguments": {
+      "pane": "%3"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q35",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q36",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q36",
+     "name": "zoom_pane",
+     "arguments": {
+      "zoomed": true
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q36",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q37",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q37",
+     "name": "zoom_pane",
+     "arguments": {
+      "zoomed": false
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q37",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q38",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q38",
+     "name": "close_pane",
+     "arguments": {
+      "pane": "%3"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q38",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q39",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q39",
+     "name": "rename_window",
+     "arguments": {
+      "window": "explore",
+      "name": "renamed win"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q39",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q40",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q40",
+     "name": "focus_window",
+     "arguments": {
+      "window": "nope"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q40",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q41",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q41",
+     "name": "focus_window",
+     "arguments": {
+      "window": "1"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q41",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q42",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q42",
+     "name": "type_text",
+     "arguments": {
+      "text": "tmux rename-session -- \"$(tmux display -p '#S')-r\"",
+      "submit": true
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q42",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q43",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q43",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q43",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q44",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q44",
+     "name": "read_pane",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q44",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q45",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q45",
+     "name": "new_window",
+     "arguments": {
+      "name": "after-rename"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q45",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q46",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q46",
+     "name": "focus_window",
+     "arguments": {
+      "window": "renamed win"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q46",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q47",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q47",
+     "name": "list_servers",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q47",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q48",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q48",
+     "name": "list_sessions",
+     "arguments": {
+      "server": "Live SSH"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q48",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q49",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q49",
+     "name": "set_agent_view",
+     "arguments": {
+      "view": "bogus"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q49",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q50",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q50",
+     "name": "schedule_check_in",
+     "arguments": {
+      "after_seconds": 5,
+      "reason": "x"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q50",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q51",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q51",
+     "name": "schedule_check_in",
+     "arguments": {
+      "after_seconds": 600,
+      "reason": "explore"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q51",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q52",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q52",
+     "name": "cancel_check_in",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q52",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q53",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q53",
+     "name": "cancel_check_in",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q53",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q54",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q54",
+     "name": "tmux",
+     "arguments": {
+      "args": [
+       "list-sessions"
+      ]
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q54",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q55",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q55",
+     "name": "set_agent_view",
+     "arguments": {
+      "view": "pill"
+     }
+    },
+    {
+     "type": "delay",
+     "ms": 1500
+    },
+    {
+     "type": "toolCall",
+     "id": "q55b",
+     "name": "set_agent_view",
+     "arguments": {
+      "view": "half"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q55",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q56",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q56",
+     "name": "open_link",
+     "arguments": {
+      "link": "example"
+     }
+    },
+    {
+     "type": "delay",
+     "ms": 1500
+    },
+    {
+     "type": "toolCall",
+     "id": "q56b",
+     "name": "set_agent_view",
+     "arguments": {
+      "view": "half"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q56",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q57",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q57",
+     "name": "switch_session",
+     "arguments": {
+      "session": "livegate-base"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q57",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q58",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q58",
+     "name": "read_pane",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q58",
+     "final": true
+    }
+   ]
+  }
+ ]
+}

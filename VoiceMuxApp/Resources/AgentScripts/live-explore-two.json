@@ -1,0 +1,416 @@
+{
+ "steps": [
+  {
+   "on": "start",
+   "emit": [
+    {
+     "type": "phase",
+     "phase": "live"
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q01",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q01",
+     "name": "run_command",
+     "arguments": {
+      "command": "tmux new-session -d -s voicemux-agent-live-explore-b; tmux new-window -d -n nest \"TMUX= tmux -S \"$(tmux display -p '#{socket_path}')\" attach -t voicemux-agent-live-explore-b\"; sleep 1; tmux list-clients -F '#{session_name}' | sort | uniq -c"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q01",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q02",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q02",
+     "name": "list_sessions",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q02",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q03",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q03",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q03",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q04",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q04",
+     "name": "focus_window",
+     "arguments": {
+      "window": "nest"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q04",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q05",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q05",
+     "name": "read_pane",
+     "arguments": {
+      "lines": 5
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q05",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q06",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q06",
+     "name": "open_session",
+     "arguments": {
+      "server": "live gate",
+      "session": "voicemux-agent-live-explore-b"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q06",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q07",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q07",
+     "name": "switch_session",
+     "arguments": {
+      "session": "voicemux-agent-live-explore-b"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q07",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q08",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q08",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q08",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q09",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q09",
+     "name": "read_pane",
+     "arguments": {
+      "lines": 5
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q09",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q10",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q10",
+     "name": "run_command",
+     "arguments": {
+      "command": "echo in-b; tmux display -p '#S #{session_attached}'"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q10",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q11",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q11",
+     "name": "new_window",
+     "arguments": {
+      "name": "bwin"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q11",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q12",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q12",
+     "name": "list_sessions",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q12",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q13",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q13",
+     "name": "switch_session",
+     "arguments": {
+      "session": "voicemux-agent-live-explore-a"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q13",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q14",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q14",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q14",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q15",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q15",
+     "name": "focus_window",
+     "arguments": {
+      "window": "nest"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q15",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q16",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q16",
+     "name": "read_pane",
+     "arguments": {
+      "lines": 8
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q16",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q17",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q17",
+     "name": "kill_session",
+     "arguments": {
+      "session": "voicemux-agent-live-explore-b"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q17",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q18",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q18",
+     "name": "list_sessions",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q18",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q19",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q19",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q19",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q20",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q20",
+     "name": "read_pane",
+     "arguments": {
+      "lines": 5
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q20",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q21",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q21",
+     "name": "switch_session",
+     "arguments": {
+      "session": "voicemux-agent-live-explore-b"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q21",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q22",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q22",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q22",
+     "final": true
+    }
+   ]
+  }
+ ]
+}

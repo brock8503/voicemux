@@ -1,0 +1,198 @@
+{
+ "steps": [
+  {
+   "on": "start",
+   "emit": [
+    {
+     "type": "phase",
+     "phase": "live"
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q01",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q01",
+     "name": "new_window",
+     "arguments": {
+      "name": "shell"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q01",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q02",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q02",
+     "name": "type_text",
+     "arguments": {
+      "text": "tmux rename-session -- \"$(tmux display -p '#S')-r\"",
+      "submit": true
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q02",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q03",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q03",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q03",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q04",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q04",
+     "name": "read_pane",
+     "arguments": {
+      "lines": 5
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q04",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q05",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q05",
+     "name": "list_sessions",
+     "arguments": {
+      "server": "live gate"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q05",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q06",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q06",
+     "name": "new_window",
+     "arguments": {
+      "name": "after"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q06",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q07",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q07",
+     "name": "focus_window",
+     "arguments": {
+      "window": "shell"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q07",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q08",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q08",
+     "name": "run_command",
+     "arguments": {
+      "command": "echo renamed-ok"
+     }
+    },
+    {
+     "type": "agent",
+     "text": "done q08",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q09",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q09",
+     "name": "get_screen_state",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q09",
+     "final": true
+    }
+   ]
+  },
+  {
+   "on": "text",
+   "match": "q10",
+   "emit": [
+    {
+     "type": "toolCall",
+     "id": "q10",
+     "name": "list_servers",
+     "arguments": {}
+    },
+    {
+     "type": "agent",
+     "text": "done q10",
+     "final": true
+    }
+   ]
+  }
+ ]
+}
