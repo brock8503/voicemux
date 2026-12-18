@@ -109,7 +109,8 @@ extension GhosttyComposerDictationBackendFactory {
         return GhosttyLegacyComposerDictationBackend()
     }
 
-    /// A downloaded model's backend: Parakeet streams its words as you speak, Nano hears the recording at Stop.
+    /// A downloaded model's backend: Parakeet streams its words as you speak; Nano transcribes the recording so
+    /// far about once a second while you speak and all of it at Stop.
     static func makeDownloaded(_ model: ComposerSpeechModel) -> any GhosttyComposerDictationBackendProtocol {
         model == .parakeetRealtime
             ? GhosttyComposerStreamingDictationBackend() : GhosttyComposerRecordedDictationBackend()
