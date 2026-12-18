@@ -13,6 +13,13 @@ enum ComposerSpeechModelProbe {
         ProcessInfo.processInfo.environment["VOICEMUX_DEBUG_SPEECH_PROBE"] == "1"
     }
 
+    /// With `VOICEMUX_DEBUG_DICTATION_SPEECH` set, dictation by a model that doesn't stream hears that text, spoken
+    /// by the system voice at the pace it is spoken, in place of the microphone, so a UI test can watch the
+    /// composer's words while it speaks.
+    static var dictationSentence: String? {
+        ProcessInfo.processInfo.environment["VOICEMUX_DEBUG_DICTATION_SPEECH"].flatMap { $0.isEmpty ? nil : $0 }
+    }
+
     /// The downloaded model the probe runs: the one picked, else Nano.
     static var model: ComposerSpeechModel {
         let picked = ComposerSpeechModel.current()
@@ -34,7 +41,7 @@ enum ComposerSpeechModelProbe {
     }
 
     /// `text` as the system voice says it, as 16 kHz mono samples.
-    private static func spokenSamples(_ text: String) async throws -> [Float] {
+    static func spokenSamples(_ text: String) async throws -> [Float] {
         let recorder = GhosttyComposerSampleRecorder { _ in }
         let synthesizer = AVSpeechSynthesizer()
         let utterance = AVSpeechUtterance(string: text)

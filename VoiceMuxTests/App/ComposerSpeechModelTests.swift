@@ -33,10 +33,10 @@ final class ComposerSpeechModelTests: XCTestCase {
         XCTAssertTrue(ComposerSpeechModel.appleWithWords.expectsTerminalWords)
     }
 
-    func testEachModelSaysWhenWordsShow() {
+    func testEveryModelShowsWordsAsYouSpeak() {
         for model in ComposerSpeechModel.allCases {
-            let says = model.showsWordsWhileSpeaking ? "Words show as you speak" : "Words show after you tap Stop"
-            XCTAssertTrue(model.detail.contains(says), model.rawValue)
+            XCTAssertTrue(model.detail.contains("Words show as you speak"), model.rawValue)
+            XCTAssertFalse(model.detail.contains("after you tap Stop"), model.rawValue)
         }
     }
 

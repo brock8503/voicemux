@@ -8,8 +8,9 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
     /// Apple's, told to expect the user's tmux words and terminal terms (`ComposerDictationWords`). On iOS 26 this
     /// is DictationTranscriber, which takes them, instead of SpeechTranscriber, which ignores them.
     case appleWithWords
-    /// Cohere Transcribe 2.0 Nano (Apache-2.0), run on device by FluidAudio. It hears the whole recording at Stop,
-    /// so no words show while you speak. Its model downloads when first picked (`ComposerSpeechModelDownloads`).
+    /// Cohere Transcribe 2.0 Nano (Apache-2.0), run on device by FluidAudio. It doesn't stream, so dictation runs it
+    /// over the recording so far about once a second to show words while you speak, and over all of it at Stop.
+    /// Its model downloads when first picked (`ComposerSpeechModelDownloads`).
     case cohereNano
     /// NVIDIA Parakeet Realtime EOU 120M (NVIDIA Open Model License), run on device by FluidAudio. It hears audio
     /// in 320 ms steps, so words show while you speak; English only. Its model downloads when first picked.
@@ -41,7 +42,7 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
             "Apple’s recogniser, told to expect your tmux words and terms such as tmux, kubectl and TODO. "
                 + "Words show as you speak. Built in."
         case .cohereNano:
-            "Cohere’s open model, run on this iPhone. Words show after you tap Stop. Downloads about 590 MB."
+            "Cohere’s open model, run on this iPhone. Words show as you speak. Downloads about 590 MB."
         case .parakeetRealtime:
             "NVIDIA’s open model, run on this iPhone. Words show as you speak. English only. Downloads about 225 MB."
         }
@@ -52,7 +53,4 @@ enum ComposerSpeechModel: String, CaseIterable, Identifiable {
 
     /// Whether the model must be downloaded before dictation can use it. Until it is, dictation uses Apple's.
     var needsDownload: Bool { self == .cohereNano || self == .parakeetRealtime }
-
-    /// Whether words show in the composer while you speak, or only once you tap Stop.
-    var showsWordsWhileSpeaking: Bool { self != .cohereNano }
 }

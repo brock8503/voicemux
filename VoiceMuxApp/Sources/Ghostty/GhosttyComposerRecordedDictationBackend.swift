@@ -1,9 +1,10 @@
 @preconcurrency import AVFoundation
 import VoiceMuxSpeechModels
 
-/// Dictation by a downloaded model that hears the whole recording once you tap Stop (Settings' "Cohere
-/// Transcribe Nano"). It records 16 kHz mono audio while you speak, then transcribes it in one pass, so the
-/// composer shows the words only after Stop. The model loads while you speak; the first load can take a while.
+/// Dictation by a downloaded model that doesn't stream (Settings' "Cohere Transcribe Nano"). It records 16 kHz
+/// mono audio while you speak and transcribes what it has so far about once a second
+/// (`GhosttyDictationRollingWindow`), so the composer shows words as you speak, then transcribes all of it at
+/// Stop for the final words. The model loads while you speak; the first load can take a while.
 final class GhosttyComposerRecordedDictationBackend: GhosttyComposerDictationBackendProtocol, @unchecked Sendable {
     let requiresSpeechRecognitionAuthorization = false
     private let state = GhosttyCohereNanoDictationState()
@@ -48,6 +49,10 @@ actor GhosttyCohereNanoDictationState {
         let recorder: GhosttyComposerSampleRecorder
         let capture = GhosttyComposerAudioCaptureSession()
         var isTranscribing = false
+        /// The passes that show words while you speak, from capture start until Stop.
+        var partials: Task<Void, Never>?
+        /// DEBUG: the audio is spoken text fed in at the pace it is spoken, not the microphone.
+        var isFed = false
 
         init(
             id: UInt64,
@@ -86,6 +91,12 @@ actor GhosttyCohereNanoDictationState {
         self.run = run
         VoiceMuxLog.info(.dictation, "start.step", ["backend": "cohereNano", "step": "capture.begin", "id": id])
         Task { await warmUp() }
+        #if DEBUG
+        if let sentence = ComposerSpeechModelProbe.dictationSentence {
+            run.isFed = true
+            return feed(sentence, into: recorder, runID: id)
+        }
+        #endif
         do {
             _ = try await run.capture.begin(
                 makeConsumer: { format in try recorder.attach(inputFormat: format) },
@@ -102,7 +113,9 @@ actor GhosttyCohereNanoDictationState {
     func finish(id: UInt64) async {
         guard let run, run.id == id, !run.isTranscribing else { return }
         run.isTranscribing = true
-        let inputFinished = await withCheckedContinuation { continuation in
+        run.partials?.cancel()
+        await run.partials?.value
+        let inputFinished = run.isFed ? true : await withCheckedContinuation { continuation in
             run.capture.finish { continuation.resume(returning: $0) }
         }
         guard self.run === run else { return }
@@ -165,6 +178,78 @@ actor GhosttyCohereNanoDictationState {
     private func captureStarted(runID: UInt64) {
         guard let run, run.id == runID, !run.isTranscribing else { return }
         run.handler(.started)
+        run.partials = Task { [weak self] in await self?.showWordsWhileSpeaking(runID: runID) }
+    }
+
+    /// Transcribes the recording so far about once a second, never two passes at once, and shows it as the words
+    /// heard so far until Stop. Logs each pass's cost, never its words.
+    private func showWordsWhileSpeaking(runID: UInt64) async {
+        guard let run, run.id == runID else { return }
+        var window = GhosttyDictationRollingWindow(sampleRate: CohereAsrConfig.sampleRate)
+        var pass = 0
+        var next = ContinuousClock.now + GhosttyDictationRollingWindow.interval
+        while true {
+            try? await Task.sleep(until: next, clock: .continuous)
+            guard !Task.isCancelled, self.run === run, !run.isTranscribing else { return }
+            let started = ContinuousClock.now
+            next = started + GhosttyDictationRollingWindow.interval
+            guard window.hasNewAudio(count: run.recorder.count) else { continue }
+            var tail = run.recorder.samples(from: window.committedEnd)
+            let count = window.committedEnd + tail.count
+            do {
+                if let cut = window.cut(in: tail) {
+                    let kept = try await transcribePass(Array(tail[..<cut]), locale: run.locale)
+                    window.commit(kept, count: cut)
+                    tail.removeFirst(cut)
+                }
+                let heard = try await transcribePass(tail, locale: run.locale)
+                guard !Task.isCancelled, self.run === run, !run.isTranscribing else { return }
+                window.heard(count: count)
+                pass += 1
+                VoiceMuxLog.info(.dictation, "partial", [
+                    "backend": "cohereNano", "id": run.id, "pass": pass,
+                    "audio_ms": count * 1000 / CohereAsrConfig.sampleRate,
+                    "heard_ms": tail.count * 1000 / CohereAsrConfig.sampleRate,
+                    "elapsed_ms": Int((ContinuousClock.now - started) / .milliseconds(1))
+                ])
+                let words = window.words(withTail: heard)
+                if !words.isEmpty { run.handler(.hypothesis(words)) }
+            } catch {
+                VoiceMuxLog.error(.dictation, "partial.failed", ["backend": "cohereNano", "id": run.id, "pass": pass])
+                return
+            }
+        }
+    }
+
+    #if DEBUG
+    /// Speaks `sentence` into samples and adds them to `run`'s recording a tenth of a second at a time, as the
+    /// microphone would, so a UI test sees words appear while it "speaks" (`VOICEMUX_DEBUG_DICTATION_SPEECH`).
+    private func feed(_ sentence: String, into recorder: GhosttyComposerSampleRecorder, runID: UInt64) {
+        Task { [weak self] in
+            let spoken = (try? await ComposerSpeechModelProbe.spokenSamples(sentence)) ?? []
+            await self?.captureStarted(runID: runID)
+            let step = CohereAsrConfig.sampleRate / 10
+            var start = 0
+            while start < spoken.count, await self?.isFeeding(runID: runID) == true {
+                recorder.append(Array(spoken[start ..< min(spoken.count, start + step)]))
+                start += step
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+        }
+    }
+
+    private func isFeeding(runID: UInt64) -> Bool {
+        guard let run else { return false }
+        return run.id == runID && !run.isTranscribing
+    }
+    #endif
+
+    private func transcribePass(_ samples: [Float], locale: Locale) async throws -> String {
+        let models = try await loadedModels()
+        let result = try await pipeline.transcribeLong(
+            audio: samples, models: models, language: Self.language(for: locale), transcriptMode: .clean
+        )
+        return result.text
     }
 
     private func publishLevel(_ level: CGFloat, runID: UInt64) {
@@ -178,11 +263,13 @@ actor GhosttyCohereNanoDictationState {
     }
 
     private func end(_ run: Run, with event: GhosttyComposerDictationBackendEvent) {
+        run.partials?.cancel()
         run.handler(event)
         if self.run === run { self.run = nil }
     }
 
     private func cancelRun() {
+        run?.partials?.cancel()
         run?.capture.cancel()
         run = nil
     }
@@ -211,6 +298,23 @@ final class GhosttyComposerSampleRecorder: GhosttyComposerAudioCaptureConsumer, 
 
     var samples: [Float] {
         lock.withLock { recorded }
+    }
+
+    #if DEBUG
+    /// Adds 16 kHz mono `samples` as if the microphone had heard them.
+    func append(_ samples: [Float]) {
+        lock.withLock { recorded.append(contentsOf: samples) }
+    }
+    #endif
+
+    /// How many samples are recorded so far.
+    var count: Int {
+        lock.withLock { recorded.count }
+    }
+
+    /// The samples recorded from `start` on, so a pass copies only what it hears.
+    func samples(from start: Int) -> [Float] {
+        lock.withLock { start < recorded.count ? Array(recorded[start...]) : [] }
     }
 
     func attach(inputFormat: AVAudioFormat) throws -> GhosttyComposerSampleRecorder {
