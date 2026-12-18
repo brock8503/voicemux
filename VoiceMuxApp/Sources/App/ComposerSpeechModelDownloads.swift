@@ -13,6 +13,11 @@ final class ComposerSpeechModelDownloads: ObservableObject {
         case downloading(Double)
         case ready
         case failed
+
+        var isDownloading: Bool {
+            if case .downloading = self { return true }
+            return false
+        }
     }
 
     static let shared = ComposerSpeechModelDownloads()
@@ -26,8 +31,19 @@ final class ComposerSpeechModelDownloads: ObservableObject {
         self.root = root
         self.defaults = defaults
         for model in ComposerSpeechModel.allCases where model.needsDownload {
-            statuses[model] = ComposerSpeechModelFiles.isReady(model, under: root) ? .ready : .absent
+            statuses[model] = Self.startingStatus(of: model, under: root, defaults: defaults)
         }
+    }
+
+    /// A download the app was quit during comes back as one that didn't finish: the pick, or part of its files,
+    /// is left with no model, so Settings offers Download Again and Delete rather than a tick dictation can't use.
+    private static func startingStatus(
+        of model: ComposerSpeechModel, under root: URL, defaults: UserDefaults
+    ) -> Status {
+        if ComposerSpeechModelFiles.isReady(model, under: root) { return .ready }
+        let hasPart = ComposerSpeechModelFiles.directory(for: model, under: root)
+            .map { FileManager.default.fileExists(atPath: $0.path) } ?? false
+        return hasPart || ComposerSpeechModel.current(in: defaults) == model ? .failed : .absent
     }
 
     func status(of model: ComposerSpeechModel) -> Status {

@@ -104,7 +104,7 @@ private struct ComposerSpeechModelDownloadSection: View {
                     EmptyView()
                 }
                 ConfirmedDestructiveButton(
-                    title: status == .ready ? "Delete Download" : "Stop and Delete",
+                    title: status.isDownloading ? "Stop and Delete" : "Delete Download",
                     question: "Delete \(model.title)? Dictation goes back to Apple’s until you download it again.",
                     confirm: "Delete",
                     identifier: "settings.speechModel.\(model.rawValue).delete"
