@@ -30,6 +30,9 @@ struct DrawnPlaceSample: Equatable {
     var reading: Reading
     /// The cross-check of the frame's text against its row numbers. Never the place itself.
     var text: DrawnTextCheck = .unread("no text was read")
+    /// The line at the window's top edge by the frame's text, read fresh (`DrawnPlaceOracle.textTop`); nil when
+    /// none was. Unlike `reading`, it holds when the rows' numbers stop naming the lines.
+    var textTop: Double?
 }
 
 /// What the terminal's text said of a frame's rows. The text is read from the LIVE terminal a main turn after the
@@ -284,7 +287,8 @@ struct DrawnPlaceOracle {
             let head = "\(describe(index)) finger \(Self.text(sample.finger)), text \(Self.name(of: sample.text)): "
             switch sample.reading {
             case .rows(let top, let lastLine):
-                return head + "top line \(Self.text(top)), last line \(lastLine)"
+                let text = sample.textTop.map { ", text's top line \(Self.text($0))" } ?? ""
+                return head + "top line \(Self.text(top)), last line \(lastLine)" + text
             case .blank:
                 return head + "blank"
             case .unreadable(let reason):
@@ -304,14 +308,14 @@ struct DrawnPlaceOracle {
         }
     }
 
-    private func describe(_ index: Int) -> String {
+    func describe(_ index: Int) -> String {
         let sample = samples[index]
         let finger = sample.fingerDown ? "finger down" : "finger up"
         let held = sample.held ? ", held picture" : ""
         return "sample \(index) at \(Self.text(sample.time)) s (\(sample.source.rawValue), \(finger)\(held))"
     }
 
-    private static func text(_ value: Double) -> String {
+    static func text(_ value: Double) -> String {
         String(format: "%.2f", value)
     }
 }
