@@ -13,7 +13,7 @@ enum GhosttyComposerTranscriber: @unchecked Sendable {
                 locale: locale,
                 transcriptionOptions: [],
                 reportingOptions: [.volatileResults],
-                attributeOptions: []
+                attributeOptions: [.audioTimeRange]
             ))
         }
         return .dictation(DictationTranscriber(
@@ -21,7 +21,7 @@ enum GhosttyComposerTranscriber: @unchecked Sendable {
             contentHints: [.shortForm],
             transcriptionOptions: [.punctuation],
             reportingOptions: [.volatileResults],
-            attributeOptions: []
+            attributeOptions: [.audioTimeRange]
         ))
     }
 

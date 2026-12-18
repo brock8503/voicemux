@@ -1,21 +1,46 @@
 @preconcurrency import AVFoundation
+import CoreMedia
 import Speech
 
+/// The finalized passages and the live one after them. A result can begin inside audio a final result already
+/// covered ("example", then live "ample this"), so a result's words that end within the finalized audio are left
+/// out; words without times are kept whole.
 struct GhosttyComposerProgressiveTranscript {
     private var finalized = AttributedString()
     private var volatile = AttributedString()
+    /// Where the finalized passages' audio ends, once a final result has carried times.
+    private var finalizedEnd: CMTime?
 
     var text: String {
         String((finalized + volatile).characters)
     }
 
     mutating func apply(_ text: AttributedString, isFinal: Bool) {
+        let fresh = Self.words(of: text, endingAfter: finalizedEnd)
         if isFinal {
-            finalized += text
+            finalized += fresh
             volatile = AttributedString()
+            if let end = Self.audioEnd(of: text), finalizedEnd.map({ CMTimeCompare(end, $0) > 0 }) ?? true {
+                finalizedEnd = end
+            }
         } else {
-            volatile = text
+            volatile = fresh
         }
+    }
+
+    private static func words(of text: AttributedString, endingAfter end: CMTime?) -> AttributedString {
+        guard let end, #available(iOS 26.0, *) else { return text }
+        var kept = AttributedString()
+        for run in text.runs {
+            if let range = run.audioTimeRange, range.end.isNumeric, CMTimeCompare(range.end, end) <= 0 { continue }
+            kept += text[run.range]
+        }
+        return kept
+    }
+
+    private static func audioEnd(of text: AttributedString) -> CMTime? {
+        guard #available(iOS 26.0, *) else { return nil }
+        return text.runs.compactMap(\.audioTimeRange?.end).filter(\.isNumeric).max { CMTimeCompare($0, $1) < 0 }
     }
 }
 
