@@ -44,9 +44,11 @@ extension RedrawSmoothnessUITests {
         try scrollReplay(tall: true, stalled: true)
     }
 
-    /// The finger's script, some 30 s: a slow drag up the history and a 2 s hold with the finger down; the same back
+    /// The finger's script, some 65 s: a slow drag up the history and a 2 s hold with the finger down; the same back
     /// down; three short drags, each held, so repaints find the finger just stopped at several moments; a flick left
-    /// to coast; and a flick caught as it coasts.
+    /// to coast; a flick caught as it coasts; then five flicks up the history at rising speeds and five back down,
+    /// each left to coast and settle with the finger up for 3 s, so repaints land mid-coast and where it settled: the
+    /// user saw the jump most there.
     @MainActor
     private func scrollReplay(tall: Bool, stalled: Bool) throws {
         app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = tall ? "1" : "0"
@@ -68,6 +70,9 @@ extension RedrawSmoothnessUITests {
         for _ in 0..<3 { slowDrag(from: 0.4, to: 0.46, hold: 0.7) }
         flick(from: 0.35, to: 0.43, caught: false)
         flick(from: 0.5, to: 0.42, caught: true)
+        for (first, last) in [(0.3, 0.38), (0.62, 0.54)] {
+            for speed in [300.0, 450, 650, 900, 1200] { flickAndSettle(from: first, to: last, speed: speed) }
+        }
 
         attachScreenshot("scroll-replay")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard came up: a move read as a tap")
@@ -111,8 +116,20 @@ extension RedrawSmoothnessUITests {
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
     }
 
+    /// A short stroke let go at `speed` points a second, left to coast and settle with the finger up for 3.2 s.
+    @MainActor
+    private func flickAndSettle(from first: CGFloat, to last: CGFloat, speed: CGFloat) {
+        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: first))
+        let end = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: last))
+        start.press(
+            forDuration: 0.05, thenDragTo: end, withVelocity: XCUIGestureVelocity(speed), thenHoldForDuration: 0
+        )
+        RunLoop.current.run(until: Date().addingTimeInterval(3.2))
+    }
+
     /// Reads the place probe's part of `report`: the script reached every state it is for (a still finger under
-    /// repaints above all), most frames' marks were read, and no frame left the finger's place.
+    /// repaints above all, and where a flick settled), most frames' marks were read, and no frame left the finger's
+    /// place.
     @MainActor
     private func checkPlaces(in report: String) {
         let lines = report.split(separator: "\n").filter { $0.hasPrefix("place") }.map(String.init)
@@ -126,6 +143,9 @@ extension RedrawSmoothnessUITests {
         XCTAssertGreaterThan(number("still"), 20, "few frames under a still finger: \(summary)")
         XCTAssertGreaterThanOrEqual(number("still_ticks"), 5, "few repaints under a still finger: \(report)")
         XCTAssertGreaterThan(number("coast"), 20, "few frames of a coast: \(summary)")
+        XCTAssertGreaterThanOrEqual(number("coast_ticks"), 3, "few repaints mid-coast: \(report)")
+        XCTAssertGreaterThan(number("settled"), 40, "few frames where a flick settled: \(summary)")
+        XCTAssertGreaterThanOrEqual(number("settled_ticks"), 5, "few repaints where a flick settled: \(report)")
         let wrong = lines.filter { $0.hasPrefix("place ") && (Self.placeFields($0)["count"] ?? 0) > 0 }
         XCTAssertTrue(
             wrong.isEmpty, "frames on screen left the finger's place:\n" + lines.joined(separator: "\n")
