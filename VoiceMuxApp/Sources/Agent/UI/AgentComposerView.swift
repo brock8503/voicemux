@@ -26,6 +26,10 @@ struct AgentComposerView: View {
 
     static let placeholder = GhosttyComposeBar.placeholder
 
+    /// Whether the drawer's composer is dictating, which a check-in waits out as it does the terminal's. Its model
+    /// lives in this view, so the view keeps this up to date.
+    private(set) static var isDictating = false
+
     /// Whether Send is on: with something to send, or while dictating, when Send waits for the words.
     static func canSend(draft: String, isEnabled: Bool, isDictating: Bool) -> Bool {
         isEnabled && (isDictating || message(draft) != nil)
@@ -110,8 +114,11 @@ struct AgentComposerView: View {
             activationToken &+= 1
         }
         .onChange(of: scenePhase) { _, phase in Self.scenePhaseChanged(to: phase, composer) }
+        .onReceive(composer.dictationController.$phase) { Self.dictationPhaseChanged($0) }
         .onDisappear {
             composer.stopDictationImmediately()
+            // Its model goes with the drawer: no later phase would clear it.
+            Self.dictationPhaseChanged(.idle)
             GhosttyMicrophoneEarly.shared.release("drawerClosed")
         }
         // The agent's sheet keeps the drawer's height while this has the keyboard.
@@ -142,6 +149,11 @@ struct AgentComposerView: View {
     static func scenePhaseChanged(to phase: ScenePhase, _ composer: GhosttyComposerModel) {
         guard phase == .background else { return }
         Task { await composer.finishDictation() }
+    }
+
+    /// Notes whether the drawer's composer is dictating (`isDictating`).
+    static func dictationPhaseChanged(_ phase: GhosttyComposerDictationPhase) {
+        isDictating = phase.isActive
     }
 
     /// Empties the draft and hands it to `deliver`. While dictation runs, that stops it and waits for the final

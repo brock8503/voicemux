@@ -66,8 +66,10 @@ struct FixedAgentMicrophonePermission: AgentMicrophonePermission {
 
     private let session: AgentSession
     private let dictation: any AgentDictationControlling
-    /// Whether the composer is dictating now, which a check-in waits out.
-    var isDictating: Bool { dictation.isDictating }
+    /// Whether a composer is dictating now, the terminal's or the drawer's, which a check-in waits out.
+    var isDictating: Bool { dictation.isDictating || isDrawerDictating() }
+    /// Whether the drawer's composer is dictating: its own model, apart from the terminal's `dictation`.
+    var isDrawerDictating: @MainActor () -> Bool = { AgentComposerView.isDictating }
     private let permission: any AgentMicrophonePermission
     /// Whether an agent is set up. Without one, voice says so before iOS asks for the microphone, which it
     /// would otherwise ask for a conversation that can't start.
