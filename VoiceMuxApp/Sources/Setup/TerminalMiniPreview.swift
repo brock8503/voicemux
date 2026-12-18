@@ -43,17 +43,31 @@ struct TerminalMiniPreview: View {
         }
     }
 
+    /// "Preview" with the theme's name at the trailing end, or under it where both don't fit on a line, as at the
+    /// largest text sizes, rather than the name broken mid-word ("Catppucc" / "in Latte").
     private var caption: some View {
-        HStack(alignment: .firstTextBaseline) {
-            Text("Preview")
-                .font(VoiceMuxFont.headline)
-
-            Spacer()
-
-            Text(settings.theme.displayName)
-                .font(VoiceMuxFont.subheadline)
-                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .firstTextBaseline) {
+                previewTitle
+                Spacer()
+                themeName
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                previewTitle
+                themeName
+            }
         }
+    }
+
+    private var previewTitle: some View {
+        Text("Preview")
+            .font(VoiceMuxFont.headline)
+    }
+
+    private var themeName: some View {
+        Text(settings.theme.displayName)
+            .font(VoiceMuxFont.subheadline)
+            .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
     }
 
     private func renderTaskID(pointSize: CGSize) -> String {

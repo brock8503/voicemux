@@ -1,6 +1,7 @@
 import XCTest
 
-/// At the largest text size, Settings' setup rows keep their sparkle beside the title, as "Run setup again" does.
+/// At the largest text size, Settings' setup rows keep their sparkle beside the title, as "Run setup again" does,
+/// and the theme preview puts its theme's name under "Preview" when both don't fit on a line, so no word breaks.
 final class SettingsAccessibilitySizeLayoutUITests: VoiceMuxUITestCase {
     private func openSettings() {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
@@ -35,6 +36,20 @@ final class SettingsAccessibilitySizeLayoutUITests: VoiceMuxUITestCase {
         XCTAssertEqual(
             sparkle.frame.midY, server.frame.midY, accuracy: server.frame.height * 0.15,
             "Set up a server's sparkle sits on a line of its own above its title: \(sparkle.frame) in \(server.frame)"
+        )
+    }
+
+    func testThePreviewPutsItsThemesNameUnderPreviewWhereBothDontFit() {
+        openSettings()
+        let preview = settingsForm.staticTexts["Preview"].firstMatch
+        XCTAssertTrue(revealInSettings(preview), "no Preview")
+        let catppuccin = NSPredicate(format: "label BEGINSWITH %@", "Catppuccin")
+        let name = settingsForm.staticTexts.matching(catppuccin).firstMatch
+        XCTAssertTrue(revealInSettings(name), "no theme name")
+        attachScreenshot("preview-caption-largest-text")
+        XCTAssertGreaterThanOrEqual(
+            name.frame.minY, preview.frame.maxY - 1,
+            "the theme's name sits beside Preview, broken mid-word: \(name.frame) beside \(preview.frame)"
         )
     }
 }
