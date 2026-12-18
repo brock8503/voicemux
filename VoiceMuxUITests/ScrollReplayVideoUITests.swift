@@ -13,13 +13,67 @@ extension RedrawSmoothnessUITests {
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))
         }
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        var printed = 0
+        var trace = ""
+        printTrace(after: &printed, into: &trace)
         videoSlowDrag(from: 0.25, to: 0.65, hold: 2)
+        printTrace(after: &printed, into: &trace)
         videoSlowDrag(from: 0.65, to: 0.3, hold: 2)
+        printTrace(after: &printed, into: &trace)
         for _ in 0..<3 { videoSlowDrag(from: 0.4, to: 0.46, hold: 0.7) }
+        printTrace(after: &printed, into: &trace)
         videoFlick(from: 0.35, to: 0.43, caught: false)
         videoFlick(from: 0.5, to: 0.42, caught: true)
+        printTrace(after: &printed, into: &trace)
         attachScreenshot("scroll-replay-video")
+        let attachment = XCTAttachment(string: trace)
+        attachment.name = "tltrace"
+        attachment.lifetime = .keepAlways
+        add(attachment)
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard came up: a move read as a tap")
+    }
+
+    @MainActor
+    func testScrollReplayVideoOnTheShortScreen() throws {
+        app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = "0"
+        launch(redraw: "pipeline_every=0.5,pipeline_marks", scrollback: 160)
+        let painted = Date().addingTimeInterval(10)
+        while try !readRows().rows.contains(where: { $0.contains("pipe line ") }), Date() < painted {
+            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
+        }
+        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+        var printed = 0
+        var trace = ""
+        printTrace(after: &printed, into: &trace)
+        videoSlowDrag(from: 0.25, to: 0.65, hold: 2)
+        printTrace(after: &printed, into: &trace)
+        videoSlowDrag(from: 0.65, to: 0.3, hold: 2)
+        printTrace(after: &printed, into: &trace)
+        for _ in 0..<3 {
+            videoSlowDrag(from: 0.4, to: 0.46, hold: 0.7)
+            printTrace(after: &printed, into: &trace)
+        }
+        videoFlick(from: 0.35, to: 0.43, caught: false)
+        printTrace(after: &printed, into: &trace)
+        videoFlick(from: 0.5, to: 0.42, caught: true)
+        printTrace(after: &printed, into: &trace)
+        attachScreenshot("scroll-replay-video-short")
+        let attachment = XCTAttachment(string: trace)
+        attachment.name = "satrace"
+        attachment.lifetime = .keepAlways
+        add(attachment)
+    }
+
+    /// Probe: prints the log events probe's lines numbered after `printed`, each as `SAT <line>`.
+    @MainActor
+    private func printTrace(after printed: inout Int, into trace: inout String) {
+        let probe = app.descendants(matching: .any)["terminal.log.events"].firstMatch
+        let text = probe.value as? String ?? ""
+        for line in text.split(separator: "\n") {
+            guard let number = Int(line.split(separator: " ").first ?? ""), number > printed else { continue }
+            trace += "SAT \(line)\n"
+            printed = number
+        }
     }
 
     /// A drag at 90 points a second, between heights given as parts of the screen, the finger then held down and
