@@ -36,7 +36,7 @@ extension VoiceMuxRootModel {
         guard let store = dependencies.lastTerminal else { return }
         switch phase {
         case .background:
-            store.remember(frontTerminalWorkspace.map(LastTerminal.init))
+            store.remember(frontTerminalWorkspace.map { LastTerminal($0, theme: frontTerminalTheme) })
             _ = lastTerminalReopen.phase(isActive: false)
         case .inactive:
             _ = lastTerminalReopen.phase(isActive: false)
@@ -63,6 +63,12 @@ extension VoiceMuxRootModel {
     private var frontTerminalWorkspace: SavedWorkspace? {
         guard case .terminal(let id) = state else { return nil }
         return activeSessions.first { $0.id == id }?.target.workspace
+    }
+
+    /// The theme the terminal in front wears, kept with it for the launch that reopens it.
+    private var frontTerminalTheme: TerminalTheme? {
+        guard case .terminal(let id) = state else { return nil }
+        return activeSessions.first { $0.id == id }?.target.terminalSettings.theme
     }
 
     private func workspace(for terminal: LastTerminal) -> SavedWorkspace? {

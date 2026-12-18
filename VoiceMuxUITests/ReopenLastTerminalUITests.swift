@@ -11,7 +11,7 @@ final class ReopenLastTerminalUITests: VoiceMuxUITestCase {
 
     /// The name the simulated tmux attaches under. Under another, the app adopts tmux's name after the attach, and the
     /// relaunch's seeded library, made again under the old name, has no session that matches.
-    private static let sessionName = "main"
+    static let sessionName = "main"
 
     func testATerminalKilledInTheBackgroundOpensAgainOnLaunch() {
         launchSeededSimulatorTerminal(sessionName: Self.sessionName)
@@ -40,7 +40,9 @@ final class ReopenLastTerminalUITests: VoiceMuxUITestCase {
                       "the terminal didn't open again")
         let history = app.descendants(matching: .any)["debug.screen-history"].firstMatch
         XCTAssertTrue(history.waitToExist(timeout: 5), "no screen history")
+        // What launch shows while the library loads isn't a screen of the app's (`LaunchLook`).
         let screens = (history.value as? String ?? "").split(separator: ",").map(String.init)
+            .filter { !$0.hasPrefix("launch.") }
         XCTAssertEqual(screens.first, "terminal", "the first screen shown wasn't the terminal: \(screens)")
         XCTAssertFalse(screens.contains("home"), "Home showed before the terminal: \(screens)")
     }
@@ -56,7 +58,7 @@ final class ReopenLastTerminalUITests: VoiceMuxUITestCase {
         XCTAssertFalse(app.buttons["terminal.toolbar-key.0"].waitToExist(timeout: 3), "a terminal opened anyway")
     }
 
-    private func killInTheBackground() {
+    func killInTheBackground() {
         XCUIDevice.shared.press(.home)
         let away = NSPredicate { _, _ in self.app.state != .runningForeground }
         XCTAssertEqual(XCTWaiter().wait(for: [expectation(for: away, evaluatedWith: nil)], timeout: 5), .completed,
@@ -65,7 +67,7 @@ final class ReopenLastTerminalUITests: VoiceMuxUITestCase {
     }
 
     /// The first launch drops what earlier tests left; this one keeps what the first launch remembered.
-    private func relaunchKeepingTheReopen() {
+    func relaunchKeepingTheReopen() {
         app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
         app.launchEnvironment["VOICEMUX_DEBUG_TMUX_SESSION"] = Self.sessionName
         app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"

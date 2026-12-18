@@ -8,11 +8,15 @@ struct LastTerminal: Codable, Equatable, Sendable {
     let serverID: SavedServer.ID
     let backend: SessionBackend
     let sessionDigest: String
+    /// The terminal's theme, so a launch that reopens it looks like it from the first frame. Nil in one kept before
+    /// themes were kept.
+    let theme: TerminalTheme?
 
-    init(_ workspace: SavedWorkspace) {
+    init(_ workspace: SavedWorkspace, theme: TerminalTheme? = nil) {
         serverID = workspace.serverID
         backend = workspace.backend
         sessionDigest = Self.digest(workspace.sessionName)
+        self.theme = theme
     }
 
     /// The saved session this was: the same server, backend and name. A workspace's id isn't kept, since a UI test's
@@ -56,10 +60,15 @@ struct LastTerminalStore: @unchecked Sendable {
         defaults.set(data, forKey: Self.key)
     }
 
+    /// The kept terminal, left kept for the reopen: launch reads it to look like the terminal before the library loads.
+    func peek() -> LastTerminal? {
+        guard let data = defaults.data(forKey: Self.key) else { return nil }
+        return try? JSONDecoder().decode(LastTerminal.self, from: data)
+    }
+
     /// The kept terminal, forgotten as it is read, so a reopen that goes wrong isn't tried again.
     func take() -> LastTerminal? {
         defer { defaults.removeObject(forKey: Self.key) }
-        guard let data = defaults.data(forKey: Self.key) else { return nil }
-        return try? JSONDecoder().decode(LastTerminal.self, from: data)
+        return peek()
     }
 }

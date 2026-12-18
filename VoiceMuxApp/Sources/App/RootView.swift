@@ -35,6 +35,8 @@ private struct VoiceMuxRootContentView: View {
     @State private var shortcutStore: ShortcutStore
     @State private var tailscaleSSHCheckRequests: [TailscaleSSHCheckRequest]
     private let tailscaleSSHCheckEvents: AsyncStream<TailscaleSSHCheckEvent>
+    /// Read once: SwiftUI makes this view again after the library has loaded, when the kept terminal is used up.
+    @State private var launchLook: LaunchLook
 
     init(dependencies: VoiceMuxAppDependencies) {
         // The App's body builds this view once, so the model is made once.
@@ -46,13 +48,14 @@ private struct VoiceMuxRootContentView: View {
         )
         _tailscaleSSHCheckRequests = State(initialValue: [])
         tailscaleSSHCheckEvents = dependencies.tailscaleSSHCheckEvents
+        _launchLook = State(initialValue: LaunchLook(kept: dependencies.lastTerminal?.peek()))
     }
 
     var body: some View {
         Group {
             switch model.state {
             case .loading:
-                ProgressView("Loading VoiceMux")
+                VoiceMuxLaunchView(look: launchLook)
                     .task {
                         async let modelLoad: Void = model.load()
                         async let shortcutLoad: Void = shortcutStore.load()
