@@ -13,14 +13,20 @@ final class TerminalPreviewRemoteFileReaderTests: XCTestCase {
         // The reads out with the end, the last window's chunks, answer only once the end has answered, so the end
         // comes back before the reads ahead of it, and they come back out of order. Every other read answers at
         // once. A gate rather than staggered sleeps, which a loaded Mac ran in the wrong order. The 50 ms after the
-        // end lets its task hand its answer to the reader first, which takes microseconds.
+        // end lets its task hand its answer to the reader first, which takes microseconds. The end answers only once
+        // the held reads are all in: the reader's tasks start in any order, and a loaded run started the end before
+        // the last of them, so only 7 were ever out at once.
         let chunks = Int((size + UInt64(length) - 1) / UInt64(length))
-        let firstHeld = UInt64(chunks - (TerminalPreviewRemoteFileReader.readWindow - 1)) * UInt64(length)
+        let held = TerminalPreviewRemoteFileReader.readWindow - 1
+        let firstHeld = UInt64(chunks - held) * UInt64(length)
+        let heldIn = AsyncFlag(count: held)
         let endAnswered = AsyncFlag()
         let client = WindowReadClient(contents: contents, beforeReply: { offset in
             if offset == size {
+                await heldIn.wait()
                 await endAnswered.set()
             } else if offset >= firstHeld {
+                await heldIn.set()
                 await endAnswered.wait()
                 try? await Task.sleep(for: .milliseconds(50))
             }
@@ -378,22 +384,6 @@ private final class ReceivedData: Sendable {
 
     func append(_ data: Data) {
         received.withLock { $0.append(data) }
-    }
-}
-
-private actor AsyncFlag {
-    private var isSet = false
-    private var waiters: [CheckedContinuation<Void, Never>] = []
-
-    func set() {
-        isSet = true
-        for waiter in waiters { waiter.resume() }
-        waiters.removeAll()
-    }
-
-    func wait() async {
-        guard !isSet else { return }
-        await withCheckedContinuation { waiters.append($0) }
     }
 }
 
