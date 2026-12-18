@@ -56,6 +56,8 @@ const rules: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bAIza[0-9A-Za-z_-]{35}/g, REPLACEMENT],
   [/\bnpm_[A-Za-z0-9]{30,}/g, REPLACEMENT],
   [/\bsk-[A-Za-z0-9_-]{20,}/g, REPLACEMENT],
+  // An ElevenLabs key: `sk_` and 48 hex digits. A run of 32 or more is required, so snake_case names pass.
+  [/\bsk_[A-Za-z0-9]{32,}/g, REPLACEMENT],
 ];
 
 /**

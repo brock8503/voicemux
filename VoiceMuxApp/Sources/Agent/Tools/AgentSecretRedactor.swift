@@ -55,6 +55,8 @@ struct AgentSecretRedactor: AgentOutputRedacting {
             Rule("\\bAIza[0-9A-Za-z_-]{35}", redacted),
             Rule("\\bnpm_[A-Za-z0-9]{30,}", redacted),
             Rule("\\bsk-[A-Za-z0-9_-]{20,}", redacted),
+            // An ElevenLabs key: `sk_` and 48 hex digits. A run of 32 or more is required, so snake_case names pass.
+            Rule("\\bsk_[A-Za-z0-9]{32,}", redacted)
         ]
     }()
 

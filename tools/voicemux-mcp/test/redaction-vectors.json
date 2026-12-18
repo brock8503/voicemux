@@ -70,6 +70,16 @@
     "expected": "[redacted]"
   },
   {
+    "name": "elevenlabs-key",
+    "input": "key sk_0123456789abcdef0123456789abcdef0123456789abcdef",
+    "expected": "key [redacted]"
+  },
+  {
+    "name": "sk-underscore-name-kept",
+    "input": "def sk_learn_model_path(): pass",
+    "expected": "def sk_learn_model_path(): pass"
+  },
+  {
     "name": "elevenlabs-header",
     "input": "xi-api-key: abcdef0123456789abcdef0123456789",
     "expected": "xi-api-key: [redacted]"
