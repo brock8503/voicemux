@@ -82,7 +82,8 @@ struct GhosttyRowPlaceOracle: Sendable {
     static let bottomRows = 3.0
     /// A move at rest, a coast's step past its speed or a drift fails from this many rows: less is a frame late.
     static let jumpRows = 3.0
-    static let listed = 30
+    /// The most violations of each kind the report lists, so a run of one kind can't hide another; the counts go on.
+    static let listed = 10
 
     private(set) var frames = 0
     private(set) var readFrames = 0
@@ -276,12 +277,12 @@ struct GhosttyRowPlaceOracle: Sendable {
         counts[kind, default: 0] += 1
         if wrongAt != time { wrongFrames[state, default: 0] += 1 }
         wrongAt = time
-        guard violations.count < Self.listed else { return }
+        guard counts[kind, default: 0] <= Self.listed else { return }
         violations.append(Violation(kind: kind, time: time, state: state, detail: detail))
     }
 
     /// For the UI tests: frames and how many were read; frames in each state, the ticks and the wrong frames in each;
-    /// each kind's count, then the first violations with the state they came in.
+    /// each kind's count, then the first violations of each kind with the state they came in, in time order.
     var report: String {
         let order: [State] = [.drag, .still, .coast, .settled, .rest]
         let states = order.map { "\($0.rawValue)=\(stateFrames[$0] ?? 0)" }
