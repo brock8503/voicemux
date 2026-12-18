@@ -10,10 +10,10 @@ final class AgentStandbyRepromptUITests: AgentUITestCase {
         XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 5))
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 5), "transport log: \(transportLog())")
 
-        RunLoop.current.run(until: Date().addingTimeInterval(44))
+        // Standby is due about 45 s after the user's last word; at 87 s, as before the fix, this times out.
         let line = app.staticTexts["agent.dock.line"]
         let standby = "Standing by. Next check-in in 2 min"
-        XCTAssertTrue(line.waitForLabel(containing: standby, timeout: 12), "standby line: \(line.label)")
+        XCTAssertTrue(line.waitForLabel(containing: standby, timeout: 56), "standby line: \(line.label)")
         XCTAssertTrue(waitForTransportLog(containing: "end", timeout: 5), "transport log: \(transportLog())")
         XCTAssertFalse(app.otherElements["agent.voice"].exists, "the voice screen stayed up")
 
