@@ -136,34 +136,6 @@ enum GhosttySurfaceScrollRoute: Equatable {
     }
 }
 
-struct GhosttySurfaceInteractionState: Equatable {
-    static let empty = GhosttySurfaceInteractionState(
-        scrollState: .empty,
-        scrollRoute: .viewport,
-        mouseCaptured: false
-    )
-
-    let scrollState: GhosttySurfaceScrollState
-    let scrollRoute: GhosttySurfaceScrollRoute
-    let mouseCaptured: Bool
-
-    init(cValue: ghostty_terminal_surface_interaction_state_s) {
-        scrollState = GhosttySurfaceScrollState(cValue: cValue.scrollbar)
-        scrollRoute = GhosttySurfaceScrollRoute(cValue: cValue.route)
-        mouseCaptured = cValue.mouse_captured
-    }
-
-    private init(
-        scrollState: GhosttySurfaceScrollState,
-        scrollRoute: GhosttySurfaceScrollRoute,
-        mouseCaptured: Bool
-    ) {
-        self.scrollState = scrollState
-        self.scrollRoute = scrollRoute
-        self.mouseCaptured = mouseCaptured
-    }
-}
-
 private func ghosttyTerminalCellFrame(
     _ value: ghostty_terminal_surface_cell_geometry_s,
     scaleFactor: Double
@@ -345,7 +317,7 @@ final class GhosttyKitControlSurface {
         return GhosttySurfaceInteractionState(cValue: state)
     }
 
-    func scrollToPosition(row: UInt64, cellOffset: Double) -> GhosttySurfaceScrollState {
+    func scrollToPosition(row: UInt64, cellOffset: Double) -> GhosttySurfaceInteractionState {
         guard !invalidated else { return .empty }
         var state = ghostty_terminal_surface_interaction_state_s()
         let result = ghostty_terminal_surface_scroll_to_position(
@@ -355,7 +327,7 @@ final class GhosttyKitControlSurface {
             &state
         )
         _ = report(result)
-        return GhosttySurfaceScrollState(cValue: state.scrollbar)
+        return GhosttySurfaceInteractionState(cValue: state)
     }
 
     /// Sets the row the viewport stops at rather than follow its bottom past it, counted as the scroll state's offset
