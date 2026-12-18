@@ -69,6 +69,7 @@ struct AgentTranscriptView: View {
             }
             // On the scroll view alone, so the pill over it keeps its own identifier.
             .accessibilityIdentifier("agent.transcript")
+            .agentDrawerTopFade()
             .defaultScrollAnchor(.bottom, for: .initialOffset)
             .scrollDismissesKeyboard(.interactively)
             .onGeometryChange(for: CGFloat.self, of: { $0.size.width }) { width = $0 }

@@ -1,10 +1,11 @@
 import SwiftUI
 
 /// The agent drawer's top bar, floating over what is under it: the transcript starts below the bar at rest and
-/// scrolls up under it, to `textTopGap` from the sheet's top, just under the grabber. Nothing is behind the bar, so
-/// the text shows beside the orb; only a short band of the sheet's material at its top, `topFadeHeight` deep,
-/// fades the text out as it reaches the grabber. (iOS 26's soft scroll edge draws nothing here: the bar isn't a
-/// safe area bar.) Lines in the bar that aren't controls carry their own surface (`agentDrawerLineSurface`).
+/// scrolls up under it, to `textTopGap` from the sheet's top, the foot of the grabber's drag area. Nothing is behind
+/// the bar, so the text shows beside the orb; the transcript fades itself out by that edge (`agentDrawerTopFade`),
+/// under a short band of the sheet's material, `topFadeHeight` deep. (iOS 26's soft scroll edge draws nothing here:
+/// the bar isn't a safe area bar.) Lines in the bar that aren't controls carry their own surface
+/// (`agentDrawerLineSurface`).
 ///
 /// `content` gets the top margin its scroll view takes, the bar's height less the gap, so the bar can grow (a
 /// banner under the orb, another button in its row) and the text still starts below it.
@@ -12,8 +13,8 @@ struct AgentDrawerFloatingTopBar<Bar: View, Content: View>: View {
     @ViewBuilder let bar: () -> Bar
     @ViewBuilder let content: (_ topMargin: CGFloat) -> Content
 
-    /// How close to the sheet's top the text scrolls.
-    static var textTopGap: CGFloat { 8 }
+    /// How close to the sheet's top the text scrolls: no closer than the grabber's drag area reaches.
+    static var textTopGap: CGFloat { AgentDrawerChrome.dragAreaDepth }
     /// How deep the fade at the sheet's top runs, from the sheet's top edge to clear.
     static var topFadeHeight: CGFloat { 30 }
 
