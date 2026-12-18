@@ -1197,9 +1197,11 @@ struct GhosttyLocationTitleBar: View {
     /// Where the user is on the leading edge, and the button that opens the navigation menu on the trailing
     /// one, under a right thumb. Both open the same menu.
     var body: some View {
-        let row = HStack(spacing: topRowSpacing) {
+        // The gap is the spacer's least, not the stack's spacing, which would come twice, either side of the spacer,
+        // and leave the title less room than `titleTextWidth` fits it to: SwiftUI then cut the session again ("u……").
+        let row = HStack(spacing: 0) {
             locationTitleButton
-            Spacer(minLength: 0)
+            Spacer(minLength: topRowSpacing)
             navigationMenuButton
         }
         .frame(maxWidth: .infinity)
