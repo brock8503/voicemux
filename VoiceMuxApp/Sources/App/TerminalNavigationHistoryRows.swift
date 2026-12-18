@@ -11,9 +11,6 @@ struct TerminalNavigationHistoryRows: View {
     /// Opens a window's actions in the menu: Edit on a place in the session on screen.
     let onEditWindow: (UUID) -> Void
 
-    /// Flip's word, the centered row's 17 pt scaled with the text size.
-    @ScaledMetric(relativeTo: .body) private var flipSize: CGFloat = 17
-
     private var history: TerminalNavigationHistory { context.history }
 
     var body: some View {
@@ -56,8 +53,8 @@ struct TerminalNavigationHistoryRows: View {
                 .frame(maxWidth: .infinity, minHeight: TerminalNavigationMenu.rowHeight)
         }
         TerminalNavigationCenteredRow(identifier: "terminal.navigation.flip", label: "Flip") {
-            // 17 pt at the default text size, growing with it as the places' names above do; the row grows to hold it.
-            Label("Flip", systemImage: "arrow.left.arrow.right").font(.system(size: flipSize, weight: .semibold))
+            // Split Right and Split Down's size and face, growing with the text size; the row grows to hold it.
+            Label("Flip", systemImage: "arrow.left.arrow.right").font(VoiceMuxFont.font(.subheadline, weight: .medium))
         } action: {
             onClose(); history.flip?()
         }
