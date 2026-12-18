@@ -51,10 +51,13 @@ struct GhosttyComposeBarOptions {
     /// Send is on with nothing written, and then sends Enter alone: the terminal's, where an empty line means
     /// something. The agent's composer has nothing to send then.
     var sendsEnterWhenEmpty = false
+    /// A band of the terminal's background over the rows just above the bar (B1): the terminal's composer alone.
+    var softensTerminalEdge = false
 
     static var terminal: GhosttyComposeBarOptions {
         var options = GhosttyComposeBarOptions()
         options.sendsEnterWhenEmpty = true
+        options.softensTerminalEdge = true
         return options
     }
 
@@ -416,7 +419,7 @@ struct GhosttyComposeBar: View {
         .padding(.horizontal, 3)
         .frame(minHeight: GhosttyKeyboardChromeSizing.baselineHeight)
         .frame(maxWidth: .infinity)
-        .ghosttyComposerSurface()
+        .ghosttyComposerSurface(theme: appTheme, softensTerminalEdge: options.softensTerminalEdge)
         .overlay {
             // Held input typed while offline: the warning style the agent's approval card uses.
             if composer.isHeldInput {
@@ -1023,18 +1026,6 @@ struct GhosttyComposerDictationMeterSizing {
             floor((targetWidth + barSpacing) / (barWidth + barSpacing))
         )
         return min(sampleCount, fittingCount)
-    }
-}
-
-private extension View {
-    /// The dock's and toolbar's glass, hairline and shadow, so the bar reads as part of the same chrome.
-    func ghosttyComposerSurface(cornerRadius: CGFloat = 28) -> some View {
-        background {
-            Color.clear.ghosttyChromeGlass(
-                in: RoundedRectangle(cornerRadius: cornerRadius, style: .continuous),
-                isInteractive: false
-            )
-        }
     }
 }
 

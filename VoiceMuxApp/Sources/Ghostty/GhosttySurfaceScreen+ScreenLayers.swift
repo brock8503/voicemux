@@ -146,6 +146,8 @@ extension GhosttySurfaceScreen {
                 background: presentation.terminalTheme.terminalSurfaceBackground,
                 horizontalBleed: chrome.surfaceHorizontalPadding
             )
+            // Over the composer's edge band, which reaches up into this place, so the dock's shadow shows whole.
+            .zIndex(1)
             keyboardChrome(.bottom, isCompact: chrome.isCompact)
 #if DEBUG
                 .onGeometryChange(for: CGFloat.self, of: { $0.size.height }) { height in

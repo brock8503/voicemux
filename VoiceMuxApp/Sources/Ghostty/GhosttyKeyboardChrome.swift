@@ -1063,9 +1063,12 @@ private struct GhosttyChromeDockButtonStyle: ButtonStyle {
 
 extension View {
     /// The toolbar's glass: tinted Liquid Glass with its hairline and shadow, or a solid fill before iOS 26.
-    /// `isInteractive` lets the glass answer touches, as the toolbar's buttons do.
+    /// `isInteractive` lets the glass answer touches, as the toolbar's buttons do. `shadow` replaces the toolbar's
+    /// on iOS 26 (the composer's light one, B1); nil keeps it.
     @ViewBuilder
-    func ghosttyChromeGlass<S: InsettableShape>(in shape: S, isInteractive: Bool) -> some View {
+    func ghosttyChromeGlass<S: InsettableShape>(
+        in shape: S, isInteractive: Bool, shadow: ChromeShadow? = nil
+    ) -> some View {
         if #available(iOS 26.0, *) {
             self
                 // The hairline is the glass's content, under the glass effect, so it grows with the glass while
@@ -1083,16 +1086,11 @@ extension View {
                         .interactive(isInteractive),
                     in: shape
                 )
-                .shadow(color: GhosttyPhoneChromePalette.toolbarGlassShadow, radius: 13, y: 7)
+                .chromeGlassShadow(shadow)
         } else {
             self
                 .background(GhosttyPhoneChromePalette.toolbarFallbackFill, in: shape)
-                .overlay {
-                    shape.strokeBorder(
-                        GhosttyPhoneChromePalette.toolbarStroke,
-                        lineWidth: 1
-                    )
-                }
+                .overlay { shape.strokeBorder(GhosttyPhoneChromePalette.toolbarStroke, lineWidth: 1) }
                 .shadow(color: GhosttyPhoneChromePalette.toolbarShadow, radius: 8, y: 4)
         }
     }
