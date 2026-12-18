@@ -22,4 +22,24 @@ extension GhosttyManagedSurface {
             looked = looked || away
         }
     }
+
+    /// The top rows a rest keeps its place by (`readScrolledAnchor`): the rows at the scroll position main last read,
+    /// which is the place main shows. Behind the feed (`isViewportBehindFeed`) Ghostty's rows are the bottom's, which
+    /// the clear's search would find and put on screen (the pane at its bottom for a repaint where a flick settled,
+    /// with main stalled): the place is then kept by its rows above the bottom alone, as one whose rows can't be read.
+    func keptPlaceTopRows() -> [String] {
+        guard !isViewportBehindFeed else {
+            VoiceMuxLog.debug(.terminal, "place.readBehindFeed", ["surface": ghosttyDiagnosticShortID(id)])
+            return []
+        }
+        return visibleTopRows()
+    }
+
+    /// Main is behind the feed: Ghostty's viewport is no longer at the row main last read, as a clear's erased history
+    /// sent it to its bottom before main heard of the clear. Output alone doesn't move a scrolled-up viewport's row,
+    /// only its total, so it isn't counted. A refresh of the kept place (`refreshScrolledAnchor`) then keeps the one
+    /// it has, whose rows and count above the bottom were read together.
+    var isViewportBehindFeed: Bool {
+        controlSurface.interactionState().scrollState.offset != scrollState.offset
+    }
 }

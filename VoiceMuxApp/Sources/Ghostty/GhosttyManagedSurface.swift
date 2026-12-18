@@ -1106,7 +1106,7 @@ final class GhosttyManagedSurface {
 
     /// The viewport's rows from the window's top: below a rest in the tall grid's region, the rows the surface
     /// moved up past it are off the window.
-    private func visibleTopRows() -> [String] {
+    func visibleTopRows() -> [String] {
         let rows = viewportRowsBelowGridRest() ?? []
         return Array(rows.prefix(GhosttyKeptScrollAnchor.rowCount)).map(Self.trimmingTrailingSpaces)
     }
@@ -1338,7 +1338,7 @@ final class GhosttyManagedSurface {
             return
         }
         scrolledAnchor = GhosttyKeptScrollAnchor(
-            position: followedScrollPosition, topRows: visibleTopRows(), travelRows: gridScroll.travelRows
+            position: followedScrollPosition, topRows: keptPlaceTopRows(), travelRows: gridScroll.travelRows
         )
     }
 
@@ -1358,7 +1358,7 @@ final class GhosttyManagedSurface {
     /// button or typing drop it.
     private func refreshScrolledAnchor() {
         isScrolledAnchorRefreshScheduled = false
-        guard scrolledAnchor != nil, !redrawSettle.isHolding, heldAnchor == nil,
+        guard scrolledAnchor != nil, !redrawSettle.isHolding, heldAnchor == nil, !isViewportBehindFeed,
               case .rowsAboveBottom = followedScrollPosition
         else { return }
         readScrolledAnchor()
