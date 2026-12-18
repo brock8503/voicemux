@@ -93,15 +93,23 @@ final class AgentToolsLiveExploreUITests: AgentUITestCase {
     /// The step's ids: its own call and the second call a step may make ("q55b").
     private func callIDs(_ id: String) -> [String] { [id, id + "b"] }
 
-    /// A step is finished once the agent's "done qNN" line shows (the script says it after every call returns) and
-    /// none of the step's cards is still running or connecting.
+    /// A step is finished once the agent's "done qNN" line shows, its own call's card has ended, and none of its
+    /// cards is still running, connecting or waiting for approval. The script says "done qNN" as soon as it makes
+    /// the call, so a call waiting on its approval card has no tool card yet and must not count as finished.
     private func stepFinished(_ id: String) -> Bool {
         let said = app.descendants(matching: .any).matching(NSPredicate(format: "label == %@", "done \(id)")).firstMatch
-        guard said.exists else { return false }
+        guard said.exists, callEnded(id) else { return false }
         return callIDs(id).allSatisfy { call in
             let status = app.descendants(matching: .any)["agent.tool.\(call).status"].firstMatch
-            return !status.exists || ["done", "failed"].contains(status.label)
+            return !status.exists || callEnded(call)
         }
+    }
+
+    /// Whether the call's tool card shows an end status, with no approval card left for it.
+    private func callEnded(_ call: String) -> Bool {
+        guard !app.descendants(matching: .any)["agent.approval.\(call)"].firstMatch.exists else { return false }
+        let status = app.descendants(matching: .any)["agent.tool.\(call).status"].firstMatch
+        return status.exists && ["done", "failed", "denied"].contains(status.label)
     }
 
     /// The step's own card parts, read by identifier so cards added or dropped meanwhile cannot shift the read.
