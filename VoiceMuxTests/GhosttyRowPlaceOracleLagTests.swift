@@ -114,7 +114,7 @@ final class GhosttyRowPlaceOracleLagTests: XCTestCase {
             Seen(time: 0.759, place: 8.32, finger: 25.77, above: 9.74, repaint: 1),
             Seen(time: 0.831, place: 48.60, finger: 25.38, above: 9.35, repaint: 1)
         ])
-        XCTAssertEqual(kinds(oracle), ["step": 2, "drift": 1, "bottom": 1], oracle.report)
+        XCTAssertEqual(kinds(oracle), ["step": 2, "bottom": 1], oracle.report)
     }
 
     /// A flick let go and settled, a repaint at rest, then the jump the user sees: it counts as a wrong settled frame,

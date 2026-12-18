@@ -62,12 +62,13 @@ final class GhosttyRowPlaceOracleTests: XCTestCase {
         XCTAssertEqual(oracle.stillTicks, 5, "the repaints under the still finger")
     }
 
-    /// The phone's jump: a finger down and still, and one frame of the pane's bottom at a repaint.
-    func testOneFrameOfTheBottomUnderAStillFingerFailsTheStepTheDriftAndTheBottom() {
+    /// The phone's jump: a finger down and still, and one frame of the pane's bottom at a repaint. Its steps take the
+    /// finger's hold again, so they are no drift.
+    func testOneFrameOfTheBottomUnderAStillFingerFailsTheStepsAndTheBottom() {
         var steps = (0..<40).map { _ in Step(place: 28, finger: 12) }
         steps[30] = Step(place: 48, finger: 12, repaint: 1)
         let oracle = oracle(steps)
-        XCTAssertEqual(kinds(oracle), ["step": 2, "drift": 1, "bottom": 1], oracle.report)
+        XCTAssertEqual(kinds(oracle), ["step": 2, "bottom": 1], oracle.report)
         XCTAssertTrue(oracle.report.contains("place! bottom t=0.500 still drew the pane's bottom"), oracle.report)
     }
 
@@ -75,7 +76,7 @@ final class GhosttyRowPlaceOracleTests: XCTestCase {
         let steps = (0..<60).map { Step(place: 30 - Double(min($0, 10)) * 0.1, finger: 10 + Double($0) * 0.1) }
         let oracle = oracle(steps)
         XCTAssertNil(oracle.counts[.step], "a stuck picture makes no step")
-        XCTAssertGreaterThan(oracle.counts[.drift] ?? 0, 20, oracle.report)
+        XCTAssertGreaterThan(oracle.counts[.drift] ?? 0, 10, oracle.report)
     }
 
     func testAPictureThatLandsOnOtherRowsUnderAMovingFingerFails() {
@@ -83,13 +84,14 @@ final class GhosttyRowPlaceOracleTests: XCTestCase {
             Step(place: 30 - Double(index) * 0.1 + (index >= 30 ? 6 : 0), finger: 10 + Double(index) * 0.1)
         }
         let oracle = oracle(steps)
+        // The jump is the step; the finger's hold is taken again after it, so the rows it lands on are no drift.
         XCTAssertEqual(oracle.counts[.step], 1, oracle.report)
-        XCTAssertEqual(oracle.counts[.drift], 30, oracle.report)
+        XCTAssertNil(oracle.counts[.drift], oracle.report)
     }
 
     func testAPictureThatMovesAtRestFails() {
         var steps = (0..<60).map { _ in Step(place: 28, finger: nil, moving: false) }
-        steps[40].place = 30
+        steps[40].place = 31
         let oracle = oracle(steps)
         XCTAssertEqual(kinds(oracle), ["rest": 2], oracle.report)
     }

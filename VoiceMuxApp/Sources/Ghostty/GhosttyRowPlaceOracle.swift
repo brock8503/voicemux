@@ -13,11 +13,13 @@
 /// frame that follows a finger seen in the last two frames, or a scroll that began there, may move as far as the
 /// scroll position did over them.
 ///
-/// It records each way the picture left the finger:
+/// It records each way the picture left the finger, at rest, coasting and in a drift only by a move the user sees
+/// (`jumpRows` or more):
 /// - `step`: with a finger down, the picture moved more than the finger did (plus a row; nothing with the finger
 ///   still); coasting or settling, more than twice its speed plus a row;
-/// - `drift`: with a finger down, the row under the finger is no longer the one the touch began on, by more than a
-///   row: a wrong landing, or a picture the finger no longer moves (a stuck hold);
+/// - `drift`: with a finger down, the row under the finger is no longer the one it took hold of (the touch's first
+///   frame that made no step, taken again after each step): a wrong landing, or a picture the finger no longer moves
+///   (a stuck hold);
 /// - `bottom`: the frame shows the pane's followed bottom while the scroll position is rows above it, or the scroll
 ///   position itself went to the end from rows above it with no finger down, at rest or as a coast stopped (a coast
 ///   that reaches the end slows onto it, or is still moving there); a picture that follows it there matches it, and
@@ -78,6 +80,8 @@ struct GhosttyRowPlaceOracle: Sendable {
     static let coastingSpeed = 20.0
     /// The scroll position must be this many rows above its end for a frame at the bottom to be wrong.
     static let bottomRows = 3.0
+    /// A move at rest, a coast's step past its speed or a drift fails from this many rows: less is a frame late.
+    static let jumpRows = 3.0
     static let listed = 30
 
     private(set) var frames = 0
@@ -184,7 +188,7 @@ struct GhosttyRowPlaceOracle: Sendable {
             coast(frame, picture, moved: moved, speed: speed, last: last)
         } else {
             state = coasted ? .settled : .rest
-            if abs(moved) > Self.stillSlack {
+            if abs(moved) >= Self.jumpRows {
                 fail(.rest, frame.time, state, String(format: "moved %.2f rows to row %.2f", moved, picture.place))
             }
         }
@@ -202,20 +206,23 @@ struct GhosttyRowPlaceOracle: Sendable {
         let travel = zip(recent, recent.dropFirst()).reduce(0) { $0 + abs($1.1 - $1.0) }
         let state: State = travel < 0.1 ? .still : .drag
         let allowed = travel + (state == .still ? Self.stillSlack : 1)
-        if abs(moved) > allowed {
+        let stepped = abs(moved) > allowed
+        if stepped {
             fail(.step, frame.time, state, String(
                 format: "moved %.2f rows to row %.2f, the finger %.2f, so at most %.2f",
                 moved, picture.place, travel, allowed
             ))
+            // The step fails on its own; a picture it took off, or brought back, is no row the finger held.
+            anchor = nil
         }
         // The finger going down the pane takes the rows down with it: the row at the top is an earlier one.
         let held = picture.place + finger
         guard let anchor else {
-            self.anchor = held
+            if !stepped { self.anchor = held }
             return state
         }
         let drift = Self.wrapped(held - anchor)
-        if abs(drift) > travel + 1.5 {
+        if abs(drift) >= travel + Self.jumpRows {
             fail(.drift, frame.time, state, String(
                 format: "row %.2f is %.2f rows from the row the finger holds", picture.place, drift
             ))
@@ -233,7 +240,7 @@ struct GhosttyRowPlaceOracle: Sendable {
         if fingerSeen || began, let first = recent.first?.above, let now = recent.last?.above {
             allowed = max(allowed, abs(now - first) + 1)
         }
-        if abs(moved) > allowed {
+        if abs(moved) > allowed, abs(moved) >= Self.jumpRows {
             fail(.step, frame.time, .coast, String(
                 format: "moved %.2f rows to row %.2f, at most %.2f at its speed", moved, picture.place, allowed
             ))
