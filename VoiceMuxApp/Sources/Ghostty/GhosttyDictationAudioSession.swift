@@ -70,10 +70,11 @@ final class GhosttyDictationAudioSession: @unchecked Sendable {
     @MainActor
     func pressChanged(_ isPressed: Bool) {
         if isPressed {
+            // A finger back on within a lift's grace is the same touch: its hold stays.
+            release?.cancel()
             guard !isPressing else { return }
             isPressing = true
             GhosttyDictationStartClock.shared.mark(.touchDown)
-            release?.cancel()
             queue.async { [self] in
                 let startedAt = GhosttyRuntimeTrace.nowNanos()
                 let wasOn = holds > 0
