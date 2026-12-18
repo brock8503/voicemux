@@ -118,13 +118,13 @@ extension RedrawSmoothnessUITests {
         let lines = report.split(separator: "\n").filter { $0.hasPrefix("place") }.map(String.init)
         let summary = lines.first { $0.hasPrefix("place frames=") } ?? ""
         XCTAssertFalse(summary.isEmpty, "no place probe report:\n\(report)")
-        let numbers = Self.placeFields(summary)
+        let numbers = Self.placeFields(lines.filter { !$0.hasPrefix("place!") }.joined(separator: " "))
         func number(_ name: String) -> Int { numbers[name] ?? 0 }
         XCTAssertGreaterThan(number("read") * 10, number("frames") * 6, "the place probe read few frames: \(summary)")
         XCTAssertEqual(number("bottom_known"), 1, "the place probe never read the pane's bottom: \(summary)")
         XCTAssertGreaterThan(number("drag"), 20, "few frames under a moving finger: \(summary)")
         XCTAssertGreaterThan(number("still"), 20, "few frames under a still finger: \(summary)")
-        XCTAssertGreaterThanOrEqual(number("still_ticks"), 5, "few repaints under a still finger: \(summary)")
+        XCTAssertGreaterThanOrEqual(number("still_ticks"), 5, "few repaints under a still finger: \(report)")
         XCTAssertGreaterThan(number("coast"), 20, "few frames of a coast: \(summary)")
         let wrong = lines.filter { $0.hasPrefix("place ") && (Self.placeFields($0)["count"] ?? 0) > 0 }
         XCTAssertTrue(

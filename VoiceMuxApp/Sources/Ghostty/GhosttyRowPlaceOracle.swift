@@ -8,9 +8,14 @@
 /// second mark down (the first may be cut) and the marks' spacing. Marks repeat every `GhosttyRowMarks.rows` rows, so
 /// a place and every move are known modulo that: a jump of exactly that many rows reads as none.
 ///
+/// A slow simulator draws the finger's move and the scroll position a frame late (a frame there is 60 to 130 ms), so
+/// a step counts the finger's travel over the last two frames, a coast goes by the faster of its last two speeds, and a
+/// frame that follows a finger seen in the last two frames, or a scroll that began there, may move as far as the
+/// scroll position did over them.
+///
 /// It records each way the picture left the finger:
 /// - `step`: with a finger down, the picture moved more than the finger did (plus a row; nothing with the finger
-///   still); coasting or settling, more than twice its speed the frame before plus a row;
+///   still); coasting or settling, more than twice its speed plus a row;
 /// - `drift`: with a finger down, the row under the finger is no longer the one the touch began on, by more than a
 ///   row: a wrong landing, or a picture the finger no longer moves (a stuck hold);
 /// - `bottom`: the frame shows the pane's followed bottom while the scroll position is rows above it;
@@ -29,6 +34,8 @@ struct GhosttyRowPlaceOracle: Sendable {
         case still
         /// No finger: a coast, or the moment a scroll begins or settles.
         case coast
+        /// No finger and nothing coasting, after a coast the finger let go of: where a flick settles.
+        case settled
         case rest
     }
 
@@ -73,8 +80,11 @@ struct GhosttyRowPlaceOracle: Sendable {
     private(set) var frames = 0
     private(set) var readFrames = 0
     private(set) var stateFrames: [State: Int] = [:]
-    /// Repaints that arrived under a finger down and still: the state the phone's jumps came in.
-    private(set) var stillTicks = 0
+    /// Repaints that arrived in each state: under a finger down and still is where the phone's jumps came in.
+    private(set) var ticks: [State: Int] = [:]
+    var stillTicks: Int { ticks[.still] ?? 0 }
+    /// Frames in each state with any violation.
+    private(set) var wrongFrames: [State: Int] = [:]
     private(set) var counts: [Kind: Int] = [:]
     private(set) var violations: [Violation] = []
 
@@ -85,6 +95,14 @@ struct GhosttyRowPlaceOracle: Sendable {
     private var lastScrollAt = -Double.infinity
     private var lastRepaint: Int?
     private var previous: Last?
+    /// The frame read last, kept as `previous` is replaced, and the one read before it.
+    private var earlier: Last?
+    private var before: Last?
+    /// The last three frames, read or not.
+    private var recent: [Recent] = []
+    /// The last scroll ended in a coast with no finger down.
+    private var coasted = false
+    private var wrongAt: Double?
 
     /// The frame read before this one, and how fast its picture was moving, in rows a second.
     private struct Last: Sendable {
@@ -92,6 +110,13 @@ struct GhosttyRowPlaceOracle: Sendable {
         var picture: Picture
         var hadFinger: Bool
         var speed: Double
+    }
+
+    /// A frame's scroll position in rows above its end, whether a finger was down and whether it was `moving`.
+    private struct Recent: Sendable {
+        var above: Double?
+        var finger: Bool
+        var moving: Bool
     }
 
     /// `value` as the nearest move it can be, the marks repeating every `GhosttyRowMarks.rows` rows.
@@ -134,28 +159,34 @@ struct GhosttyRowPlaceOracle: Sendable {
         fingers.removeAll { $0.time < frame.time - 1 }
         let scrolledAt = lastScrollAt
         if frame.moving || finger != nil { lastScrollAt = frame.time }
+        let seen = Recent(above: frame.aboveBottom.map { $0 / rowHeight }, finger: finger != nil, moving: frame.moving)
+        recent = Array((recent + [seen]).suffix(3))
+        if finger != nil { coasted = false } else if frame.moving { coasted = true }
         guard let picture = frame.picture else { return }
         readFrames += 1
         if finger == nil { anchor = nil }
         let last = previous
         let moved = last.map { Self.wrapped(picture.place - $0.picture.place) } ?? 0
         let speed = last.map { moved / max(frame.time - $0.time, 0.001) } ?? 0
+        before = earlier
+        earlier = previous
         previous = Last(time: frame.time, picture: picture, hadFinger: finger != nil, speed: speed)
         guard let last else { return }
         let state: State
         if let finger, last.hadFinger {
-            state = touch(frame, picture, finger: finger, moved: moved, since: last.time)
+            let since = min(last.time - Self.lag, before?.time ?? last.time)
+            state = touch(frame, picture, finger: finger, moved: moved, since: since)
         } else if finger != nil || last.hadFinger || frame.moving || frame.time - scrolledAt < Self.settle {
             state = .coast
             coast(frame, picture, moved: moved, speed: speed, last: last)
         } else {
-            state = .rest
+            state = coasted ? .settled : .rest
             if abs(moved) > Self.stillSlack {
                 fail(.rest, frame.time, state, String(format: "moved %.2f rows to row %.2f", moved, picture.place))
             }
         }
         stateFrames[state, default: 0] += 1
-        if state == .still, let lastRepaint, lastRepaint != picture.repaint { stillTicks += 1 }
+        if let lastRepaint, lastRepaint != picture.repaint { ticks[state, default: 0] += 1 }
         lastRepaint = picture.repaint
         checkBottom(frame, picture, state)
     }
@@ -164,7 +195,7 @@ struct GhosttyRowPlaceOracle: Sendable {
     private mutating func touch(
         _ frame: Frame, _ picture: Picture, finger: Double, moved: Double, since: Double
     ) -> State {
-        let recent = fingers.filter { $0.time >= since - Self.lag }.compactMap(\.rows)
+        let recent = fingers.filter { $0.time >= since }.compactMap(\.rows)
         let travel = zip(recent, recent.dropFirst()).reduce(0) { $0 + abs($1.1 - $1.0) }
         let state: State = travel < 0.1 ? .still : .drag
         let allowed = travel + (state == .still ? Self.stillSlack : 1)
@@ -193,7 +224,12 @@ struct GhosttyRowPlaceOracle: Sendable {
     private mutating func coast(
         _ frame: Frame, _ picture: Picture, moved: Double, speed: Double, last: Last
     ) {
-        let allowed = 2 * abs(last.speed) * (frame.time - last.time) + 1
+        var allowed = 2 * max(abs(last.speed), abs(before?.speed ?? 0)) * (frame.time - last.time) + 1
+        let fingerSeen = recent.dropLast().contains { $0.finger }
+        let began = zip(recent, recent.dropFirst()).contains { !$0.0.moving && $0.1.moving }
+        if fingerSeen || began, let first = recent.first?.above, let now = recent.last?.above {
+            allowed = max(allowed, abs(now - first) + 1)
+        }
         if abs(moved) > allowed {
             fail(.step, frame.time, .coast, String(
                 format: "moved %.2f rows to row %.2f, at most %.2f at its speed", moved, picture.place, allowed
@@ -219,16 +255,23 @@ struct GhosttyRowPlaceOracle: Sendable {
 
     private mutating func fail(_ kind: Kind, _ time: Double, _ state: State, _ detail: String) {
         counts[kind, default: 0] += 1
+        if wrongAt != time { wrongFrames[state, default: 0] += 1 }
+        wrongAt = time
         guard violations.count < Self.listed else { return }
         violations.append(Violation(kind: kind, time: time, state: state, detail: detail))
     }
 
-    /// For the UI tests: frames and how many were read, frames in each state and the ticks under a still finger, each
-    /// kind's count, then the first violations with the state they came in.
+    /// For the UI tests: frames and how many were read; frames in each state, the ticks and the wrong frames in each;
+    /// each kind's count, then the first violations with the state they came in.
     var report: String {
-        let states = [State.drag, .still, .coast, .rest].map { "\($0.rawValue)=\(stateFrames[$0] ?? 0)" }
+        let order: [State] = [.drag, .still, .coast, .settled, .rest]
+        let states = order.map { "\($0.rawValue)=\(stateFrames[$0] ?? 0)" }
+        let tickFields = order.map { "\($0.rawValue)_ticks=\(ticks[$0] ?? 0)" }
+        let wrongFields = order.map { "\($0.rawValue)_wrong=\(wrongFrames[$0] ?? 0)" }
         var lines = ["place frames=\(frames) read=\(readFrames) " + states.joined(separator: " ")
-            + " still_ticks=\(stillTicks) bottom_known=\(bottomPlace == nil ? 0 : 1)"]
+            + " bottom_known=\(bottomPlace == nil ? 0 : 1)",
+            "place ticks " + tickFields.joined(separator: " "),
+            "place wrong " + wrongFields.joined(separator: " ")]
         lines += Kind.allCases.map { "place \($0.rawValue) count=\(counts[$0] ?? 0)" }
         lines += violations.map {
             String(format: "place! %@ t=%.3f %@ %@", $0.kind.rawValue, $0.time, $0.state.rawValue, $0.detail)
