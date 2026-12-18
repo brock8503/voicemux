@@ -1465,15 +1465,15 @@ private struct TerminalNavigationSplitRow: View {
 
     private func direction(_ systemImage: String, label: String, identifier: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Label(label, systemImage: systemImage)
+            // The icon alone where the word won't fit, as at the largest text sizes, rather than "Spli…".
+            ViewThatFits(in: .horizontal) { Label(label, systemImage: systemImage); Image(systemName: systemImage) }
                 .font(VoiceMuxFont.font(.subheadline, weight: .medium))
                 .foregroundStyle(.tint)
-                .frame(maxWidth: .infinity)
-                .frame(height: TerminalNavigationMenu.rowHeight)
+                .frame(maxWidth: .infinity).frame(height: TerminalNavigationMenu.rowHeight)
                 .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
-        .accessibilityIdentifier(identifier)
+        .accessibilityLabel(label).accessibilityIdentifier(identifier)
     }
 }
 
