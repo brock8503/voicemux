@@ -635,7 +635,7 @@ struct GhosttyComposeBar: View {
     }
 
     private var keyboardDismissGesture: some Gesture {
-        DragGesture(minimumDistance: 6)
+        DragGesture(minimumDistance: 6, coordinateSpace: .global)
             .onChanged { value in
                 guard showsKeyboardDismissAffordance, !hasCommittedKeyboardDismissDrag else { return }
                 let downwardDistance = value.translation.height
@@ -1971,7 +1971,7 @@ extension GhosttyComposeBar {
     var boundsProbe: some View {
         Color.clear
             .accessibilityElement()
-            .accessibilityLabel("Composer")
+            .accessibilityLabel("Composer").accessibilityValue("drag turns \(heightStops.dragTurns)")
             .accessibilityIdentifier(options.identifier(".bounds"))
     }
 }

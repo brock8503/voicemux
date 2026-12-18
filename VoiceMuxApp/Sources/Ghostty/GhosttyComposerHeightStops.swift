@@ -99,11 +99,31 @@ final class GhosttyComposerHeightStopsModel {
     func follow(downward: CGFloat) -> GhosttyComposerHeightStops.DragResult {
         guard applies, barFrame.height > 0 else { return .passedOn }
         let shown = (screenSize.height - barFrame.minY) / screenSize.height
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+        let before = stops.share
+        defer { countTurn(from: before, to: stops.share) }
+#endif
         return stops.follow(downward: downward, shownShare: shown, screenHeight: screenSize.height)
     }
 
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+    /// For UI tests: how often a drag's share turned back on itself, which a drag one way never should.
+    private(set) var dragTurns = 0
+    @ObservationIgnored private var lastStep: CGFloat = 0
+
+    private func countTurn(from before: CGFloat, to after: CGFloat) {
+        let step = after - before
+        guard step != 0 else { return }
+        if step * lastStep < 0 { dragTurns += 1 }
+        lastStep = step
+    }
+#endif
+
     func endDrag() {
         stops.endDrag()
+#if DEBUG || VOICEMUX_LIVE_UI_TESTING
+        lastStep = 0
+#endif
     }
 
     /// The text, typed or dictated, measures `height`: growth pushes the share back up.
