@@ -1,7 +1,7 @@
 import Foundation
 
-/// A place in tmux: a pane of a window of a session on a saved server. Only tmux's ids and the session's name, so
-/// History keeps no window names, commands or paths.
+/// A place in tmux: a pane of a window of a session on a saved server. Only tmux's ids and the session's name; the
+/// recorder keeps the kept places' window names and numbers beside it, and no commands or paths.
 struct TmuxPlace: Codable, Hashable, Sendable {
     let serverID: UUID
     let sessionName: String
@@ -71,9 +71,10 @@ struct TmuxPlaceHistory: Codable, Equatable, Sendable {
     }
 }
 
-/// Where `TmuxPlaceHistory` is kept across launches: one value in a `UserDefaults`.
+/// Where `TmuxPlaceHistory` is kept across launches, with its places' window labels: two values in a `UserDefaults`.
 struct TmuxPlaceHistoryStore: @unchecked Sendable {
     static let key = "voicemux.tmuxPlaceHistory"
+    static let labelsKey = "voicemux.tmuxPlaceLabels"
 
     /// The app's own. A unit test's has none, so tests can't see each other's places; a UI test's starts empty.
     static let app: TmuxPlaceHistoryStore? = {
@@ -81,7 +82,10 @@ struct TmuxPlaceHistoryStore: @unchecked Sendable {
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
         let environment = VoiceMuxProcessEnvironment.current
         if environment["XCTestConfigurationFilePath"] != nil { return nil }
-        if environment["VOICEMUX_UI_TESTING"] == "1" { store.defaults.removeObject(forKey: Self.key) }
+        if environment["VOICEMUX_UI_TESTING"] == "1" {
+            store.defaults.removeObject(forKey: Self.key)
+            store.defaults.removeObject(forKey: Self.labelsKey)
+        }
 #endif
         return store
     }()
@@ -104,6 +108,25 @@ struct TmuxPlaceHistoryStore: @unchecked Sendable {
             defaults.set(try JSONEncoder().encode(history), forKey: Self.key)
         } catch {
             VoiceMuxLog.error(.tmux, "placeHistory.saveFailed", error: error)
+        }
+    }
+
+    /// The kept window labels, by window key; none when none are kept or they can't be read.
+    func loadLabels() -> [String: TmuxPlaceRecorder.Label] {
+        guard let data = defaults.data(forKey: Self.labelsKey) else { return [:] }
+        do {
+            return try JSONDecoder().decode([String: TmuxPlaceRecorder.Label].self, from: data)
+        } catch {
+            VoiceMuxLog.error(.tmux, "placeHistory.labelsLoadFailed", error: error)
+            return [:]
+        }
+    }
+
+    func saveLabels(_ labels: [String: TmuxPlaceRecorder.Label]) {
+        do {
+            defaults.set(try JSONEncoder().encode(labels), forKey: Self.labelsKey)
+        } catch {
+            VoiceMuxLog.error(.tmux, "placeHistory.labelsSaveFailed", error: error)
         }
     }
 }

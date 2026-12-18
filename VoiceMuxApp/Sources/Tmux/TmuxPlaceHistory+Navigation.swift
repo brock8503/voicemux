@@ -1,6 +1,7 @@
 import Foundation
 
-/// What History knows of the sessions its places are in: the ones open on this phone, live, and the saved ones.
+/// What History knows of the sessions its places are in: the ones open on this phone, live, the saved ones, and
+/// the tmux sessions each server last listed.
 struct TmuxPlaceSessions {
     struct Open {
         let id: SavedWorkspace.ID
@@ -14,9 +15,12 @@ struct TmuxPlaceSessions {
 
     var open: [Open] = []
     var saved: [SavedWorkspace] = []
+    /// The tmux sessions each server last listed, by name: a session tmux moved this phone away from, or one closed
+    /// here that was never saved, still runs there.
+    var discovered: [UUID: Set<String>] = [:]
 
-    /// How a place's session opens again, and whether it is open now; nil when it is neither open nor saved, as
-    /// when it ended or was deleted.
+    /// How a place's session opens again, and whether it is open now: open, else saved, else by the server's list;
+    /// nil when it is none of them, as when it ended or was deleted.
     func route(of place: TmuxPlace) -> (route: TerminalNavigationSession.Route, open: Open?)? {
         if let open = open.first(where: { $0.serverID == place.serverID && $0.sessionName == place.sessionName }) {
             return (.active(open.id), open)
@@ -24,7 +28,10 @@ struct TmuxPlaceSessions {
         let saved = saved.first {
             $0.serverID == place.serverID && $0.backend == .tmux && $0.sessionName == place.sessionName
         }
-        return saved.map { (.recent($0.id), nil) }
+        if let saved { return (.recent(saved.id), nil) }
+        guard discovered[place.serverID]?.contains(place.sessionName) == true else { return nil }
+        let locator = SessionLocator(backend: .tmux, name: place.sessionName)
+        return (.available(RemoteSessionIdentity(serverID: place.serverID, locator: locator)), nil)
     }
 }
 

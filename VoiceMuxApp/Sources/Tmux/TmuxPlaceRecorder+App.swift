@@ -92,7 +92,8 @@ extension TmuxPlaceRecorder {
                 agentStates: screen.terminalScreenAdapter.paneAgentStates
             )
         }
-        return TmuxPlaceSessions(open: open, saved: model.library.workspaces)
+        let discovered = model.sessionDiscoveries.mapValues { Set($0[.tmux].sessions.map(\.name)) }
+        return TmuxPlaceSessions(open: open, saved: model.library.workspaces, discovered: discovered)
     }
 
     /// The shown session's screen once it is `place`'s session with its windows known.

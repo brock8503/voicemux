@@ -20,16 +20,18 @@ final class TmuxPlaceRecorder: ObservableObject {
     /// What a view observes: the app's own, or one that never records.
     static let observed: TmuxPlaceRecorder = app ?? TmuxPlaceRecorder(store: nil)
 
-    /// A window's name and number as last seen this launch, for a place whose session isn't open. Not saved, as
-    /// History keeps only ids across launches.
-    struct Label: Equatable {
+    /// A window's name and number as last seen, for a place whose session isn't open. Saved for the kept places
+    /// only, so a place reads by its window after a relaunch.
+    struct Label: Codable, Equatable {
         let name: String
         let index: Int?
     }
 
     @Published private(set) var history: TmuxPlaceHistory
     /// By `TmuxPlace.windowKey`.
-    private(set) var labels: [String: Label] = [:]
+    private(set) var labels: [String: Label]
+    /// The labels last saved: the kept places' only.
+    private var savedLabels: [String: Label]
     private let store: TmuxPlaceHistoryStore?
     private let now: () -> Date
     private var settling: Task<Void, Never>?
@@ -40,6 +42,8 @@ final class TmuxPlaceRecorder: ObservableObject {
         self.store = store
         self.now = now
         history = store?.load() ?? TmuxPlaceHistory()
+        labels = store?.loadLabels() ?? [:]
+        savedLabels = labels
     }
 
     /// Notes an arrival at `place`, and settles it once it has had its dwell.
@@ -75,6 +79,17 @@ final class TmuxPlaceRecorder: ObservableObject {
     /// Notes the names and numbers of a session's windows, by window key.
     func label(_ seen: [String: Label]) {
         labels.merge(seen) { _, new in new }
+        saveLabels()
+    }
+
+    /// Saves the kept places' labels when they changed.
+    private func saveLabels() {
+        guard let store else { return }
+        let kept = Set(([history.current].compactMap { $0 } + history.places).map(\.windowKey))
+        let next = labels.filter { kept.contains($0.key) }
+        guard next != savedLabels else { return }
+        savedLabels = next
+        store.saveLabels(next)
     }
 
     /// Publishes `next`, and saves it when what is kept changed.
@@ -82,6 +97,8 @@ final class TmuxPlaceRecorder: ObservableObject {
         guard next != history else { return }
         let kept = next.current != history.current || next.places != history.places
         history = next
-        if kept { store?.save(next) }
+        guard kept else { return }
+        store?.save(next)
+        saveLabels()
     }
 }
