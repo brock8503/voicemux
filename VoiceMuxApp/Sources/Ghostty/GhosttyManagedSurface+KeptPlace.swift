@@ -1,0 +1,66 @@
+import Foundation
+
+/// The terminal's kept place (`GhosttyKeptPlace`) as the surface reads it. Every read of the scroll state and every
+/// scroll of the viewport goes through `readEngineState` and `scrollEngine`, so a place put back is never missed:
+/// the pane's scroll container, the one owner of the place under a finger or a coast, lays out from it
+/// (`takeRestoredPlace`).
+extension GhosttyManagedSurface {
+    /// The place the terminal keeps across an erase of the history, as last told.
+    var keptPlace: GhosttyKeptPlace { keptPlaceTracker.place }
+
+    /// The terminal's interaction state, read now.
+    func readEngineState() -> GhosttySurfaceInteractionState {
+        noteRestore(keptPlaceTracker.read(controlSurface))
+    }
+
+    /// Scrolls the terminal's viewport, or its kept place while one is pending, and returns the scroll state told.
+    func scrollEngine(row: UInt64, cellOffset: Double) -> GhosttySurfaceScrollState {
+        noteRestore(keptPlaceTracker.scroll(controlSurface, row: row, cellOffset: cellOffset)).scrollState
+    }
+
+    /// A restored scroll state numbers the rows anew. The frame on screen was drawn before it, so its scroll state
+    /// no longer says where its rows are: nothing is placed or counted by it until the next frame comes.
+    private func noteRestore(_ state: GhosttySurfaceInteractionState) -> GhosttySurfaceInteractionState {
+        guard keptPlaceTracker.takeStaleFrame() else { return state }
+        shownFrameScroll = nil
+        VoiceMuxLog.debug(.terminal, "place.renumbered", [
+            "surface": ghosttyDiagnosticShortID(id), "restores": Int(state.keptPlace.restores),
+            "rows_up": Int(state.scrollState.rowsAboveBottom), "total": Int(state.scrollState.total)
+        ])
+        return state
+    }
+
+    /// True once after the terminal put a place back: the scroll state is the restored one, and the scroll container
+    /// lays out from it.
+    func takeRestoredPlace() -> Bool {
+        keptPlaceTracker.takeRestore()
+    }
+
+    /// True once after the terminal dropped a pending place (its rows never came back): the pane stays at the
+    /// bottom, where the terminal left its viewport.
+    func takeDroppedPlace() -> Bool {
+        keptPlaceTracker.takeDrop()
+    }
+
+    /// Reads the scroll state again if the terminal's kept place changed since main last read it. The renderer puts
+    /// a place back under the terminal's lock before main hears of the change, and a scroll sent before main did
+    /// would ask for a row by its old number.
+    func refreshKeptPlace() {
+        guard keptPlaceTracker.peek(controlSurface).keptPlace != keptPlace else { return }
+        refreshInteractionState()
+    }
+
+    /// `resetGridScroll` for a full clear, unless the place stands: the terminal keeps it or put it back, or a
+    /// finger is on the pane's scroll or its coast still runs. A reset there drops the rest and lets the next frame
+    /// shrink the travel, which moves the rows the user is on.
+    func resetGridScrollAfterClear() {
+        refreshKeptPlace()
+        let kept = keptPlaceTracker.keepsPlaceOverClear()
+        let finger = readFingerState?() ?? .lifted
+        guard kept || finger.touching || finger.coasting else { return resetGridScroll() }
+        VoiceMuxLog.debug(.terminal, "grid.resetSkipped", [
+            "surface": ghosttyDiagnosticShortID(id), "kept": kept,
+            "touching": finger.touching, "coasting": finger.coasting
+        ])
+    }
+}

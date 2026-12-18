@@ -899,7 +899,7 @@ struct GhosttyPaneSlide: Equatable {
 
 @MainActor
 final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGestureRecognizerDelegate {
-    private let scrollView = UIScrollView()
+    let scrollView = UIScrollView()
     private let contentView = UIView()
     private let rendererRecoveryImageView = UIImageView()
     /// The pane's last good frame, over its terminal while a full redraw settles. Drawn at its own size from the
@@ -923,7 +923,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     /// For Instruments: a drag and its deceleration, next to Ghostty's frame signposts.
     private static let signposter = OSSignposter(subsystem: "io.github.brock8503.voicemux", category: .pointsOfInterest)
     private var viewportScrollSignpost: OSSignpostIntervalState?
-    private var lastSentViewportScrollPosition: GhosttyPaneScrollPosition?
+    var lastSentViewportScrollPosition: GhosttyPaneScrollPosition?
 
     /// The part of the pane the keyboard, the composer or the agent's bar covers at its foot, and the pane's visible
     /// height that it covers the bottom of (`GhosttyPaneScrollGeometry.paneCover`), set by the viewport.
@@ -957,7 +957,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
     private var dragDocumentState: GhosttySurfaceScrollState?
     /// The scroll state the document was last laid out from, mid-drag or not: a drag's document doesn't go back to a
     /// frame drawn before it (`GhosttyPaneScrollGeometry.dragState`).
-    private var laidOutDocumentState: GhosttySurfaceScrollState?
+    var laidOutDocumentState: GhosttySurfaceScrollState?
     /// The reasons already logged, each once a launch, and whether any frame's rows have decoded yet: before the
     /// first does, a layer without them is a renderer that hasn't published yet, not a failure.
     private static var loggedFrameRowsFailures: Set<String> = []
@@ -1347,6 +1347,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // The surface view stays pinned to the visible bounds, so only Ghostty's next frame moves the rows.
         // Scrolling it now, in the same turn as the scroll view, gives that frame the offset the scroll view
         // shows; waiting for a display link tick drops a frame whenever the tick runs first.
+        surface?.refreshKeptPlace()
         scrollSurface(toContentOffsetY: scrollView.contentOffset.y)
         noteNewRowsBelow()
     }
@@ -1540,6 +1541,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         guard let surface else { return }
         GhosttyScrollSyncCounter.shared.note()
         synchronizeRoute()
+        let restored = surface.takeRestoredPlace() && isActiveViewportScrollInteraction
 
         let viewportHeight = max(scrollWindowHeight, 1)
         let cellHeight = cellHeight(for: surface)
@@ -1548,11 +1550,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         // Mid-drag, rows pushed into the history come into the document with the frame that shows them: in the tall
         // grid, and on the short screen, where a finger in the slide's room holds its rows by the lift until the rows
         // that came take it up (`holdViewportUnderFinger`).
-        let documentState = isActiveViewportScrollInteraction
-            ? GhosttyPaneScrollGeometry.dragState(
-                live: surface.scrollState, shownFrame: surface.shownFrameScrollState, laidOut: laidOutDocumentState
-            )
-            : surface.scrollState
+        let documentState = documentState(of: surface)
         laidOutDocumentState = documentState
         dragDocumentState = isActiveViewportScrollInteraction ? documentState : nil
         let contentHeight = GhosttyPaneScrollGeometry.documentHeight(
@@ -1565,7 +1563,9 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         let maxOffsetY = max(0, contentHeight - viewportHeight)
 
         if isActiveViewportScrollInteraction {
-            synchronizeContentSize(contentSize)
+            if restored, let rebase = placeRebase(of: surface) {
+                apply(rebase, to: surface, contentSize: contentSize)
+            } else { synchronizeContentSize(contentSize) }
             holdViewportUnderFinger(surface, cellHeight: cellHeight, travel: travel)
             pinSurfaceToVisibleBounds()
             noteNewRowsBelow()
@@ -1713,13 +1713,13 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         scrollView.setContentOffset(offset, animated: false)
     }
 
-    private func synchronizeContentSize(_ contentSize: CGSize) {
+    func synchronizeContentSize(_ contentSize: CGSize) {
         guard scrollView.contentSize != contentSize else { return }
         scrollView.contentSize = contentSize
         contentView.frame = CGRect(origin: .zero, size: contentSize)
     }
 
-    private func withProgrammaticScrollSynchronization(_ body: () -> Void) {
+    func withProgrammaticScrollSynchronization(_ body: () -> Void) {
         // Stopping a deceleration ends it at once, and its end synchronizes again inside this one.
         let wasApplying = isApplyingProgrammaticUpdate
         isApplyingProgrammaticUpdate = true
@@ -1758,7 +1758,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 
     /// How far the surface travels up in the document at the followed bottom, in points; nil for a pane the scroll
     /// view shows whole.
-    private func gridTravel(for surface: GhosttyManagedSurface) -> CGFloat? {
+    func gridTravel(for surface: GhosttyManagedSurface) -> CGFloat? {
         guard tallWindowHeight != nil else { return nil }
         return CGFloat(surface.gridScroll.travelRows) * cellHeight(for: surface)
     }
@@ -2132,7 +2132,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
         lastSentViewportScrollPosition = nil
     }
 
-    private var isActiveViewportScrollInteraction: Bool {
+    var isActiveViewportScrollInteraction: Bool {
         guard surface?.scrollRoute == .viewport else { return false }
         return isUserViewportScrolling ||
             scrollView.isTracking ||
