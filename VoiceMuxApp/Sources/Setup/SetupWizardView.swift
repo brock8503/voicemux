@@ -8,13 +8,17 @@ struct SetupWizardView: View {
     let context: SetupContext
     let onOpenServer: (SavedServer.ID) -> Void
 
+    @Environment(\.verticalSizeClass) private var verticalSizeClass
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
+    /// On its side at the accessibility sizes the buttons stand beside the page: under it, they and the bar left
+    /// the page a strip about 80 points high to scroll in.
+    private var buttonsBeside: Bool { verticalSizeClass == .compact && dynamicTypeSize.isAccessibilitySize }
+
     var body: some View {
         NavigationStack {
             let page = currentPage
-            content(of: page)
-                .safeAreaInset(edge: .bottom, spacing: 0) {
-                    SetupButtons(primary: page.primary, secondary: page.secondary)
-                }
+            pageAndButtons(page)
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
                 .background(VoiceMuxAppPalette.background, ignoresSafeAreaEdges: .all)
                 .navigationTitle(run.navigationTitle ?? "")
@@ -25,6 +29,22 @@ struct SetupWizardView: View {
         .tint(VoiceMuxAccent.fill)
         .accessibilityElement(children: .contain)
         .accessibilityIdentifier("setup.wizard")
+    }
+
+    @ViewBuilder
+    private func pageAndButtons(_ page: SetupPage) -> some View {
+        let buttons = SetupButtons(primary: page.primary, secondary: page.secondary)
+        if buttonsBeside {
+            HStack(spacing: 0) {
+                content(of: page)
+                buttons
+                    .frame(width: SetupButtons.besideWidth)
+                    .frame(maxHeight: .infinity)
+            }
+        } else {
+            content(of: page)
+                .safeAreaInset(edge: .bottom, spacing: 0) { buttons }
+        }
     }
 
     @ViewBuilder
@@ -121,6 +141,8 @@ struct SetupWizardView: View {
 private struct SetupButtons: View {
     /// Apple's smallest touch target.
     static let touchTarget: CGFloat = 44
+    /// Their column's width beside the page: room for "Get started" at the largest text size.
+    static let besideWidth: CGFloat = 340
 
     let primary: SetupButton
     let secondary: SetupButton?
