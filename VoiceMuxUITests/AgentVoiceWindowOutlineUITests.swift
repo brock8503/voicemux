@@ -37,7 +37,8 @@ final class AgentVoiceWindowOutlineUITests: AgentUITestCase {
         expectOneOutline(highlights, on: "agent.voice.navigation", label: "needs approval")
     }
 
-    /// new_window's tab, on the shown window, is outlined on the voice screen's button too.
+    /// new_window's tab is outlined on the voice screen's button too. Starting voice makes another window, which
+    /// takes the screen and is outlined whole behind the sheet, so only tab-sized outlines count here.
     func testANewWindowsTabIsOutlinedOnTheVoiceScreen() {
         launchWithAgentScript(
             "activity-highlight", recordControl: true, highlightLingerMs: 30000, autoSend: "open a tests window",
@@ -52,27 +53,29 @@ final class AgentVoiceWindowOutlineUITests: AgentUITestCase {
         startVoiceFromDock()
         XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 5))
 
-        expectOneOutline(tabs, on: "agent.voice.navigation", label: nil)
+        expectOneOutline(tabs, on: "agent.voice.navigation", label: nil, counting: { $0.frame.height < 100 })
     }
 
     private func outlines(identifier: String) -> XCUIElementQuery {
         app.descendants(matching: .any).matching(identifier: identifier)
     }
 
-    /// Exactly one outline, on `button`: the hidden row's never shows with it.
+    /// Exactly one outline that `counting` keeps, on `button`: the hidden row's never shows with it.
     private func expectOneOutline(
         _ outlines: XCUIElementQuery, on button: String, label: String?,
+        counting: @escaping (XCUIElement) -> Bool = { _ in true },
         file: StaticString = #filePath, line: UInt = #line
     ) {
         let target = app.buttons[button]
         XCTAssertTrue(target.waitToExist(timeout: 3), "\(button) isn't on screen", file: file, line: line)
+        let counted = { outlines.allElementsBoundByIndex.filter(counting) }
         // The other row's outline goes as its row fades.
-        let one = NSPredicate { _, _ in outlines.count == 1 }
+        let one = NSPredicate { _, _ in counted().count == 1 }
         XCTAssertEqual(
             XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: one, object: nil)], timeout: 3), .completed,
             "\(outlines.count) outlines: \(outlines.allElementsBoundByIndex.map { $0.frame })", file: file, line: line
         )
-        let outline = outlines.firstMatch
+        guard let outline = counted().first else { return }
         // The two rows' buttons sit about 20 pt apart, so the outline's middle must be in this one.
         XCTAssertTrue(
             target.frame.contains(CGPoint(x: outline.frame.midX, y: outline.frame.midY)),
