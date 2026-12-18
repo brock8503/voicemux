@@ -10,9 +10,13 @@ extension AgentOutline {
         topRowOpacity > 0 ? outlines : outlines.filter { $0.place != .windowTab }
     }
 
-    /// The outline on the windows button, for the voice screen's copy of the terminal's top row.
+    /// The outline on the windows button, for the voice screen's copy of the terminal's top row. An action on the
+    /// window on screen, which the terminal outlines whole, is outlined on the button there, as before: the voice
+    /// screen covers the window.
     static func windowTab(in outlines: [AgentOutline]) -> AgentOutline? {
-        outlines.first { $0.place == .windowTab }
+        if let tab = outlines.first(where: { $0.place == .windowTab }) { return tab }
+        return outlines.first { $0.place == .shownWindow && $0.highlight.style == .action }
+            .map { AgentOutline(place: .windowTab, highlight: $0.highlight) }
     }
 }
 

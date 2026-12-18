@@ -1,14 +1,28 @@
 import SwiftUI
 import UIKit
 
-/// The approval outline's line, drawn as the focused pane's box is (`GhosttyPaneOutline`): on the viewport's own
-/// layer, under the bars and the dock, out to the screen's edges and round its corners wherever the pane meets the
-/// window's border, and on tmux's border cell where it meets another pane. The user asked on 2026-12-14 for the
-/// approval outline to reach the edges "like our selected pane border does"; before, it was a box inside the pane's
-/// rows. The chip and what VoiceOver reads stay with `AgentHighlightOverlay`.
+extension AgentHighlight {
+    /// The palette entry an approval's outline is drawn in (the theme's yellow).
+    static let approvalPaletteIndex = 3
+    /// The palette entry an action's outline is drawn in: the theme's cyan, so the agent's own outlines differ
+    /// from the focused pane's border (the accent, palette 4), an approval's yellow and red. The user picked it on
+    /// 2026-12-17 from a strip of the palette's colours in every theme.
+    static let actionPaletteIndex = 6
+
+    static func paletteIndex(_ style: Style) -> Int {
+        style == .approval ? approvalPaletteIndex : actionPaletteIndex
+    }
+}
+
+/// The line of the agent's outlines on a pane or on the window on screen, drawn as the focused pane's box is
+/// (`GhosttyPaneOutline`): on the viewport's own layer, under the bars and the dock, out to the screen's edges and
+/// round its corners wherever the pane meets the window's border, and on tmux's border cell where it meets another
+/// pane. An approval's is palette 3 and an action's palette 6, at the same width. The user asked on 2026-12-14 for
+/// the approval outline to reach the edges "like our selected pane border does", and on 2026-12-17 for the
+/// agent's own outlines (typing, reading, a window) to be "the same size as the yellow. All the way to the edge."
+/// The chip and what VoiceOver reads stay with `AgentHighlightOverlay`.
 struct AgentApprovalOutlineStroke: View {
-    /// The panes on screen the highlights target, and whether an approval targets the window on screen, all of it
-    /// (`offersShownWindow`, which only an approval sets).
+    /// The panes on screen the highlights target, and whether a highlight targets the window on screen, all of it.
     let anchors: AgentHighlightViewportAnchors
     let layout: GhosttyCompositeViewportLayout
 
@@ -20,29 +34,62 @@ struct AgentApprovalOutlineStroke: View {
     @Environment(\.agentHighlights) private var highlights
     @Environment(\.voicemuxAppTheme) private var environmentTheme
 
+    private var theme: TerminalTheme { environmentTheme ?? TerminalSettings.default.theme }
+
     var body: some View {
-        let surfaces = highlights.compactMap { highlight -> UUID? in
-            guard highlight.style == .approval, case .pane(let id) = highlight.target else { return nil }
-            return panes[id]
-        }
-        if !surfaces.isEmpty || outlinesShownWindow {
+        let lines = Self.lines(highlights: highlights, panes: panes, wholeWindow: outlinesShownWindow)
+        if !lines.isEmpty {
             GeometryReader { proxy in
                 let screen = Self.screen(size: size, globalMinX: proxy.frame(in: .global).minX)
-                let strokes = Self.strokes(
-                    surfaces: surfaces, wholeWindow: outlinesShownWindow, projection: projection, layout: layout,
-                    screen: screen
-                )
-                ForEach(Array(strokes.enumerated()), id: \.offset) { _, stroke in
-                    Path(stroke.path).stroke(
-                        (environmentTheme ?? TerminalSettings.default.theme).paletteColor(3),
-                        style: StrokeStyle(lineWidth: GhosttyPaneOutline.width, lineJoin: .miter)
+                // Approvals last, so an approval's line is on top where it meets an action's.
+                ForEach([AgentHighlight.Style.action, .approval], id: \.self) { style in
+                    let mine = lines.filter { $0.style == style }
+                    let strokes = Self.strokes(
+                        surfaces: mine.compactMap(\.surface), wholeWindow: mine.contains { $0.surface == nil },
+                        projection: projection, layout: layout, screen: screen
                     )
+                    let ink = theme.paletteColor(AgentHighlight.paletteIndex(style))
+                    ForEach(Array(strokes.enumerated()), id: \.offset) { _, stroke in
+                        Path(stroke.path).stroke(
+                            ink, style: StrokeStyle(lineWidth: GhosttyPaneOutline.width, lineJoin: .miter)
+                        )
+                    }
                 }
             }
             .frame(width: size.width, height: size.height)
             .allowsHitTesting(false)
             .accessibilityHidden(true)
         }
+    }
+
+    /// A line to draw: around a pane's surface, or around the window on screen when `surface` is nil.
+    struct Line: Equatable {
+        let surface: UUID?
+        let style: AgentHighlight.Style
+    }
+
+    /// The lines `highlights` draw on the viewport: one around each pane on screen they target, in `panes`, and one
+    /// around the window on screen when `wholeWindow` (a highlight targets it). A place an approval targets takes
+    /// the approval's colour alone; the window takes it when an approval targets a window, which only the window on
+    /// screen can be while the window is outlined whole, as the agent waits on the approval meanwhile.
+    static func lines(highlights: [AgentHighlight], panes: [String: UUID], wholeWindow: Bool) -> [Line] {
+        var lines: [Line] = []
+        for highlight in highlights {
+            guard case .pane(let id) = highlight.target, let surface = panes[id] else { continue }
+            if let index = lines.firstIndex(where: { $0.surface == surface }) {
+                if highlight.style == .approval { lines[index] = Line(surface: surface, style: .approval) }
+            } else {
+                lines.append(Line(surface: surface, style: highlight.style))
+            }
+        }
+        if wholeWindow {
+            let approval = highlights.contains { highlight in
+                guard highlight.style == .approval, case .window = highlight.target else { return false }
+                return true
+            }
+            lines.append(Line(surface: nil, style: approval ? .approval : .action))
+        }
+        return lines
     }
 
     /// The box for `surface`, the box the focused pane's outline would draw were that pane focused; a window with
@@ -116,9 +163,9 @@ struct AgentApprovalOutlineStroke: View {
 }
 
 extension AgentOutline {
-    /// An approval on a pane or on the window on screen has its line drawn on the viewport's layer
+    /// An outline on a pane or on the window on screen has its line drawn on the viewport's layer
     /// (`AgentApprovalOutlineStroke`), so the overlay keeps only its chip and what VoiceOver reads.
-    var drawsLineOnViewport: Bool { highlight.style == .approval && place != .windowTab }
+    var drawsLineOnViewport: Bool { place != .windowTab }
 
     /// The widest the chip may be in a place of `size`: inside it, 3 pt in from each side, so a narrow split pane at
     /// a large text size shrinks the chip rather than pushing it off the screen's left edge (tf113, "eeds

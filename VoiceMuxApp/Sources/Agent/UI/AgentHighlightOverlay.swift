@@ -106,10 +106,10 @@ struct AgentOutline: Equatable, Identifiable {
     enum Place: Hashable {
         /// A pane on screen, by tmux id (`%4`).
         case pane(String)
-        /// The window on screen, all of it: an approval for the window itself.
+        /// The window on screen, all of it: an approval for the window itself, or an action on it.
         case shownWindow
-        /// The windows button: the tab of the window on screen for an action on it, and of every window not
-        /// on screen for an approval there.
+        /// The windows button: the tab of every window not on screen, for an approval there; and the tab of the
+        /// window an action acts on while the terminal can't place that window.
         case windowTab
     }
 
@@ -118,9 +118,9 @@ struct AgentOutline: Equatable, Identifiable {
 
     var id: Place { place }
 
-    /// The outlines `highlights` draw, in the order their places first come. `regions` places approvals,
-    /// by highlight id, as the terminal screen resolves them (`agentHighlightRegion(for:)`); an action's own
-    /// target places it, and an action on no pane or window draws nothing.
+    /// The outlines `highlights` draw, in the order their places first come. `regions` places highlights by id, as
+    /// the terminal resolves them (`agentHighlightRegion(for:)`). An action's own target places it, but one on the
+    /// window on screen outlines all of it, as an approval does (the user, 2026-12-17). One on nothing draws nothing.
     static func outlines(for highlights: [AgentHighlight], regions: [String: AgentHighlightRegion]) -> [AgentOutline] {
         var order: [Place] = []
         var chosen: [Place: AgentHighlight] = [:]
@@ -151,7 +151,7 @@ struct AgentOutline: Equatable, Identifiable {
         case .action:
             switch highlight.target {
             case .pane(let id): return .pane(id)
-            case .window: return .windowTab
+            case .window: return region == .shownWindow ? .shownWindow : .windowTab
             case nil: return nil
             }
         }
@@ -185,11 +185,12 @@ struct AgentOutline: Equatable, Identifiable {
     }
 }
 
-/// Draws the agent's outlines over the terminal: an approval in palette 3, an action in the accent with an
-/// inset glow. Each carries its label in a chip at its top trailing corner, and the pane the agent types into
-/// shows the typing indicator at its top leading corner, clear of the dock and keys over the
-/// terminal's foot. Window tabs pulse and new or zoomed panes flash when they appear, except under
-/// Reduce Motion. A target without a frame on screen draws nothing.
+/// Draws the agent's outlines over the terminal: an approval in palette 3, an action in palette 6. The line of an
+/// outline on a pane or on the window on screen is drawn on the viewport (`AgentApprovalOutlineStroke`), out to
+/// the screen's edges; only one on a window's tab is boxed here. Each carries its label in a chip at its top
+/// trailing corner, and the pane the agent types into shows the typing indicator at its top leading corner, clear
+/// of the dock and keys over the terminal's foot. A tab or a window's chip pulses and a new or zoomed pane's chip
+/// flashes when they appear, except under Reduce Motion. A target without a frame on screen draws nothing.
 struct AgentHighlightOverlay: View {
     let outlines: [AgentOutline]
     /// The frame of each pane the agent types into.
@@ -269,9 +270,9 @@ private struct AgentOutlineView: View {
     private var theme: TerminalTheme { environmentTheme ?? TerminalSettings.default.theme }
     private var highlight: AgentHighlight { outline.highlight }
     private var isApproval: Bool { highlight.style == .approval }
-    private var ink: Color { isApproval ? theme.paletteColor(3) : AgentAccent.fill.color(for: theme) }
+    private var ink: Color { theme.paletteColor(AgentHighlight.paletteIndex(highlight.style)) }
     private var chipInk: Color {
-        isApproval ? Color(uiColor: AgentCaptionInk.inkOnPalette(3, theme: theme)) : AgentAccent.onFill.color(for: theme)
+        Color(uiColor: AgentCaptionInk.inkOnPalette(AgentHighlight.paletteIndex(highlight.style), theme: theme))
     }
 
     /// The tab is shorter than a chip inside it would leave room for, so its chip sits on top of it.
@@ -279,23 +280,21 @@ private struct AgentOutlineView: View {
 
     var body: some View {
         let shape = RoundedRectangle(cornerRadius: 4, style: .continuous)
-        ZStack {
-            if !isApproval {
-                // The inset glow, inside the outline.
-                shape.inset(by: 1.5).strokeBorder(ink.opacity(0.18), lineWidth: 4)
+        let onViewport = outline.drawsLineOnViewport
+        shape.strokeBorder(onViewport ? .clear : ink, lineWidth: 1.5)
+            .opacity(onViewport ? 1 : opacity)
+            .overlay(alignment: .topTrailing) {
+                // Read here, on the main actor: the alignment closures may run off it.
+                let above = chipSitsAbove
+                chip
+                    .scaleEffect(onViewport ? scale : 1, anchor: .topTrailing)
+                    .opacity(onViewport ? opacity : 1)
+                    .alignmentGuide(.top) { above ? $0[.bottom] + 2 : $0[.top] - 3 }
+                    .alignmentGuide(.trailing) { $0[.trailing] + (above ? 0 : 3) }
             }
-            shape.strokeBorder(outline.drawsLineOnViewport ? .clear : ink, lineWidth: 1.5)
-        }
-        .opacity(opacity)
-        .overlay(alignment: .topTrailing) {
-            // Read here, on the main actor: the alignment closures may run off it.
-            let above = chipSitsAbove
-            chip
-                .alignmentGuide(.top) { above ? $0[.bottom] + 2 : $0[.top] - 3 }
-                .alignmentGuide(.trailing) { $0[.trailing] + (above ? 0 : 3) }
-        }
-        .frame(width: max(size.width, 0), height: max(size.height, 0))
-        .scaleEffect(scale).contentShape(.accessibility, Rectangle()) // The whole place, also for a clear line.
+            .frame(width: max(size.width, 0), height: max(size.height, 0))
+            .scaleEffect(onViewport ? 1 : scale)
+            .contentShape(.accessibility, Rectangle()) // The whole place, also for a clear line.
         .accessibilityElement()
         .accessibilityLabel(Text(isApproval ? highlight.label : "Agent"))
         .accessibilityValue(Text(highlight.verb))
