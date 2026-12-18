@@ -1000,9 +1000,8 @@ final class TerminalPaneRenderer {
     func noteCleared(scannedAt: ContinuousClock.Instant, now: ContinuousClock.Instant = .now) -> ClearOutcome {
         guard let managedSurface else { return offScreen(at: "clear") }
         managedSurface.noteHistoryRewritten()
-        // The tall grid's document starts again from the reprint's rows: under a held frame, once it goes. A rest the
-        // user holds in the grid stays (`resetGridScrollAfterClear`).
-        defer { managedSurface.resetGridScrollAfterClear() }
+        // The tall grid's document starts again from the reprint's rows: under a held frame, once it goes.
+        defer { managedSurface.resetGridScroll() }
         if managedSurface.isHoldingRedraw {
             // A resize's reprint begins with this clear: the end of its update is the reprint's.
             managedSurface.noteRedrawClear()
