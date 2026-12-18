@@ -2,46 +2,80 @@ import SwiftUI
 import UIKit
 
 /// The queue's toast: a capsule at the top, below the safe area, with the severity's glyph, the line (two lines at
-/// most), and its action in the accent. It slides in from the top and fades.
+/// most), and its action in the accent. It slides in from the top and fades. At the accessibility sizes the action
+/// goes under the line, which then takes the toast's width and as many lines as it needs, in a rounded rectangle.
 struct VoiceMuxToast: View {
     let item: VoiceMuxToastItem
     let onAction: () -> Void
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
 
     private var edge: AnyShapeStyle {
         item.severity.map(AnyShapeStyle.init) ?? AnyShapeStyle(VoiceMuxAppPalette.sectionHeader)
     }
 
     var body: some View {
-        let shape = Capsule(style: .continuous)
-        HStack(spacing: 8) {
-            Image(systemName: item.severity?.systemImage ?? "checkmark.circle.fill")
-                .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                .foregroundStyle(item.severity.map(AnyShapeStyle.init) ?? AnyShapeStyle(VoiceMuxAccent.fill))
-                .accessibilityHidden(true)
-            Text(item.text)
-                .font(VoiceMuxFont.font(.caption, weight: .medium))
-                .foregroundStyle(.primary)
-                .lineLimit(2)
-                .truncationMode(.tail)
-                .accessibilityIdentifier("toast.text")
-            if let action = item.action {
-                Button(action.title, action: onAction)
-                    .font(VoiceMuxFont.font(.caption, weight: .semibold))
-                    .foregroundStyle(VoiceMuxAccent.fill)
-                    .buttonStyle(.borderless)
-                    .frame(minHeight: 32)
-                    .fixedSize()
-                    .accessibilityIdentifier("toast.action")
+        if dynamicTypeSize.isAccessibilitySize {
+            surface(RoundedRectangle(cornerRadius: 20, style: .continuous)) {
+                HStack(alignment: .firstTextBaseline, spacing: 8) {
+                    glyph
+                    VStack(alignment: .leading, spacing: 4) {
+                        line
+                        action
+                    }
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                }
+            }
+        } else {
+            surface(Capsule(style: .continuous)) {
+                HStack(spacing: 8) {
+                    glyph
+                    line
+                    action
+                }
             }
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
-        .background(shape.fill(VoiceMuxAppPalette.rowSurface))
-        .overlay(shape.strokeBorder(edge.opacity(VoiceMuxNotice.edgeOpacity), lineWidth: 1))
-        .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
-        .padding(.horizontal, 16)
-        .accessibilityElement(children: .contain)
-        .accessibilityIdentifier("toast")
+    }
+
+    private func surface<S: InsettableShape>(_ shape: S, @ViewBuilder content: () -> some View) -> some View {
+        content()
+            .padding(.horizontal, 12)
+            .padding(.vertical, 8)
+            .background(shape.fill(VoiceMuxAppPalette.rowSurface))
+            .overlay(shape.strokeBorder(edge.opacity(VoiceMuxNotice.edgeOpacity), lineWidth: 1))
+            .shadow(color: .black.opacity(0.18), radius: 8, y: 2)
+            .padding(.horizontal, 16)
+            .accessibilityElement(children: .contain)
+            .accessibilityIdentifier("toast")
+    }
+
+    private var glyph: some View {
+        Image(systemName: item.severity?.systemImage ?? "checkmark.circle.fill")
+            .font(VoiceMuxFont.font(.caption, weight: .semibold))
+            .foregroundStyle(item.severity.map(AnyShapeStyle.init) ?? AnyShapeStyle(VoiceMuxAccent.fill))
+            .accessibilityHidden(true)
+    }
+
+    private var line: some View {
+        Text(item.text)
+            .font(VoiceMuxFont.font(.caption, weight: .medium))
+            .foregroundStyle(.primary)
+            .lineLimit(dynamicTypeSize.isAccessibilitySize ? nil : 2)
+            .truncationMode(.tail)
+            .fixedSize(horizontal: false, vertical: dynamicTypeSize.isAccessibilitySize)
+            .accessibilityIdentifier("toast.text")
+    }
+
+    @ViewBuilder
+    private var action: some View {
+        if let action = item.action {
+            Button(action.title, action: onAction)
+                .font(VoiceMuxFont.font(.caption, weight: .semibold))
+                .foregroundStyle(VoiceMuxAccent.fill)
+                .buttonStyle(.borderless)
+                .frame(minHeight: 32)
+                .fixedSize()
+                .accessibilityIdentifier("toast.action")
+        }
     }
 }
 
