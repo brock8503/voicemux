@@ -191,6 +191,7 @@
 		1EDCF5BBB079CC81C1D1FD6F /* AgentCheckInOpeningTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CD8EA51290BAA2506225F2D /* AgentCheckInOpeningTests.swift */; };
 		1EDECE38B0A3D2AF09046D70 /* TmuxTerminalSessionShutdownDrainTests+LateFrame.swift in Sources */ = {isa = PBXBuildFile; fileRef = 398B21BA7FB8CC75AE4B7F5D /* TmuxTerminalSessionShutdownDrainTests+LateFrame.swift */; };
 		7D66B0625586C4785B827CE2 /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift in Sources */ = {isa = PBXBuildFile; fileRef = 696DD3C97D7C6A45B78C779A /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift */; };
+		2DEBCEFB8324CF6139AEF47F /* TmuxTerminalSessionShutdownDrainTests+PinReturnClear.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4CD77B833D1B47A31544E8AC /* TmuxTerminalSessionShutdownDrainTests+PinReturnClear.swift */; };
 		5474ECA1304A16EABB36B6DC /* DrawnPlaceOracle.swift in Sources */ = {isa = PBXBuildFile; fileRef = 45B0FB9DB2F42D833A8B37FF /* DrawnPlaceOracle.swift */; };
 		B2A3F81BC41BC5E4FAC6995A /* DrawnPlaceOracleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9E235BD257D2A4D5B518DAC2 /* DrawnPlaceOracleTests.swift */; };
 		8F4F1AC5D7506848ACCAE6D7 /* DrawnPlaceOracleTextTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A58EC3E74FF094CEA5BBCA05 /* DrawnPlaceOracleTextTests.swift */; };
@@ -1835,6 +1836,7 @@
 		396B4186493C9651F82F9BBA /* VoiceMuxNetworkPathObserver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxNetworkPathObserver.swift; sourceTree = "<group>"; };
 		398B21BA7FB8CC75AE4B7F5D /* TmuxTerminalSessionShutdownDrainTests+LateFrame.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+LateFrame.swift"; sourceTree = "<group>"; };
 		696DD3C97D7C6A45B78C779A /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift"; sourceTree = "<group>"; };
+		4CD77B833D1B47A31544E8AC /* TmuxTerminalSessionShutdownDrainTests+PinReturnClear.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+PinReturnClear.swift"; sourceTree = "<group>"; };
 		45B0FB9DB2F42D833A8B37FF /* DrawnPlaceOracle.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawnPlaceOracle.swift; sourceTree = "<group>"; };
 		9E235BD257D2A4D5B518DAC2 /* DrawnPlaceOracleTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawnPlaceOracleTests.swift; sourceTree = "<group>"; };
 		A58EC3E74FF094CEA5BBCA05 /* DrawnPlaceOracleTextTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DrawnPlaceOracleTextTests.swift; sourceTree = "<group>"; };
@@ -4414,6 +4416,7 @@
 				F2FF2DD7BCC09A7D26A81A62 /* TmuxTerminalSessionShutdownDrainTests+KeptPlace.swift */,
 				398B21BA7FB8CC75AE4B7F5D /* TmuxTerminalSessionShutdownDrainTests+LateFrame.swift */,
 				696DD3C97D7C6A45B78C779A /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift */,
+				4CD77B833D1B47A31544E8AC /* TmuxTerminalSessionShutdownDrainTests+PinReturnClear.swift */,
 				45B0FB9DB2F42D833A8B37FF /* DrawnPlaceOracle.swift */,
 				9E235BD257D2A4D5B518DAC2 /* DrawnPlaceOracleTests.swift */,
 				A58EC3E74FF094CEA5BBCA05 /* DrawnPlaceOracleTextTests.swift */,
@@ -6197,6 +6200,7 @@
 				1D911CBEE0F21A8C80CD535C /* TmuxTerminalSessionExitTests.swift in Sources */,
 				1EDECE38B0A3D2AF09046D70 /* TmuxTerminalSessionShutdownDrainTests+LateFrame.swift in Sources */,
 				7D66B0625586C4785B827CE2 /* TmuxTerminalSessionShutdownDrainTests+PinReturnJump.swift in Sources */,
+				2DEBCEFB8324CF6139AEF47F /* TmuxTerminalSessionShutdownDrainTests+PinReturnClear.swift in Sources */,
 				5474ECA1304A16EABB36B6DC /* DrawnPlaceOracle.swift in Sources */,
 				B2A3F81BC41BC5E4FAC6995A /* DrawnPlaceOracleTests.swift in Sources */,
 				8F4F1AC5D7506848ACCAE6D7 /* DrawnPlaceOracleTextTests.swift in Sources */,
