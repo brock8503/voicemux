@@ -113,6 +113,9 @@ final class GhosttyManagedSurface {
     private var placingPlace: ClearedPlace?
     /// How far a held place's search goes, in screens: a reconnect's place looks further than a cleared one.
     private var anchorSearchScreens = GhosttyManagedSurface.maxScreensSearched
+    /// Whether a search looked at rows away from where it started: the renderer may have drawn a look, so the
+    /// frame over it waits for the final position to be drawn even when the search ends where it began.
+    private var anchorSearchLooked = false
     /// How far a cleared place's search goes, in screens, nearest first.
     static let clearedPlaceSearchScreens = 40
     var onScrollStateChange: (() -> Void)?
@@ -1242,6 +1245,7 @@ final class GhosttyManagedSurface {
             break
         }
         coverAnchorSearch()
+        anchorSearchLooked = false
         let start = scrollState.offset
         var moved = showAnchorRows(held.anchor)
         let droppedToBottom = followedScrollPosition == .bottom
@@ -1250,7 +1254,7 @@ final class GhosttyManagedSurface {
             moved = showAnchorRows(held.anchor)
         }
         let didMove = scrollState.offset != start
-        uncoverAnchorSearch(moved: didMove)
+        uncoverAnchorSearch(moved: didMove || anchorSearchLooked)
         let isFirstFind = heldAnchor?.searched(
             found: moved != nil, moved: didMove, offset: scrollState.offset, at: now
         ) ?? false
@@ -1519,6 +1523,7 @@ final class GhosttyManagedSurface {
         defer { _ = setViewport(row: expected, cellOffset: scrollState.cellOffset) }
         for start in starts.prefix(screens) {
             if let best, distance(start) > distance(best) + screen { break }
+            if start != expected || scrollState.cellOffset != 0 { anchorSearchLooked = true }
             _ = setViewport(row: start, cellOffset: 0)
             guard let shown = controlSurface.readViewportRows() else { continue }
             // The screen's text without spaces or breaks, with the row each character is on.
