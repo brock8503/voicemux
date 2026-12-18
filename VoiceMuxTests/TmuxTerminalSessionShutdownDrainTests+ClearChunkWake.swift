@@ -31,7 +31,7 @@ extension TmuxTerminalSessionShutdownDrainTests {
     }
 
     /// Waits, well inside the clear's 150 ms wake cap, for a change of the active pane to reach main after `count`.
-    private func untilActivePaneChanges(after count: UInt64, _ fixture: NativeFixture) async throws {
+    func untilActivePaneChanges(after count: UInt64, _ fixture: NativeFixture) async throws {
         let clock = ContinuousClock()
         let deadline = clock.now + .milliseconds(100)
         while fixture.session.activePaneChangeCount == count, clock.now < deadline {

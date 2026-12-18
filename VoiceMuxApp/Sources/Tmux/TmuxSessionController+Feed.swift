@@ -18,6 +18,7 @@ extension TmuxSessionController {
             // Main hears of a clear before the chunk is fed, so it takes the pane's frame before the renderer can
             // draw the cleared screen.
             // A reply's raw text (a capture of a pane that shows tmux's own protocol) only looks like notifications.
+            let startsLine = lineFraming.acceptsLine
             let notices = lineFraming.notifications(in: data)
             clearChangeGate.beginChunk()
             let cleared = announceClears(in: notices)
@@ -28,7 +29,9 @@ extension TmuxSessionController {
             stages.mark(\.scanned)
             if holdsForOutsideSwitch(data, sessionsChanged: sessionsChanged) { return }
             dropFollowLimits(beforeClearing: cleared)
-            var result = feedClient(client, data)
+            var fed = data
+            clearSyncHold.rewrite(&fed)
+            var result = feedClient(client, openClearSyncHolds(cleared, startsLine: startsLine) + fed)
             stages.mark(\.fed)
             if !cleared.isEmpty {
                 // After the feed: Ghostty moved the cleared panes' viewports to the bottom, so a place told after
@@ -60,7 +63,7 @@ extension TmuxSessionController {
     }
 
     /// Tells main of the chunk's full clears, and of its clears and whole repaints on an alternate screen; returns
-    /// the panes fully cleared.
+    /// the panes the chunk clears on their main screen.
     private func announceClears(in data: Data) -> [TmuxPaneID] {
         let cleared = clearScanner.scan(data)
         let alternateClears = clearScanner.clearsOnAlternateScreen

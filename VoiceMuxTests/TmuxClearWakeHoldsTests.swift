@@ -73,7 +73,9 @@ final class TmuxClearWakeHoldsTests: XCTestCase {
 /// The controller's side: the cap's timer and what ends it.
 @MainActor
 final class TmuxSessionControllerClearWakeTests: TmuxControllerTestCase {
-    /// A stand-in surface, never called: no wake is withheld in these tests, so nothing draws.
+    /// A stand-in surface, never called: only a pane with a surface begins a hold, so each test removes it right after
+    /// `holdWakes`. A hold's end ends its synchronized update and redraws the pane, which with it still there would
+    /// hand Ghostty this pointer.
     private static let fakeSurface = TmuxSessionController.TerminalSurfaceHandle(
         value: OpaquePointer(bitPattern: 0x10)!
     )
@@ -84,14 +86,14 @@ final class TmuxSessionControllerClearWakeTests: TmuxControllerTestCase {
         let state = controller.queue.sync {
             controller.surfacesByPaneID[1] = Self.fakeSurface
             controller.holdWakes(afterClearing: [1, 2])
+            controller.surfacesByPaneID.removeValue(forKey: 1)
             return (controller.clearWakeHolds.isEmpty, controller.clearWakeTimers.keys.sorted())
         }
         XCTAssertFalse(state.0)
         XCTAssertEqual(state.1, [1], "only a pane with a surface waits")
         try await Task.sleep(for: TmuxClearWakeHolds.cap + .milliseconds(150))
         let after = controller.queue.sync {
-            defer { controller.surfacesByPaneID.removeValue(forKey: 1) }
-            return (controller.clearWakeHolds.isEmpty, controller.clearWakeTimers.isEmpty)
+            (controller.clearWakeHolds.isEmpty, controller.clearWakeTimers.isEmpty)
         }
         XCTAssertTrue(after.0, "the cap released the hold")
         XCTAssertTrue(after.1)
@@ -103,11 +105,11 @@ final class TmuxSessionControllerClearWakeTests: TmuxControllerTestCase {
         controller.queue.sync {
             controller.surfacesByPaneID[1] = Self.fakeSurface
             controller.holdWakes(afterClearing: [1])
+            controller.surfacesByPaneID.removeValue(forKey: 1)
         }
         controller.clearHeard(1)
         let after = controller.queue.sync {
-            defer { controller.surfacesByPaneID.removeValue(forKey: 1) }
-            return (controller.clearWakeHolds.isEmpty, controller.clearWakeTimers.isEmpty)
+            (controller.clearWakeHolds.isEmpty, controller.clearWakeTimers.isEmpty)
         }
         XCTAssertTrue(after.0)
         XCTAssertTrue(after.1)

@@ -9,6 +9,7 @@ extension TmuxSessionController {
     func holdWakes(afterClearing panes: [TmuxPaneID]) {
         let now = ContinuousClock.now
         for paneID in panes where surfacesByPaneID[paneID] != nil {
+            clearSyncHold.hold([paneID])
             guard let generation = clearWakeHolds.begin(paneID, at: now) else { continue }
             let item = DispatchWorkItem { [weak self] in self?.capClearWake(of: paneID, generation: generation) }
             clearWakeTimers.updateValue(item, forKey: paneID)?.cancel()
@@ -34,6 +35,7 @@ extension TmuxSessionController {
             guard let released = clearWakeHolds.heard(paneID, at: .now) else { return }
             clearWakeTimers.removeValue(forKey: paneID)?.cancel()
             if released.wake { redrawPane(paneID) }
+            endClearSyncHold(of: paneID)
         }
     }
 
@@ -57,12 +59,14 @@ extension TmuxSessionController {
             "wake": released.wake
         ])
         if released.wake { redrawPane(paneID) }
+        endClearSyncHold(of: paneID)
     }
 
     /// `paneID` went: nothing waits for it, and its cap doesn't fire.
     func forgetClearWake(of paneID: TmuxPaneID) {
         clearWakeHolds.forget(paneID)
         clearChangeGate.forget(paneID)
+        clearSyncHold.forget(paneID)
         clearWakeTimers.removeValue(forKey: paneID)?.cancel()
     }
 
@@ -70,7 +74,43 @@ extension TmuxSessionController {
     func endClearWakes() {
         clearWakeHolds.removeAll()
         clearChangeGate.forget()
+        clearSyncHold.forget()
         for item in clearWakeTimers.values { item.cancel() }
         clearWakeTimers.removeAll()
+    }
+
+    /// The lines that open a synchronized update in each of `panes` the chunk about to be fed clears and holds
+    /// (`TmuxClearSyncHold`): fed before the chunk, so only when it starts a line. One that doesn't leaves the pane
+    /// to the program's own update, held open from here, and to the wake hold.
+    func openClearSyncHolds(_ panes: [TmuxPaneID], startsLine: Bool) -> Data {
+        let held = clearSyncHold.heldPanes
+        let opened = panes.filter { held.contains($0) }
+        guard !opened.isEmpty else { return Data() }
+        guard startsLine else {
+            for paneID in opened {
+                VoiceMuxLog.debug(.terminal, "pane.clearSyncOpenMidLine", ["pane": paneID.rawValue])
+            }
+            return Data()
+        }
+        return Data(opened.map { "%output %\($0.rawValue) " + #"\033[?2026h"# + "\n" }.joined().utf8)
+    }
+
+    /// `paneID`'s clear hold ended: its synchronized update ends too, unless its program is inside one of its own.
+    /// Main hears of the end as of the program's only when the program ended its update under the hold: a hold over a
+    /// reprint that waits for its update's end (`GhosttyRedrawSettle`'s `synced`) would end at the controller's.
+    private func endClearSyncHold(of paneID: TmuxPaneID) {
+        guard let program = clearSyncHold.release(paneID), program != .open, let client, !shuttingDown else { return }
+        let endedAt = ContinuousClock.now
+        let result = ghostty_tmux_client_end_render_hold(client, paneID.rawValue)
+        guard result == GHOSTTY_TMUX_RESULT_OK else {
+            VoiceMuxLog.warning(
+                .terminal, "pane.clearSyncEndFailed", ["pane": paneID.rawValue, "result": result.rawValue]
+            )
+            return
+        }
+        // Timed no more: the change the end reports doesn't end it a second time.
+        renderHolds.removeValue(forKey: paneID)
+        if program == .ended { DispatchQueue.main.async { self.callbacks.onPaneRenderHoldEnded(paneID, endedAt) } }
+        paneTerminalChanged(paneID)
     }
 }
