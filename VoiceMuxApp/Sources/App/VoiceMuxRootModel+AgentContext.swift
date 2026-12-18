@@ -21,6 +21,7 @@ extension VoiceMuxRootModel {
     /// Recomputes `agentContext` from what the root shows and tells a live conversation what changed.
     func refreshAgentContext() {
         let shown = shownTerminal()
+        if let shown { TmuxPlaceRecorder.app?.arrive(at: shown.session, runtime: shown.runtime, library: library) }
         followAgentContext(of: shown?.runtime)
         // The highlights follow the session and window on screen, which the context follows too.
         agentHighlights.screenChanged()

@@ -37,6 +37,7 @@ extension VoiceMuxWorkspaceShell {
             openSettings: { agentDrawerDocking.presentAfterDocking { isTerminalSettingsPresented = true } },
             goHome: { agentDrawerDocking.presentAfterDocking { Task { await model.showLibrary() } } }
         )
+        if let places = TmuxPlaceRecorder.app { context.history = places.navigationHistory(model: model) }
         #if DEBUG
         let sessionName = selectedActiveSession.flatMap { model.library.workspace(id: $0.id)?.sessionName }
         if let stub = TerminalNavigationHistory.uiTestStub(serverID: currentServerID, sessionName: sessionName) {

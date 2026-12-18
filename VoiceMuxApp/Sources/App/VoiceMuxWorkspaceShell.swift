@@ -53,6 +53,8 @@ struct VoiceMuxWorkspaceShell: View {
         docking: AgentDrawerDocking()
     )
     var agentDrawerDocking: AgentDrawerDocking { drawerHolds.docking }
+    /// Where the user has been in tmux. Observed, so History's rows and Flip follow it.
+    @ObservedObject private var placeRecorder = TmuxPlaceRecorder.observed
     /// Where the selected terminal screen shows the agent's sheet where it is.
     @State var locationBridge = TerminalLocationBridge()
     @State var presentedServerID: SavedServer.ID?
