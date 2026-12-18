@@ -31,6 +31,8 @@ final class GhosttyManagedSurface {
         }
     }
     private(set) var scrollRoute: GhosttySurfaceScrollRoute
+    /// The terminal's kept place across an erase of the history, read with the scroll state (`readEngineState`).
+    var keptPlaceTracker = GhosttyKeptPlaceTracker()
     /// The tall grid's part of the pane's scroll (`GhosttyPaneGridScroll`): how far the surface travels up at the
     /// followed bottom, and where the user rests in the grid region, which the pane's scroll container sets. A
     /// pane at today's size never travels.
@@ -492,7 +494,7 @@ final class GhosttyManagedSurface {
             awaitClearedPlace()
             return
         }
-        guard !sentInput, scrollRoute == .viewport,
+        guard !takeDroppedPlace(), !sentInput, scrollRoute == .viewport,
               case .rowsAboveBottom = before,
               followedScrollPosition == .bottom
         else { return }
@@ -818,7 +820,7 @@ final class GhosttyManagedSurface {
     }
 
     func refreshInteractionState() {
-        let state = controlSurface.interactionState()
+        let state = readEngineState()
         let changed = state.scrollState != scrollState || state.scrollRoute != scrollRoute
         let routeChanged = state.scrollRoute != scrollRoute
         if routeChanged {
@@ -1539,7 +1541,7 @@ final class GhosttyManagedSurface {
         #endif
         // Ghostty drops a follow limit when its viewport is moved.
         followLimitRow = nil
-        return controlSurface.scrollToPosition(row: row, cellOffset: cellOffset)
+        return scrollEngine(row: row, cellOffset: cellOffset)
     }
 
     #if DEBUG
@@ -1854,7 +1856,7 @@ final class GhosttyManagedSurface {
 
     /// The scroll state of the last frame on screen that carried one. Once one has, only frames move a rest in the
     /// grid for rows pushed into the history.
-    private var shownFrameScroll: GhosttySurfaceScrollState?
+    var shownFrameScroll: GhosttySurfaceScrollState?
 
     /// The scroll state the frame on screen was drawn at, when the kit sends it (`GhosttyFrameRows.scroll`).
     var shownFrameScrollState: GhosttySurfaceScrollState? { shownFrameScroll }
