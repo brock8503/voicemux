@@ -25,6 +25,8 @@ struct GhosttySurfaceStatusOverlay: View {
     @Environment(\.verticalSizeClass) private var verticalSizeClass
     /// The repair panel's text as tall as it would be: its scroll is no taller, and shorter when the buttons need room.
     @State private var repairTextHeight: CGFloat = 0
+    /// More of the repair panel's text is below its scroll's foot.
+    @State private var repairTextContinues = false
 
     var body: some View {
         ZStack(alignment: overlayAlignment) {
@@ -184,6 +186,7 @@ struct GhosttySurfaceStatusOverlay: View {
         }
         .frame(maxHeight: repairTextHeight)
         .scrollBounceBehavior(.basedOnSize)
+        .fadesItsFootWhileMoreIsBelow($repairTextContinues)
     }
 
     /// The panel's title, message, detail and host key, above its buttons.
