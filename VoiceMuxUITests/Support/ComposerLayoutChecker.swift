@@ -339,8 +339,7 @@ enum ComposerLayoutChecker {
     /// The slack every frame comparison allows.
     static let tolerance: CGFloat = 1
 
-    /// The composer's text stops growing at six lines (`GhosttyComposerTextView`: `lineHeight * 6 + insets`,
-    /// 116 pt at the default font), then scrolls inside.
+    /// In landscape the text stops at six lines (116 pt at the default font); in portrait at the stops' share.
     static let maximumFieldHeight: CGFloat = 120
 
     /// The agent's drawer is a system sheet that floats over the keyboard and the home indicator by the system's
@@ -524,8 +523,8 @@ enum ComposerLayoutChecker {
         return violations
     }
 
-    /// 3. The composer ends above `coverTop` (or `reach` past it: `landscapeComposerReach`), starts on screen,
-    /// and its field is no taller than six lines.
+    /// 3. The composer ends above `coverTop` (or `reach` past it: `landscapeComposerReach`), starts on screen, and
+    /// in landscape its field is no taller than six lines; in portrait it starts no higher than a quarter down.
     static func checkComposerAboveKeyboard(
         composer: CGRect, field: CGRect?, screen: CGRect, coverTop: CGFloat, reach: CGFloat = 0
     ) -> [LayoutViolation] {
@@ -543,10 +542,10 @@ enum ComposerLayoutChecker {
                 detail: "the composer \(describe(composer)) starts above the screen"
             ))
         }
-        if let field, field.height > maximumFieldHeight {
+        if let field, isPastFieldCap(field, composer: composer, screen: screen) {
             violations.append(LayoutViolation(
                 invariant: .composerAboveKeyboard,
-                detail: "the field is \(points(field.height)) pt tall, over the \(points(maximumFieldHeight)) pt of six lines"
+                detail: "the field is \(points(field.height)) pt, past its cap; composer at \(points(composer.minY))"
             ))
         }
         return violations

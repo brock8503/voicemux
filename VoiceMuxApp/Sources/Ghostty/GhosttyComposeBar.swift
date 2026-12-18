@@ -53,11 +53,15 @@ struct GhosttyComposeBarOptions {
     var sendsEnterWhenEmpty = false
     /// A band of the terminal's background over the rows just above the bar (B1): the terminal's composer alone.
     var softensTerminalEdge = false
+    /// In portrait the text grows until the bar and the keyboard fill three quarters of the screen, and the handle
+    /// moves that between three quarters and half (`GhosttyComposerHeightStops`). Six lines otherwise.
+    var hasHeightStops = false
 
     static var terminal: GhosttyComposeBarOptions {
         var options = GhosttyComposeBarOptions()
         options.sendsEnterWhenEmpty = true
         options.softensTerminalEdge = true
+        options.hasHeightStops = true
         return options
     }
 
@@ -290,9 +294,6 @@ struct GhosttyComposeBar: View {
     static let placeholder = "Compose\u{2026}"
 
     @Environment(\.voicemuxAppTheme) private var appTheme
-    @AppStorage("terminal.composer.keyboardDismissHintShown")
-    private var hasShownKeyboardDismissHint = false
-    @State private var isShowingKeyboardDismissHint = false
     /// How much taller the text field is than its lines, as a short draft leaves it.
     @State private var textExcessHeight: CGFloat = 0
     /// The red underline and the bar of replacements for the word the caret is on.
@@ -300,6 +301,7 @@ struct GhosttyComposeBar: View {
         publishesFlaggedWords: VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TESTING"] == "1"
     )
     @State private var hasCommittedKeyboardDismissDrag = false
+    @State private var heightStops = GhosttyComposerHeightStopsModel()
     /// The open attachment menu, or `nil` while it is closed.
     @State private var attachmentMenu: GhosttyComposerAttachmentMenuModel?
     @State private var attachmentMenuButtonFrame: CGRect = .zero
@@ -447,14 +449,8 @@ struct GhosttyComposeBar: View {
             }
         }
         .onChange(of: showsKeyboardDismissAffordance, initial: true) { _, isVisible in
-            guard isVisible else {
-                isShowingKeyboardDismissHint = false
-                hasCommittedKeyboardDismissDrag = false
-                return
-            }
-            guard !hasShownKeyboardDismissHint else { return }
-            isShowingKeyboardDismissHint = true
-            hasShownKeyboardDismissHint = true
+            guard !isVisible else { return }
+            hasCommittedKeyboardDismissDrag = false
         }
         // For UI tests, behind the bar rather than over it: an element over the row's scroll view would answer an
         // accessibility hit test at the row's items in their place. Not in Release, where it is an empty stop.
@@ -478,6 +474,9 @@ struct GhosttyComposeBar: View {
         }
 #endif
         .coordinateSpace(.named(GhosttyComposerAttachmentMenuLayout.barSpace))
+        .composerHeightStops(
+            heightStops, isEnabled: options.hasHeightStops, isKeyboardVisible: isSoftwareKeyboardVisible
+        )
         .onGeometryChange(for: CGRect.self) { proxy in
             proxy.frame(in: .global)
         } action: { frame in
@@ -605,18 +604,9 @@ struct GhosttyComposeBar: View {
         ZStack {
             Color.clear
 
-            VStack(spacing: 3) {
-                Capsule()
-                    .fill(GhosttyPhoneChromePalette.chromeSecondaryForeground)
-                    .frame(width: 34, height: 5)
-
-                if isShowingKeyboardDismissHint && !dictationPhase.isActive {
-                    Text(grabber.hint)
-                        .font(VoiceMuxFont.caption2)
-                        .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
-                        .transition(.opacity)
-                }
-            }
+            Capsule()
+                .fill(GhosttyPhoneChromePalette.chromeSecondaryForeground)
+                .frame(width: 34, height: 5)
         }
         .frame(maxWidth: .infinity)
         .frame(height: 28)
@@ -649,6 +639,8 @@ struct GhosttyComposeBar: View {
             .onChanged { value in
                 guard showsKeyboardDismissAffordance, !hasCommittedKeyboardDismissDrag else { return }
                 let downwardDistance = value.translation.height
+                // With the keyboard up, the drag first moves the composer's stop, down to half the screen.
+                if isSoftwareKeyboardVisible, heightStops.follow(downward: downwardDistance) == .resized { return }
                 guard abs(downwardDistance) >= 10,
                       abs(downwardDistance) > abs(value.translation.width),
                       let action = downwardDistance > 0 ? grabber.dragAction : grabber.swipeUpAction else { return }
@@ -658,6 +650,7 @@ struct GhosttyComposeBar: View {
             }
             .onEnded { _ in
                 hasCommittedKeyboardDismissDrag = false
+                heightStops.endDrag()
             }
     }
 
@@ -714,6 +707,7 @@ struct GhosttyComposeBar: View {
                 .opacity(dictationPhase.isActive ? 0 : 1)
                 .allowsHitTesting(!dictationPhase.isActive)
                 .accessibilityHidden(dictationPhase.isActive)
+                .composerTextHeightProbe()
                 .overlay(alignment: .topLeading) {
                     composerCenterPresentation
                 }
@@ -1029,42 +1023,6 @@ struct GhosttyComposerDictationMeterSizing {
     }
 }
 
-/// The small gray ⓧ at the text's trailing edge that empties the composer, text and attachments, like a browser's
-/// address bar. Centred on the text and over the send button below it.
-private struct GhosttyComposerClearButton: View {
-    let identifier: String
-    let action: () -> Void
-
-    static let diameter: CGFloat = 20
-    /// The text sits `editingContentInset` (8) in from the bar's edge and the send button's frame
-    /// (`GhosttyComposeBar.controlSide`) flush with it, so the send button's centre is half that, less 8, in from
-    /// the text's trailing edge.
-    static let centreFromTextEdge: CGFloat = GhosttyComposeBar.controlSide / 2 - 8
-    /// The text's trailing room: the button's width from its centre outwards, and a gap.
-    static let textClearance: CGFloat = centreFromTextEdge + diameter / 2 + 6
-    private static let tapSize: CGFloat = 44
-
-    var body: some View {
-        Button {
-            Haptic.chromeControlPress()
-            action()
-        } label: {
-            Image(systemName: "xmark")
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(GhosttyPhoneChromePalette.chromeSecondaryForeground)
-                .frame(width: Self.diameter, height: Self.diameter)
-                .background(GhosttyPhoneChromePalette.toolbarButtonPressedFill, in: Circle())
-                .frame(width: Self.tapSize, height: Self.tapSize)
-                .contentShape(Rectangle())
-        }
-        .buttonStyle(GhosttyComposerPressButtonStyle())
-        // The 44 pt target's centre on the send button's.
-        .offset(x: Self.tapSize / 2 - Self.centreFromTextEdge)
-        .accessibilityLabel("Clear message")
-        .accessibilityIdentifier(identifier)
-    }
-}
-
 struct GhosttyComposerTextView: UIViewRepresentable {
     @Binding var text: String
     let spelling: ComposerSpellingModel
@@ -1183,10 +1141,14 @@ struct GhosttyComposerTextView: UIViewRepresentable {
                 CGSize(width: width, height: .greatestFiniteMagnitude)
             ).height
         )
-        let lineHeight = textView.font?.lineHeight ?? VoiceMuxFont.uiTerminalInput.lineHeight
+        let font = textView.font ?? VoiceMuxFont.uiTerminalInput
         let verticalInsets = textView.textContainerInset.top + textView.textContainerInset.bottom
-        let maximumHeight = ceil((lineHeight * 6) + verticalInsets)
-        let resolvedHeight = min(max(measuredHeight, 36), maximumHeight)
+        let maximumHeight = context.environment.composerTextCap
+            ?? GhosttyComposerHeightLimit.defaultCap(font: font, verticalInsets: verticalInsets)
+        let resolvedHeight = min(max(measuredHeight, GhosttyComposerHeightLimit.idleTextHeight), maximumHeight)
+        if let stops = context.environment.composerHeightStops {
+            DispatchQueue.main.async { stops.textHeightChanged(to: measuredHeight) }
+        }
         textView.isScrollEnabled = measuredHeight > maximumHeight
         if let onExcessHeight {
             let excess = max(0, resolvedHeight - measuredHeight)

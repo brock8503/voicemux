@@ -87,8 +87,8 @@ extension VoiceMuxAppUITests {
     }
 
     /// Bug A (perf-31): a tall composer kept growing down under the keyboard, its send row behind the keys. It
-    /// grows line by line to ten lines (its field stops at six and scrolls inside, the composer's frame no longer
-    /// changing), then takes two pictures, standing on the keyboard throughout.
+    /// grows line by line to ten lines (in portrait up to its stop: it and the keyboard fill at most three quarters
+    /// of the screen), then takes two pictures, standing on the keyboard throughout.
     func testATallComposerKeepsItsSendRowAboveTheKeyboard() {
         launchPortraitForLayout()
         openTerminalComposer()
@@ -96,15 +96,13 @@ extension VoiceMuxAppUITests {
         let field = composerField(.terminal)
         let bounds = app.descendants(matching: .any)["terminal.composer.bounds"].firstMatch
 
-        var sixLines = CGRect.null
         for line in 1...10 {
             let mark = layoutMark()
             field.typeText(line == 1 ? "line 1" : "\nline \(line)")
             check("typed_\(line)_lines", mark, composerOpen: true, keyboardUp: true)
-            if line == 6 { sixLines = bounds.frame }
         }
-        XCTAssertEqual(
-            bounds.frame, sixLines, "the composer kept growing past six lines: \(sixLines) -> \(bounds.frame)"
+        XCTAssertGreaterThanOrEqual(
+            bounds.frame.minY, app.frame.height / 4 - 1, "the composer grew past its stop: \(bounds.frame)"
         )
         XCTAssertEqual((field.value as? String)?.components(separatedBy: "\n").count, 10, "\(field.value ?? "")")
 

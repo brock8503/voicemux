@@ -6,7 +6,6 @@ final class GhosttyComposerGrabberTests: XCTestCase {
         let g = GhosttyComposerGrabber(closesComposer: true, isCloseAllowed: true, isSoftwareKeyboardVisible: true, isDictationActive: false, isKeyboardDismissalActive: false)
         XCTAssertTrue(g.isShown)
         XCTAssertEqual(g.dragAction, .hideKeyboard)
-        XCTAssertEqual(g.hint, "Drag down to hide keyboard")
         XCTAssertEqual(g.accessibilityActions, [.hideKeyboard, .closeComposer])
     }
 
@@ -14,7 +13,6 @@ final class GhosttyComposerGrabberTests: XCTestCase {
         let g = GhosttyComposerGrabber(closesComposer: true, isCloseAllowed: true, isSoftwareKeyboardVisible: false, isDictationActive: false, isKeyboardDismissalActive: false)
         XCTAssertTrue(g.isShown)
         XCTAssertEqual(g.dragAction, .closeComposer)
-        XCTAssertEqual(g.hint, "Drag down to close")
         XCTAssertEqual(g.swipeUpAction, .showKeyboard)
         XCTAssertEqual(g.accessibilityActions, [.showKeyboard, .closeComposer])
     }
@@ -81,7 +79,6 @@ final class GhosttyComposerGrabberTests: XCTestCase {
         let g = GhosttyComposerGrabber(closesComposer: true, isCloseAllowed: false, isSoftwareKeyboardVisible: true, isDictationActive: false, isKeyboardDismissalActive: false)
         XCTAssertTrue(g.isShown)
         XCTAssertEqual(g.dragAction, .hideKeyboard)
-        XCTAssertEqual(g.hint, "Drag down to hide keyboard")
         XCTAssertEqual(g.accessibilityActions, [.hideKeyboard])
     }
 }

@@ -1182,7 +1182,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     }
 
     func testComposerHandleDismissesAndEditorRestoresKeyboard() {
-        app.launchArguments += ["-terminal.composer.keyboardDismissHintShown", "NO"]
         launchSeededSimulatorTerminal()
 
         hideKeyboardIfPresent()
@@ -1200,7 +1199,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         let handle = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"]
         XCTAssertTrue(handle.waitToExist(timeout: 3))
-        attachScreenshot(named: "composer-keyboard-dismiss-hint")
+        attachScreenshot(named: "composer-keyboard-dismiss-handle")
         let dragStart = handle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         let dragEnd = dragStart.withOffset(CGVector(dx: 0, dy: 14))
         dragStart.press(forDuration: 0.05, thenDragTo: dragEnd)

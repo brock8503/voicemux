@@ -72,6 +72,7 @@ struct GhosttyComposerLiveDictationField: View {
     let placeholder: String
     let identifier: String
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.composerTextCap) private var textCap
     @State private var contentHeight: CGFloat = 0
 
     var body: some View {
@@ -134,8 +135,10 @@ struct GhosttyComposerLiveDictationField: View {
 
     private var motion: Animation? { reduceMotion ? nil : .smooth(duration: 0.35) }
 
-    /// Six lines of the field's font, and the room above and below them, as the typed text.
+    /// As the typed text: the composer's stop in portrait, else six lines of the field's font and the room above
+    /// and below them.
+    /// The stops' cap when the bar has them. Live words don't report growth; the stop moves once they reach the field.
     private var maximumHeight: CGFloat {
-        ceil(VoiceMuxFont.uiTerminalInput.lineHeight * Self.maximumLines) + 10
+        textCap ?? ceil(VoiceMuxFont.uiTerminalInput.lineHeight * Self.maximumLines) + 10
     }
 }

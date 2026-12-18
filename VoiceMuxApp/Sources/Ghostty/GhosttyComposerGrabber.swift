@@ -46,10 +46,6 @@ struct GhosttyComposerGrabber: Equatable {
         return .showKeyboard
     }
 
-    var hint: String {
-        action == .closeComposer ? "Drag down to close" : "Drag down to hide keyboard"
-    }
-
     var accessibilityActions: [GhosttyComposerGrabberAction] {
         guard isShown else { return [] }
         var actions: [GhosttyComposerGrabberAction] = []

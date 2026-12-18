@@ -152,15 +152,19 @@ class VoiceMuxUITestCase: XCTestCase {
         start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 60)))
     }
 
-    /// Closes the terminal composer from its grabber: one drag hides the software keyboard when it is up, the
-    /// next closes.
+    /// Closes the terminal composer from its grabber: drags hide the software keyboard when it is up, the next
+    /// closes. A tall composer first stops at half the screen (`GhosttyComposerHeightStops`), so a drag may only
+    /// shorten it: up to three drags are given to hide the keyboard.
     func closeComposer() {
         if app.keyboards.firstMatch.exists {
-            dragComposerGrabber()
             let gone = NSPredicate(format: "exists == false")
-            let expectation = XCTNSPredicateExpectation(predicate: gone, object: app.keyboards.firstMatch)
-            let result = XCTWaiter().wait(for: [expectation], timeout: 5)
-            XCTAssertEqual(result, .completed, "The first grabber drag did not hide the software keyboard.")
+            var result = XCTWaiter.Result.timedOut
+            for _ in 0..<3 where result != .completed {
+                dragComposerGrabber()
+                let expectation = XCTNSPredicateExpectation(predicate: gone, object: app.keyboards.firstMatch)
+                result = XCTWaiter().wait(for: [expectation], timeout: 3)
+            }
+            XCTAssertEqual(result, .completed, "Three grabber drags did not hide the software keyboard.")
         }
         dragComposerGrabber()
     }
