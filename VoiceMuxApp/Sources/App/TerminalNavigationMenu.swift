@@ -772,7 +772,7 @@ struct TerminalNavigationMenu: View {
                 isCurrent: server.isCurrent,
                 indicator: server.isCurrent ? .connected : nil,
                 hasChildren: true,
-                highlightsCurrent: false,
+                highlightsCurrent: false, readsDetail: true,
                 onConnect: { onClose(); context.connectServer(server.id) },
                 onOpen: { level = .sessions(server.id) }
             )
@@ -1398,8 +1398,8 @@ struct TerminalNavigationRow: View {
     private var indicatorView: some View {
         switch indicator {
         case .connected:
-            Circle().fill(Color.green).frame(width: 8, height: 8)
-                .accessibilityLabel("Connected")
+            // Its row reads "Connected": an 8 pt dot is too small for VoiceOver to stop on.
+            Circle().fill(Color.green).frame(width: 8, height: 8).accessibilityHidden(true)
         case .agent(let state):
             // The colors of the tmux window navigator's dots (prefix+w).
             Circle().fill(state.color).frame(width: 8, height: 8)
