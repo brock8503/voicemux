@@ -38,7 +38,8 @@ extension RedrawSmoothnessUITests {
         let after = try readRows()
         print("slowDragClear: before \(before) after \(after)")
         // Probe: what moved the scroll offset through the clear and the drag back (`GhosttyScrollTrace`).
-        let trace = element("terminal.scrollTrace").value as? String ?? "no scroll trace probe"
+        let probe = app.descendants(matching: .any)["terminal.scrollTrace"].firstMatch
+        let trace = probe.value as? String ?? "no scroll trace probe"
         print("M6TRACE-BEGIN")
         trace.split(separator: "\n").forEach { print($0) }
         print("M6TRACE-END")
