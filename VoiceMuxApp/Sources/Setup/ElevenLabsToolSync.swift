@@ -143,6 +143,23 @@ struct ElevenLabsToolSync: Sendable {
 
         /// Nothing to write.
         var isInSync: Bool { writes.isEmpty && patch == nil && clientEvents == nil }
+
+        /// What it would write, by count and VoiceMux's own tool names, for the log: never ids or payloads.
+        var summary: String {
+            let parts = [("create", create), ("update", update), ("adopt", adopt), ("attach", attach),
+                         ("detach", detach), ("dropInline", dropInline)]
+                .filter { !$0.1.isEmpty }
+                .map { "\($0.0)=\($0.1.joined(separator: "+"))" }
+            let events = clientEvents == nil ? [] : ["clientEvents"]
+            let all = parts + events
+            return all.isEmpty ? "inSync" : all.joined(separator: " ")
+        }
+
+        /// Whether the agent has the catalog tool `name` as read, attached or as a legacy inline copy, before any
+        /// write: what a conversation starting now can call.
+        func isOnAgent(_ name: String) -> Bool {
+            update.contains(name) || unchanged.contains(name) || dropInline.contains(name)
+        }
     }
 
     /// What an applied plan did.

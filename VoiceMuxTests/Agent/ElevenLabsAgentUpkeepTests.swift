@@ -8,6 +8,7 @@ final class ElevenLabsAgentUpkeepTests: XCTestCase {
     private final class Fake {
         var key: String? = "sk_test"
         var toolsInSync = true
+        var hasCheckIn = true
         var firstMessage = ElevenLabsCheckInOpening.placeholder
         var saveConflicts = false
         var loadFailure: Error?
@@ -23,10 +24,11 @@ final class ElevenLabsAgentUpkeepTests: XCTestCase {
                 apiKey: { [unowned self] in key },
                 toolSync: { [unowned self] _, _ in
                     note("readTools")
-                    guard !toolsInSync else { return nil }
-                    return { [unowned self] in
+                    guard !toolsInSync else { return .init(hasCheckIn: hasCheckIn) }
+                    return .init(hasCheckIn: hasCheckIn, plan: "update=list_servers") { [unowned self] in
                         note("syncTools")
                         if let syncFailure { throw syncFailure }
+                        return .init(hasCheckIn: true)
                     }
                 },
                 load: { [unowned self] _, _ in

@@ -34,6 +34,8 @@ final class AgentCheckInScheduler {
     @ObservationIgnored private let now: @MainActor () -> Date
     @ObservationIgnored private let sleep: @MainActor (TimeInterval) async -> Void
     @ObservationIgnored private var observations: Set<AnyCancellable> = []
+    /// Tells each call whether it can check back (`AgentCheckInToolHint`).
+    @ObservationIgnored private var toolHint: AgentCheckInToolHint?
     /// Whether the agent is speaking now: standby waits for it to finish.
     @ObservationIgnored private var agentIsSpeaking = false
     @ObservationIgnored private var timer: Task<Void, Never>?
@@ -69,6 +71,7 @@ final class AgentCheckInScheduler {
         ]
         // @Published sends before the value lands, so each handler is given the new value.
         session.$phase.sink { [weak self] in self?.phaseChanged($0) }.store(in: &observations)
+        toolHint = AgentCheckInToolHint(session: session, isEnabled: { [weak self] in self?.isEnabled() ?? false })
         session.$activity.sink { [weak self] in self?.activityChanged($0) }.store(in: &observations)
         session.$transcript.sink { [weak self] in self?.transcriptChanged($0) }.store(in: &observations)
         // Settings' Check In After Silence turned off ends a standby or a plan under way now.
