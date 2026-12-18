@@ -74,6 +74,13 @@ struct AgentSecretRedactor: AgentOutputRedacting {
         pattern: "(\"([^\"\\\\\\n]{1,64})\"\\s*:\\s*)(?:\"((?:[^\"\\\\\\n]|\\\\.)*)\"|([^\\s,{}\\[\\]\"]+))"
     )
 
+    /// A URL query's or form body's `?name=value` or `&name=value`, applied before `assignment`: that one takes
+    /// `https:` or the first `name=` as a name and the rest of the URL or body as its value, so a secret after
+    /// it would never be looked at.
+    private static let queryParameter = NSRegularExpression.constant(
+        pattern: "([?&])([A-Za-z0-9_.-]{1,64})=([^\\s&#\"';]+)"
+    )
+
     /// `name=value` or `name: value`. The name must start a word, so matching never restarts mid-word.
     private static let assignment = NSRegularExpression.constant(
         pattern: "(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,64})([ \\t]*)([:=])([ \\t]*)(\"[^\"\\n]*\"|'[^'\\n]*'|[^\\s\"',;=][^\\s\"',;]*)"
@@ -133,6 +140,12 @@ struct AgentSecretRedactor: AgentOutputRedacting {
                 return prefix + "\"" + Self.replacement + "\""
             }
             return prefix + Self.replacement
+        }
+        result = Self.replace(Self.queryParameter, in: result) { match, source in
+            let name = source.substring(with: match.range(at: 2))
+            guard Self.isSecretName(name), !source.substring(with: match.range(at: 3)).hasPrefix(Self.replacement)
+            else { return nil }
+            return source.substring(with: match.range(at: 1)) + name + "=" + Self.replacement
         }
         result = Self.replace(Self.assignment, in: result) { match, source in
             let name = source.substring(with: match.range(at: 1))

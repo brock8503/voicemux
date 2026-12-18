@@ -363,5 +363,25 @@
     "name": "commit-sha-and-uuid-unchanged",
     "input": "commit 9c90337c0a1b2c3d4e5f60718293a4b5c6d7e8f9\n1A31EC11-CEF5-4238-8055-49E855536CB9",
     "expected": "commit 9c90337c0a1b2c3d4e5f60718293a4b5c6d7e8f9\n1A31EC11-CEF5-4238-8055-49E855536CB9"
+  },
+  {
+    "name": "url-query-token",
+    "input": "open https://example.dev/cb?code=abc&access_token=SECRETVALUE123456 now",
+    "expected": "open https://example.dev/cb?code=abc&access_token=[redacted] now"
+  },
+  {
+    "name": "url-query-first-param",
+    "input": "GET https://h.example/a?api_key=abcdef0123456789&page=2",
+    "expected": "GET https://h.example/a?api_key=[redacted]&page=2"
+  },
+  {
+    "name": "form-body-password",
+    "input": "curl -d 'user=me&password=hunter2' https://h.example/login",
+    "expected": "curl -d 'user=me&password=[redacted]' https://h.example/login"
+  },
+  {
+    "name": "url-query-plain-kept",
+    "input": "https://h.example/search?q=keyboard&page=2#top",
+    "expected": "https://h.example/search?q=keyboard&page=2#top"
   }
 ]

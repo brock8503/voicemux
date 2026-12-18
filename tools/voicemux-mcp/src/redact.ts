@@ -74,6 +74,13 @@ const jwt = /\beyJ(?:([A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]{5,}\.[A-Za-z0-9_-]*)|[A-Z
  */
 const jsonAssignment = /("([^"\\\n]{1,64})"\s*:\s*)(?:"((?:[^"\\\n]|\\.)*)"|([^\s,{}[\]"]+))/g;
 
+/**
+ * A URL query's or form body's `?name=value` or `&name=value`, applied before `assignment`: that one takes
+ * `https:` or the first `name=` as a name and the rest of the URL or body as its value, so a secret after
+ * it would never be looked at.
+ */
+const queryParameter = /([?&])([A-Za-z0-9_.-]{1,64})=([^\s&#"';]+)/g;
+
 /** `name=value` or `name: value`. The name must start a word, so matching never restarts mid-word. */
 const assignment =
   /(?<![A-Za-z0-9_.-])([A-Za-z0-9_.-]{1,64})([ \t]*)([:=])([ \t]*)("[^"\n]*"|'[^'\n]*'|[^\s"',;=][^\s"',;]*)/g;
@@ -128,6 +135,9 @@ export function scrub(text: string): string {
       }
       return prefix + REPLACEMENT;
     },
+  );
+  result = result.replace(queryParameter, (match: string, lead: string, name: string, value: string) =>
+    !isSecretName(name) || value.startsWith(REPLACEMENT) ? match : lead + name + "=" + REPLACEMENT,
   );
   result = result.replace(
     assignment,
