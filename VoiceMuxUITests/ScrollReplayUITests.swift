@@ -53,6 +53,9 @@ extension RedrawSmoothnessUITests {
         for probe in ["SCROLL_PROBE", "ROW_ORACLE", "ROW_PLACE"] {
             app.launchEnvironment["VOICEMUX_UI_TEST_\(probe)"] = "1"
         }
+        // Probe: the whole run's scroll trace (`GhosttyScrollTrace`), printed before the check.
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_TRACE"] = "1"
+        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_TRACE_ALL"] = "1"
         launch(redraw: "pipeline_every=0.5,pipeline_marks" + (stalled ? ",pipeline_stall=30" : ""), scrollback: 160)
         let oracle = app.descendants(matching: .any)["terminal.scroll.oracle"].firstMatch
         XCTAssertTrue(oracle.waitToExist(timeout: 5), "no scroll oracle probe")
@@ -76,6 +79,10 @@ extension RedrawSmoothnessUITests {
         attachment.name = "oracle"
         attachment.lifetime = .keepAlways
         add(attachment)
+        let probe = app.descendants(matching: .any)["terminal.scrollTrace"].firstMatch
+        print("M6TRACE-BEGIN")
+        (probe.value as? String ?? "no scroll trace probe").split(separator: "\n").forEach { print($0) }
+        print("M6TRACE-END")
         checkPlaces(in: report)
     }
 

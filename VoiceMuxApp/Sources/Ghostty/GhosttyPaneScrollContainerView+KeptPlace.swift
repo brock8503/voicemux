@@ -104,7 +104,9 @@ extension GhosttyPaneScrollContainerView {
 final class GhosttyScrollTrace {
     static let shared = GhosttyScrollTrace()
     static let isEnabled = ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_SCROLL_TRACE"] == "1"
-    private static let capacity = 2000
+    /// `VOICEMUX_UI_TEST_SCROLL_TRACE_ALL=1`: the whole run, unarmed, each line at its media time (the place probe's).
+    private static let keepsAll = ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_SCROLL_TRACE_ALL"] == "1"
+    private static let capacity = keepsAll ? 6000 : 2000
     private static let afterArm = 1800
 
     private let start = CACurrentMediaTime()
@@ -137,7 +139,7 @@ final class GhosttyScrollTrace {
 
     /// A full clear came: the next `afterArm` events are kept, and nothing after them.
     static func arm() {
-        guard isEnabled else { return }
+        guard isEnabled, !keepsAll else { return }
         shared.remaining = afterArm
     }
 
@@ -152,8 +154,9 @@ final class GhosttyScrollTrace {
             guard remaining > 0 else { return dropped += 1 }
             self.remaining = remaining - 1
         }
-        let ms = Int((CACurrentMediaTime() - start) * 1000)
-        lines.append("\(ms) \(tag) \(detail)")
+        let now = CACurrentMediaTime()
+        let time = Self.keepsAll ? String(format: "%.3f", now) : "\(Int((now - start) * 1000))"
+        lines.append("\(time) \(tag) \(detail)")
         if lines.count > Self.capacity { lines.removeFirst(lines.count - Self.capacity) }
     }
 }
