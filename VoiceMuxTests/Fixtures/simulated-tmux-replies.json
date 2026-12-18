@@ -428,11 +428,11 @@
   "windows": [
     {
       "line": "new-window -n 'tests'",
-      "reply": "%begin 1 2 1\n%end 1 2 1\n%window-add @2\n%session-window-changed $42 @2\n"
+      "reply": "%begin 1 2 1\n%end 1 2 1\n%session-window-changed $42 @2\n%window-add @2\n"
     },
     {
       "line": "new-window",
-      "reply": "%begin 1 3 1\n%end 1 3 1\n%window-add @3\n%session-window-changed $42 @3\n"
+      "reply": "%begin 1 3 1\n%end 1 3 1\n%session-window-changed $42 @3\n%window-add @3\n"
     },
     {
       "line": "select-window -t @1",

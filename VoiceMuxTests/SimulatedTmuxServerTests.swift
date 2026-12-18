@@ -131,7 +131,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
     func testNewWindowIsAddedAndShown() {
         var tmux = server()
         let answer = tmux.answer("new-window -n 'tests'")
-        XCTAssertTrue(answer.afterReply == "%window-add @2\n%session-window-changed $42 @2\n", answer)
+        XCTAssertTrue(answer.afterReply == "%session-window-changed $42 @2\n%window-add @2\n", answer)
         XCTAssertEqual(tmux.windows.map { "@\($0.id):\($0.index)" }, ["@0:0", "@2:1", "@1:3"]) // tmux 3.8: first gap
         XCTAssertEqual(tmux.windows[1].name, "tests")
         XCTAssertEqual(tmux.windows[1].panes, [5])
@@ -203,7 +203,7 @@ final class SimulatedTmuxServerTests: XCTestCase {
         var tmux = server()
         XCTAssert(tmux.notes("kill-pane -t %1").hasPrefix("%layout-change @0 b7dd,83x44,0,0,0 b7dd,83x44,0,0,0 *\n"))
         let closed = tmux.answer("kill-pane -t %0")
-        XCTAssertTrue(closed.afterReply.hasPrefix("%window-close @0\n%session-window-changed $42 @1\n"), closed)
+        XCTAssertTrue(closed.afterReply.hasPrefix("%session-window-changed $42 @1\n%window-close @0\n"), closed)
         XCTAssertEqual(tmux.activeWindow, 1)
     }
 

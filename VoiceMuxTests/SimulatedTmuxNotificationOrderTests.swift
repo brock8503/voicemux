@@ -40,6 +40,29 @@ final class SimulatedTmuxNotificationOrderTests: XCTestCase {
         XCTAssertTrue(shape.contains("%layout-change"), "\(shape)")
     }
 
+    /// tmux 3.8 tells a new window's client of the switch before the window: `%session-window-changed`, then
+    /// `%window-add`.
+    func testANewWindowIsSelectedBeforeItIsAdded() {
+        var tmux = server()
+        let shape = shape(of: tmux.answer("new-window"))
+        XCTAssertEqual(shape, ["%begin", "%end", "%session-window-changed", "%window-add"])
+    }
+
+    /// Killing the client's own window: tmux 3.8 says `%session-window-changed` for the next window, then
+    /// `%window-close`.
+    func testKillingTheCurrentWindowSelectsTheNextBeforeClosingIt() {
+        var tmux = server()
+        let shape = shape(of: tmux.answer("kill-window -t @0"))
+        XCTAssertEqual(shape, ["%begin", "%end", "%session-window-changed", "%window-close"])
+    }
+
+    /// Killing another window says only `%window-close`.
+    func testKillingAnotherWindowOnlyClosesIt() {
+        var tmux = server()
+        let shape = shape(of: tmux.answer("kill-window -t @1"))
+        XCTAssertEqual(shape, ["%begin", "%end", "%window-close"])
+    }
+
     /// In a `;` line each command's notifications come before the next command's `%begin`.
     func testEachChainedCommandsNotificationsComeBeforeTheNextBegin() {
         var tmux = server()

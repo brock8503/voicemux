@@ -11,7 +11,8 @@ extension SimulatedTmuxServer {
         while windows.contains(where: { $0.index == index }) { index += 1 }
         windows.append(Window(id: id, index: index, name: name ?? "zsh", panes: [pane]))
         windows.sort { $0.index < $1.index }
-        return "%window-add @\(id)\n" + select(id)
+        // As tmux 3.8 tells it: the switch to the new window first, then the window.
+        return select(id) + "%window-add @\(id)\n"
     }
 
     mutating func select(_ window: UInt64) -> String {
@@ -145,10 +146,11 @@ extension SimulatedTmuxServer {
             exited = true
             return ""
         }
-        var notifications = "%window-close @\(window)\n"
-        if activeWindow == window, let next = windows.first { notifications += select(next.id) }
+        // Killing the client's own window: tmux 3.8 tells of the switch to the next window before the close.
+        var notifications = ""
+        if activeWindow == window, let next = windows.first { notifications = select(next.id) }
         lastWindows.removeAll { $0 == window }
-        return notifications
+        return notifications + "%window-close @\(window)\n"
     }
 }
 #endif
