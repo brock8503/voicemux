@@ -92,6 +92,7 @@ import Foundation
     }
 
     func send(text: String) async throws {
+        await beforeSend?()
         if failSend { throw ScriptedFailure() }
         sentTexts.append(text)
         log.append("send(\(text))")
@@ -117,6 +118,7 @@ import Foundation
     var beforeEnd: (@MainActor () async -> Void)?
     var beforeUpdateContext: (@MainActor () async -> Void)?
     var beforeSetMicMuted: (@MainActor (Bool) async -> Void)?
+    var beforeSend: (@MainActor () async -> Void)?
 
     func setMicMuted(_ muted: Bool) async throws {
         await beforeSetMicMuted?(muted)

@@ -253,12 +253,7 @@ import Foundation
             guard !Task.isCancelled, let self, self.conversation == launchConversation, self.phase == .connecting else { return }
             let message = mode == .voice ? Self.voiceConnectTimeoutMessage : Self.textConnectTimeoutMessage
             VoiceMuxLog.error(.agent, "connect.timedOut", ["mode": "\(mode)", "limit_s": Self.connectTimeout.components.seconds])
-            self.conversation += 1
-            self.failAwaitingApprovals()
-            self.carriedContext = nil
-            self.phase = .failed(message: message)
-            self.mode = nil
-            await self.teardownTransport()
+            await self.close(as: .failed(message: message))
         }
         return transport
     }
@@ -306,6 +301,7 @@ import Foundation
         localCounter += 1
         let id = "local-user-\(localCounter)"
         upsert(.user(id: id, text: text))
+        let sent = conversation
         do {
             try await transport.send(text: text)
             for historyID in historyIDs { composerHistory?.setOutcome(.sent, for: historyID) }
@@ -314,7 +310,8 @@ import Foundation
             for historyID in historyIDs { composerHistory?.setOutcome(.failed, for: historyID) }
             transcript.removeAll { $0.id == id }
             keepUnsent(text)
-            phase = .failed(message: error.localizedDescription)
+            // One sent before a newer launch, as a switch to voice, leaves that conversation alone.
+            if conversation == sent { await close(as: .failed(message: error.localizedDescription)) }
         }
     }
 
@@ -326,10 +323,15 @@ import Foundation
     /// transport's end; that launch then gives up.
     func end(reason: String? = nil) async {
         guard transport != nil || phase == .connecting else { return }
+        await close(as: .ended(reason: reason))
+    }
+
+    /// Closes the conversation, ended or failed: its approvals fail and its transport ends.
+    private func close(as closed: AgentPhase) async {
         conversation += 1
         failAwaitingApprovals()
         carriedContext = nil
-        phase = .ended(reason: reason)
+        phase = closed
         mode = nil
         await teardownTransport()
     }
