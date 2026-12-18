@@ -22,6 +22,8 @@ struct TmuxControlLineFraming: Equatable, Sendable {
     private var isLongLine = false
     /// How many of `head`'s bytes an earlier chunk held back, before the line was known to be a notification.
     private var heldCount = 0
+    /// When the open reply's `%begin` ended, in nanoseconds of uptime.
+    private var replyStartedAt: UInt64 = 0
 
     private static let begin = Array("%begin ".utf8)
     private static let end = Array("%end".utf8)
@@ -40,8 +42,14 @@ struct TmuxControlLineFraming: Equatable, Sendable {
     /// Follows `data` and returns it without its replies' lines, `%begin` and the guard included: what the scanners
     /// of notifications should read. A line's first bytes that could still start a `%begin` are held back until the
     /// line shows what it is.
-    mutating func notifications(in data: Data) -> Data {
+    /// How long one reply may stay open before the framing leaves it, in nanoseconds: far longer than any reply
+    /// takes, even a long history's capture on a slow link. A guard line that never comes, or never reads as one,
+    /// would otherwise hide every notification after it for the rest of the session.
+    static let replyLimit: UInt64 = 60_000_000_000
+
+    mutating func notifications(in data: Data, now: UInt64 = DispatchTime.now().uptimeNanoseconds) -> Data {
         guard !data.isEmpty else { return data }
+        leaveStuckReply(now: now)
         var released: [UInt8] = []
         var ranges: [Range<Int>] = []
         data.withUnsafeBytes { bytes in
@@ -60,7 +68,7 @@ struct TmuxControlLineFraming: Equatable, Sendable {
                     if kind == .undecided { heldCount = head.count }
                     break
                 }
-                endLine()
+                endLine(now: now)
                 start = pieceEnd + 1
             }
         }
@@ -95,9 +103,17 @@ struct TmuxControlLineFraming: Equatable, Sendable {
         }
     }
 
-    private mutating func endLine() {
+    /// Leaves a reply open past `replyLimit`; the rest of the line it is on stays out.
+    private mutating func leaveStuckReply(now: UInt64) {
+        guard isInReply, now > replyStartedAt, now - replyStartedAt > Self.replyLimit else { return }
+        VoiceMuxLog.warning(.tmux, "framing.replyStuck", ["seconds": (now - replyStartedAt) / 1_000_000_000])
+        isInReply = false
+    }
+
+    private mutating func endLine(now: UInt64) {
         if !isInReply, head.starts(with: Self.begin) {
             isInReply = true
+            replyStartedAt = now
         } else if isInReply, !isLongLine, Self.isGuardEnd(head) {
             isInReply = false
         }
