@@ -50,16 +50,16 @@ struct SetupGroupRow: View {
     var body: some View {
         Button(action: onOpen) {
             HStack(spacing: 12) {
-                // At the accessibility sizes the badge goes under the title on a line of its own, as a link row's
-                // value does, so neither breaks a word a line beside the other.
+                // The sparkle stays beside the title, as Run setup again's does. At the accessibility sizes the badge
+                // goes under the title on a line of its own, as a link row's value does, so neither breaks a word a
+                // line beside the other.
+                icon
                 if dynamicTypeSize.isAccessibilitySize {
                     VStack(alignment: .leading, spacing: 4) {
-                        icon
                         Text(title)
                         if let badge { VoiceMuxBadge(badge, tone: .accent).fixedSize() }
                     }
                 } else {
-                    icon
                     Text(title)
                     if let badge { VoiceMuxBadge(badge, tone: .accent) }
                 }
