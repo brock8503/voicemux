@@ -1,12 +1,13 @@
 import SwiftUI
 import UIKit
 
-/// The draft while dictation runs, split into what has settled and the words the recogniser may still change.
+/// The words dictation added since the user last edited, split into what has settled and the words the
+/// recogniser may still change.
 ///
-/// The controller hands back the whole draft each time it hears more (`GhosttyComposerDictationDraft.merging`:
-/// the draft as it was, a space, then everything heard). Neither recogniser says which words are final until
-/// the end, so a word counts as settled once two hearings in a row agree on it and on everything before it, and
-/// the word being spoken is always still changing. A recogniser that revises an earlier word moves the line back.
+/// `GhosttyComposerDictationSpot` hands it those words each time the recogniser hears more. Neither recogniser
+/// says which words are final until the end, so a word counts as settled once two hearings in a row agree on it
+/// and on everything before it, and the word being spoken is always still changing. A recogniser that revises an
+/// earlier word moves the line back.
 struct GhosttyComposerLiveDictation: Equatable {
     /// The draft when dictation started.
     let snapshot: String
@@ -56,89 +57,53 @@ extension GhosttyComposerDictationPhase {
     }
 }
 
-/// The field while dictation runs: the draft as it was and the settled words in the text colour, then the words
-/// still changing in the accent with a dotted underline. It grows a line at a time with what is heard, up to the
-/// six lines the typed text stops at, then scrolls inside, always to the newest words; the growth and the
-/// scroll ease, or jump with Reduce Motion. No caret, and it takes no touches, as the draft can't be edited until
-/// dictation ends.
-struct GhosttyComposerLiveDictationField: View {
-    private static let end = "end"
-    /// The typed field's one idle line and the room above and below it.
-    private static let idleHeight: CGFloat = 36
-    static let maximumLines: CGFloat = 6
+/// VoiceOver reads the dictated words as they settle, at low priority, so typing and speech don't talk over
+/// each other.
+private struct DictatedWordsAnnouncement: ViewModifier {
+    let settled: String?
 
-    let live: GhosttyComposerLiveDictation
-    let changingColor: Color
-    let placeholder: String
-    let identifier: String
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    @Environment(\.composerTextCap) private var textCap
-    @State private var contentHeight: CGFloat = 0
-
-    var body: some View {
-        ScrollViewReader { reader in
-            ScrollView(.vertical, showsIndicators: false) {
-                VStack(spacing: 0) {
-                    content
-                        .font(VoiceMuxFont.terminalInput)
-                        .fixedSize(horizontal: false, vertical: true)
-                        .padding(.horizontal, 4)
-                        .padding(.vertical, 5)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .onGeometryChange(for: CGFloat.self) { proxy in
-                            proxy.size.height
-                        } action: { height in
-                            withAnimation(motion) { contentHeight = height }
-                        }
-                    Color.clear.frame(height: 1).id(Self.end)
-                }
-            }
-            .defaultScrollAnchor(.bottom)
-            .frame(height: min(max(Self.idleHeight, contentHeight + 1), maximumHeight))
-            .onChange(of: live.text) {
-                withAnimation(motion) { reader.scrollTo(Self.end, anchor: .bottom) }
-            }
-        }
-        .allowsHitTesting(false)
-        .accessibilityElement(children: .ignore)
-        .accessibilityLabel("Dictating")
-        .accessibilityValue(live.text)
-        .accessibilityIdentifier(identifier)
-        .onChange(of: live.settledHeard) { old, new in
-            guard UIAccessibility.isVoiceOverRunning, new.hasPrefix(old), new.count > old.count else { return }
-            let phrase = new.dropFirst(old.count).trimmingCharacters(in: .whitespaces)
-            guard !phrase.isEmpty else { return }
-            var announcement = AttributedString(phrase)
+    func body(content: Content) -> some View {
+        content.onChange(of: settled) { old, new in
+            guard UIAccessibility.isVoiceOverRunning, let new, new.count > (old ?? "").count else { return }
+            let phrase = new.hasPrefix(old ?? "") ? String(new.dropFirst((old ?? "").count)) : new
+            let trimmed = phrase.trimmingCharacters(in: .whitespaces)
+            guard !trimmed.isEmpty else { return }
+            var announcement = AttributedString(trimmed)
             announcement.accessibilitySpeechAnnouncementPriority = .low
             AccessibilityNotification.Announcement(announcement).post()
         }
     }
+}
 
-    @ViewBuilder
-    private var content: some View {
-        if live.text.isEmpty {
-            Text(placeholder)
-                .foregroundStyle(VoiceMuxAppPalette.placeholder)
-        } else {
-            Text(attributed)
+extension View {
+    /// Reads `settled`, the dictated words that have settled, as more settle; nil when not dictating.
+    func announcesDictatedWords(_ settled: String?) -> some View {
+        modifier(DictatedWordsAnnouncement(settled: settled))
+    }
+}
+
+extension GhosttyComposerUITextView {
+    /// Draws `changing`, the dictated words the recogniser may still change, in `color` with a dotted line, and
+    /// the rest as typed text. What the user types next is plain.
+    func showDictationChanging(_ changing: NSRange?, color: UIColor) {
+        let length = textStorage.length
+        let range = changing.flatMap { $0.length > 0 && NSMaxRange($0) <= length ? $0 : nil }
+        guard range != shownDictationChanging || range != nil else { return }
+        shownDictationChanging = range
+        let textColor = textColor ?? .label
+        let all = NSRange(location: 0, length: length)
+        textStorage.beginEditing()
+        textStorage.removeAttribute(.underlineStyle, range: all)
+        textStorage.removeAttribute(.underlineColor, range: all)
+        textStorage.addAttribute(.foregroundColor, value: textColor, range: all)
+        if let range {
+            textStorage.addAttributes([
+                .foregroundColor: color,
+                .underlineStyle: NSUnderlineStyle.single.rawValue | NSUnderlineStyle.patternDot.rawValue,
+                .underlineColor: color
+            ], range: range)
         }
-    }
-
-    private var attributed: AttributedString {
-        var settled = AttributedString(live.settledText)
-        settled.foregroundColor = Color(uiColor: .label)
-        var changing = AttributedString(live.changingText)
-        changing.foregroundColor = changingColor
-        changing.underlineStyle = Text.LineStyle(pattern: .dot, color: changingColor)
-        return settled + changing
-    }
-
-    private var motion: Animation? { reduceMotion ? nil : .smooth(duration: 0.35) }
-
-    /// As the typed text: the composer's stop in portrait, else six lines of the field's font and the room above
-    /// and below them.
-    /// The stops' cap when the bar has them. Live words don't report growth; the stop moves once they reach the field.
-    private var maximumHeight: CGFloat {
-        textCap ?? ceil(VoiceMuxFont.uiTerminalInput.lineHeight * Self.maximumLines) + 10
+        textStorage.endEditing()
+        typingAttributes = [.font: font ?? VoiceMuxFont.uiTerminalInput, .foregroundColor: textColor]
     }
 }

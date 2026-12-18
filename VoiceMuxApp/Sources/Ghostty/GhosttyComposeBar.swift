@@ -682,8 +682,7 @@ struct GhosttyComposeBar: View {
                     text: $composer.draft,
                     spelling: spelling,
                     caretColor: AgentAccent.uiColor(.fill, theme: appTheme),
-                    allowsUserEdits: allowsInput
-                        && !dictationPhase.isActive,
+                    allowsUserEdits: allowsInput,
                     wantsFirstResponder: wantsKeyboardFocus,
                     activationToken: keyboardActivationToken,
                     responderHandoff: keyboardResponderHandoff,
@@ -702,12 +701,12 @@ struct GhosttyComposeBar: View {
                         if abs(excess - textExcessHeight) > 0.5 { textExcessHeight = excess }
                     },
                     onSelectionChange: { [composer] in composer.draftSelection = $0 },
-                    caretAfterExternalEdit: { [composer] in composer.caretAfterInsert(showing: $0) }
+                    caretAfterExternalEdit: { [composer] in composer.caretAfterInsert(showing: $0) },
+                    dictationChanging: dictationPhase.isActive ? composer.dictationSpot?.changingRange : nil,
+                    changingColor: UIColor(AgentCaptionInk.color(.accent, on: .drawer, theme: appTheme))
                 )
-                .opacity(dictationPhase.isActive ? 0 : 1)
-                .allowsHitTesting(!dictationPhase.isActive)
-                .accessibilityHidden(dictationPhase.isActive)
                 .composerTextHeightProbe()
+                .announcesDictatedWords(dictationPhase.isActive ? composer.dictationSpot?.settledWords : nil)
                 .overlay(alignment: .topLeading) {
                     composerCenterPresentation
                 }
@@ -721,14 +720,6 @@ struct GhosttyComposeBar: View {
                         .transition(.opacity)
                     }
                 }
-                if dictationPhase.isActive {
-                    GhosttyComposerLiveDictationField(
-                        live: composer.liveDictation,
-                        changingColor: AgentCaptionInk.color(.accent, on: .drawer, theme: appTheme),
-                        placeholder: dictationPhase.liveFieldPlaceholder,
-                        identifier: options.identifier(".dictation.live")
-                    )
-                }
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -736,14 +727,16 @@ struct GhosttyComposeBar: View {
 
     @ViewBuilder
     private var composerCenterPresentation: some View {
-        if !dictationPhase.isActive, composer.draft.isEmpty {
-            Text(composerPlaceholder)
+        if composer.draft.isEmpty {
+            Text(dictationPhase.isActive ? dictationPhase.liveFieldPlaceholder : composerPlaceholder)
                 .font(VoiceMuxFont.terminalInput)
                 .foregroundStyle(VoiceMuxAppPalette.placeholder)
                 .padding(.leading, 4)
                 .padding(.top, 8)
                 .allowsHitTesting(false)
-                .accessibilityIdentifier(options.identifier(".placeholder"))
+                .accessibilityIdentifier(
+                    options.identifier(dictationPhase.isActive ? ".dictation.listening" : ".placeholder")
+                )
         }
     }
 
@@ -1054,6 +1047,9 @@ struct GhosttyComposerTextView: UIViewRepresentable {
     var onSelectionChange: ((NSRange) -> Void)?
     /// Where the caret goes when the text is replaced from outside the field: nil for the end.
     var caretAfterExternalEdit: ((String) -> NSRange?)?
+    /// While dictating, the words the recogniser may still change, drawn in `changingColor` with a dotted line.
+    var dictationChanging: NSRange?
+    var changingColor: UIColor = .tintColor
 
     func makeCoordinator() -> Coordinator {
         Coordinator(parent: self)
@@ -1120,8 +1116,11 @@ struct GhosttyComposerTextView: UIViewRepresentable {
                 length: 0
             )
             context.coordinator.isSettingText = false
+            onSelectionChange?(textView.selectedRange)
             textView.textWasReplaced(spelling)
+            if dictationChanging != nil { textView.scrollRangeToVisible(textView.selectedRange) }
         }
+        textView.showDictationChanging(dictationChanging, color: changingColor)
 
         context.coordinator.reconcileFirstResponder(
             textView,
@@ -1182,8 +1181,9 @@ struct GhosttyComposerTextView: UIViewRepresentable {
         }
 
         func textViewDidChangeSelection(_ textView: UITextView) {
-            // The caret is kept while typing too, so an insert lands where the user left it.
-            parent.onSelectionChange?(textView.selectedRange)
+            // The caret is kept while typing too, so an insert lands where the user left it. Not while the draft is
+            // set, which reports the caret it leaves once done.
+            if !isSettingText { parent.onSelectionChange?(textView.selectedRange) }
             parent.spelling.selectionDidChange(in: textView, isJudged: !isTyping && !isSettingText)
         }
 
@@ -1316,6 +1316,8 @@ final class GhosttyComposerUITextView: UITextView {
     var tracksExternalTextInput = false
     /// Read by accessibility as `.notEnabled` when false.
     var isComposerEnabled = true
+    /// The dictated words drawn as still changing, to redraw only when they move.
+    var shownDictationChanging: NSRange?
     /// Returns this view took, whose ends it also keeps from the text view.
     private var handledPresses: Set<UIPress> = []
 

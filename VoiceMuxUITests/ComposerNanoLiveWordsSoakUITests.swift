@@ -22,7 +22,7 @@ final class ComposerNanoLiveWordsSoakUITests: VoiceMuxUITestCase {
         let allow = XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.buttons["Allow"]
         if allow.waitForExistence(timeout: 10) { allow.tap() }
 
-        let live = app.descendants(matching: .any)["terminal.composer.dictation.live"]
+        let live = app.textViews["terminal.composer.field"]
         let stop = app.buttons["terminal.composer.dictation.stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 30), "dictation didn't start")
         let someWords = NSPredicate(format: "value CONTAINS[c] 'window'")

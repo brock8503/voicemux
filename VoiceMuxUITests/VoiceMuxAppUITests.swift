@@ -840,7 +840,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         mic.tap()
 
         let stop = app.buttons["terminal.composer.dictation.stop"]
-        let live = app.descendants(matching: .any)["terminal.composer.dictation.live"]
+        let live = app.textViews["terminal.composer.field"]
         let keyboardDismiss = app.descendants(matching: .any)["terminal.composer.keyboard-dismiss"]
         XCTAssertTrue(stop.waitToExist(timeout: 3))
         XCTAssertTrue(live.waitToExist(timeout: 3))
@@ -983,7 +983,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         mic.tap()
 
         let stop = app.buttons["terminal.composer.dictation.stop"]
-        let live = app.descendants(matching: .any)["terminal.composer.dictation.live"]
+        let live = app.textViews["terminal.composer.field"]
         XCTAssertTrue(stop.waitToExist(timeout: 3))
         XCTAssertTrue(live.waitToExist(timeout: 3))
         XCTAssertEqual(

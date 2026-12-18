@@ -54,7 +54,7 @@ final class ComposerDictationKeepsLayoutUITests: VoiceMuxUITestCase {
         XCTAssertTrue(stop.waitForExistence(timeout: 3))
         XCTAssertTrue(app.buttons["terminal.composer.attachments"].exists, "dictation hid the +")
         XCTAssertFalse(app.descendants(matching: .any)["terminal.composer.dictation.status"].exists)
-        let live = app.descendants(matching: .any)["terminal.composer.dictation.live"]
+        let live = app.textViews["terminal.composer.field"]
         let heard = NSPredicate(format: "value == %@", "Let's go. " + words.joined(separator: " "))
         let wait = Double(words.count) * 0.2 + 5
         XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: heard, evaluatedWith: live)], timeout: wait), .completed)

@@ -21,11 +21,10 @@ final class ComposerLiveDictationUITests: VoiceMuxUITestCase {
         XCTAssertTrue(mic.waitForExistence(timeout: 3))
         mic.tap()
 
-        let live = app.descendants(matching: .any)["terminal.composer.dictation.live"]
+        let live = app.textViews["terminal.composer.field"]
         let stop = app.buttons["terminal.composer.dictation.stop"]
         XCTAssertTrue(stop.waitForExistence(timeout: 3))
         XCTAssertFalse(app.buttons["terminal.composer.dictation.cancel"].exists, "dictation has only Stop")
-        XCTAssertEqual(live.label, "Dictating")
         XCTAssertTrue(waitForLiveValue(live, "Fix the flaky login test and then run the focus"), "no partial")
         attach("partial")
         XCTAssertTrue(waitForLiveValue(live, "Fix the flaky login test " + Self.transcript), "the words didn't show")
@@ -34,7 +33,6 @@ final class ComposerLiveDictationUITests: VoiceMuxUITestCase {
         stop.tap()
         XCTAssertTrue(mic.waitForExistence(timeout: 3))
         XCTAssertEqual(field.value as? String, "Fix the flaky login test " + Self.transcript)
-        XCTAssertFalse(live.exists)
         attach("stopped")
     }
 

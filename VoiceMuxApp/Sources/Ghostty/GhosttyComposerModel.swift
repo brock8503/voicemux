@@ -102,6 +102,7 @@ final class GhosttyComposerModel: ObservableObject {
             clearStatusMessage()
             if draft.isEmpty, isHeldInput { isHeldInput = false }
             if draft.isEmpty { usedDictation = false }
+            if isDictating, !isApplyingDictation { dictationDraftEdited() }
         }
     }
     /// The draft holds what was typed into the terminal while it reconnected, which the compose bar marks. It
@@ -213,9 +214,15 @@ final class GhosttyComposerModel: ObservableObject {
 
     /// The field's selection in `draft`, in UTF-16 offsets, as the field last reported it; nil until the field has
     /// had the keyboard. Not published: the field reports it on every caret move.
-    var draftSelection: NSRange?
-    /// The draft an insert produced and the caret after its text, for the field to show once it shows that draft.
-    private var insertedCaret: (draft: String, caret: NSRange)?
+    var draftSelection: NSRange? {
+        didSet {
+            guard isDictating, !isApplyingDictation, let draftSelection else { return }
+            dictationSelectionChanged(draftSelection)
+        }
+    }
+    /// The draft an insert or dictation produced and the caret after its text, for the field to show once it shows
+    /// that draft.
+    var insertedCaret: (draft: String, caret: NSRange)?
 
     /// Puts `text` at the field's caret, replacing what is selected, and opens the composer; with no caret known,
     /// or one the draft no longer reaches, at the end of the draft. Nothing is sent.
@@ -243,19 +250,21 @@ final class GhosttyComposerModel: ObservableObject {
     @Published var isDictationBlocked = false
 
     var isDictating: Bool { dictationController.phase.isActive }
-    /// The draft as dictation hears it, settled words apart from those still changing, for the bar to show. Not
-    /// published: it changes only with `draft`, set just after it, whose change the bar redraws on.
-    private(set) var liveDictation = GhosttyComposerLiveDictation(snapshot: "")
+    /// The draft as dictation hears it and the user edits it, with the words still changing, for the bar to show.
+    /// Not published: it changes only with `draft`, set just after it, whose change the bar redraws on.
+    var dictationSpot: GhosttyComposerDictationSpot?
+    /// Set while dictation writes the draft, so its own change isn't taken for the user's edit.
+    var isApplyingDictation = false
 
     func startDictation() {
         guard !isDictationBlocked, dictationController.phase == .idle else { return }
         dictationFailure.map(toasts.dismiss(ifShowing:))
-        liveDictation = GhosttyComposerLiveDictation(snapshot: draft)
+        let snapshot = draft
+        dictationSpot = GhosttyComposerDictationSpot(text: draft, caret: caretForDictation())
         dictationController.start(
             draft: draft,
             onTranscript: { [weak self] transcript in
-                self?.liveDictation.update(draft: transcript)
-                self?.draft = transcript
+                self?.heardDictation(transcript, after: snapshot)
                 self?.usedDictation = true
             },
             onFailure: { [weak self] in self?.dictationFailed($0) }
