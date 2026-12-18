@@ -1804,11 +1804,8 @@ final class GhosttyManagedSurface {
         let idle = CACurrentMediaTime() - lastHistoryGrowthAt
         guard scrollRoute == .viewport, gridScroll.pinReturnRow == nil,
               let place = gridScroll.pinPlaceRow(pinnedRow: scrollState.offset)
-        else { return }
-        guard idle >= Self.pinIdleReturn else {
-            schedulePinReturn()
-            return
-        }
+        else { return notePinReturnSkipped() }
+        guard idle >= Self.pinIdleReturn else { return notePinStillBusy(idle: idle) }
         let pinnedRow = scrollState.offset
         let target = min(place, scrollState.maxRow)
         guard target != pinnedRow else {
@@ -1820,17 +1817,9 @@ final class GhosttyManagedSurface {
             }
             return
         }
-        guard gridScroll.beginPinReturn(pinnedRow: pinnedRow) else {
-            // Under a held frame or a finger: it looks again later.
-            if gridScroll.isFrozen || gridScroll.isPinHeld { schedulePinReturn() }
-            return
-        }
+        guard gridScroll.beginPinReturn(pinnedRow: pinnedRow) else { return notePinReturnBlocked() }
         let moved = scrollToPosition(row: target, cellOffset: 0)
-        guard moved.offset == target else {
-            // Ghostty's viewport didn't go: the place is the pin's still.
-            gridScroll.cancelPinReturn()
-            return
-        }
+        guard moved.offset == target else { return notePinReturnRefused(target: target, moved: moved.offset) }
         syncFollowLimit()
         VoiceMuxLog.debug(.terminal, "grid.pinReturning", ["surface": ghosttyDiagnosticShortID(id)])
     }
@@ -1936,5 +1925,50 @@ final class GhosttyManagedSurface {
 
     func diagnosticSummary() -> String {
         "surface=\(ghosttyDiagnosticShortID(id)) handle=\(String(describing: controlSurface.handle)) visible=\(isVisible) focused=\(isFocused) view=\(ghosttyDiagnosticRect(view.frame)) bounds=\(ghosttyDiagnosticRect(view.bounds)) size=\(ghosttyDiagnosticSurfaceSize(controlSurface.currentSize())) scroll=total:\(scrollState.total) offset:\(scrollState.offset) len:\(scrollState.len) route:\(scrollRoute)"
+    }
+}
+
+// Why a shown pin stays (`returnPinIfIdle`): a phone showed one that outlived its output by minutes, and the log
+// had nothing to say why.
+extension GhosttyManagedSurface {
+    /// How often, in pin-return looks (about a second apart), a pin kept by output still coming is logged.
+    static let pinHeldLogEvery = 15
+
+    /// Output still comes: it looks again later, and logs now and then that the pin holds.
+    fileprivate func notePinStillBusy(idle: CFTimeInterval) {
+        schedulePinReturn()
+        guard pinReturnGeneration % Self.pinHeldLogEvery == 0 else { return }
+        VoiceMuxLog.debug(.terminal, "grid.pinHeld", [
+            "surface": ghosttyDiagnosticShortID(id), "lift": Int(gridScroll.pinLiftRows ?? 0),
+            "offset": Int(scrollState.offset), "maxRow": Int(scrollState.maxRow), "idle_ms": Int(idle * 1000)
+        ])
+    }
+
+    /// No place to go back to: a pin's return already under way, or no pin, is no news; a shown pin is.
+    fileprivate func notePinReturnSkipped() {
+        guard gridScroll.pinLiftRows != nil, gridScroll.pinReturnRow == nil else { return }
+        VoiceMuxLog.info(.terminal, "grid.pinReturnSkipped", [
+            "surface": ghosttyDiagnosticShortID(id),
+            "reason": scrollRoute != .viewport ? "route" : gridScroll.pinAwaitsFrame ? "awaitsFrame" : "noPlace",
+            "offset": Int(scrollState.offset), "maxRow": Int(scrollState.maxRow)
+        ])
+    }
+
+    /// Under a held frame or a finger it looks again later; otherwise the pin stays, and says so.
+    fileprivate func notePinReturnBlocked() {
+        if gridScroll.isFrozen || gridScroll.isPinHeld { return schedulePinReturn() }
+        VoiceMuxLog.info(.terminal, "grid.pinReturnSkipped", [
+            "surface": ghosttyDiagnosticShortID(id), "reason": "notBegun",
+            "offset": Int(scrollState.offset), "maxRow": Int(scrollState.maxRow)
+        ])
+    }
+
+    /// Ghostty's viewport didn't go back: the place is the pin's still.
+    fileprivate func notePinReturnRefused(target: UInt64, moved: UInt64) {
+        gridScroll.cancelPinReturn()
+        VoiceMuxLog.info(.terminal, "grid.pinReturnSkipped", [
+            "surface": ghosttyDiagnosticShortID(id), "reason": "viewportStayed", "target": Int(target),
+            "moved": Int(moved), "maxRow": Int(scrollState.maxRow)
+        ])
     }
 }
