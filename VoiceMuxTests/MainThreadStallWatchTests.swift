@@ -42,7 +42,9 @@ final class MainThreadStallWatchTests: XCTestCase {
         // The watch's first answer from main, so the stall below is the first it sees.
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
+        let stallStart = DispatchTime.now().uptimeNanoseconds
         Self.stallMainForTheWatch(seconds: 1)
+        let stalled = Double(DispatchTime.now().uptimeNanoseconds - stallStart) / 1_000_000_000
         wait(for: [ended], timeout: 3)
 
         let seen = events.withLock { $0 }
@@ -57,7 +59,10 @@ final class MainThreadStallWatchTests: XCTestCase {
             "the stall's main stack missed the stalling function:\n\(main.frames.joined(separator: "\n"))"
         )
         guard case .ended(let lasted) = seen.last else { return XCTFail("no end reported: \(seen)") }
-        XCTAssertGreaterThanOrEqual(lasted, 0.9)
+        // The watch times a stall from the ping it sent after main last answered. Its utility thread can wake late
+        // under load, so that ping can go out after the stall began (0.893 s of 1 on a busy gate Mac, 2026-12-18) or
+        // just before it: the watch's length is the test's own within a few ticks, either way.
+        XCTAssertEqual(lasted, stalled, accuracy: 0.25, "the watch's stall lasted \(lasted) s, the test's \(stalled) s")
     }
 
     /// A main thread that keeps answering is never reported.
