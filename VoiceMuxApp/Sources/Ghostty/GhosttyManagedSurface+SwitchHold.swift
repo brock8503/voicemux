@@ -61,14 +61,41 @@ extension GhosttyManagedSurface {
         endRedrawSettleForFirstRows()
     }
 
-    /// The renderer layer's frame, when it has rows and the renderer drew it. A layer whose swap chain was released
-    /// (a hidden pane's) still has its rows, but reads as zeros, so its pixels are checked.
-    private func drawnLayerFrame() -> GhosttyIOSurfaceFrame? {
-        guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer), layer.contents != nil,
-              let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data,
-              let rows = try? GhosttyFrameRows(data), (rows.contentBottom ?? 0) > 0,
-              let frame = try? GhosttyIOSurfaceFrame.read(from: layer), frame.hasPixels
+    /// The frame a resize's hold shows (`beginRedrawSettle`): the pane's kept frame while hidden, else its layer's
+    /// frame once the renderer drew rows on it. Nil, logged, holds nothing: the renderer's first frame is only the
+    /// background, and a hold over it covered the pane's rows, drawn a moment later, for the whole hold.
+    func resizeHoldFrame() -> CGImage? {
+        if !isVisible, let frameAsHidden { return frameAsHidden }
+        let surface = ghosttyDiagnosticShortID(id)
+        guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer) else {
+            VoiceMuxLog.warning(.terminal, "redraw.holdFailed", ["surface": surface, "reason": "no_renderer_layer"])
+            return nil
+        }
+        do {
+            if let frame = try drawnFrame(in: layer) { return try frame.image() }
+        } catch {
+            VoiceMuxLog.warning(
+                .terminal, "redraw.holdFailed", ["surface": surface, "reason": "frame_unreadable"], error: error
+            )
+            return nil
+        }
+        VoiceMuxLog.info(.terminal, "redraw.holdSkipped", ["surface": surface, "reason": "nothing_drawn"])
+        return nil
+    }
+
+    /// The renderer layer's frame, when it has rows and the renderer drew it.
+    func drawnLayerFrame() -> GhosttyIOSurfaceFrame? {
+        guard let layer = GhosttyIOSurfaceFrame.rendererLayer(in: view.layer) else { return nil }
+        return try? drawnFrame(in: layer)
+    }
+
+    /// `layer`'s frame when it has rows and the renderer drew it; throws when the frame can't be read. A layer whose
+    /// swap chain was released (a hidden pane's) still has its rows, but reads as zeros, so its pixels are checked.
+    private func drawnFrame(in layer: CALayer) throws -> GhosttyIOSurfaceFrame? {
+        guard layer.contents != nil, let data = layer.value(forKey: GhosttyFrameRows.layerKey) as? Data,
+              let rows = try? GhosttyFrameRows(data), (rows.contentBottom ?? 0) > 0
         else { return nil }
-        return frame
+        let frame = try GhosttyIOSurfaceFrame.read(from: layer)
+        return frame.hasPixels ? frame : nil
     }
 }

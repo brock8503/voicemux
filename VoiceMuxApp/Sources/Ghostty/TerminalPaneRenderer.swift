@@ -896,7 +896,7 @@ final class TerminalPaneRenderer {
             managedSurface.noteTmuxSizeOffScreen()
             return
         }
-        managedSurface.beginRedrawSettleForTmuxSize(isSceneActive: sceneActive) { managedSurface.currentFrame() }
+        managedSurface.beginRedrawSettleForTmuxSize(isSceneActive: sceneActive) { managedSurface.resizeHoldFrame() }
     }
 
     /// The pane's program sent output after a switch to the pane (`TmuxSwitchOutputScanner`): the reprint a switch's
@@ -916,7 +916,7 @@ final class TerminalPaneRenderer {
             return
         }
         managedSurface.beginRedrawSettle(.resize, isSceneActive: sceneActive, at: sentAt, awaitsLayout: true) {
-            managedSurface.currentFrame()
+            managedSurface.resizeHoldFrame()
         }
     }
 

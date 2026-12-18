@@ -380,10 +380,11 @@ final class GhosttyManagedSurface {
         alternateFrameBeforeResize = (image, previous.columns, previous.rows, .now)
     }
 
-    /// The pane is about to be hidden: keeps the frame it shows now, while its swap chain is still its own.
+    /// The pane is about to be hidden: keeps the frame it shows now, while its swap chain is still its own. A pane
+    /// that drew no rows yet keeps none, as a resize holds none over it (`resizeHoldFrame`).
     func keepFrameAsItHides() {
         guard isVisible else { return }
-        frameAsHidden = readLayerFrame(logsFailure: false)
+        frameAsHidden = try? drawnLayerFrame()?.image()
         guard let kept = frameAsHidden else { return }
         // In tmux's cells, as a switch compares them (`switchHolds`): the frame from before a resize the switch
         // that hides the pane just brought, if any, else the one it shows.
