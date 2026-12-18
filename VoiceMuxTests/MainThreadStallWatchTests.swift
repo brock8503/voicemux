@@ -32,37 +32,56 @@ final class MainThreadStallWatchTests: XCTestCase {
     /// A stall past the threshold is reported once with main's stack, then its end with how long it lasted.
     func testAStallOfMainIsReportedWithItsStackAndItsEnd() throws {
         let events = Mutex<[MainThreadStallWatch.Event]>([])
+        let seen = DispatchSemaphore(value: 0)
         let ended = expectation(description: "the stall's end was reported")
+        ended.assertForOverFulfill = false // a later stall's end, on a loaded Mac
         let watch = MainThreadStallWatch(threshold: 0.3, tick: 0.05) { event in
             events.withLock { $0.append(event) }
-            if case .ended = event { ended.fulfill() }
+            switch event {
+            case .stalled: seen.signal()
+            case .ended: ended.fulfill()
+            }
         }
         watch.start()
         defer { watch.stop() }
         // The watch's first answer from main, so the stall below is the first it sees.
+        let settleStart = DispatchTime.now().uptimeNanoseconds
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
 
+        // Main stays stuck until the watch has reported it. The watch's utility thread can be kept off the CPU for
+        // over a second on a busy gate Mac (2026-12-18: no report at all during a fixed 1 s stall), so a stall of a
+        // fixed length can end before the watch ever looks.
         let stallStart = DispatchTime.now().uptimeNanoseconds
-        Self.stallMainForTheWatch(seconds: 1)
+        let reported = Self.stallMainUntilTheWatchSeesIt(seen, cap: 10)
         let stalled = Double(DispatchTime.now().uptimeNanoseconds - stallStart) / 1_000_000_000
-        wait(for: [ended], timeout: 3)
+        XCTAssertTrue(reported, "the watch never reported a stall of main that lasted \(stalled) s")
+        wait(for: [ended], timeout: 10)
+        let sinceSettle = Double(DispatchTime.now().uptimeNanoseconds - settleStart) / 1_000_000_000
 
-        let seen = events.withLock { $0 }
-        XCTAssertEqual(seen.count, 2, "expected one stall and its end: \(seen)")
-        guard case .stalled(let stalledFor, let threads) = seen.first else {
-            return XCTFail("the first report was not the stall: \(seen)")
+        // Only the reports up to the first end are this stall's. A loaded Mac can starve main again afterwards, and
+        // the watch rightly reports that too (a second 0.37 s stall on the M6, 2026-12-18).
+        let reports = events.withLock { $0 }
+        let end = try XCTUnwrap(reports.firstIndex { $0.isEnd }, "no end reported: \(reports)")
+        let all = Array(reports[...end])
+        XCTAssertEqual(all.count, 2, "expected one stall and its end: \(reports)")
+        guard case .stalled(let stalledFor, let threads) = all.first else {
+            return XCTFail("the first report was not the stall: \(reports)")
         }
         XCTAssertGreaterThanOrEqual(stalledFor, 0.3)
         let main = try XCTUnwrap(threads.first { $0.isMain })
         XCTAssertTrue(
-            main.frames.contains { $0.contains("stallMainForTheWatch") },
+            main.frames.contains { $0.contains("stallMainUntilTheWatchSeesIt") },
             "the stall's main stack missed the stalling function:\n\(main.frames.joined(separator: "\n"))"
         )
-        guard case .ended(let lasted) = seen.last else { return XCTFail("no end reported: \(seen)") }
-        // The watch times a stall from the ping it sent after main last answered. Its utility thread can wake late
-        // under load, so that ping can go out after the stall began (0.893 s of 1 on a busy gate Mac, 2026-12-18) or
-        // just before it: the watch's length is the test's own within a few ticks, either way.
-        XCTAssertEqual(lasted, stalled, accuracy: 0.25, "the watch's stall lasted \(lasted) s, the test's \(stalled) s")
+        guard case .ended(let lasted) = all.last else { return XCTFail("no end reported: \(all)") }
+        // The watch times a stall from the ping it sent after main last answered to main's answer. Main answered
+        // only after the report, so that is at least the threshold. The ping can go out in the settle run's last
+        // moments, before the stall's own clock starts (2.77 s against 2.61 s under load, 2026-12-18), but never
+        // before the settle run began: main answers every earlier ping inside it.
+        XCTAssertGreaterThanOrEqual(lasted, 0.3, "the watch's stall lasted \(lasted) s, under its threshold")
+        XCTAssertLessThanOrEqual(
+            lasted, sinceSettle, "the watch's stall lasted \(lasted) s, over the \(sinceSettle) s since main settled"
+        )
     }
 
     /// A main thread that keeps answering is never reported.
@@ -80,8 +99,16 @@ final class MainThreadStallWatchTests: XCTestCase {
         _ = release.wait(timeout: .now() + 5)
     }
 
+    /// Blocks main until the watch signals `seen`, for up to `cap` seconds; true when it did.
     @inline(never)
-    private static func stallMainForTheWatch(seconds: TimeInterval) {
-        Thread.sleep(forTimeInterval: seconds)
+    private static func stallMainUntilTheWatchSeesIt(_ seen: DispatchSemaphore, cap: TimeInterval) -> Bool {
+        seen.wait(timeout: .now() + cap) == .success
+    }
+}
+
+private extension MainThreadStallWatch.Event {
+    var isEnd: Bool {
+        if case .ended = self { return true }
+        return false
     }
 }
