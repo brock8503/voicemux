@@ -11,6 +11,9 @@ struct GhosttyDebugComposerDictationConfiguration: Sendable {
     /// A speech-like input level every 50 ms while dictation runs (`VOICEMUX_DEBUG_DICTATION_LEVELS=1`), so the
     /// microphone's fill moves as it would with a voice.
     var speaksLevels = false
+    /// The levels of a quiet room, a voice and a loud voice, through the app's own meter
+    /// (`VOICEMUX_DEBUG_DICTATION_LEVELS=room`).
+    var speaksRoom = false
     /// The microphone is off: dictation fails before it starts, with the toast that opens Settings.
     var microphoneDenied = false
 
@@ -33,7 +36,8 @@ struct GhosttyDebugComposerDictationConfiguration: Sendable {
             transcript: transcript,
             hearings: hearings,
             hearingGap: environment["VOICEMUX_DEBUG_DICTATION_HEARING_MS"].flatMap { Int($0) } ?? 700,
-            speaksLevels: environment["VOICEMUX_DEBUG_DICTATION_LEVELS"] == "1"
+            speaksLevels: environment["VOICEMUX_DEBUG_DICTATION_LEVELS"] == "1",
+            speaksRoom: environment["VOICEMUX_DEBUG_DICTATION_LEVELS"] == "room"
         )
     }
 }
@@ -64,6 +68,7 @@ final class GhosttyDebugComposerDictationBackend:
         var startWork: DispatchWorkItem?
         var hypothesisWork: DispatchWorkItem?
         var deliveredHypothesis = false
+        var levelMeter = GhosttyComposerAudioLevelMeter()
 
         init(
             id: UInt64,
@@ -113,6 +118,7 @@ final class GhosttyDebugComposerDictationBackend:
                     run.handler(.audioLevel(0.14 + (CGFloat(index % 7) * 0.1)))
                 }
                 if configuration.speaksLevels { speakLevel(at: 0, of: run) }
+                if configuration.speaksRoom { hearRoom(at: 0, of: run) }
 
                 guard let transcript = configuration.transcript else { return }
                 let hypothesisWork = DispatchWorkItem { [weak self, weak run] in
@@ -165,6 +171,17 @@ final class GhosttyDebugComposerDictationBackend:
         queue.asyncAfter(deadline: .now() + .milliseconds(50)) { [weak self, weak run] in
             guard let self, let run else { return }
             speakLevel(at: tick + 1, of: run)
+        }
+    }
+
+    /// The room's peak every 50 ms, through the meter the real backends use.
+    private func hearRoom(at tick: Int, of run: Run) {
+        guard activeRun === run else { return }
+        let decibels = GhosttyDebugComposerDictationRoom.peakDecibels(at: Double(tick) * 0.05)
+        run.handler(.audioLevel(run.levelMeter.level(peakDecibels: decibels)))
+        queue.asyncAfter(deadline: .now() + .milliseconds(50)) { [weak self, weak run] in
+            guard let self, let run else { return }
+            hearRoom(at: tick + 1, of: run)
         }
     }
 

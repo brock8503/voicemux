@@ -589,6 +589,7 @@ private final class GhosttyComposerAudioTapProcessor:
     private let onLevel: @Sendable (CGFloat) -> Void
     private let lock = NSLock()
     private var lastLevelPublishTime: CFTimeInterval = 0
+    private var levelMeter = GhosttyComposerAudioLevelMeter()
     private var isFinished = false
 
     init(
@@ -608,7 +609,7 @@ private final class GhosttyComposerAudioTapProcessor:
         let now = CACurrentMediaTime()
         if now - lastLevelPublishTime >= Self.levelPublishInterval {
             lastLevelPublishTime = now
-            onLevel(GhosttyComposerAudioLevelMeter.normalizedPeak(for: buffer))
+            onLevel(levelMeter.level(for: buffer))
         }
         return true
     }
@@ -991,25 +992,6 @@ final class GhosttyComposerDictationController: ObservableObject {
             && phase == .starting
     }
 
-}
-
-enum GhosttyComposerAudioLevelMeter {
-    static func normalizedPeak(for buffer: AVAudioPCMBuffer) -> CGFloat {
-        guard let samples = buffer.floatChannelData?.pointee,
-              buffer.frameLength > 0 else {
-            return 0.08
-        }
-
-        var peak: Float = 0
-        vDSP_maxmgv(
-            samples,
-            1,
-            &peak,
-            vDSP_Length(buffer.frameLength)
-        )
-        let decibels = 20 * log10(max(peak, 0.000_001))
-        return CGFloat(min(max((decibels + 50) / 50, 0.08), 1))
-    }
 }
 
 enum GhosttyComposerDictationError: Error {

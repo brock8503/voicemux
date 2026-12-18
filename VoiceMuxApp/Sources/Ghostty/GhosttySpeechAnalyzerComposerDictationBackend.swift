@@ -671,6 +671,7 @@ final class GhosttySpeechAnalyzerAudioProcessor:
     private let onLevel: @Sendable (CGFloat) -> Void
     private let lock = NSLock()
     private var lastLevelPublishTime: CFTimeInterval = 0
+    private var levelMeter = GhosttyComposerAudioLevelMeter()
     private var isFinished = false
     private var didFail = false
     private var outputCapacity: AVAudioFrameCount = 4_096
@@ -698,7 +699,7 @@ final class GhosttySpeechAnalyzerAudioProcessor:
         let now = CACurrentMediaTime()
         if now - lastLevelPublishTime >= Self.levelPublishInterval {
             lastLevelPublishTime = now
-            onLevel(GhosttyComposerAudioLevelMeter.normalizedPeak(for: buffer))
+            onLevel(levelMeter.level(for: buffer))
         }
 
         let ratio = analyzerFormat.sampleRate / buffer.format.sampleRate

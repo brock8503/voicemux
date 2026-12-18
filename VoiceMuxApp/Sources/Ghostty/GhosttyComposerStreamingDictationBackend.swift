@@ -249,6 +249,7 @@ final class GhosttyComposerSampleStreamer: GhosttyComposerAudioCaptureConsumer, 
     private var converter: AVAudioConverter?
     private var isFinished = false
     private var lastLevelPublishTime: CFTimeInterval = 0
+    private var levelMeter = GhosttyComposerAudioLevelMeter()
 
     init(onLevel: @escaping @Sendable (CGFloat) -> Void) {
         self.onLevel = onLevel
@@ -280,7 +281,7 @@ final class GhosttyComposerSampleStreamer: GhosttyComposerAudioCaptureConsumer, 
         let now = CACurrentMediaTime()
         if now - lastLevelPublishTime >= Self.levelPublishInterval {
             lastLevelPublishTime = now
-            onLevel(GhosttyComposerAudioLevelMeter.normalizedPeak(for: buffer))
+            onLevel(levelMeter.level(for: buffer))
         }
         let ratio = format.sampleRate / buffer.format.sampleRate
         let capacity = AVAudioFrameCount(max(1, ceil(Double(buffer.frameLength) * ratio) + 8))
