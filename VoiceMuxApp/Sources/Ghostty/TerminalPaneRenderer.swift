@@ -839,6 +839,10 @@ final class TerminalPaneRenderer {
     func reportRendererFailure() { rendererDidFail() }
 
     private func rendererDidFail() {
+        VoiceMuxLog.warning(.terminal, "pane.rendererFailed", [
+            "pane": diagnosticName, "closing": isClosing, "reported": rendererFailureReported,
+            "replacementPending": replacementCompletion != nil, "lifecycle": String(describing: lifecycle)
+        ])
         guard !isClosing, !rendererFailureReported, presentationFailure == nil else { return }
         if replacementCompletion != nil {
             failPresentation(.notRecovered, message: "Terminal renderer could not recover. Reconnect to try again.")
