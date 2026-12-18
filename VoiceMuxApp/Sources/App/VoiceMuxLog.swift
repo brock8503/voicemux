@@ -239,7 +239,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
     /// The events the redraw tests, the lost-picture tests and the island test count.
     static let events: Set<String> = [
         "clientSize.sent", "pane.resized", "pane.scaled", "pane.cleared", "pane.clearOnAlternateScreen", "pane.renderHoldTimedOut", "redraw.settled", "redraw.position",
-        "redraw.place",
+        "redraw.place", "probe.wakeAfterChange", "pane.clearWakeCapped",
         "redraw.holdFailed", "redraw.holdSkipped",
         "anchor.restored", "anchor.reapplied", "anchor.found", "anchor.released", "anchor.skipped",
         "anchor.awaiting", "anchor.stable",

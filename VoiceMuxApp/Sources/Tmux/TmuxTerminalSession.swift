@@ -18,6 +18,7 @@ final class TmuxTerminalSession: ObservableObject {
 
     private let app: ghostty_app_t
     private(set) var controller: TmuxSessionController!
+    private var probeWakeAfterChange: Set<TmuxPaneID> = []
     /// A tmux subscription's new value, by name: the config monitor's push in place of its poll.
     var onSubscriptionChanged: ((String, String) -> Void)?
     /// tmux said a session on the server was made or killed.
@@ -457,8 +458,13 @@ final class TmuxTerminalSession: ObservableObject {
         let scene = surface.renderer.clearScene()
         let outcome = surface.renderer.noteCleared(scannedAt: scannedAt, now: now)
         syncRedrawHold(of: paneID)
-        // The pane's renderer waited for this (`TmuxClearWakeHolds`): with the frame held, it may draw the reprint.
-        controller?.clearHeard(paneID)
+        // Probe: a pane scrolled up with no frame held keeps its renderer's wake withheld until main has put its
+        // place back after the reprint (`handleActivePaneChanged`), the cap at most.
+        if outcome == .scrolledUp {
+            probeWakeAfterChange.insert(paneID)
+        } else {
+            controller?.clearHeard(paneID)
+        }
         let fields: KeyValuePairs<String, Any> = [
             "pane": "\(paneID)",
             "held": outcome == .held,
@@ -506,6 +512,10 @@ final class TmuxTerminalSession: ObservableObject {
     private func handleActivePaneChanged(_ paneID: TmuxPaneID) {
         activePaneChangeCount &+= 1
         surfacesByPaneID[paneID]?.renderer.terminalDidChange()
+        if probeWakeAfterChange.remove(paneID) != nil {
+            VoiceMuxLog.debug(.terminal, "probe.wakeAfterChange", ["pane": "\(paneID)"])
+            controller?.clearHeard(paneID)
+        }
     }
 
     private func handleRendererFailure(_ paneID: TmuxPaneID) {
