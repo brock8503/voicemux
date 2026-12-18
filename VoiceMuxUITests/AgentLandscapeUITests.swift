@@ -15,7 +15,7 @@ final class AgentLandscapeUITests: AgentUITestCase {
     /// The voice screen's top row (the breadcrumbs and the navigation button) and its controls.
     func testTheVoiceScreenFitsInLandscape() {
         launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turnToLandscape()
         startVoiceFromDock()
         let voice = app.otherElements["agent.voice"]
         XCTAssertTrue(voice.waitToExist(timeout: 3))
@@ -37,7 +37,7 @@ final class AgentLandscapeUITests: AgentUITestCase {
     /// The text drawer, the sheet's lower height: its voice button and its composer.
     func testTheTextDrawerFitsInLandscape() {
         launchWithAgentScript("echo")
-        XCUIDevice.shared.orientation = .landscapeLeft
+        turnToLandscape()
         openAgentDrawer()
         let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
         RunLoop.current.run(until: Date().addingTimeInterval(1))
@@ -56,6 +56,16 @@ final class AgentLandscapeUITests: AgentUITestCase {
         // A tap on the composer gives it the keyboard.
         field.tap()
         XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5), "tapping the composer didn't bring up the keyboard")
+    }
+
+    /// Turns the phone on its side and waits for the agent's bar to settle there: a tap while the rotation is
+    /// still running finds no hit point for the bar's button ({-1, -1}) and is lost.
+    private func turnToLandscape() {
+        XCUIDevice.shared.orientation = .landscapeLeft
+        let dock = app.buttons["agent.dock"]
+        let settled = NSPredicate { _, _ in dock.exists && dock.isHittable }
+        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: settled, object: nil)], timeout: 5),
+                       .completed, "the agent's bar can't be tapped on its side: \(dock.frame)")
     }
 
     private func attachScreenshot(_ name: String) {
