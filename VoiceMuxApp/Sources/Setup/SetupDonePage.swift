@@ -17,7 +17,7 @@ struct SetupDonePage: View {
             return Row(
                 id: step.id,
                 isDone: isDone,
-                text: isDone ? step.doneSummary() : "\(step.title) skipped · set up later"
+                text: isDone ? step.doneSummary() : "\(step.title) skipped · in Settings any time"
             )
         }
     }

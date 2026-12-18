@@ -46,7 +46,7 @@ final class SetupWizardUITests: VoiceMuxUITestCase {
         XCTAssertFalse(app.buttons["setup.skip"].exists, "Done offers Skip")
         let voice = app.descendants(matching: .any)["setup.done.row.voice"].firstMatch
         XCTAssertEqual(voice.value as? String, "skipped")
-        XCTAssertTrue(voice.label.contains("Voice skipped · set up later"), "read \(voice.label)")
+        XCTAssertTrue(voice.label.contains("Voice skipped · in Settings any time"), "read \(voice.label)")
 
         XCTAssertEqual(app.buttons["setup.primary"].label, "Done")
         app.buttons["setup.primary"].tap()
