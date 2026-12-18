@@ -61,6 +61,9 @@ final class TmuxTerminalSession: ObservableObject {
     ] = [:]
     private var creatingPaneIDs: Set<TmuxPaneID> = []
     private var presentationFailures: [TmuxPaneID: TerminalDisconnectReason] = [:]
+    /// Active panes scrolled up over a clear, whose renderer wakes wait for their next change on main
+    /// (`handlePaneCleared`).
+    private var clearWakesAwaitingChange: Set<TmuxPaneID> = []
     // Also invalidates the screen when an unselected pane changes presentation.
     @Published private(set) var presentationRevision: UInt64 = 0
     /// Bumped each time tmux's active pane changes on screen (`handleActivePaneChanged`), at most once a display
@@ -337,6 +340,7 @@ final class TmuxTerminalSession: ObservableObject {
         memoryWarningObserver = nil
         livePaneIDs.removeAll()
         pendingTerminalsByPaneID.removeAll()
+        clearWakesAwaitingChange.removeAll()
 
         if !creatingPaneIDs.isEmpty {
             await withCheckedContinuation { shutdownDrainContinuation = $0 }
@@ -396,6 +400,7 @@ final class TmuxTerminalSession: ObservableObject {
         livePaneIDs = Set(snapshot.panes.lazy.filter { $0.phase == .live }.map(\.id))
         pendingTerminalsByPaneID = pendingTerminalsByPaneID.filter { paneIDs.contains($0.key) }
         presentationFailures = presentationFailures.filter { paneIDs.contains($0.key) }
+        clearWakesAwaitingChange.formIntersection(paneIDs)
         reconcileSurfaceDisplayMetrics()
         for paneID in pendingTerminalsByPaneID.keys.sorted() {
             createSurfaceIfPossible(paneID: paneID)
@@ -410,6 +415,7 @@ final class TmuxTerminalSession: ObservableObject {
         pendingTerminalsByPaneID.removeValue(forKey: paneID)
         presentationFailures.removeValue(forKey: paneID)
         synchronizedUpdateEndedAt.removeValue(forKey: paneID)
+        clearWakesAwaitingChange.remove(paneID)
         presentationDidChange()
         guard let surface = surfacesByPaneID[paneID] else { return }
         closeRetainedSurface(surface)
@@ -458,7 +464,15 @@ final class TmuxTerminalSession: ObservableObject {
         let outcome = surface.renderer.noteCleared(scannedAt: scannedAt, now: now)
         syncRedrawHold(of: paneID)
         // The pane's renderer waited for this (`TmuxClearWakeHolds`): with the frame held, it may draw the reprint.
-        controller?.clearHeard(paneID)
+        // The active pane scrolled up holds no frame, and its viewport went to the bottom in the feed; the place comes
+        // back with the reprint's change on main (`handleActivePaneChanged`), so its renderer waits for that, the cap
+        // at most. Another pane's changes don't reach main. A change that reached main before this clear doesn't
+        // count: the wait is for the next one, so a reprint with no later change waits the cap.
+        if outcome == .scrolledUp, controller?.activePaneID(in: topology) == paneID {
+            clearWakesAwaitingChange.insert(paneID)
+        } else {
+            controller?.clearHeard(paneID)
+        }
         let fields: KeyValuePairs<String, Any> = [
             "pane": "\(paneID)",
             "held": outcome == .held,
@@ -506,6 +520,7 @@ final class TmuxTerminalSession: ObservableObject {
     private func handleActivePaneChanged(_ paneID: TmuxPaneID) {
         activePaneChangeCount &+= 1
         surfacesByPaneID[paneID]?.renderer.terminalDidChange()
+        if clearWakesAwaitingChange.remove(paneID) != nil { controller?.clearHeard(paneID) }
     }
 
     private func handleRendererFailure(_ paneID: TmuxPaneID) {
