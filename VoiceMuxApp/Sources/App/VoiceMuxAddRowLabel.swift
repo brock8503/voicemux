@@ -9,13 +9,25 @@ struct VoiceMuxAddRowLabel: View {
         self.title = title
     }
 
+    @Environment(\.dynamicTypeSize) private var dynamicTypeSize
+
     var body: some View {
         // In the accent, title and plus, as every Settings row action is (P4): a List button's own tint is the
         // system blue.
-        Label {
-            Text(title)
-        } icon: {
-            Image(systemName: "plus")
+        Group {
+            if dynamicTypeSize.isAccessibilitySize {
+                // A List's Label let a wrapped title run back under the plus at these sizes; here it wraps beside it.
+                HStack(alignment: .firstTextBaseline, spacing: 12) {
+                    Image(systemName: "plus")
+                    Text(title)
+                }
+            } else {
+                Label {
+                    Text(title)
+                } icon: {
+                    Image(systemName: "plus")
+                }
+            }
         }
         .foregroundStyle(VoiceMuxAccent.fill)
     }

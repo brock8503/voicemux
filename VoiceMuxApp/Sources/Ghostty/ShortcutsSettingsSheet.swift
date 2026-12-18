@@ -465,9 +465,8 @@ private struct ShortcutCollectionSettingsRow: View {
     var body: some View {
         // As Home's rows: the glyph alone in the theme's accent, the title over one secondary line.
         HStack(spacing: 14) {
-            ShortcutCollectionIconView(icon: collection.icon)
+            ShortcutCollectionIconView(icon: collection.icon, variant: .row)
                 .foregroundStyle(VoiceMuxAccent.fill)
-                .frame(width: 26, height: 26)
                 .accessibilityHidden(true)
 
             VStack(alignment: .leading, spacing: 2) {
