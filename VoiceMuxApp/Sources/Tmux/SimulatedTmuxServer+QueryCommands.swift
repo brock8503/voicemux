@@ -78,11 +78,6 @@ extension SimulatedTmuxServer {
         return ("", windows.map(windowRecord).joined())
     }
 
-    func listWindowZooms(_ command: Command) -> Reply? {
-        guard command.text.contains("#{window_zoomed_flag}") else { return nil }
-        return ("", windows.map { "@\($0.id) \(isZoomed($0) ? 1 : 0) \n" }.joined())
-    }
-
     func listWindowIndexes(_ command: Command) -> Reply? {
         guard command.text.contains("#{window_index}") else { return nil }
         return ("", windows.map { "@\($0.id) \($0.index)\n" }.joined())

@@ -344,6 +344,8 @@ struct SimulatedTmuxServer: Sendable {
     var activeWindow: UInt64
     /// The windows shown before it, the latest first; tmux marks the first one `-` in `%layout-change`.
     var lastWindows: [UInt64] = []
+    /// Each window's user options (`set-option -w`), by window id and option name.
+    var windowOptions: [UInt64: [String: String]] = [:]
     var activePanes: [UInt64: UInt64] = [:]
     /// Each window's earlier active panes, the latest first, which tmux goes back to when the active one is killed.
     var lastPanes: [UInt64: [UInt64]] = [:]

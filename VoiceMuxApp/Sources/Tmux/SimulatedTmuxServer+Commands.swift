@@ -25,7 +25,8 @@ extension SimulatedTmuxServer {
     /// output, as most of tmux's do.
     static let commands: [String: [Handler]] = [
         "display-message": [
-            { $0.displayVersion($1) }, { $0.displayPluginRevision($1) }, { $0.displayClientAndSession($1) },
+            { $0.displayWindowFormat($1) }, { $0.displayVersion($1) }, { $0.displayPluginRevision($1) },
+            { $0.displayClientAndSession($1) },
             { $0.displayClientName($1) }, { $0.displaySessionName($1) }, { $0.displayIdentity($1) },
             { $0.displaySessionID($1) }, { $0.displayPaneState($1) }, { $0.displayPaneCommand($1) },
             { $0.displayPaneHistory($1) }
@@ -38,7 +39,8 @@ extension SimulatedTmuxServer {
         "set-environment": [{ $0.setGlobalEnvironment($1) }],
         "show-environment": [{ $0.showGlobalEnvironment($1) }],
         "set-option": [
-            { $0.unsetServerOption($1) }, { $0.setServerOptionValue($1) }, { $0.setPaneBorderStatus($1) }
+            { $0.setWindowOption($1) }, { $0.unsetServerOption($1) }, { $0.setServerOptionValue($1) },
+            { $0.setPaneBorderStatus($1) }
         ],
         "show-options": [{ $0.showOption($1) }, { $0.showServerOptions($1) }, { $0.showOptions($1) }],
         "list-keys": [{ $0.listKeys($1) }],
