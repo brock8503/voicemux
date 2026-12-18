@@ -49,6 +49,7 @@ extension SimulatedTmuxServer {
     /// `resize-pane -t T` unzooms T's window; `resize-pane -Z -t T` toggles its zoom, on T when T is a pane.
     /// `-L n` and `-R n` move the window's first border n cells (one without n), short of closing a pane; up and
     /// down leave side-by-side panes as they are. Stacked panes take up and down, and leave left and right.
+    /// Any size or direction sends one `%layout-change`, and one more along the window's split, as in tmux.
     mutating func resizePane(_ words: [String]) -> String {
         let pane = target(words, "%")
         guard let index = windows.firstIndex(where: { window in
@@ -62,8 +63,14 @@ extension SimulatedTmuxServer {
         }
         windows[index].zoomed = words.contains("-Z") ? !wasZoomed : false
         let moved = moveBorder(of: windows[index], words, pane: pane ?? activePane(of: windows[index]))
-        if moved || isZoomed(windows[index]) != wasZoomed || (wasZoomed && !notifications.isEmpty) {
-            notifications += layoutChange(windows[index])
+        let window = windows[index]
+        // tmux 3.8 tells of any sizing once, and again along the window's split, even when no border moves.
+        let along = window.panes.count > 1 ? (window.stacked ? ["-y", "-U", "-D"] : ["-x", "-L", "-R"]) : []
+        if words.contains(where: ["-x", "-y", "-L", "-R", "-U", "-D"].contains) {
+            let count = words.contains(where: along.contains) ? 2 : 1
+            notifications += String(repeating: layoutChange(window), count: count)
+        } else if moved || isZoomed(window) != wasZoomed || (wasZoomed && !notifications.isEmpty) {
+            notifications += layoutChange(window)
         }
         return notifications
     }

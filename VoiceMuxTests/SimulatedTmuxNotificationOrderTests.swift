@@ -63,6 +63,24 @@ final class SimulatedTmuxNotificationOrderTests: XCTestCase {
         XCTAssertEqual(shape, ["%begin", "%end", "%window-close"])
     }
 
+    /// `resize-pane` with a size or a direction: tmux 3.8 sends one `%layout-change`, and a second, the same, when
+    /// the window's panes lie along that way, whether or not a border moved.
+    func testResizingAlongASplitSendsTwoLayoutChanges() {
+        var tmux = server()
+        for command in ["resize-pane -x 30 -t %0", "resize-pane -x 30 -t %0", "resize-pane -L 3 -t %0"] {
+            let shape = shape(of: tmux.answer(command))
+            XCTAssertEqual(shape, ["%begin", "%end", "%layout-change", "%layout-change"], command)
+        }
+    }
+
+    func testResizingASinglePaneOrAcrossASplitSendsOneLayoutChange() {
+        var tmux = server()
+        for command in ["resize-pane -x 30 -t %2", "resize-pane -y 8 -t %0", "resize-pane -U 2 -t %0"] {
+            let shape = shape(of: tmux.answer(command))
+            XCTAssertEqual(shape, ["%begin", "%end", "%layout-change"], command)
+        }
+    }
+
     /// In a `;` line each command's notifications come before the next command's `%begin`.
     func testEachChainedCommandsNotificationsComeBeforeTheNextBegin() {
         var tmux = server()
