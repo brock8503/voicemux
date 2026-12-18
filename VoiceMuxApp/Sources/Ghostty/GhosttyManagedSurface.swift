@@ -109,8 +109,8 @@ final class GhosttyManagedSurface {
     private var clearedPlace: ClearedPlace?
     /// The place being put back under the frame, its rows maybe still to come (`placeAfterClear`).
     private var placingPlace: ClearedPlace?
-    /// How far a held place's search goes, in screens: a reconnect's place looks further than a cleared one.
-    private var anchorSearchScreens = GhosttyManagedSurface.maxScreensSearched
+    /// A held place's search: how far it goes, and whether it looked away from where it started.
+    private var anchorSearch = AnchorSearch(screens: GhosttyManagedSurface.maxScreensSearched)
     /// How far a cleared place's search goes, in screens, nearest first.
     static let clearedPlaceSearchScreens = 40
     var onScrollStateChange: (() -> Void)?
@@ -1173,7 +1173,7 @@ final class GhosttyManagedSurface {
     ) -> (distance: Int?, isAwaitingRows: Bool)? {
         restore(anchor.position)
         guard scrollRoute == .viewport else { return nil }
-        anchorSearchScreens = searchingScreens
+        anchorSearch.screens = searchingScreens
         let moved = showAnchorRows(anchor)
         let isAwaitingRows = anchor.isFindable && moved == nil
         heldAnchor = GhosttyHeldAnchorPolicy(
@@ -1189,7 +1189,7 @@ final class GhosttyManagedSurface {
     private func showAnchorRows(_ anchor: GhosttyKeptScrollAnchor) -> Int? {
         guard anchor.isFindable, case .rowsAboveBottom(_, let cellOffset) = anchor.position else { return nil }
         let current = scrollState.offset
-        guard let found = findRows(anchor.topRows, near: current, screens: anchorSearchScreens) else { return nil }
+        guard let found = findRows(anchor.topRows, near: current, screens: anchorSearch.screens) else { return nil }
         // At Ghostty's bottom, rows below the viewport's top are in the tall grid's region, which the grid's rest
         // shows: found there, the viewport stays, and the distance counts from the window's top row.
         if current >= scrollState.maxRow, found > current {
@@ -1230,7 +1230,7 @@ final class GhosttyManagedSurface {
             break
         }
         coverAnchorSearch()
-        let start = scrollState.offset
+        let start = anchorSearch.begin(at: scrollState.offset)
         var moved = showAnchorRows(held.anchor)
         let droppedToBottom = followedScrollPosition == .bottom
         if droppedToBottom {
@@ -1238,7 +1238,7 @@ final class GhosttyManagedSurface {
             moved = showAnchorRows(held.anchor)
         }
         let didMove = scrollState.offset != start
-        uncoverAnchorSearch(moved: didMove)
+        uncoverAnchorSearch(moved: didMove || anchorSearch.looked)
         let isFirstFind = heldAnchor?.searched(
             found: moved != nil, moved: didMove, offset: scrollState.offset, at: now
         ) ?? false
@@ -1312,8 +1312,8 @@ final class GhosttyManagedSurface {
     }
 
     /// The search set the final position. A frame the search held is cut away, never crossfaded, which would show
-    /// two positions over each other: at once when the viewport didn't move, or once the renderer has drawn the
-    /// new position under it when it did. A hold a resize started goes on as it would.
+    /// two positions over each other: at once when the viewport never left its place, or once the renderer has drawn
+    /// the final position under it when it moved or looked elsewhere (`moved`). A hold a resize started goes on.
     private func uncoverAnchorSearch(moved: Bool) {
         guard redrawSettle.isHolding else { return }
         if let summary = redrawSettle.placed(moved: moved, at: .now) {
@@ -1507,6 +1507,7 @@ final class GhosttyManagedSurface {
         defer { _ = setViewport(row: expected, cellOffset: scrollState.cellOffset) }
         for start in starts.prefix(screens) {
             if let best, distance(start) > distance(best) + screen { break }
+            anchorSearch.look(away: start != expected || scrollState.cellOffset != 0)
             _ = setViewport(row: start, cellOffset: 0)
             guard let shown = controlSurface.readViewportRows() else { continue }
             // The screen's text without spaces or breaks, with the row each character is on.
