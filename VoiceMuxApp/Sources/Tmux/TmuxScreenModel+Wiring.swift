@@ -81,6 +81,11 @@ extension TmuxScreenModel {
         subscriptionRouter.register(TmuxAgentStateMonitor.subscriptionName) { [weak self] value in
             self?.agentStateMonitor.subscriptionChanged(name: TmuxAgentStateMonitor.subscriptionName, value: value)
         }
+        paneDeadMonitor.run = Self.controllerRun(session)
+        paneDeadMonitor.onRecapture = { [weak session] paneID in session?.controller.requestRefreshPane(paneID) }
+        subscriptionRouter.register(TmuxPaneDeadMonitor.subscriptionName) { [weak self] value in
+            self?.paneDeadMonitor.subscriptionChanged(name: TmuxPaneDeadMonitor.subscriptionName, value: value)
+        }
         shellHistoryMonitor.run = Self.controllerRun(session)
         clientAnnouncer.run = Self.controllerRun(session)
         alternateScreenMonitor.run = Self.controllerRun(session)

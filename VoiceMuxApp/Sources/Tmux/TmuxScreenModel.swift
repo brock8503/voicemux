@@ -58,6 +58,8 @@ final class TmuxScreenModel: ObservableObject {
     let shellHistoryMonitor = TmuxShellHistoryMonitor(run: { _ in "" })
     /// Follows each pane's agent state by subscription, for the menu's dots and the Dynamic Island.
     let agentStateMonitor = TmuxAgentStateMonitor(run: { _ in "" })
+    /// Follows whether each pane's program has exited, so a dead pane's screen is read again (`remain-on-exit`).
+    let paneDeadMonitor = TmuxPaneDeadMonitor(run: { _ in "" })
     let clientAnnouncer = TmuxClientAnnouncer(build: .current, run: { _ in "" })
     /// Whether a shown pane is on its alternate screen, which with the tall screen gives tmux the rows above the
     /// toolbar instead of the tall ones.

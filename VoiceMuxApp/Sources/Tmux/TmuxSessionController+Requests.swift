@@ -257,6 +257,24 @@ extension TmuxSessionController {
         }
     }
 
+    /// Reads `paneID`'s screen from tmux again, for a change tmux made to it that no `%output` carries: the "Pane is
+    /// dead" line `remain-on-exit` draws, or the reset screen of `respawn-pane`.
+    func requestRefreshPane(_ paneID: TmuxPaneID) {
+        queue.async { [self] in
+            preconditionOnWriterQueue()
+            guard let client, outboundSink != nil, !shuttingDown else { return }
+            let result = ghostty_tmux_client_refresh_pane(client, paneID.rawValue)
+            guard result == GHOSTTY_TMUX_RESULT_OK else {
+                VoiceMuxLog.info(.tmux, "pane.refreshRefused", ["pane": paneID.rawValue, "result": result.rawValue])
+                if result == GHOSTTY_TMUX_RESULT_CLIENT_FAILED || result == GHOSTTY_TMUX_RESULT_CLOSED {
+                    handleClientFailure(result)
+                }
+                return
+            }
+            _ = drainOutbound()
+        }
+    }
+
     func requestRefreshWindowPaneMetadata(windowID: TmuxWindowID) {
         queue.async { [self] in
             preconditionOnWriterQueue()
