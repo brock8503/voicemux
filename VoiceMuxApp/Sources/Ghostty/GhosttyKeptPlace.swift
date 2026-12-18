@@ -19,12 +19,9 @@ struct GhosttyKeptPlace: Equatable {
     let pending: Bool
     let restores: UInt32
 
-    /// The one place that reads the kit. The pinned kit has no kept place yet, so nothing is pending and nothing
-    /// was restored. Once the pin has the fork's `place_pending` and `place_restores`, this returns
-    /// `GhosttyKeptPlace(pending: cValue.place_pending, restores: cValue.place_restores)` and nothing else changes.
+    /// The one place that reads the kit's `place_pending` and `place_restores`.
     static func read(from cValue: ghostty_terminal_surface_interaction_state_s) -> GhosttyKeptPlace {
-        _ = cValue
-        return .none
+        GhosttyKeptPlace(pending: cValue.place_pending, restores: cValue.place_restores)
     }
 }
 
