@@ -118,7 +118,7 @@ extension TmuxTerminalSessionShutdownDrainTests {
 
     /// The grid fixture's pane (`line 1` to `line 200`, at its bottom) in a scroll container of its own, torn down
     /// with the test.
-    private func makeScrollReplay(tallRows: Int? = nil) async throws -> ScrollReplayHarness {
+    func makeScrollReplay(tallRows: Int? = nil) async throws -> ScrollReplayHarness {
         let (fixture, surface) = try await makeGridFixture()
         do {
             let replay = try ScrollReplayHarness(fixture: fixture, surface: surface, tallRows: tallRows)
