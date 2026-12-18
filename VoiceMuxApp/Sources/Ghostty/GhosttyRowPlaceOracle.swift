@@ -18,7 +18,10 @@
 ///   still); coasting or settling, more than twice its speed plus a row;
 /// - `drift`: with a finger down, the row under the finger is no longer the one the touch began on, by more than a
 ///   row: a wrong landing, or a picture the finger no longer moves (a stuck hold);
-/// - `bottom`: the frame shows the pane's followed bottom while the scroll position is rows above it;
+/// - `bottom`: the frame shows the pane's followed bottom while the scroll position is rows above it, or the scroll
+///   position itself went to the end from rows above it with no finger down, at rest or as a coast stopped (a coast
+///   that reaches the end slows onto it, or is still moving there); a picture that follows it there matches it, and
+///   the user's place is still lost;
 /// - `rest`: the picture moved with no finger down and nothing coasting;
 /// - `coast`: the first frame of a new repaint (a tick) stopped or turned back a coast that was moving.
 struct GhosttyRowPlaceOracle: Sendable {
@@ -244,7 +247,16 @@ struct GhosttyRowPlaceOracle: Sendable {
     }
 
     private mutating func checkBottom(_ frame: Frame, _ picture: Picture, _ state: State) {
-        guard let bottomPlace, let above = frame.aboveBottom.map({ $0 / rowHeight }), above >= Self.bottomRows,
+        if recent.count >= 2, let from = recent[recent.count - 2].above, let now = recent.last?.above,
+           from >= Self.bottomRows, now < 0.5, !recent[recent.count - 2].finger, frame.fingerY == nil, !frame.moving {
+            fail(.bottom, frame.time, state, String(
+                format: "the scroll position went to the end from %.1f rows up with no finger down", from
+            ))
+        }
+        // The position was at the end a frame ago: the picture there is a frame late, as the step check allows.
+        let leftTheEnd = recent.count >= 2 && (recent[recent.count - 2].above ?? .infinity) < 0.5
+        guard !leftTheEnd, let bottomPlace, let above = frame.aboveBottom.map({ $0 / rowHeight }),
+              above >= Self.bottomRows,
               abs(Self.wrapped(above)) >= 1.5, abs(Self.wrapped(picture.place - bottomPlace)) <= 0.5
         else { return }
         fail(.bottom, frame.time, state, String(
