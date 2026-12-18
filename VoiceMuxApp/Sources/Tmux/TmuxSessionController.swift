@@ -123,6 +123,11 @@ final class TmuxSessionController: @unchecked Sendable {
     var sessionsChangedScanner = TmuxSessionsChangedScanner()
     /// Finds tmux renaming this client's session, which GhosttyKit's client never reports.
     var sessionRenameScanner = TmuxSessionRenameScanner()
+    /// A move tmux made this client to another session: waiting to learn whether the session it left was killed, or
+    /// ended because it was.
+    var outsideSwitch: OutsideSwitch?
+    /// Counts moves, so a wait that a later move replaced does nothing.
+    var outsideSwitchGeneration = 0
     /// Takes other programs' sequences out of the panes' passthroughs before anything reads the stream.
     var passthroughFilter = TmuxPassthroughFilter()
     /// What the filter took out of each pane since it was last logged, and when that was.

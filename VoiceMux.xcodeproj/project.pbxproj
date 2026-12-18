@@ -439,6 +439,7 @@
 		AE944443E71E3744057A5F18 /* TmuxSessionControllerOutsideRenameTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 511BF1E6074E651F9A13ED07 /* TmuxSessionControllerOutsideRenameTests.swift */; };
 		C7FBF0749648B7A4CE7B61F3 /* TmuxSessionControllerReplyBodyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7C7E609C9C26E362D41A7685 /* TmuxSessionControllerReplyBodyTests.swift */; };
 		2B77F8C1AD8D8B600C0EED71 /* TmuxSessionControllerRefreshPaneTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5DA0FBB0B2A1665B4E19A593 /* TmuxSessionControllerRefreshPaneTests.swift */; };
+		CB82A004693E4A4B5E331A5A /* TmuxSessionControllerOutsideSwitchTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C1ED3FD91679387FFDDD7B33 /* TmuxSessionControllerOutsideSwitchTests.swift */; };
 		7E25AF036EBE49E2240FF709 /* TmuxRenamedWhileDownTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2A94187D2A3BAF26D46242ED /* TmuxRenamedWhileDownTests.swift */; };
 		DBE12BB9A42111E50E1CB1C3 /* TmuxRenamedWhileDownCreatedSessionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A38C45B0B256B6B455135BE4 /* TmuxRenamedWhileDownCreatedSessionTests.swift */; };
 		0A5C4EFD76265F0E4C19B635 /* TmuxSessionRenameScannerTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21FDDFF93A439EBC7A4AA104 /* TmuxSessionRenameScannerTests.swift */; };
@@ -1253,6 +1254,7 @@
 		0193301CD0D173B572C24075 /* ReconnectLocationTitleUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA2A29C6BA8C6929C49FA9A /* ReconnectLocationTitleUITests.swift */; };
 		6E4FDDD7C8377490B5D4137B /* ReconnectSecondDropUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FEECDBF8ACB6DE1A3A95ED5 /* ReconnectSecondDropUITests.swift */; };
 		20BE6C12FB7A0F670E2E242B /* TmuxOutsideRenameLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35D31B76B44D74CEE75AEB28 /* TmuxOutsideRenameLiveUITests.swift */; };
+		D31FDAB088C92EEBBA5FA067 /* TmuxOutsideSwitchLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2309AFB0D4DB8DD7B8F3C170 /* TmuxOutsideSwitchLiveUITests.swift */; };
 		D1173E71D3C747BF258DE5F1 /* WideTerminalUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 61E0264113A647B1D0116C95 /* WideTerminalUITests.swift */; };
 		D156154B920DF56CEEB24276 /* AgentLiveTranscriptUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6FF0F1D574A88DCA871C66E0 /* AgentLiveTranscriptUITests.swift */; };
 		D18C8BCC6581ECA3EFA83064 /* AgentControlValueEncodingTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D3B5B4CE5BDC728CF110E72 /* AgentControlValueEncodingTests.swift */; };
@@ -1500,6 +1502,7 @@
 		F82D4C05DD0BEA43E60F3DAE /* AgentHistoryRecall.swift in Sources */ = {isa = PBXBuildFile; fileRef = 59BC85C15A7F2CCF20390AE3 /* AgentHistoryRecall.swift */; };
 		F8638E045C01AA4BCAA19365 /* SetupPreviewGallery.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCC60FCF2FCE6ADB4A51C2D7 /* SetupPreviewGallery.swift */; };
 		F89C2602E729AB65F8090A21 /* TmuxSessionController+Feed.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAFA7730FCE42CCD8457BBCA /* TmuxSessionController+Feed.swift */; };
+		F08CF2F955537D145C852910 /* TmuxSessionController+OutsideSwitch.swift in Sources */ = {isa = PBXBuildFile; fileRef = EA79791A89A396A5B494850F /* TmuxSessionController+OutsideSwitch.swift */; };
 		F8BF0D312F3C26C4D8664BAA /* TmuxSessionControllerClientSizeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9052FC25D2D26CCE85AE16C7 /* TmuxSessionControllerClientSizeTests.swift */; };
 		63F9F0F41570E46B5CD89482 /* TmuxViewportClaimStolenTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D73C9E756749017328FB0C8E /* TmuxViewportClaimStolenTests.swift */; };
 		7FF56132A62835257BF65571 /* TmuxClaimRetryPathsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FABB3A132DB3E62E4361DB10 /* TmuxClaimRetryPathsTests.swift */; };
@@ -2210,6 +2213,7 @@
 		EDA2A29C6BA8C6929C49FA9A /* ReconnectLocationTitleUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconnectLocationTitleUITests.swift; sourceTree = "<group>"; };
 		0FEECDBF8ACB6DE1A3A95ED5 /* ReconnectSecondDropUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconnectSecondDropUITests.swift; sourceTree = "<group>"; };
 		35D31B76B44D74CEE75AEB28 /* TmuxOutsideRenameLiveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxOutsideRenameLiveUITests.swift; sourceTree = "<group>"; };
+		2309AFB0D4DB8DD7B8F3C170 /* TmuxOutsideSwitchLiveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxOutsideSwitchLiveUITests.swift; sourceTree = "<group>"; };
 		61E0264113A647B1D0116C95 /* WideTerminalUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WideTerminalUITests.swift; sourceTree = "<group>"; };
 		6250330F8F2DFE660AD78C77 /* SetupLaunchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupLaunchPolicyTests.swift; sourceTree = "<group>"; };
 		62771D2FA21617055D0160FD /* TerminalPreviewCandidateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPreviewCandidateTests.swift; sourceTree = "<group>"; };
@@ -2747,6 +2751,7 @@
 		BA6EC6B9AF7E192F79EB45B3 /* AgentApprovalOutlineStroke.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentApprovalOutlineStroke.swift; sourceTree = "<group>"; };
 		BADEC7C1BB6D1B68AA854B24 /* GhosttyScrollPhysicsView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyScrollPhysicsView.swift; sourceTree = "<group>"; };
 		BAFA7730FCE42CCD8457BBCA /* TmuxSessionController+Feed.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxSessionController+Feed.swift"; sourceTree = "<group>"; };
+		EA79791A89A396A5B494850F /* TmuxSessionController+OutsideSwitch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxSessionController+OutsideSwitch.swift"; sourceTree = "<group>"; };
 		BB6E540284876C3F5512CFBE /* TmuxSessionController+TypingPrediction.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxSessionController+TypingPrediction.swift"; sourceTree = "<group>"; };
 		BC091E7D743B15F9C43DA7A2 /* TerminalRuntime.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalRuntime.swift; sourceTree = "<group>"; };
 		BC0DFC7580BEF198C6DDA1EC /* AgentVoiceView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentVoiceView.swift; sourceTree = "<group>"; };
@@ -3061,6 +3066,7 @@
 		511BF1E6074E651F9A13ED07 /* TmuxSessionControllerOutsideRenameTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxSessionControllerOutsideRenameTests.swift; sourceTree = "<group>"; };
 		7C7E609C9C26E362D41A7685 /* TmuxSessionControllerReplyBodyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxSessionControllerReplyBodyTests.swift; sourceTree = "<group>"; };
 		5DA0FBB0B2A1665B4E19A593 /* TmuxSessionControllerRefreshPaneTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxSessionControllerRefreshPaneTests.swift; sourceTree = "<group>"; };
+		C1ED3FD91679387FFDDD7B33 /* TmuxSessionControllerOutsideSwitchTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxSessionControllerOutsideSwitchTests.swift; sourceTree = "<group>"; };
 		2A94187D2A3BAF26D46242ED /* TmuxRenamedWhileDownTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxRenamedWhileDownTests.swift; sourceTree = "<group>"; };
 		A38C45B0B256B6B455135BE4 /* TmuxRenamedWhileDownCreatedSessionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxRenamedWhileDownCreatedSessionTests.swift; sourceTree = "<group>"; };
 		21FDDFF93A439EBC7A4AA104 /* TmuxSessionRenameScannerTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxSessionRenameScannerTests.swift; sourceTree = "<group>"; };
@@ -3740,6 +3746,7 @@
 				EDA2A29C6BA8C6929C49FA9A /* ReconnectLocationTitleUITests.swift */,
 				0FEECDBF8ACB6DE1A3A95ED5 /* ReconnectSecondDropUITests.swift */,
 				35D31B76B44D74CEE75AEB28 /* TmuxOutsideRenameLiveUITests.swift */,
+				2309AFB0D4DB8DD7B8F3C170 /* TmuxOutsideSwitchLiveUITests.swift */,
 				61E0264113A647B1D0116C95 /* WideTerminalUITests.swift */,
 				1A3D85426382EB94B1874AED /* WideTerminalUITests+PanRest.swift */,
 				3EA3D4C30EA27B36524164BA /* WideTerminalUITests+SizeSend.swift */,
@@ -4259,6 +4266,7 @@
 				A87E0E908601DCD4C068FD62 /* TmuxSessionController+Completions.swift */,
 				AB7AD6C241BF4ABE3D84AE1D /* TmuxSessionController+Failures.swift */,
 				BAFA7730FCE42CCD8457BBCA /* TmuxSessionController+Feed.swift */,
+				EA79791A89A396A5B494850F /* TmuxSessionController+OutsideSwitch.swift */,
 				E7690AA2DC98B7FE8E9E937B /* TmuxSessionController+HeldPanes.swift */,
 				C41B3E719F054B5079661A43 /* TmuxSessionController+HydrationReplies.swift */,
 				FE4A28D4463D0962E11C0888 /* TmuxSessionController+Input.swift */,
@@ -4667,6 +4675,7 @@
 				511BF1E6074E651F9A13ED07 /* TmuxSessionControllerOutsideRenameTests.swift */,
 				7C7E609C9C26E362D41A7685 /* TmuxSessionControllerReplyBodyTests.swift */,
 				5DA0FBB0B2A1665B4E19A593 /* TmuxSessionControllerRefreshPaneTests.swift */,
+				C1ED3FD91679387FFDDD7B33 /* TmuxSessionControllerOutsideSwitchTests.swift */,
 				2A94187D2A3BAF26D46242ED /* TmuxRenamedWhileDownTests.swift */,
 				A38C45B0B256B6B455135BE4 /* TmuxRenamedWhileDownCreatedSessionTests.swift */,
 				21FDDFF93A439EBC7A4AA104 /* TmuxSessionRenameScannerTests.swift */,
@@ -5862,6 +5871,7 @@
 				545C0ADA7664287654E063C8 /* TmuxSessionController+Completions.swift in Sources */,
 				D57F703CBE10D1AB394451F5 /* TmuxSessionController+Failures.swift in Sources */,
 				F89C2602E729AB65F8090A21 /* TmuxSessionController+Feed.swift in Sources */,
+				F08CF2F955537D145C852910 /* TmuxSessionController+OutsideSwitch.swift in Sources */,
 				3B6F833D68F5056AA69DFDDF /* TmuxSessionController+HeldPanes.swift in Sources */,
 				7F778205F14AB6E375E5E408 /* TmuxSessionController+HydrationReplies.swift in Sources */,
 				17B27CE2FC77845997450DB3 /* TmuxSessionController+Input.swift in Sources */,
@@ -6541,6 +6551,7 @@
 				AE944443E71E3744057A5F18 /* TmuxSessionControllerOutsideRenameTests.swift in Sources */,
 				C7FBF0749648B7A4CE7B61F3 /* TmuxSessionControllerReplyBodyTests.swift in Sources */,
 				2B77F8C1AD8D8B600C0EED71 /* TmuxSessionControllerRefreshPaneTests.swift in Sources */,
+				CB82A004693E4A4B5E331A5A /* TmuxSessionControllerOutsideSwitchTests.swift in Sources */,
 				7E25AF036EBE49E2240FF709 /* TmuxRenamedWhileDownTests.swift in Sources */,
 				DBE12BB9A42111E50E1CB1C3 /* TmuxRenamedWhileDownCreatedSessionTests.swift in Sources */,
 				0A5C4EFD76265F0E4C19B635 /* TmuxSessionRenameScannerTests.swift in Sources */,
@@ -6812,6 +6823,7 @@
 				0193301CD0D173B572C24075 /* ReconnectLocationTitleUITests.swift in Sources */,
 				6E4FDDD7C8377490B5D4137B /* ReconnectSecondDropUITests.swift in Sources */,
 				20BE6C12FB7A0F670E2E242B /* TmuxOutsideRenameLiveUITests.swift in Sources */,
+				D31FDAB088C92EEBBA5FA067 /* TmuxOutsideSwitchLiveUITests.swift in Sources */,
 				D1173E71D3C747BF258DE5F1 /* WideTerminalUITests.swift in Sources */,
 				DBBAA3FDA5C98A10A528076C /* XCUIElement+FocusTap.swift in Sources */,
 				8510941E995D65A7A826780F /* XCUIElement+FirstKey.swift in Sources */,

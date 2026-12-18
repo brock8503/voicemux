@@ -31,7 +31,26 @@ final class TmuxSessionRenameScannerTests: XCTestCase {
             "%session-changed $42 main\n%session-changed $7 other\n",
             "%session-renamed $42 old\n%session-renamed $7 renamed\n"
         ], scanner: &scanner)
-        XCTAssertEqual(names, [nil, "renamed"])
+        XCTAssertEqual(names, ["other", "renamed"])
+    }
+
+    /// tmux moves the client to another session, as `detach-on-destroy off` does when its session is killed: the
+    /// scanner gives the new session's name and says it was a switch.
+    func testASwitchTmuxMakesGivesTheNewSessionsName() {
+        var scanner = TmuxSessionRenameScanner()
+        XCTAssertNil(scanner.scan(Data("%session-changed $42 main\n".utf8)))
+        XCTAssertFalse(scanner.didSwitch, "the attach is not a switch")
+        XCTAssertEqual(scanner.scan(Data("%session-changed $7 other side\r\n".utf8)), "other side")
+        XCTAssertTrue(scanner.didSwitch)
+        XCTAssertEqual(scanner.scan(Data("%session-renamed $7 later\n".utf8)), "later")
+        XCTAssertFalse(scanner.didSwitch, "a rename is not a switch")
+    }
+
+    func testTheSameSessionAgainIsNoSwitch() {
+        var scanner = TmuxSessionRenameScanner()
+        let names = scan(["%session-changed $42 main\n", "%session-changed $42 main\n"], scanner: &scanner)
+        XCTAssertEqual(names, [nil, nil])
+        XCTAssertFalse(scanner.didSwitch)
     }
 
     func testALineSplitAcrossChunksIsReadWhenItEnds() {

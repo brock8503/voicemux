@@ -199,7 +199,7 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         XCTAssertEqual(topologies.latest?.sessionName, "later", "the old rename came back")
     }
 
-    /// Another session that happens to have the renamed session's old name keeps it: it shares none of its windows.
+    /// Another session with the renamed one's old name keeps it once tmux's move to it is followed, after its wait.
     func testAnotherSessionWithTheOldNameIsntRelabelled() async throws {
         let topologies = RenameTopologyRecorder()
         let h = try await readyController(
@@ -212,12 +212,10 @@ final class TmuxSessionControllerCommandRunnerTests: TmuxControllerTestCase {
         let layout = SimulatedTmuxServer.checksum("83x44,0,0,9") + ",83x44,0,0,9"
         let otherSession = "$43 @7 1 %9 83 44 \(layout) \(layout) shell\n"
         h.controller.pump(Data("%session-changed $43 main\n".utf8))
-        // The new session's one pane, with every field GhosttyKit's pane scan asks for.
+        try await waitUntil("the move was never followed") { h.recorder.hasWrites }
         let pane = "%9;83;44;0;0;1;;;;0;4294967295;4294967295;0;1;0;0;0;0;0;0;0;0;0;0;43;8,16;zsh;/home/demo\n"
         await answerEverything(h, &n, windows: otherSession, panes: pane)
-        try await waitUntil("the other session's topology never came") {
-            topologies.latest?.windows.map(\.id.rawValue) == [7]
-        }
+        try await waitUntil("no other session's topology") { topologies.latest?.windows.map(\.id.rawValue) == [7] }
         XCTAssertEqual(topologies.latest?.sessionName, "main", "another session took the renamed one's name")
     }
 

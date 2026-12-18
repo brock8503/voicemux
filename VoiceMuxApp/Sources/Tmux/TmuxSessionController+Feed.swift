@@ -22,9 +22,10 @@ extension TmuxSessionController {
             announceClears(in: notices)
             announceSwitchOutput(in: notices)
             let continued = notePauses(in: notices)
-            scanSideChannels(in: notices)
+            let sessionsChanged = scanSideChannels(in: notices)
             logHydrationReplies(in: data)
             stages.mark(\.scanned)
+            if holdsForOutsideSwitch(data, sessionsChanged: sessionsChanged) { return }
             var result = feedClient(client, data)
             stages.mark(\.fed)
             if !continued.isEmpty {
@@ -101,27 +102,33 @@ extension TmuxSessionController {
         return pauseScanner.continued
     }
 
-    /// The chunk's kitty uploads, sessions changes and session renames.
-    private func scanSideChannels(in data: Data) {
+    /// The chunk's kitty uploads, sessions changes, session renames and moves; whether tmux said the server's
+    /// sessions changed.
+    private func scanSideChannels(in data: Data) -> Bool {
         let kittyEvents = kittyUploadScanner.scan(data)
         if !kittyEvents.isEmpty {
             keepKittyUploads(kittyEvents)
             callbacks.onKittyUploads(kittyEvents)
         }
-        if sessionsChangedScanner.scan(data) > 0 {
+        let sessionsChanged = sessionsChangedScanner.scan(data) > 0
+        if sessionsChanged {
             DispatchQueue.main.async { self.callbacks.onSessionsChanged() }
         }
         if let name = sessionRenameScanner.scan(data) {
-            // Before the chunk's own lines reach main, so a reconnect that tmux ends the client for straight after
-            // the rename reattaches by the new name.
-            VoiceMuxLog.info(.tmux, "session.renamedByTmux", [:])
-            adoptSessionRename(to: name)
-            DispatchQueue.main.async { self.callbacks.onSessionRenamed(name) }
+            if sessionRenameScanner.didSwitch {
+                beginOutsideSwitch(to: name)
+            } else {
+                // Before the chunk's own lines reach main, so a reconnect that tmux ends the client for straight
+                // after the rename reattaches by the new name.
+                VoiceMuxLog.info(.tmux, "session.renamedByTmux", [:])
+                followSession(named: name)
+            }
         }
+        return sessionsChanged
     }
 
     /// Feeds the chunk to the client, then tells main where the run of topologies it brought ends.
-    private func feedClient(_ client: ghostty_tmux_client_t, _ data: Data) -> ghostty_tmux_result_e {
+    func feedClient(_ client: ghostty_tmux_client_t, _ data: Data) -> ghostty_tmux_result_e {
         isFeeding = true
         let result = data.withUnsafeBytes { bytes in
             ghostty_tmux_client_feed(
