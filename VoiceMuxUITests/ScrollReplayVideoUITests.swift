@@ -32,30 +32,35 @@ extension RedrawSmoothnessUITests {
         }
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
         var printed = 0
-        printTrace(after: &printed)
+        var trace = ""
+        printTrace(after: &printed, into: &trace)
         videoSlowDrag(from: 0.25, to: 0.65, hold: 2)
-        printTrace(after: &printed)
+        printTrace(after: &printed, into: &trace)
         videoSlowDrag(from: 0.65, to: 0.3, hold: 2)
-        printTrace(after: &printed)
+        printTrace(after: &printed, into: &trace)
         for _ in 0..<3 {
             videoSlowDrag(from: 0.4, to: 0.46, hold: 0.7)
-            printTrace(after: &printed)
+            printTrace(after: &printed, into: &trace)
         }
         videoFlick(from: 0.35, to: 0.43, caught: false)
-        printTrace(after: &printed)
+        printTrace(after: &printed, into: &trace)
         videoFlick(from: 0.5, to: 0.42, caught: true)
-        printTrace(after: &printed)
+        printTrace(after: &printed, into: &trace)
         attachScreenshot("scroll-replay-video-short")
+        let attachment = XCTAttachment(string: trace)
+        attachment.name = "satrace"
+        attachment.lifetime = .keepAlways
+        add(attachment)
     }
 
     /// Probe: prints the log events probe's lines numbered after `printed`, each as `SAT <line>`.
     @MainActor
-    private func printTrace(after printed: inout Int) {
+    private func printTrace(after printed: inout Int, into trace: inout String) {
         let probe = app.descendants(matching: .any)["terminal.log.events"].firstMatch
         let text = probe.value as? String ?? ""
         for line in text.split(separator: "\n") {
             guard let number = Int(line.split(separator: " ").first ?? ""), number > printed else { continue }
-            print("SAT \(line)")
+            trace += "SAT \(line)\n"
             printed = number
         }
     }
