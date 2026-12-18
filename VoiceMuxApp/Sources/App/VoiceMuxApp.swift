@@ -51,6 +51,7 @@ struct VoiceMuxApp: App {
         VoiceMuxFontAppearance.apply()
         GhosttyKeyboardWindowTracker.shared.start()
         #if DEBUG
+        MainThreadStallWatch.startForUITests()
         FeedbackShakeDebugHook.start()
         VoiceMuxContrast.followUITestOverride()
         #endif
