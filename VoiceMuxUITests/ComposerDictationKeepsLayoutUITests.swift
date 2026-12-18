@@ -42,7 +42,7 @@ final class ComposerDictationKeepsLayoutUITests: VoiceMuxUITestCase {
         XCTAssertTrue(field.waitForExistence(timeout: 3))
         field.tap()
         continuePastKeyboardTutorial()
-        field.typeText("Let's go.")
+        field.typeTextKeepingFirstKey("Let's go.")
         if !keyboardUp {
             // The grabber's first drag down hides the keyboard and leaves the composer open.
             dragComposerGrabber()
