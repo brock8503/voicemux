@@ -676,7 +676,7 @@ struct TerminalNavigationMenu: View {
     ) -> some View {
         Button(action: action) {
             Image(systemName: systemImage)
-                .font(.system(size: 14, weight: .semibold))
+                .terminalNavigationGlyphFont(14, maximum: 24) // As big as the header's 52 points hold.
                 .foregroundStyle(.tint)
                 .padding(edge == .leading ? .leading : .trailing, 18)
                 .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: edge == .leading ? .leading : .trailing)
@@ -1435,7 +1435,7 @@ struct TerminalNavigationCenteredRow<Glyph: View>: View {
     var body: some View {
         Button(action: action) {
             glyph()
-                .font(.system(size: 17, weight: .semibold))
+                .terminalNavigationGlyphFont(17, maximum: 34) // At most twice its size, beside rows of huge text.
                 .foregroundStyle(.tint)
                 .frame(maxWidth: .infinity)
                 .frame(minHeight: TerminalNavigationMenu.rowHeight)
