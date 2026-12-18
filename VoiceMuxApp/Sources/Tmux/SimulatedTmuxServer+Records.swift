@@ -81,6 +81,13 @@ extension SimulatedTmuxServer {
         })
     }
 
+    /// Every pane's height, by pane id.
+    var paneHeights: [UInt64: Int] {
+        Dictionary(uniqueKeysWithValues: windows.flatMap { window in
+            window.panes.map { ($0, height(of: $0, in: window)) }
+        })
+    }
+
     /// `pane`'s ruler program drawing its screen at `width` (`Redraw.rulerDelay`): home and clear, then a row of `=` as
     /// wide as the pane on every row but the last, where the cursor waits. Claude Code's (`Redraw.inkBoxDelay`) clears
     /// the screen and history and draws its box, inside a synchronized update.

@@ -278,6 +278,8 @@ struct SimulatedTmuxServer: Sendable {
     var picturePrinted = false
     /// The age the client last asked tmux to pause a pane at (`refresh-client -f pause-after=<s>`).
     var pauseAfter: Duration?
+    /// Each pane's size as the `remux-size` subscription last sent it; nil until the client subscribes.
+    var sentPaneSizes: [UInt64: String]?
 
     /// The server's pid and session (`$42`, as `greeting` names it).
     static let identity = TmuxServerIdentity(serverPID: 4242, sessionID: 42, sessionCreated: 1_765_000_000)
@@ -378,6 +380,7 @@ struct SimulatedTmuxServer: Sendable {
                 continue
             }
             answer += notifications + "%begin 1 \(commandNumber) 1\n" + output + "%end 1 \(commandNumber) 1\n"
+            answer += paneSizeChanges()
             if exited { answer += "%exit\n" }
         }
         return answer

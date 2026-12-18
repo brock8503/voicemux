@@ -37,7 +37,9 @@ extension SimulatedTmuxServer {
         "new-session": [{ $0.newDetachedSession($1) }],
         "set-environment": [{ $0.setGlobalEnvironment($1) }],
         "show-environment": [{ $0.showGlobalEnvironment($1) }],
-        "set-option": [{ $0.unsetServerOption($1) }, { $0.setServerOptionValue($1) }],
+        "set-option": [
+            { $0.unsetServerOption($1) }, { $0.setServerOptionValue($1) }, { $0.setPaneBorderStatus($1) }
+        ],
         "show-options": [{ $0.showOption($1) }, { $0.showServerOptions($1) }, { $0.showOptions($1) }],
         "list-keys": [{ $0.listKeys($1) }],
         "split-window": [{ $0.splitWindow($1) }],
@@ -47,7 +49,8 @@ extension SimulatedTmuxServer {
             { $0.listPanes($1) }
         ],
         "refresh-client": [
-            { $0.refreshClientSize($1) }, { $0.refreshClientPauses($1) }, { $0.refreshClientFlags($1) }
+            { $0.refreshClientSize($1) }, { $0.refreshClientPauses($1) }, { $0.subscribeToPaneSizes($1) },
+            { $0.refreshClientFlags($1) }
         ],
         "capture-pane": [{ $0.captureRulers($1) }, { $0.capturePane($1) }],
         "new-window": [{ $0.newNamedWindow($1) }],
