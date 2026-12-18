@@ -12,8 +12,9 @@ import Foundation
 /// pane's clear wake is held, the program's own ends of updates (`ESC[?2026l`) in its lines are fed as starts
 /// (`ESC[?2026h`), the same length, so nothing else in the chunk moves. When the hold ends the controller ends the
 /// update (`ghostty_tmux_client_end_render_hold`), unless the program is inside one of its own, which its next end
-/// closes; main hears of an end of the program's only when the program ended one under the hold. Reading tmux's
-/// escaped lines only: a reply is never changed.
+/// closes; main hears of an end of the program's only when the program ended one under the hold. It reads the raw
+/// chunk, so a command reply line shaped like a held pane's `%output` line (a capture that shows tmux's own
+/// protocol) can have its ends of updates fed as starts too.
 ///
 /// Runs on the controller's writer queue.
 struct TmuxClearSyncHold {
