@@ -254,7 +254,7 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         "tmuxFeed.slow"
     ]
     /// How many lines are kept; the oldest go first.
-    static let limit = 150
+    static let limit = 2500
 
     let isEnabled: Bool
     private let lock = NSLock()
@@ -272,7 +272,8 @@ final class VoiceMuxLogTestTap: @unchecked Sendable {
         let values = fields.map { " \($0.0)=\($0.1.replacingOccurrences(of: " ", with: "_"))" }.joined()
         lock.withLock {
             count += 1
-            lines.append("\(count) \(name)\(values)")
+            let msec = Int(ProcessInfo.processInfo.systemUptime * 1000) % 10_000_000
+            lines.append("\(count) \(name) ms=\(msec)\(values)")
             if lines.count > Self.limit { lines.removeFirst(lines.count - Self.limit) }
         }
     }
