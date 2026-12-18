@@ -3461,12 +3461,14 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     func testLiveComposerTypingPerfWhenConfigured() throws {
         // It starts the submitted line, so it starts with a space, as typed commands do, to stay out of the history.
-        let transcript = " Profile the composer hypothesis path"
+        // Heard after a typed space, the line starts with one and stays out of the shell's history. A recognizer
+        // never starts its words with a space, and dictation into an empty draft adds none.
+        let spoken = "Profile the composer hypothesis path", transcript = " " + spoken
         // Enables the body-eval probe and its accessibility marker without
         // VOICEMUX_UI_TESTING, which would swap in the fake UI-testing
         // transport and break the live SSH connection.
         app.launchEnvironment["VOICEMUX_TRACE_COMPOSER_PERF"] = "1"
-        app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = transcript
+        app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = spoken
         let sessionName = try generatedLiveLatencySessionName("composer")
         defer {
             cleanupGeneratedLiveLatencySessionIfPossible(sessionName)
@@ -3492,6 +3494,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         // screen.
         let mic = app.buttons["terminal.composer.mic"]
         XCTAssertTrue(mic.waitToExist(timeout: 5))
+        let field = startComposerWithASpace()
         settleComposerPerfProbe()
         guard let beforeDictation = bodyEvalProbeMetrics(probe) else {
             XCTFail("Body eval probe unreadable before dictation")
@@ -3503,8 +3506,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         RunLoop.current.run(until: Date().addingTimeInterval(1.2))
         stop.tap()
 
-        let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 5))
         let transcriptDeadline = Date().addingTimeInterval(6)
         while Date() < transcriptDeadline, (field.value as? String) != transcript {
             RunLoop.current.run(until: Date().addingTimeInterval(0.2))

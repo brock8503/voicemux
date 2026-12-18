@@ -23,6 +23,16 @@ extension VoiceMuxAppUITests {
         field.typeText(String(text.dropFirst()))
     }
 
+    /// Takes the open composer's keyboard and types a space, so the line sent starts with one and stays out of the
+    /// shell's history; returns the field.
+    func startComposerWithASpace() -> XCUIElement {
+        let field = app.textViews["terminal.composer.field"]
+        XCTAssertTrue(field.waitToExist(timeout: 5))
+        field.tap()
+        field.typeTextKeepingFirstKey(" ")
+        return field
+    }
+
     private func waitForComposerValue(_ field: XCUIElement, toLeave before: String?, timeout: TimeInterval) -> String? {
         let deadline = Date().addingTimeInterval(timeout)
         repeat {
