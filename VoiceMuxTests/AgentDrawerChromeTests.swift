@@ -27,7 +27,7 @@ final class AgentDrawerChromeTests: XCTestCase {
     }
 
     func testATopFadeIsClearestAtTheTopEdge() {
-        let fade = AgentDrawerChrome.TopFade(height: 20, edgeOpacity: 0.45)
+        let fade = TopEdgeFade.light
         XCTAssertEqual(fade.stops.first?.opacity, 0.45)
         XCTAssertEqual(fade.stops.last?.opacity, 1)
         XCTAssertEqual(fade.stops.last?.location, 1)
