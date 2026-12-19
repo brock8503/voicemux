@@ -15,11 +15,7 @@ final class SetupLandscapeLargestTextUITests: VoiceMuxUITestCase {
         launchSimulatorApp()
         let welcome = app.descendants(matching: .any)["setup.page.welcome"].firstMatch
         XCTAssertTrue(welcome.waitToExist(timeout: 10), "no Welcome")
-        XCUIDevice.shared.orientation = .landscapeLeft
-        let window = app.windows.firstMatch
-        let turned = NSPredicate { _, _ in window.frame.width > window.frame.height }
-        let wait = XCTNSPredicateExpectation(predicate: turned, object: nil)
-        XCTAssertEqual(XCTWaiter().wait(for: [wait], timeout: 5), .completed, "the app didn't turn")
+        turnOnItsSide()
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         assertRoom(for: "setup.page.welcome", tag: "welcome")
 
@@ -28,6 +24,47 @@ final class SetupLandscapeLargestTextUITests: VoiceMuxUITestCase {
         XCTAssertTrue(server.waitToExist(timeout: 5), "no server step")
         RunLoop.current.run(until: Date().addingTimeInterval(0.8))
         assertRoom(for: "setup.page.server.connect", tag: "server")
+    }
+
+    /// Turns the simulator and waits for the page itself to turn. The window reports its turn at once, but the page
+    /// turns later, and a turn that arrives while Welcome's cover is still coming in can be lost, leaving the page
+    /// upright for good (mw2311, 3 of 5). It turns once the cover has settled, and if the page stays upright it turns
+    /// back and tries once more. The page has turned once its button lies wider than tall in the turned screen's
+    /// coordinates; upright, it reads as a tall strip (80 x 354) there.
+    private func turnOnItsSide(file: StaticString = #filePath, line: UInt = #line) {
+        let primary = app.buttons["setup.primary"]
+        let window = app.windows.firstMatch
+        // Both: until the window reports its turn, frames are upright, where the upright button is wider than tall too.
+        let turned = NSPredicate { _, _ in
+            window.frame.width > window.frame.height && primary.exists && primary.frame.width > primary.frame.height
+        }
+        waitForCoverToSettle(primary)
+        // Works around a possible app bug (backlog 8e24175): a turn lost while Welcome's cover comes in. The retry
+        // goes when that is fixed.
+        for attempt in 1...2 {
+            XCUIDevice.shared.orientation = .landscapeLeft
+            let wait = XCTNSPredicateExpectation(predicate: turned, object: nil)
+            if XCTWaiter().wait(for: [wait], timeout: 4) == .completed { return }
+            let note = XCTAttachment(string: "the page stayed upright on try \(attempt): \(primary.frame)")
+            note.name = "setup-landscape-retry"
+            note.lifetime = .keepAlways
+            add(note)
+            XCUIDevice.shared.orientation = .portrait
+            RunLoop.current.run(until: Date().addingTimeInterval(1))
+        }
+        XCTFail("the page didn't turn: \(primary.frame)", file: file, line: line)
+    }
+
+    /// Waits until Welcome's button holds still, its cover in place: `waitToExist` answers as the cover starts in.
+    private func waitForCoverToSettle(_ primary: XCUIElement) {
+        var last = CGRect.null
+        let settled = NSPredicate { _, _ in
+            let now = primary.exists ? primary.frame : .null
+            defer { last = now }
+            return !now.isNull && now == last
+        }
+        let wait = XCTNSPredicateExpectation(predicate: settled, object: nil)
+        _ = XCTWaiter().wait(for: [wait], timeout: 5)
     }
 
     private func assertRoom(for page: String, tag: String, file: StaticString = #filePath, line: UInt = #line) {
