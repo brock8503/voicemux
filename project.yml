@@ -162,6 +162,24 @@ targets:
         PRODUCT_NAME: VoiceMuxTests
         PRODUCT_MODULE_NAME: VoiceMuxTests
         GENERATE_INFOPLIST_FILE: YES
+  # Screen tests run inside the app's own process (AppHarness, AXDriver): RootView launched again per test, read and
+  # driven through accessibility. End-to-end journeys stay in VoiceMuxUITests.
+  VoiceMuxAppTests:
+    type: bundle.unit-test
+    platform: iOS
+    deploymentTarget: "18.0"
+    sources:
+      - path: VoiceMuxAppTests
+    dependencies:
+      - target: VoiceMux
+      - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
+        embed: false
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: io.github.brock8503.voicemux.apptests
+        PRODUCT_NAME: VoiceMuxAppTests
+        PRODUCT_MODULE_NAME: VoiceMuxAppTests
+        GENERATE_INFOPLIST_FILE: YES
   VoiceMuxUITests:
     type: bundle.ui-testing
     platform: iOS
@@ -180,6 +198,16 @@ targets:
         PRODUCT_MODULE_NAME: VoiceMuxUITests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
+  VoiceMuxAppTests:
+    build:
+      targets:
+        VoiceMux: all
+        VoiceMuxAppTests: [test]
+    test:
+      environmentVariables:
+        VOICEMUX_UI_TESTING: "1"
+      targets:
+        - name: VoiceMuxAppTests
   VoiceMuxUIOnly:
     build:
       targets:
