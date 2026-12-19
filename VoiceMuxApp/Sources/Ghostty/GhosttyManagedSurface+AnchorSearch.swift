@@ -17,10 +17,36 @@ extension GhosttyManagedSurface {
             return offset
         }
 
-        /// Notes a look at a screen of rows, `away` when it isn't where the search started.
-        mutating func look(away: Bool) {
+        /// The rows of Ghostty's history looks away from the place moved the viewport to, from the first look after
+        /// a frame drawn where the viewport was (`drewLook`).
+        private(set) var lookRows: Set<UInt64> = []
+
+        /// Notes a look at the screen of rows at `row`, `away` when it isn't where the search started.
+        mutating func look(at row: UInt64, away: Bool) {
             looked = looked || away
+            if away { lookRows.insert(row) }
         }
+
+        /// Whether a frame drawn at `offset` is one of a look's, the viewport having gone on to `viewport`: it shows
+        /// neither the place nor where Ghostty keeps the viewport. The renderer can draw a look under the frame held
+        /// over the search, and that frame can reach the screen after the hold: taken as the follow limit's stop, it
+        /// dropped the rest in the tall grid and the pane went to its bottom. A frame drawn where the viewport is
+        /// ends the looks, as those after it are drawn over.
+        mutating func drewLook(at offset: UInt64, viewport: @autoclosure () -> UInt64) -> Bool {
+            guard !lookRows.isEmpty else { return false }
+            let viewport = viewport()
+            if offset == viewport { lookRows.removeAll() }
+            return offset != viewport && lookRows.contains(offset)
+        }
+    }
+
+    /// A frame of the renderer's drawn at `scroll` is on screen (`rendererShowedFrame(scroll:)`), unless it is one of
+    /// a search's looks, the viewport having gone on (`AnchorSearch.drewLook`): nothing is taken from that one. True
+    /// when the rest moved.
+    @discardableResult
+    func rendererShowedFrame(drawnAt scroll: GhosttySurfaceScrollState?) -> Bool {
+        if let scroll, anchorSearch.drewLook(at: scroll.offset, viewport: viewportOffset) { return false }
+        return rendererShowedFrame(scroll: scroll)
     }
 
     /// The top rows a rest keeps its place by (`readScrolledAnchor`): the rows at the scroll position main last read,
@@ -40,6 +66,11 @@ extension GhosttyManagedSurface {
     /// only its total, so it isn't counted. A refresh of the kept place (`refreshScrolledAnchor`) then keeps the one
     /// it has, whose rows and count above the bottom were read together.
     var isViewportBehindFeed: Bool {
-        controlSurface.interactionState().scrollState.offset != scrollState.offset
+        viewportOffset != scrollState.offset
+    }
+
+    /// The row Ghostty's viewport is at now, read from the terminal rather than from main's last read.
+    var viewportOffset: UInt64 {
+        controlSurface.interactionState().scrollState.offset
     }
 }

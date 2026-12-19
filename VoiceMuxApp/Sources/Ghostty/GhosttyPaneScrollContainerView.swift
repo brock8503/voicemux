@@ -1980,7 +1980,7 @@ final class GhosttyPaneScrollContainerView: UIView, UIScrollViewDelegate, UIGest
 #endif
         // Rows pushed into the history move a rest in the grid with this frame, which draws them moved: by the scroll
         // state it was drawn at, when the kit sends it with the frame's rows (set before the frame's contents).
-        surface?.rendererShowedFrame(scroll: drawnAt)
+        surface?.rendererShowedFrame(drawnAt: drawnAt)
         // Mid-drag the surface goes where this frame drew its rows (`GhosttyPaneScrollGeometry.surfaceTop`), with it.
         if isActiveViewportScrollInteraction { pinSurfaceToVisibleBounds() }
         // Mid-drag, the frame that shows rows pushed into the history brings them into the document in its own step.

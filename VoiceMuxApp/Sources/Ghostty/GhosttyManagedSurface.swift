@@ -110,7 +110,7 @@ final class GhosttyManagedSurface {
     /// The place being put back under the frame, its rows maybe still to come (`placeAfterClear`).
     private var placingPlace: ClearedPlace?
     /// A held place's search: how far it goes, and whether it looked away from where it started.
-    private var anchorSearch = AnchorSearch(screens: GhosttyManagedSurface.maxScreensSearched)
+    var anchorSearch = AnchorSearch(screens: GhosttyManagedSurface.maxScreensSearched)
     /// How far a cleared place's search goes, in screens, nearest first.
     static let clearedPlaceSearchScreens = 40
     var onScrollStateChange: (() -> Void)?
@@ -1505,7 +1505,7 @@ final class GhosttyManagedSurface {
         defer { _ = setViewport(row: expected, cellOffset: scrollState.cellOffset) }
         for start in starts.prefix(screens) {
             if let best, distance(start) > distance(best) + screen { break }
-            anchorSearch.look(away: start != expected || scrollState.cellOffset != 0)
+            anchorSearch.look(at: start, away: start != expected || scrollState.cellOffset != 0)
             _ = setViewport(row: start, cellOffset: 0)
             guard let shown = controlSurface.readViewportRows() else { continue }
             // The screen's text without spaces or breaks, with the row each character is on.
