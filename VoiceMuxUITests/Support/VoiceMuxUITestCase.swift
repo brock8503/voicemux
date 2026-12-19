@@ -5,10 +5,20 @@ import XCTest
 class VoiceMuxUITestCase: XCTestCase {
     var app: XCUIApplication!
 
+    /// Whether the test starts the app without XCUITest's idle wait and the last test's terminate (`XCUIFastStart`).
+    class var startsFast: Bool { true }
+
     override func setUpWithError() throws {
         try super.setUpWithError()
         continueAfterFailure = false
+        XCUIFastStart.install()
+        XCUIFastStart.isEnabled = Self.startsFast
         app = XCUIApplication()
+    }
+
+    override func tearDownWithError() throws {
+        if let app { XCUIFastStart.kill(app) }
+        try super.tearDownWithError()
     }
 
     /// The environment that seeds the saved server and session the UI tests open.
