@@ -48,7 +48,7 @@ extension RedrawSmoothnessUITests {
     /// down; three short drags, each held, so repaints find the finger just stopped at several moments; a flick left
     /// to coast; a flick caught as it coasts; then five flicks up the history at rising speeds and five back down,
     /// each left to coast and settle with the finger up for 3 s, so repaints land mid-coast and where it settled: the
-    /// user saw the jump most there.
+    /// user saw the jump most there; then flicks down to the bottom, where every screen draws the repaints.
     @MainActor
     private func scrollReplay(tall: Bool, stalled: Bool) throws {
         app.launchEnvironment["VOICEMUX_TALL_SCREEN"] = tall ? "1" : "0"
@@ -73,6 +73,7 @@ extension RedrawSmoothnessUITests {
         for (first, last) in [(0.3, 0.38), (0.62, 0.54)] {
             for speed in [300.0, 450, 650, 900, 1200] { flickAndSettle(from: first, to: last, speed: speed) }
         }
+        flickToTheBottom()
 
         attachScreenshot("scroll-replay")
         XCTAssertFalse(app.keyboards.firstMatch.exists, "the keyboard came up: a move read as a tap")
@@ -114,6 +115,18 @@ extension RedrawSmoothnessUITests {
             )
         }
         RunLoop.current.run(until: Date().addingTimeInterval(1.5))
+    }
+
+    /// Fast flicks down the history, each left to settle, until the pane is at its followed bottom (the scroll to
+    /// bottom button gone), at most six; then 2 s more at rest there. On the short screen the history's rows hold
+    /// still under a repaint, so only a flick that settles at the bottom sees repaints where it settled; how far the
+    /// flicks before went differs from host to host (the M6's stopped rows short of the bottom), this doesn't.
+    @MainActor
+    private func flickToTheBottom() {
+        let button = app.buttons["terminal.scrollToBottom"]
+        for _ in 0..<6 where button.exists { flickAndSettle(from: 0.7, to: 0.45, speed: 1500) }
+        XCTAssertFalse(button.exists, "six flicks down didn't reach the bottom")
+        RunLoop.current.run(until: Date().addingTimeInterval(2))
     }
 
     /// A short stroke let go at `speed` points a second, left to coast and settle with the finger up for 3.2 s.
