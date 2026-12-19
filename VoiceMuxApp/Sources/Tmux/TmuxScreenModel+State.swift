@@ -16,6 +16,7 @@ extension TmuxScreenModel {
         agentStateMonitor.isAttached = state == .ready
         paneDeadMonitor.isAttached = state == .ready
         clientAnnouncer.isAttached = state == .ready
+        debugChannel?.isAttached = state == .ready
         if case .detached = state,
            let reason = pendingForegroundInactiveReason {
             pendingForegroundInactiveReason = nil

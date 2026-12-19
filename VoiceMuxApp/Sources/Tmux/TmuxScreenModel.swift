@@ -61,6 +61,8 @@ final class TmuxScreenModel: ObservableObject {
     /// Follows whether each pane's program has exited, so a dead pane's screen is read again (`remain-on-exit`).
     let paneDeadMonitor = TmuxPaneDeadMonitor(run: { _ in "" })
     let clientAnnouncer = TmuxClientAnnouncer(build: .current, run: { _ in "" })
+    /// The client debug stream, in test builds with a server that shares debug info (`configureDebugStream`).
+    var debugChannel: TmuxDebugChannel?
     /// Whether a shown pane is on its alternate screen, which with the tall screen gives tmux the rows above the
     /// toolbar instead of the tall ones.
     let alternateScreenMonitor = TmuxAlternateScreenMonitor(run: { _ in "" })

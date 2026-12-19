@@ -143,6 +143,7 @@ extension TmuxScreenModel {
         transportFailureObservation = nil
         presentationObservation = nil
         stopConfigMonitor()
+        debugChannel?.stop()
         // Ended here, so this client's entry goes; one a dropped link leaves behind, the plugin's reader prunes.
         if reason == .sessionEnded { await clientAnnouncer.leave() }
         await tearDown(reason)
@@ -168,6 +169,7 @@ extension TmuxScreenModel {
         transportFailureObservation = nil
         presentationObservation = nil
         stopConfigMonitor()
+        debugChannel?.stop()
         isKeepingScreen = true
         // The panes keep drawing after the link closes, so scrolling the kept screen shows.
         session.keepPresentingForKeptScreen()

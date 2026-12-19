@@ -33,6 +33,8 @@ struct VoiceMuxAppDependencies: Sendable {
     var composerDraftStore: ComposerDraftStore?, agentHistory: AgentHistoryStore?, lastTerminal = LastTerminalStore.app
     /// The clock the session on screen waits on before it tries an unreachable server again (`UnreachableRetryTimer`).
     var unreachableRetryClock: any Clock<Duration> = ContinuousClock()
+    /// Whether sessions may open the client debug stream's SFTP: the app's own dependencies only, never tests'.
+    var sharesDebugStream = false
 
     private struct TailscaleSSHCheckConfiguration {
         let authenticationTimeout: TimeAmount
@@ -55,9 +57,9 @@ struct VoiceMuxAppDependencies: Sendable {
     let agentTransportFactory: @MainActor @Sendable (AgentConfiguration) -> any AgentTransport
     /// Asks for the microphone before a voice conversation starts.
     let agentMicrophonePermission: any AgentMicrophonePermission
-    private let sshRootService: VoiceMuxSSHRootService
+    let sshRootService: VoiceMuxSSHRootService
     /// The SFTP sessions previews and attachments share, one per server transfer connection.
-    private let sftpSessions: VoiceMuxTransferSFTPSessions
+    let sftpSessions: VoiceMuxTransferSFTPSessions
     private let transportFactory: @Sendable (
         _ target: SessionTarget,
         _ trustedHostStore: TrustedHostStore,
@@ -245,7 +247,9 @@ struct VoiceMuxAppDependencies: Sendable {
                 return try uiTesting()
             }
 #endif
-            return try live()
+            var dependencies = try live()
+            dependencies.sharesDebugStream = true
+            return dependencies
         }
     }
 

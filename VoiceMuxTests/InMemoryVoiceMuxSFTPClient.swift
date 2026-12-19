@@ -11,6 +11,8 @@ actor InMemoryVoiceMuxSFTPClient: VoiceMuxSFTPUploadClient {
 
     private(set) var files: [String: Data] = [:]
     private(set) var directories: Set<String>
+    /// Every rename, in order.
+    private(set) var renames: [(from: String, to: String)] = []
     /// The next appends fail with `Failure.injected` while this is above zero.
     private var appendFailuresLeft = 0
 
@@ -75,6 +77,7 @@ actor InMemoryVoiceMuxSFTPClient: VoiceMuxSFTPUploadClient {
         guard let data = files.removeValue(forKey: temporaryPath) else {
             throw Failure.noSuchFile
         }
+        renames.append((temporaryPath, finalPath))
         files[finalPath] = data
     }
 

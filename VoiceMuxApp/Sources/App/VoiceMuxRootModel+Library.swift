@@ -60,6 +60,7 @@ extension VoiceMuxRootModel {
         setLibrary(snapshot)
         forgetTmuxConfigsNoLongerUsed()
         applyTmuxConfigSwitches(since: previous)
+        applyDebugShareSwitches(since: previous)
     }
 
     func deleteServer(_ id: SavedServer.ID) async {

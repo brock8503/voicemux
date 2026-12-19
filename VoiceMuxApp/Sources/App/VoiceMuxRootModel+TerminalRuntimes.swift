@@ -196,7 +196,10 @@ extension VoiceMuxRootModel {
             // tmux keeps no kitty image data, so the new client takes the images the previous one was sent. The
             // previous controller keeps its client for it past its own stop (`TmuxSessionController.takeKittyImages`).
             var kittyImageSource: TmuxSessionController?
+            // The debug stream's unsent lines go on in the replacement.
+            var debugInbox: TmuxDebugLineInbox?
             if case .tmux(let previousModel)? = previous {
+                debugInbox = previousModel.debugChannel?.inbox
                 carriedClientSize = previousModel.carriedClientSize
                 carriedWindowIsSplit = previousModel.clientSizePolicy?.isSplit
                 kittyImageSource = previousModel.session?.controller
@@ -224,6 +227,7 @@ extension VoiceMuxRootModel {
                 windowSplitMemory.remember(isSplit, workspaceID: workspaceID)
             }
             wireServerCallbacks(of: screen, for: session)
+            applyDebugShare(to: screen, for: session, carrying: debugInbox)
             runtime = .tmux(screen)
         }
         terminalRuntimes[key] = runtime
