@@ -1,4 +1,5 @@
 import Foundation
+import GhosttyKit
 
 extension TmuxSessionController {
     static let clearWakeCap = DispatchTimeInterval.nanoseconds(Int(TmuxClearWakeHolds.cap / .nanoseconds(1)))
@@ -12,6 +13,18 @@ extension TmuxSessionController {
             let item = DispatchWorkItem { [weak self] in self?.capClearWake(of: paneID, generation: generation) }
             clearWakeTimers.updateValue(item, forKey: paneID)?.cancel()
             queue.asyncAfter(deadline: .now() + Self.clearWakeCap, execute: item)
+        }
+    }
+
+    /// The chunk about to be fed clears these panes' history. A follow limit (`GhosttyManagedSurface.followLimitRow`)
+    /// is a row of that history: the clear moves it to the top of what is left rather than dropping it, and the
+    /// reprint would stop the viewport there. Main drops it when it hears of the clear, but a stalled main hears after
+    /// the feed, and the pane went from its rest in the grid to row 1. Dropping it asks for no frame.
+    func dropFollowLimits(beforeClearing panes: [TmuxPaneID]) {
+        for paneID in panes {
+            guard let surface = surfacesByPaneID[paneID] else { continue }
+            var set = false
+            _ = ghostty_terminal_surface_set_follow_limit(surface.value, false, 0, &set)
         }
     }
 

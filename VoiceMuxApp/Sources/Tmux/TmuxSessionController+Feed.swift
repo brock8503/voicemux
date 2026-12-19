@@ -26,6 +26,7 @@ extension TmuxSessionController {
             logHydrationReplies(in: data)
             stages.mark(\.scanned)
             if holdsForOutsideSwitch(data, sessionsChanged: sessionsChanged) { return }
+            dropFollowLimits(beforeClearing: cleared)
             var result = feedClient(client, data)
             stages.mark(\.fed)
             if !cleared.isEmpty {
