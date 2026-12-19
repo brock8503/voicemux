@@ -219,6 +219,29 @@ extension ConnectionSetupView {
         )
     }
 
+    /// The server's "Share debug info" switch, which test builds alone show (`DebugShare`).
+    var debugShareSection: some View {
+        Section {
+            Toggle("Share debug info with this server", isOn: Binding(
+                get: { draft.sharesDebugInfo },
+                set: { newValue in
+                    releaseKeyboard()
+                    onChange { $0.sharesDebugInfo = newValue }
+                }
+            ))
+                .tint(VoiceMuxAccent.fill)
+                .accessibilityIdentifier("server.sharesDebugInfo")
+        } footer: {
+            Text(
+                "Sends this app's log and, when asked, a screenshot to this server for debugging. "
+                    + "Only in test builds."
+            )
+                .font(VoiceMuxFont.footnote)
+                .foregroundStyle(VoiceMuxAppPalette.sectionHeader)
+        }
+        .connectionSetupListRowSurface()
+    }
+
     private var authenticationKindBinding: Binding<SSHAuthenticationKind> {
         Binding(
             get: { draft.authenticationKind },

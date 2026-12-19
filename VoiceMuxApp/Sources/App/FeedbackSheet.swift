@@ -255,23 +255,7 @@ enum FeedbackReporter {
 #if DEBUG
         if VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_FEEDBACK_SNAPSHOT"] == "fail" { return nil }
 #endif
-        let bounds = window.bounds
-        var drew = false
-        if !bounds.isEmpty {
-            let format = UIGraphicsImageRendererFormat(for: window.traitCollection)
-            let image = UIGraphicsImageRenderer(bounds: bounds, format: format).image { _ in
-                drew = window.drawHierarchy(in: bounds, afterScreenUpdates: false)
-            }
-            if drew, let png = image.pngData(), !png.isEmpty {
-                return png
-            }
-        }
-        VoiceMuxLog.warning(.app, "feedback.snapshotFailed", [
-            "width": Int(bounds.width),
-            "height": Int(bounds.height),
-            "drew": drew,
-        ])
-        return nil
+        return WindowSnapshot.png(of: window)
     }
 }
 

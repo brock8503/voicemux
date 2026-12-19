@@ -177,6 +177,8 @@ struct ConnectionSetupView: View {
                     }
                     .connectionSetupListRowSurface()
 
+                    if DebugShare.isAvailable() { debugShareSection }
+
                     Section {
                         advancedToggleRow
                         if isAdvancedShown {

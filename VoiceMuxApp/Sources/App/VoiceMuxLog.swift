@@ -345,6 +345,7 @@ final class VoiceMuxLogStore: @unchecked Sendable {
     func append(_ line: String) {
         let data = Data((line + "\n").utf8)
         queue.async { [self] in
+            VoiceMuxLogFeed.shared.deliver(line)
             if handle == nil || currentBytes + data.count > maxFileBytes { rotate() }
             guard let handle else { return }
             do {
