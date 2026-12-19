@@ -79,8 +79,9 @@ extension SimulatedTmuxControlTransport {
         }
     }
 
-    /// The busy pane's pipeline dashboard (`SimulatedTmuxServer.pipelineRepaint`): a repaint at once, and another
-    /// every `interval` until the connection ends; with no interval, none.
+    /// The busy pane's pipeline dashboard (`SimulatedTmuxServer.pipelineRepaintParts`): a repaint at once, and
+    /// another every `interval` until the connection ends, each in its parts `Redraw.pipelineGap` apart; with no
+    /// interval, none.
     private func runPipeline(every interval: Duration?) {
         guard let interval else { return }
         Task {
@@ -90,7 +91,10 @@ extension SimulatedTmuxControlTransport {
                     DispatchQueue.main.async { Thread.sleep(forTimeInterval: stall / .seconds(1)) }
                     try? await Task.sleep(for: .milliseconds(2))
                 }
-                self.yieldUnlessPaused(self.server.pipelineRepaint(count))
+                for (index, part) in self.server.pipelineRepaintParts(count).enumerated() {
+                    if index > 0, let gap = self.server.redraw.pipelineGap { try? await Task.sleep(for: gap) }
+                    self.yieldUnlessPaused(part)
+                }
                 count += 1
                 try? await Task.sleep(for: interval)
             }

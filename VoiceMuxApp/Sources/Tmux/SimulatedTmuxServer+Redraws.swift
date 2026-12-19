@@ -67,23 +67,6 @@ extension SimulatedTmuxServer {
         return reprint
     }
 
-    /// How many rows the pipeline dashboard paints (`pipelineRepaint`), more than a screen holds.
-    static let pipelineRows = 98
-
-    /// The pipeline dashboard's `count`th repaint, byte for byte as swarm/pipeline/pipeline-tui.py writes it: in one
-    /// synchronized update, the cursor home, the screen and its history cleared, then every row joined by CR LF,
-    /// with none after the last, so what doesn't fit scrolls into the history. Every third row carries the count, as
-    /// its clock and counters change between repaints; the rest stay as they were. Each names its row as a `line`, so
-    /// the scroll probe reads the top line of the picture drawn (`GhosttyScrollFrameOracle`).
-    func pipelineRepaint(_ count: Int) -> String {
-        let rows = (0..<Self.pipelineRows).map { row in
-            let mark = redraw.pipelineMarks ? GhosttyRowMarks.escape(row: row, repaint: count) : ""
-            return mark + (row % 3 == 0 ? "\\033[1mpipe line \(row) tick \(count)\\033[0m" : "pipe line \(row) steady")
-        }
-        return "%output %\(busyPane) " + Self.beginSynchronizedUpdate + "\\033[H\\033[2J\\033[3J"
-            + rows.joined(separator: "\\015\\012") + Self.endSynchronizedUpdate + "\n"
-    }
-
     /// The busy pane prints one more numbered line, first erasing its cursor's row, where a spinner may be.
     mutating func streamLine() -> String {
         let pane = busyPane

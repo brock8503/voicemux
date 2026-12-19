@@ -86,6 +86,13 @@ extension SimulatedTmuxServer {
         /// `pipeline_marks`: each pipeline row starts with its row mark (`GhosttyRowMarks`), for the presented rows
         /// probe.
         var pipelineMarks = false
+        /// `pipeline_split=<n>`: each pipeline repaint arrives in this many `%output` lines, more than one, split
+        /// between rows, as a phone's transport delivers it (`SimulatedTmuxServer.pipelineRepaintParts`).
+        var pipelineSplit: Int?
+        /// `pipeline_gap=<ms>`: the time between the parts of a split pipeline repaint; none without it.
+        var pipelineGap: Duration?
+        /// `pipeline_rows=<n>`: how many rows each pipeline repaint paints, 98 without it.
+        var pipelineRows: Int?
         /// `sync`: every frame of the live region, the alternate screen and the region clear goes inside its own
         /// synchronized update (DEC mode 2026).
         var syncFrames = false
