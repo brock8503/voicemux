@@ -71,10 +71,10 @@ final class TmuxSessionControllerPumpTests: TmuxControllerTestCase {
     }
 
     /// The alternate screen's clear and repaint, before the full clear; the switch's output; the pause; the sessions
-    /// change; then what the feed itself brings (the active pane, the topology).
+    /// change; then what the feed itself brings (the active pane, the topology); then that the clear is fed.
     private static let expectedEveryKind = [
         "alternate clear 1", "repaint 1", "cleared 0", "switch output 2", "paused 0", "sessions changed", "active 0",
-        "topology panes=3"
+        "topology panes=3", "clear fed 0"
     ]
 
     private static func passthrough(_ keys: String, _ data: String) -> String {
@@ -120,6 +120,7 @@ private final class PumpRecorder: @unchecked Sendable {
         callbacks.onTopology = { self.append("topology panes=\($0.panes.count)") }
         callbacks.onPaneRemoved = { self.append("removed \($0.rawValue)") }
         callbacks.onPaneCleared = { pane, _ in self.append("cleared \(pane.rawValue)") }
+        callbacks.onPaneClearFed = { self.append("clear fed \($0.rawValue)") }
         callbacks.onPaneClearedOnAlternateScreen = { self.append("alternate clear \($0.rawValue)") }
         callbacks.onPaneRepaintReachedBottom = { self.append("repaint \($0.rawValue)") }
         callbacks.onPanePaused = { self.append("paused \($0.rawValue)") }

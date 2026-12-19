@@ -19,7 +19,7 @@ extension TmuxSessionController {
             // draw the cleared screen.
             // A reply's raw text (a capture of a pane that shows tmux's own protocol) only looks like notifications.
             let notices = lineFraming.notifications(in: data)
-            announceClears(in: notices)
+            let cleared = announceClears(in: notices)
             announceSwitchOutput(in: notices)
             let continued = notePauses(in: notices)
             let sessionsChanged = scanSideChannels(in: notices)
@@ -28,6 +28,11 @@ extension TmuxSessionController {
             if holdsForOutsideSwitch(data, sessionsChanged: sessionsChanged) { return }
             var result = feedClient(client, data)
             stages.mark(\.fed)
+            if !cleared.isEmpty {
+                // After the feed: Ghostty moved the cleared panes' viewports to the bottom, so a place told after
+                // main hears this stays (`TmuxClearWakeTells`).
+                DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneClearFed(paneID) } }
+            }
             if !continued.isEmpty {
                 // After the feed: the recapture's replies, applied with the continue's, are in the terminals.
                 DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
@@ -52,8 +57,9 @@ extension TmuxSessionController {
         }
     }
 
-    /// Tells main of the chunk's full clears, and of its clears and whole repaints on an alternate screen.
-    private func announceClears(in data: Data) {
+    /// Tells main of the chunk's full clears, and of its clears and whole repaints on an alternate screen; returns
+    /// the panes fully cleared.
+    private func announceClears(in data: Data) -> [TmuxPaneID] {
         let cleared = clearScanner.scan(data)
         let alternateClears = clearScanner.clearsOnAlternateScreen
         for paneID in alternateClears {
@@ -74,6 +80,7 @@ extension TmuxSessionController {
             let scannedAt = ContinuousClock.now
             DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneCleared(paneID, scannedAt) } }
         }
+        return cleared
     }
 
     /// Tells main of the first output of a pane a switch made active.

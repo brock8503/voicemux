@@ -13,6 +13,8 @@ final class TmuxPaneSurface: TerminalPaneInputSink, TerminalPaneNamedKeySink {
     let paneID: TmuxPaneID
     let renderer: TerminalPaneRenderer
     private let binding: RendererBinding
+    /// Called on main each time the app moves the pane's viewport (`GhosttyManagedSurface.onViewportTold`).
+    var onViewportTold: (() -> Void)?
 
     /// `wrapFence` stands between the renderer and the controller's fence, where a test can hold an
     /// unregistration back.
@@ -50,6 +52,7 @@ final class TmuxPaneSurface: TerminalPaneInputSink, TerminalPaneNamedKeySink {
     func screenSurface(id: UUID) -> GhosttyManagedSurface {
         let surface = renderer.screenSurface(id: id, inputSink: self)
         surface.logPaneID = paneID.rawValue
+        surface.onViewportTold = { [weak self] in self?.onViewportTold?() }
         surface.restoreMissingImages = { [binding] ids, completion in
             binding.restoreKittyImages(ids, completion: completion)
         }
