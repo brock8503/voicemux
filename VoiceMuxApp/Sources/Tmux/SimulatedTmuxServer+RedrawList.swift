@@ -41,6 +41,7 @@ extension SimulatedTmuxServer.Redraw {
         "pause_every": { $0.pauseEvery = seconds($1) },
         "client_pause": { redraw, _ in redraw.clientPause = true },
         "recapture_delay": { $0.recaptureDelay = milliseconds($1) },
+        "redraw_delay": { $0.redrawDelay = milliseconds($1) ?? $0.redrawDelay },
         "rulers": { $0.rulerDelay = milliseconds($1) },
         "ink_box": { $0.inkBoxDelay = milliseconds($1) }
     ]

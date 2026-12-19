@@ -132,7 +132,8 @@ extension SimulatedTmuxServer {
         static let regionClearRows = 10
         /// `VOICEMUX_UI_TEST_TMUX_REPRINT_MS`: how long a reprint takes, from its clear to its last line.
         var reprintPacing: Duration = .milliseconds(1500)
-        /// How long after a resize a pane's program redraws, as Ink waits before it reprints.
+        /// How long after a resize a pane's program redraws, as Ink waits before it reprints. `redraw_delay=<ms>`
+        /// sets it, for a program slower to start its reprint than the client's recapture and the hold's quiet window.
         var redrawDelay: Duration = .milliseconds(150)
         /// How often a paced reprint sends its next part.
         var reprintFrame: Duration = .milliseconds(50)
