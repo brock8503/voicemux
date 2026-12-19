@@ -5186,6 +5186,7 @@ final class VoiceMuxRootModelTests: XCTestCase {
         XCTAssertTrue(moved, "highlights are \(harness.model.agentHighlights.highlights)")
     }
 
+    /// Replaces the retired UI test AgentUITests.testDebugWidgetTurnedOffRemovesOverlayAndRestoresLaunchButton.
     func testEnablingWidgetEndsVoiceMuxConversation() async throws {
         addTeardownBlock { UserDefaults.standard.removeObject(forKey: VoiceMuxRootModel.useSDKWidgetDefaultsKey) }
         let harness = makeRootModelHarness(servers: [], workspaces: [])

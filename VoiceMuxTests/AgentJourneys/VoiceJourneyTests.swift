@@ -29,8 +29,9 @@ final class VoiceJourneyTests: XCTestCase {
         return journey
     }
 
-    /// AgentUITests.testVoiceModeShowsCaptionsAndTicker: the voice screen captions what the agent says and what it
-    /// heard, shows it speaking, and ticks off read_pane; only a voice conversation starts, and the dock hides.
+    /// Replaces the retired UI test AgentUITests.testVoiceModeShowsCaptionsAndTicker: the voice screen captions what
+    /// the agent says and what it heard, shows it speaking, and ticks off read_pane; only a voice conversation starts,
+    /// and the dock hides.
     func testVoiceModeShowsCaptionsAndTicker() async throws {
         let journey = try await voiceJourney("voice-captions")
         await journey.model.agentAudio.startVoice()
@@ -49,7 +50,7 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertFalse(AgentDockView.isShown(phase: journey.model.agent.phase, presentation: journey.model.agent.presentation))
     }
 
-    /// AgentUITests.testVoiceTickerNamesTheTarget: the read_pane chip names what it read.
+    /// Replaces the retired UI test AgentUITests.testVoiceTickerNamesTheTarget: the read_pane chip names what it read.
     func testVoiceTickerNamesTheTarget() async throws {
         let journey = try await voiceJourney("voice-captions")
         await journey.model.agentAudio.startVoice()
@@ -59,8 +60,8 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertTrue(named, "chip: \(String(describing: chip(journey, "t1")))")
     }
 
-    /// AgentUITests.testPausedForACallShowsInTheDockAndResumes: a call pauses the microphone and the bar says so;
-    /// resuming unmutes it and clears the cue without opening the drawer.
+    /// Replaces the retired UI test AgentUITests.testPausedForACallShowsInTheDockAndResumes: a call pauses the
+    /// microphone and the bar says so; resuming unmutes it and clears the cue without opening the drawer.
     func testPausedForACallShowsInTheDockAndResumes() async throws {
         let journey = try await voiceJourney("voice-interruption")
         await journey.model.agentAudio.startVoice()
@@ -79,7 +80,8 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertEqual(journey.model.agent.presentation, .docked, "the tap opened the drawer too")
     }
 
-    /// AgentUITests.testPausedForACallShowsInTheDrawerHeaderAndResumes: the same pause, resumed from the drawer.
+    /// Replaces the retired UI test AgentUITests.testPausedForACallShowsInTheDrawerHeaderAndResumes: the same pause,
+    /// resumed from the drawer.
     func testPausedForACallShowsInTheDrawerHeaderAndResumes() async throws {
         let journey = try await voiceJourney("voice-interruption")
         await journey.model.agentAudio.startVoice()
@@ -95,8 +97,8 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertNil(journey.model.agentAudio.banner)
     }
 
-    /// AgentUITests.testKeyboardButtonReturnsToDrawer: the keyboard button leaves voice for the drawer and keeps the
-    /// conversation going.
+    /// The voice screen's leave path (`AgentVoiceTerminal.leave`, once the keyboard button) goes to the drawer and
+    /// keeps the conversation going.
     func testKeyboardButtonReturnsToDrawer() async throws {
         let journey = try await voiceJourney("voice-captions")
         await journey.model.agentAudio.startVoice()
@@ -107,7 +109,7 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertFalse(log(journey).contains("end"), "switching to the keyboard ended the conversation")
     }
 
-    /// AgentUITests.testKeyboardButtonOnHomeOpensTheDrawerOnHome: after the agent goes Home, the keyboard button opens
+    /// After the agent goes Home, the voice screen's leave path (once the keyboard button) opens
     /// the drawer there without opening the terminal, and the conversation goes on.
     func testKeyboardButtonOnHomeOpensTheDrawerOnHome() async throws {
         let journey = try await voiceJourney("voice-go-home")
@@ -122,8 +124,8 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertFalse(log(journey).contains("end"), "leaving the voice screen ended the conversation")
     }
 
-    /// AgentUITests.testEndButtonEndsTheVoiceConversation: End goes back to the dock, which says the conversation
-    /// ended, and ends it.
+    /// Replaces the retired UI test AgentUITests.testEndButtonEndsTheVoiceConversation: End goes back to the dock,
+    /// which says the conversation ended, and ends it.
     func testEndButtonEndsTheVoiceConversation() async throws {
         let journey = try await voiceJourney("voice-captions")
         await journey.model.agentAudio.startVoice()
@@ -133,7 +135,8 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertTrue(log(journey).contains("end"), "\(log(journey))")
     }
 
-    /// AgentUITests.testMuteButtonMutesTheMicrophone: mute mutes the microphone, and the button then offers unmute.
+    /// Replaces the retired UI test AgentUITests.testMuteButtonMutesTheMicrophone: mute mutes the microphone, and the
+    /// button then offers unmute.
     func testMuteButtonMutesTheMicrophone() async throws {
         let journey = try await voiceJourney("voice-captions")
         await journey.model.agentAudio.startVoice()
@@ -144,8 +147,8 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertTrue(journey.model.agent.isMicMuted, "the button would still offer mute")
     }
 
-    /// AgentUITests.testVoiceButtonInTheDrawerSwitchesToVoiceMode: from a text conversation in the drawer, the voice
-    /// button starts voice mode.
+    /// Replaces the retired UI test AgentUITests.testVoiceButtonInTheDrawerSwitchesToVoiceMode: from a text
+    /// conversation in the drawer, the voice button starts voice mode.
     func testVoiceButtonInTheDrawerSwitchesToVoiceMode() async throws {
         let journey = try await voiceJourney("live-on-start")
         await journey.launch(presentation: .expanded)
@@ -156,8 +159,8 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertTrue(started, "\(journey.transports.map(\.log))")
     }
 
-    /// AgentUITests.testDeniedMicrophoneOpensTheDrawerWithTheBanner: without the microphone, the orb opens a text
-    /// conversation in the drawer with the banner that says why.
+    /// Replaces the retired UI test AgentUITests.testDeniedMicrophoneOpensTheDrawerWithTheBanner: without the
+    /// microphone, the orb opens a text conversation in the drawer with the banner that says why.
     func testDeniedMicrophoneOpensTheDrawerWithTheBanner() async throws {
         let journey = try await makeAgentJourney(script: "live-on-start", microphoneGranted: false)
         await journey.openSession()
@@ -168,9 +171,9 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertFalse(log(journey).contains("start(voice)"))
     }
 
-    /// AgentUITests.testDockOrbStartsVoiceAndReopensItsScreen: the orb starts voice mode; after minimizing, it
-    /// reopens the voice screen without starting another conversation. (The orb's second tap shows the screen
-    /// again, as `AgentDockView` does for an open voice conversation.)
+    /// Replaces the retired UI test AgentUITests.testDockOrbStartsVoiceAndReopensItsScreen: the orb starts voice mode;
+    /// after minimizing, it reopens the voice screen without starting another conversation. (The orb's second tap shows
+    /// the screen again, as `AgentDockView` does for an open voice conversation.)
     func testDockOrbStartsVoiceAndReopensItsScreen() async throws {
         let journey = try await voiceJourney("live-on-start")
         await journey.launch()
@@ -186,7 +189,8 @@ final class VoiceJourneyTests: XCTestCase {
         XCTAssertEqual(journey.transports.flatMap(\.log).filter { $0 == "start(voice)" }.count, 1)
     }
 
-    /// AgentUITests.testAskBarOrbStartsVoiceMode: Home's orb starts a voice conversation, not a text one.
+    /// Replaces the retired UI test AgentUITests.testAskBarOrbStartsVoiceMode: Home's orb starts a voice conversation,
+    /// not a text one.
     func testAskBarOrbStartsVoiceMode() async throws {
         let journey = try await voiceJourney("voice-captions", opensSession: false)
         await journey.model.agentAudio.startVoice()

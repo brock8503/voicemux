@@ -1,46 +1,6 @@
 import XCTest
 
 final class AgentUITests: AgentUITestCase {
-    func testHarnessLaunchesScriptedAgent() {
-        launchWithAgentScript("live-on-start")
-        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].exists)
-        XCTAssertEqual(transportLog(), [])
-    }
-
-    func testLaunchButtonStartsScriptedConversation() {
-        launchWithAgentScript("live-on-start")
-        startAgentDocked()
-        XCTAssertTrue(app.buttons["agent.dock"].waitToExist(timeout: 3))
-        let probe = app.descendants(matching: .any)["agent.debug.transport"].firstMatch
-        let started = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value CONTAINS %@", "start(text)"),
-            object: probe
-        )
-        XCTAssertEqual(XCTWaiter().wait(for: [started], timeout: 5), .completed, "transport log: \(transportLog())")
-    }
-
-    /// The call goes through the real router to the recording app control, which answers it from a canned
-    /// reply (the simulated server never answers tmux's capture) after holding it long enough to be seen. The
-    /// hold starts when the conversation does, and on a busy simulator the checks of the running call have taken
-    /// over 4 seconds, so it is held for 12.
-    func testDockShowsToolCaptionThenAnswer() {
-        launchWithAgentScript(
-            "read-pane-on-start",
-            recordControl: true,
-            controlReplies: ["readPane": ["pane": "%0", "text": "Test Case DrainTests failed", "truncated": false]],
-            controlReplyDelayMs: 12000
-        )
-        startAgentDocked()
-        let caption = app.staticTexts["agent.dock.caption"]
-        let line = app.staticTexts["agent.dock.line"]
-        XCTAssertTrue(caption.waitForLabel(containing: "Reading pane", timeout: 3))
-        XCTAssertTrue(line.waitForLabel(containing: "Working", timeout: 2))
-        XCTAssertTrue(waitForRecordedControlCall(prefix: "readPane(", timeout: 3), "calls: \(recordedControlCalls())")
-
-        XCTAssertTrue(line.waitForLabel(containing: "DrainTests", timeout: 15))
-        XCTAssertTrue(caption.waitForLabel(containing: "· lines: 40", timeout: 2), "caption: \(caption.label)")
-    }
-
     /// Before any conversation the agent's bar shows its placeholder over the toolbar, as Home's does, with no
     /// orb in the toolbar; Home is the ✕ at the top leading corner, on the sessions, tabs and panes row.
     func testIdleBarAndTheNavigationAreAtTheTop() {
@@ -60,42 +20,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertGreaterThan(navigation.frame.midX, width * 3 / 4, "Navigation at \(navigation.frame)")
         XCTAssertEqual(title.frame.midY, navigation.frame.midY, accuracy: 3)
         XCTAssertLessThan(navigation.frame.maxY, key.frame.minY, "the navigation isn't over the terminal")
-    }
-
-    /// A tap on the waiting bar starts a text conversation in the drawer, with the composer taking the keyboard,
-    /// as Home's bar does.
-    func testTappingTheWaitingBarOpensTheDrawerToType() {
-        launchWithAgentScript("live-on-start", dockedLaunch: false)
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitToExist(timeout: 5))
-        dock.tap()
-        XCTAssertTrue(element("agent.drawer").waitToExist(timeout: 3))
-        XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: 3), "transport log: \(transportLog())")
-        let field = app.textViews["agent.composer.field"]
-        let focused = NSPredicate { _, _ in (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: nil)], timeout: 3), .completed,
-            "the composer didn't take the keyboard"
-        )
-    }
-
-    /// The bar's orb starts voice mode from a text conversation, and brings the voice screen back once it is
-    /// closed during a voice one.
-    func testDockOrbStartsVoiceAndReopensItsScreen() {
-        launchWithAgentScript("live-on-start")
-        startAgentDocked()
-        startVoiceFromDock()
-        let voice = app.otherElements["agent.voice"]
-        XCTAssertTrue(voice.waitToExist(timeout: 3))
-        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
-        // A large sheet, stopping under the status bar with the terminal's edge showing above it, not a cover.
-        XCTAssertGreaterThan(voice.frame.minY, 40, "the voice screen covers the whole screen: \(voice.frame)")
-
-        swipeVoiceToTheDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 3))
-        XCTAssertEqual(transportLog().filter { $0 == "start(voice)" }.count, 1, "transport log: \(transportLog())")
     }
 
     func testDockStaysAboveKeyboardToolbar() {
@@ -135,24 +59,6 @@ final class AgentUITests: AgentUITestCase {
         if softwareKeyboardOnScreen {
             XCTAssertGreaterThan(terminal.frame.maxY, dock.frame.minY, "the terminal shrank for the keyboard")
         }
-    }
-
-    /// The simulated server has one session, so leaving for Home and coming back stands in for a switch:
-    /// either way the terminal screen goes away and another one comes in front.
-    func testDockPersistsAcrossSessionSwitch() {
-        launchWithAgentScript("live-on-start")
-        startAgentDocked()
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitToExist(timeout: 3))
-
-        goHomeThroughMenu()
-        let resume = app.descendants(matching: .any)["library.active-session.show"].firstMatch
-        XCTAssertTrue(resume.waitToExist(timeout: 5))
-        resume.tap()
-
-        XCTAssertTrue(dock.waitToExist(timeout: 5))
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].exists)
-        XCTAssertFalse(transportLog().contains { $0 == "end" }, "the conversation ended: \(transportLog())")
     }
 
     func testSwipeDownHidesWithoutEnding() {
@@ -204,24 +110,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertNotNil(windowCall, "calls: \(calls)")
         XCTAssertNotNil(commandCall, "calls: \(calls)")
         if let windowCall, let commandCall { XCTAssertLessThan(windowCall, commandCall) }
-    }
-
-    /// A non-final agent message that grows stays one bubble, updated in place.
-    func testStreamingAgentTextUpdatesSingleBubble() {
-        launchWithAgentScript("stream-on-text")
-        openAgentDrawer()
-        triggerScriptedText("what failed")
-
-        let agentBubbles = app.descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@", "agent.bubble.script-agent"))
-        let finalText = "Looking at the pane now: DrainTests failed."
-        let bubble = agentBubbles.firstMatch
-        XCTAssertTrue(bubble.waitForLabel(containing: finalText, timeout: 3), "bubble: \(bubble.debugDescription)")
-        XCTAssertEqual(agentBubbles.count, 1)
-        XCTAssertEqual(
-            app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "agent.bubble.local-user")).count,
-            1
-        )
     }
 
     /// Once the conversation is no longer live the composer still takes text, to send in the next one.
@@ -617,44 +505,11 @@ final class AgentUITests: AgentUITestCase {
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout) == .completed
     }
 
-    func testHarnessRecordsControlCalls() {
-        launchWithAgentScript("live-on-start", recordControl: true)
-        startAgentDocked()
-        XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: 5), "transport log: \(transportLog())")
-        XCTAssertEqual(recordedControlCalls(), [])
-        XCTAssertTrue(app.descendants(matching: .any)["agent.debug.calls"].firstMatch.exists)
-    }
-
     func testDebugWidgetLauncherAppearsWhenEnabled() {
         app.launchArguments += ["-agent.debug.useSDKWidget", "YES"]
         launchWithAgentScript("live-on-start")
         XCTAssertTrue(app.buttons["Open agent widget"].waitToExist(timeout: 3))
         XCTAssertFalse(app.buttons["agent.dock"].exists)
-    }
-
-    func testDebugWidgetTurnedOffRemovesOverlayAndRestoresLaunchButton() {
-        app.launchArguments += ["-agent.debug.useSDKWidget", "YES"]
-        launchWithAgentScript("live-on-start")
-        XCTAssertTrue(app.buttons["Open agent widget"].waitToExist(timeout: 3))
-
-        goHomeThroughMenu()
-        app.buttons["library.settings"].tap()
-        let form = app.collectionViews["settings.form"]
-        XCTAssertTrue(form.waitToExist(timeout: 3))
-        let toggle = app.switches["agent.debug.widget"]
-        for _ in 0..<8 where !toggle.exists || !toggle.isHittable { form.swipeUp() }
-        XCTAssertTrue(toggle.waitToExist(timeout: 2))
-        toggle.switches.firstMatch.tap()
-        // Settled before leaving Settings, so the terminal comes back with the widget off.
-        XCTAssertTrue(toggle.waitForValue("0", timeout: 3), "the switch didn't turn off: \(String(describing: toggle.value))")
-        app.navigationBars.buttons.firstMatch.tap()
-
-        let resume = app.descendants(matching: .any)["library.active-session.show"].firstMatch
-        XCTAssertTrue(resume.waitToExist(timeout: 5))
-        resume.tap()
-        XCTAssertTrue(app.buttons["agent.dock"].waitToExist(timeout: 5))
-        // The widget's overlay can still be going as the dock comes back.
-        XCTAssertTrue(app.buttons["Open agent widget"].waitForNonExistence(timeout: 3), "the widget stayed after it was turned off")
     }
 
     func testDebugWidgetShowsSetupNoteWithoutAgentConfiguration() {
@@ -672,91 +527,6 @@ final class AgentUITests: AgentUITestCase {
 
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
-    }
-
-    /// Nothing runs until Run is tapped; the pane it runs in is outlined behind the drawer meanwhile.
-    func testApproveRunsTheCommand() {
-        launchWithAgentScript("run-command-needs-approval", recordControl: true, controlReplies: Self.runCommandReply)
-        startAgentDocked()
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitToExist(timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 3))
-        dock.tap()
-
-        XCTAssertTrue(element("agent.approval.t1").waitToExist(timeout: 3))
-        XCTAssertEqual(app.staticTexts["agent.approval.t1.title"].label, "Run a command")
-        XCTAssertEqual(app.staticTexts["agent.approval.t1.detail"].label, "make serve ENV=staging")
-        XCTAssertEqual(app.staticTexts["agent.approval.t1.location"].label, "in window-0 · ~")
-        XCTAssertEqual(app.buttons["agent.approval.t1.run"].label, "Run: make serve ENV=staging")
-        XCTAssertTrue(element("agent.highlight").waitToExist(timeout: 2), "the pane isn't outlined")
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before approval")
-
-        app.buttons["agent.approval.t1.run"].tap()
-        XCTAssertTrue(
-            waitForRecordedControlCall(prefix: "runCommand(make serve ENV=staging", timeout: 3),
-            "calls: \(recordedControlCalls())"
-        )
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "done", timeout: 3))
-        XCTAssertTrue(element("agent.highlight").waitForNonExistence(timeout: 2), "the outline outlived the approval")
-        XCTAssertEqual(recordedControlCalls().filter { $0.hasPrefix("runCommand") }.count, 1)
-    }
-
-    /// Deny never runs the tool and tells the agent the user denied it.
-    func testDenyNeverRunsAndAgentIsTold() {
-        launchWithAgentScript("close-window-approval", recordControl: true)
-        openAgentDrawer()
-
-        XCTAssertTrue(element("agent.approval.t1").waitToExist(timeout: 3))
-        XCTAssertEqual(app.staticTexts["agent.approval.t1.title"].label, "Close window window-0")
-        XCTAssertTrue(app.buttons["agent.approval.t1.run"].label.hasPrefix("Close: "), app.buttons["agent.approval.t1.run"].label)
-        XCTAssertTrue(element("agent.highlight").waitToExist(timeout: 2), "the window isn't outlined")
-
-        app.buttons["agent.approval.t1.deny"].tap()
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "denied", timeout: 3))
-        XCTAssertTrue(waitForTransportLog(containing: "toolResult(t1)", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("closeWindow") }, "calls: \(recordedControlCalls())")
-        XCTAssertFalse(element("agent.approval.t1").exists)
-    }
-
-    /// A call the host server (MCP) holds gets a card from "Tap to review"; Run answers the host server, runs
-    /// nothing in the app, and outlines nothing in the terminal.
-    func testMCPApprovalRunAnswersTheHostServer() {
-        launchWithAgentScript("mcp-approval", recordControl: true, hostServerName: "mac-mini")
-        startAgentDocked()
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitToExist(timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Tap to review", timeout: 3))
-        dock.tap()
-
-        XCTAssertTrue(element("agent.approval.mcp:t9").waitToExist(timeout: 3))
-        XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.title"].label, "Run a command on the host")
-        XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.detail"].label, "make deploy")
-        XCTAssertEqual(app.staticTexts["agent.approval.mcp:t9.location"].label, "in work:1 on mac-mini via host server")
-        XCTAssertEqual(app.buttons["agent.approval.mcp:t9.run"].label, "Run: make deploy")
-        XCTAssertFalse(element("agent.highlight").exists, "an MCP call has no pane to outline")
-
-        app.buttons["agent.approval.mcp:t9.run"].tap()
-        XCTAssertTrue(waitForTransportLog(containing: "mcpApproval(t9,true)", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertTrue(app.staticTexts["agent.tool.mcp:t9.status"].waitForLabel(containing: "running", timeout: 3))
-        XCTAssertFalse(transportLog().contains { $0.hasPrefix("toolResult") }, "transport log: \(transportLog())")
-        XCTAssertTrue(recordedControlCalls().isEmpty, "calls: \(recordedControlCalls())")
-    }
-
-    /// With Settings' switch turned on mid-conversation, a command the agent types runs without a card; the one
-    /// already waiting still does.
-    func testTypeFreelyInSettingsSkipsCardForTyping() {
-        launchWithAgentScript("run-command-needs-approval", recordControl: true, controlReplies: Self.runCommandReply)
-        openAgentDrawer()
-        XCTAssertTrue(element("agent.approval.t1").waitToExist(timeout: 3))
-
-        letTheAgentTypeFreelyInSettings()
-
-        triggerScriptedText("again")
-        XCTAssertTrue(waitForRecordedControlCall(prefix: "runCommand(make test", timeout: 3), "calls: \(recordedControlCalls())")
-        // Longer than the call takes alone: the terminal is still settling from the trip to Settings.
-        XCTAssertTrue(app.staticTexts["agent.tool.t2.status"].waitForLabel(containing: "done", timeout: 8))
-        XCTAssertFalse(element("agent.approval.t2").exists, "a card came up for a call that types freely")
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand(make serve") }, "the earlier call ran unapproved")
     }
 
     /// "Tap to review" opens the drawer at the card even when the agent kept talking after it.
@@ -965,25 +735,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
     }
 
-    /// Swiping voice down lands on the drawer with the conversation still in voice; swiping again docks it.
-    func testSwipingVoiceDownShowsTheDrawerAndKeepsTalking() {
-        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        startVoiceMode()
-
-        dragSheet(app.otherElements["agent.voice"], toY: 0.6)
-
-        let drawer = element("agent.drawer")
-        XCTAssertTrue(drawer.waitToExist(timeout: 4))
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("connected", timeout: 3))
-
-        dragSheet(drawer, toY: 0.98)
-
-        XCTAssertTrue(drawer.waitForNonExistence(timeout: 4))
-        XCTAssertTrue(app.buttons["agent.dock"].waitToExist(timeout: 3))
-        XCTAssertFalse(transportLog().contains("end"), "swiping down ended the conversation")
-    }
-
     /// While the drawer's composer has the keyboard, the sheet stays at the drawer's height and never starts voice.
     func testTheKeyboardKeepsTheDrawerAtMedium() {
         launchWithAgentScript("live-on-start")
@@ -1027,93 +778,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 3))
     }
 
-    func testVoiceModeShowsCaptionsAndTicker() {
-        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "Health checks are returning 200", timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.voice.heard"].label.hasPrefix("You: "), app.staticTexts["agent.voice.heard"].label)
-        XCTAssertTrue(app.staticTexts["agent.voice.heard"].label.contains("is it healthy now?"))
-        XCTAssertTrue(app.staticTexts["agent.voice.activity"].waitForLabel(containing: "SPEAKING", timeout: 3))
-        XCTAssertTrue(element("agent.voice.tool.t1").waitForLabel(containing: "read_pane, done", timeout: 3))
-        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertFalse(transportLog().contains("start(text)"), "the long press also started a text conversation")
-        XCTAssertFalse(app.buttons["agent.dock"].exists, "the dock shows under the voice screen")
-    }
-
-    /// The ticker names where each call acted, as the tabs name the window.
-    func testVoiceTickerNamesTheTarget() {
-        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        startVoiceMode()
-        let chip = element("agent.voice.tool.t1")
-        XCTAssertTrue(chip.waitForLabel(containing: "read_pane, done, ", timeout: 3), chip.label)
-        XCTAssertTrue(
-            chip.label.range(of: #"read_pane, done, \S+"#, options: .regularExpression) != nil, chip.label)
-    }
-
-    /// A call takes the microphone: the voice screen says so, and so does the dock once the screen is closed,
-    /// in its caption line; tapping it there resumes.
-    func testPausedForACallShowsInTheDockAndResumes() {
-        launchWithAgentScript("voice-interruption")
-        startVoiceMode()
-        XCTAssertTrue(app.buttons["agent.voice.banner"].waitToExist(timeout: 4))
-        XCTAssertTrue(waitForTransportLog(containing: "mic(true)", timeout: 3), "transport log: \(transportLog())")
-
-        swipeVoiceToTheDock()
-        let cue = app.buttons["agent.dock.paused"]
-        XCTAssertTrue(cue.waitToExist(timeout: 3))
-        XCTAssertEqual(cue.label, "Paused for a call. Tap to resume.")
-
-        cue.tap()
-        XCTAssertTrue(waitForTransportLog(containing: "mic(false)", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertTrue(cue.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(element("agent.drawer").waitForNonExistence(timeout: 1), "the tap opened the drawer too")
-    }
-
-    func testPausedForACallShowsInTheDrawerHeaderAndResumes() {
-        launchWithAgentScript("voice-interruption")
-        startVoiceMode()
-        XCTAssertTrue(app.buttons["agent.voice.banner"].waitToExist(timeout: 4))
-
-        swipeVoiceToTheDrawer()
-        let cue = app.buttons["agent.drawer.paused"]
-        XCTAssertTrue(cue.waitToExist(timeout: 3))
-
-        cue.tap()
-        XCTAssertTrue(waitForTransportLog(containing: "mic(false)", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertTrue(cue.waitForNonExistence(timeout: 3))
-    }
-
-    func testSwipeDownReturnsToDrawer() {
-        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        startVoiceMode()
-        XCTAssertFalse(app.buttons["agent.voice.keyboard"].exists, "the voice screen still has a keyboard button")
-        XCTAssertFalse(app.buttons["agent.voice.minimize"].exists, "the voice screen still has a minimize button")
-
-        swipeVoiceToTheDrawer()
-
-        XCTAssertTrue(element("agent.drawer").waitToExist(timeout: 3))
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("connected", timeout: 3))
-        XCTAssertFalse(transportLog().contains("end"), "switching to the keyboard ended the conversation")
-    }
-
-    /// The agent takes a voice conversation Home, which hosts the drawer too: swiping voice down shows the
-    /// drawer on Home, the terminal kept behind staying there, and the conversation still live.
-    func testSwipeDownOnHomeOpensTheDrawerOnHome() {
-        launchWithAgentScript("voice-go-home")
-        startVoiceMode()
-        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "home screen", timeout: 4))
-
-        swipeVoiceToTheDrawer()
-
-        XCTAssertTrue(element("agent.drawer").waitToExist(timeout: 4))
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.descendants(matching: .any)["library.list"].exists, "Home isn't behind the drawer")
-        XCTAssertFalse(terminalIsInFront, "the terminal opened")
-        XCTAssertFalse(transportLog().contains("end"), "leaving the voice screen ended the conversation")
-    }
-
     /// Swiping the voice screen all the way down on Home goes back to the Ask bar: no terminal, no dock.
     func testSwipingDownOnHomeReturnsToTheAskBar() {
         launchWithAgentScript("voice-go-home")
@@ -1132,148 +796,11 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"), "leaving the voice screen ended the conversation")
     }
 
-    /// The agent asks by voice, the ticker shows "!", and nothing runs until the card in the drawer is tapped.
-    func testApprovalInVoiceModeRequiresTap() {
-        launchWithAgentScript("voice-approval", recordControl: true, controlReplies: Self.runCommandReply)
-        startVoiceMode()
-        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "I need your OK", timeout: 3))
-        let chip = app.buttons["agent.voice.tool.t1"]
-        XCTAssertTrue(chip.waitForLabel(containing: "run_command, needs approval", timeout: 3), chip.label)
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before approval")
-
-        chip.tap()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        let run = app.buttons["agent.approval.t1.run"]
-        XCTAssertTrue(run.waitToExist(timeout: 3))
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before the tap")
-
-        run.tap()
-        XCTAssertTrue(
-            waitForRecordedControlCall(prefix: "runCommand(make serve ENV=staging", timeout: 3),
-            "calls: \(recordedControlCalls())"
-        )
-    }
-
-    func testEndButtonEndsTheVoiceConversation() {
-        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        startVoiceMode()
-
-        app.buttons["agent.voice.end"].tap()
-
-        // First: the dock shows the end line for only `AgentSession.endedLineDuration` (4 s) from the tap, and
-        // each wait before it would spend a second or more of that.
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "ended", timeout: 3))
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        XCTAssertTrue(waitForTransportLog(containing: "end", timeout: 3), "transport log: \(transportLog())")
-    }
-
-    func testMuteButtonMutesTheMicrophone() {
-        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        startVoiceMode()
-        let mute = app.buttons["agent.voice.mute"]
-        XCTAssertEqual(mute.label, "Mute microphone")
-
-        mute.tap()
-
-        XCTAssertTrue(waitForTransportLog(containing: "mic(true)", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertTrue(mute.waitForLabel(containing: "Unmute microphone", timeout: 3))
-    }
-
-    /// Voice from the drawer docks the drawer first, then covers the screen; the sheet and the cover never race.
-    func testVoiceButtonInTheDrawerSwitchesToVoiceMode() {
-        launchWithAgentScript("live-on-start")
-        openAgentDrawer()
-
-        app.buttons["agent.drawer.voice"].tap()
-
-        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 4))
-        XCTAssertFalse(element("agent.drawer").exists)
-        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
-    }
-
-    func testDeniedMicrophoneOpensTheDrawerWithTheBanner() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_MIC_PERMISSION"] = "denied"
-        launchWithAgentScript("live-on-start")
-        startVoiceFromDock()
-
-        XCTAssertTrue(element("agent.drawer").waitToExist(timeout: 3))
-        let notice = app.staticTexts["agent.audio.banner.title"]
-        XCTAssertTrue(notice.waitForLabel(containing: "VoiceMux can’t use the microphone", timeout: 3))
-        XCTAssertTrue(app.buttons["agent.audio.banner.settings"].exists)
-        XCTAssertFalse(app.otherElements["agent.voice"].exists)
-        XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: 3), "transport log: \(transportLog())")
-    }
-
-    /// While the agent has the microphone, the compose bar's dictation button is off.
-    func testComposerDictationIsOffWhileVoiceIsLive() {
-        launchWithAgentScript("voice-captions", recordControl: true, controlReplies: Self.readPaneReply)
-        startVoiceMode()
-        swipeVoiceToTheDrawer()
-        let drawer = element("agent.drawer")
-        XCTAssertTrue(drawer.waitToExist(timeout: 3))
-        app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3))
-
-        app.buttons["terminal.composer.toggle"].tap()
-        let mic = app.buttons["terminal.composer.mic"]
-        XCTAssertTrue(mic.waitToExist(timeout: 3))
-        XCTAssertFalse(mic.isEnabled, "dictation can start while the agent has the microphone")
-    }
-
     // MARK: Live activity
-
-    /// What the agent reads is outlined, with the verb in a chip, while it reads and a while after. The read
-    /// answers at once, so the outline is seen in its linger, which starts before the test can look: 15 s.
-    func testReadPaneOutlinesFocusedPaneWithVerb() {
-        launchWithAgentScript(
-            "activity-highlight", recordControl: true, highlightLingerMs: 15000, autoSend: "what's on screen",
-            controlReplies: Self.readPaneReply
-        )
-        startAgentDocked()
-        let outline = app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'agent.highlight.pane.'")).firstMatch
-        XCTAssertTrue(outline.waitToExist(timeout: 3), "calls: \(recordedControlCalls())")
-        XCTAssertEqual(outline.identifier, "agent.highlight.pane.%0")
-        XCTAssertEqual(outline.value as? String, "reading")
-        XCTAssertFalse(element("agent.highlight").exists, "the action drew plan 08's approval outline")
-    }
 
     /// The simulated server's windows for the live activity tests: `window-0` with panes %0 and %1 side by
     /// side, on screen, and `3:logs` with pane %4 behind it.
     private static let activityWindows = #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
-
-    /// new_window names no window of its own: the tab of the window it makes is outlined, seen in its 15 s
-    /// linger, as the call ends before the test can look.
-    func testNewWindowPulsesItsTab() {
-        launchWithAgentScript(
-            "activity-highlight", recordControl: true, highlightLingerMs: 15000, autoSend: "open a tests window",
-            typeFreely: true, tmuxWindows: Self.activityWindows
-        )
-        startAgentDocked()
-        // The new window takes index 1, the first free number after 0 (tmux fills the gap before 3).
-        let tab = element("agent.highlight.window.1")
-        XCTAssertTrue(tab.waitToExist(timeout: 5), "calls: \(recordedControlCalls())")
-        XCTAssertEqual(tab.value as? String, "new window")
-        let title = app.buttons["terminal.navigation.title"]
-        XCTAssertFalse(title.label.hasSuffix("window-0"), "the new window isn't on screen: \(title.label)")
-        XCTAssertFalse(app.otherElements.matching(NSPredicate(format: "identifier BEGINSWITH 'agent.highlight.pane.'")).firstMatch.exists)
-    }
-
-    /// The typing indicator stays up while a long paste runs, not just for its start. The paste is held 12 s
-    /// from the call: on a busy simulator the test reaches its checks of the running paste several seconds in.
-    func testTypingIndicatorCoversWholePaste() {
-        launchWithAgentScript(
-            "activity-highlight", recordControl: true, highlightLingerMs: 0, autoSend: "type make test",
-            controlReplies: ["typeText": [String: Any]()], controlReplyDelayMs: 12000, typeFreely: true
-        )
-        startAgentDocked()
-        let indicator = element("agent.typing-indicator")
-        XCTAssertTrue(indicator.waitToExist(timeout: 3), "calls: \(recordedControlCalls())")
-        XCTAssertEqual(element("agent.highlight.pane.%0").value as? String, "typing")
-        // Well past the 0.6 s a highlight is shown at least, the paste still runs: the indicator holds for 2 s.
-        XCTAssertFalse(indicator.waitForNonExistence(timeout: 2), "the indicator went before the paste finished")
-        XCTAssertFalse(app.staticTexts["agent.dock.line"].label.contains("Typed make test"), "the paste finished early")
-        XCTAssertTrue(indicator.waitForNonExistence(timeout: 15), "the indicator outlived the paste")
-    }
 
     /// A pane that closes takes its outline with it, while the action on it still lingers.
     func testHighlightDropsWhenPaneFrameDisappears() {
@@ -1450,79 +977,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertFalse(element("agent.drawer").exists, "the drawer stayed up over the terminal")
     }
 
-    /// While the agent opens a session, its Home row says so, and the call's card above the Ask bar reads
-    /// `open_session · connecting`.
-    func testHomeRowShowsOpeningWhileTheAgentOpensIt() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
-        // The open stays running long enough for every check below, two drags on iOS 18 included, on a slow runner.
-        launchWithAgentScript(
-            "open-session-from-home", opensTerminal: false, recordControl: true,
-            controlReplies: ["openSession": [String: Any]()], controlReplyDelayMs: 30000
-        )
-        askFromHome("open my ui-test session")
-        XCTAssertTrue(waitForRecordedControlCall(prefix: "openSession(UI Test Server, ui-test)", timeout: 3))
-
-        let row = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(row.waitForValue("Opening", timeout: 3), "row value: \(String(describing: row.value))")
-        XCTAssertTrue(row.label.contains("\u{00B7} opening\u{2026}"), row.label)
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "connecting", timeout: 2))
-
-        // Down to the Ask bar, where the call's card sits above it. The composer still has the keyboard: on iOS 18
-        // the first drag drops it and keeps the drawer, and the next one closes it.
-        let drawer = element("agent.drawer")
-        let dragAllTheWayDown = {
-            drawer.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.01))
-                .press(forDuration: 0.05, thenDragTo: self.app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.99)))
-        }
-        dragAllTheWayDown()
-        if #unavailable(iOS 26), !drawer.waitForNonExistence(timeout: 1) {
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: 3), "the first drag left the keyboard up")
-            RunLoop.current.run(until: Date().addingTimeInterval(1))
-            dragAllTheWayDown()
-        }
-        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3))
-        let card = element("agent.ask-bar.tool")
-        XCTAssertTrue(card.waitToExist(timeout: 2))
-        XCTAssertEqual(card.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "Open session")).firstMatch.exists, true)
-        XCTAssertTrue(card.staticTexts["agent.tool.t1.status"].label == "connecting")
-
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 35))
-    }
-
-    /// An open that fails (no such server) never outlines a row.
-    func testNoHighlightWhenOpenFails() {
-        launchWithAgentScript("open-session-fails-from-home", opensTerminal: false)
-        askFromHome("open my ui-test session")
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "failed", timeout: 5))
-        let row = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(row.exists)
-        XCTAssertNotEqual(row.value as? String, "Opening")
-        XCTAssertFalse(row.label.contains("Opening"), row.label)
-        XCTAssertFalse(app.otherElements["terminal.screen"].exists)
-    }
-
-    /// With no servers, the bar still works: the agent lists none.
-    func testAskBarWorksWithEmptyLibrary() {
-        launchWithAgentScript("list-servers-from-home", seedServer: false, recordControl: true)
-        XCTAssertTrue(app.buttons["library.empty.add-server"].waitToExist(timeout: 5))
-        askFromHome("what servers do I have?")
-        XCTAssertTrue(waitForRecordedControlCall(prefix: "servers()", timeout: 3), "calls: \(recordedControlCalls())")
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "done", timeout: 3))
-        XCTAssertTrue(app.staticTexts["You haven't added any servers yet."].waitToExist(timeout: 3))
-    }
-
-    /// Opening a session whose password went missing brings the drawer down and the connection setup up.
-    func testOpenSessionNeedingPasswordShowsSetupSheet() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_CREDENTIAL_LOST_AFTER_DISCOVERY"] = "1"
-        launchWithAgentScript("open-session-from-home", opensTerminal: false)
-        askFromHome("open my ui-test session")
-
-        let password = app.secureTextFields["connection.password"]
-        XCTAssertTrue(password.waitToExist(timeout: 8), "the connection setup sheet didn't come up")
-        XCTAssertFalse(element("agent.drawer").exists, "the drawer is still up over the setup sheet")
-        XCTAssertFalse(app.otherElements["terminal.screen"].exists)
-    }
-
     /// Home stays usable above the drawer at its medium height, and an alert Home presents from there (here,
     /// the server delete confirmation) shows at once: the drawer goes down to the Ask bar for it and stays
     /// down after, and the alert's choices still act.
@@ -1637,24 +1091,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertLessThan(row.frame.maxY, drawer.frame.minY, "row \(row.frame) drawer \(drawer.frame)")
     }
 
-    /// With no agent set up, the orb says so, and iOS never asks for the microphone for a conversation that
-    /// can't start.
-    func testOrbWithNoAgentSaysSetUpWithoutAskingForTheMicrophone() {
-        app.resetAuthorizationStatus(for: .microphone)
-        app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
-        app.launch()
-        let voice = app.buttons["agent.ask-bar.voice"]
-        XCTAssertTrue(voice.waitToExist(timeout: 5))
-        voice.tap()
-
-        XCTAssertTrue(
-            app.staticTexts["Set up the agent in Settings first."].waitToExist(timeout: 3),
-            "the orb didn't say the agent isn't set up"
-        )
-        let springboard = XCUIApplication(bundleIdentifier: "com.apple.springboard")
-        XCTAssertFalse(springboard.alerts.firstMatch.waitForExistence(timeout: 2), "iOS asked for the microphone")
-    }
-
     /// With no agent set up, the drawer says so, and its button opens Settings at the agent's section.
     func testDrawerWithNoAgentOffersTheAgentSettings() {
         app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
@@ -1733,16 +1169,5 @@ final class AgentUITests: AgentUITestCase {
         bar.tap()
         XCTAssertTrue(app.otherElements["agent.drawer"].waitToExist(timeout: 3))
         XCTAssertFalse(app.buttons["agent.setup.open"].exists)
-    }
-
-    /// The orb on the Ask bar starts voice mode.
-    func testAskBarOrbStartsVoiceMode() {
-        launchWithAgentScript("voice-captions", opensTerminal: false, recordControl: true, controlReplies: Self.readPaneReply)
-        let voice = app.buttons["agent.ask-bar.voice"]
-        XCTAssertTrue(voice.waitToExist(timeout: 5))
-        voice.tap()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 3))
-        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
-        XCTAssertFalse(transportLog().contains("start(text)"))
     }
 }

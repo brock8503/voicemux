@@ -14,7 +14,8 @@ final class HomeJourneyTests: XCTestCase {
         await journey.model.agent.send(text)
     }
 
-    /// AgentUITests.testAskBarWorksWithEmptyLibrary: with no servers, the agent lists none and says so.
+    /// Replaces the retired UI test AgentUITests.testAskBarWorksWithEmptyLibrary: with no servers, the agent lists none
+    /// and says so.
     func testAskBarWorksWithEmptyLibrary() async throws {
         let journey = try await makeAgentJourney(script: "list-servers-from-home", seedsServer: false)
         XCTAssertTrue(journey.model.library.servers.isEmpty)
@@ -27,19 +28,23 @@ final class HomeJourneyTests: XCTestCase {
         })
     }
 
-    /// AgentUITests.testNoHighlightWhenOpenFails: an open that fails outlines no row and opens no terminal.
+    /// Replaces the retired UI test AgentUITests.testNoHighlightWhenOpenFails: an open that fails outlines no row and
+    /// opens no terminal.
     func testNoHighlightWhenOpenFails() async throws {
         let journey = try await makeAgentJourney(script: "open-session-fails-from-home")
         await ask(journey, "open my ui-test session")
         let failed = await journey.waitUntil { journey.toolStatus("t1")?.contains("failed") == true }
         XCTAssertTrue(failed, "status: \(String(describing: journey.toolStatus("t1")))")
         XCTAssertNil(AgentHomeHighlight.runningRecord(in: journey.model.agent.transcript), "a row reads Opening")
+        let row = AgentHomeHighlight.make(journey.model.agent.transcript)?
+            .row(servers: journey.model.library.servers, sessionTiers: { _ in [["ui-test"]] })
+        XCTAssertNil(row, "the row reads Opening")
         XCTAssertEqual(journey.control.screen, .home, "the terminal opened")
     }
 
-    /// AgentUITests.testOpenSessionNeedingPasswordShowsSetupSheet: when the session's password is gone, opening it
-    /// starts the connection setup instead of the terminal. (The drawer docking under the sheet is the sheet
-    /// presenter's, so the UI test's.)
+    /// Replaces the retired UI test AgentUITests.testOpenSessionNeedingPasswordShowsSetupSheet: when the session's
+    /// password is gone, opening it starts the connection setup instead of the terminal. (The drawer docking under the
+    /// sheet is the sheet presenter's, so the UI test's.)
     func testOpenSessionNeedingPasswordShowsSetupSheet() async throws {
         let journey = try await makeAgentJourney(
             script: "open-session-from-home", windows: Self.answeringWindows, losesPasswordAfterDiscovery: true

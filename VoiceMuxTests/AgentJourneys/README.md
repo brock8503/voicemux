@@ -8,6 +8,10 @@ Each agent UI test (`VoiceMuxUITests/AgentUITests.swift`, `AgentE2ETests.swift`)
 - **Slow, full:** the XCUITest original, unchanged. It runs nightly (`ci.yml`'s schedule) and by hand, and checks what
   only the real screen can: gestures, layout, frames, focus and the keyboard.
 
+An original whose twin was proven to pin the same behaviour is retired: a small break in the app code it guards turned
+both it and its twin red, and both went green without it. Its twin then says `Replaces the retired UI test ...`
+instead of naming a live original; the retired ones are listed at the end.
+
 A twin reads what its original reads from the source the view draws from: the dock's text from `AgentDockSummary`,
 an approval card from `AgentApprovalCardStore`, the voice screen from `AgentVoiceView`'s helpers, outlines from
 `AgentHighlightModel`. A tap becomes the call the view makes for it. `AgentJourneyHarness.swift` builds the journey:
@@ -41,19 +45,61 @@ test gets one or the other.
 | `AgentUITests.testNewMessagesPillAppearsWhenScrolledUp` | A finger scroll; SwiftUI's scroll phase only follows a real drag. |
 | `AgentUITests.testAgentSettingsFieldsExist` | Scrolling the Settings form. |
 | `AgentUITests.testDebugWidgetLauncherAppearsWhenEnabled` | Launch arguments and the widget overlay. |
-| `AgentUITests.testDebugWidgetTurnedOffRemovesOverlayAndRestoresLaunchButton` | Launch arguments, a swipe and the overlay. |
 | `AgentUITests.testDebugWidgetShowsSetupNoteWithoutAgentConfiguration` | Launch arguments and the widget overlay. |
 | `AgentUITests.testTapToReviewScrollsToTheCard` | Scroll position: the card on screen. |
 | `AgentUITests.testMinimizeOnHomeReturnsToTheAskBar` | Hit-testing the Ask bar after the cover goes. |
-| `AgentUITests.testComposerDictationIsOffWhileVoiceIsLive` | A press on the composer's mic. |
-| `AgentUITests.testTypingIndicatorCoversWholePaste` | Typing a paste on the keyboard. |
 | `AgentUITests.testHighlightDropsWhenPaneFrameDisappears` | The outline follows the pane's frame in the overlay. |
 | `AgentUITests.testOffscreenActionShowsChipAndJumps` | Layout of the off-screen chip. |
 | `AgentUITests.testOffscreenChipShowsInTheDrawerWithoutResizingTheTerminal` | Frames: the terminal's size under the drawer. |
 | `AgentUITests.testAgentOpensSessionFromHome` | Typing the question; the open itself is twinned by `HomeJourneyTests.testJ1OpenSessionFromHomeThenAskAboutIt`. |
-| `AgentUITests.testHomeRowShowsOpeningWhileTheAgentOpensIt` | A drag on the drawer while the row reads Opening. |
 | `AgentUITests.testHomeAlertShowsAtOnceOverTheDrawer` | An alert's place over the drawer, and drags. |
 | `AgentE2ETests.testJ6VoiceModeCaptionsAndApprovalTap` | The Run button on screen after the drawer opens; the approval is twinned by `ApprovalJourneyTests.testApprovalInVoiceModeRequiresTap`. |
 | `AgentE2ETests.testJ8BackgroundEndsTextConversation` | The app going to the background and back. |
 | `AgentE2ETests.testJ9DraculaThemeAgentUI` | A screenshot of the themed drawer. |
 | `AgentE2ETests.testJ10ActionsAreHighlightedWhileTheyRun` | Typing, a swipe and outlines on screen; outlines are twinned by `HighlightJourneyTests`. |
+| `AgentUITests.testDraggingTheDrawerUpStartsVoice` | The drag's detent change reaching voice is `AgentDrawerView`'s private handling; `AgentSheetDetentsTests` pins only the decision. |
+| `AgentUITests.testDraggingUpWithoutTheMicrophoneStaysInTheDrawer` | The same private drag handling moves the sheet back to the drawer's height. |
+| `AgentUITests.testDrawerSendWithNoAgentSaysSetUpAndKeepsTheText` | The drawer blocks Send in the view; the session path a twin could call is never reached. |
+| `AgentUITests.testTheKeyboardKeepsTheDrawerAtMedium` | The composer's focus, which keeps the drawer at medium, is view state. |
+| `AgentUITests.testOnlyOneLocationRowShowsAtEachHeight` | Breaking `AgentSheetChromeFade` turned only its unit test red: the sheet's height following is view code. |
+| `AgentUITests.testFocusingAnotherWindowsHiddenPaneNeverShowsItsActivePane` | A twin needs the harness to record tmux commands over a zoomed window; not written yet. |
+
+## Retired originals
+
+Each was deleted once its twin was mutation-proven (2026-12-19); the twin names it.
+
+- `AgentUITests.testApprovalInVoiceModeRequiresTap`
+- `AgentUITests.testApproveRunsTheCommand`
+- `AgentUITests.testAskBarOrbStartsVoiceMode`
+- `AgentUITests.testAskBarWorksWithEmptyLibrary`
+- `AgentUITests.testComposerDictationIsOffWhileVoiceIsLive`
+- `AgentUITests.testDebugWidgetTurnedOffRemovesOverlayAndRestoresLaunchButton`
+- `AgentUITests.testDeniedMicrophoneOpensTheDrawerWithTheBanner`
+- `AgentUITests.testDenyNeverRunsAndAgentIsTold`
+- `AgentUITests.testDockOrbStartsVoiceAndReopensItsScreen`
+- `AgentUITests.testDockPersistsAcrossSessionSwitch`
+- `AgentUITests.testDockShowsToolCaptionThenAnswer`
+- `AgentUITests.testEndButtonEndsTheVoiceConversation`
+- `AgentUITests.testHarnessLaunchesScriptedAgent`
+- `AgentUITests.testHarnessRecordsControlCalls`
+- `AgentUITests.testHomeRowShowsOpeningWhileTheAgentOpensIt`
+- `AgentUITests.testLaunchButtonStartsScriptedConversation`
+- `AgentUITests.testMCPApprovalRunAnswersTheHostServer`
+- `AgentUITests.testMuteButtonMutesTheMicrophone`
+- `AgentUITests.testNewWindowPulsesItsTab`
+- `AgentUITests.testNoHighlightWhenOpenFails`
+- `AgentUITests.testOpenSessionNeedingPasswordShowsSetupSheet`
+- `AgentUITests.testOrbWithNoAgentSaysSetUpWithoutAskingForTheMicrophone`
+- `AgentUITests.testPausedForACallShowsInTheDockAndResumes`
+- `AgentUITests.testPausedForACallShowsInTheDrawerHeaderAndResumes`
+- `AgentUITests.testReadPaneOutlinesFocusedPaneWithVerb`
+- `AgentUITests.testStreamingAgentTextUpdatesSingleBubble`
+- `AgentUITests.testSwipeDownOnHomeOpensTheDrawerOnHome`
+- `AgentUITests.testSwipeDownReturnsToDrawer`
+- `AgentUITests.testSwipingVoiceDownShowsTheDrawerAndKeepsTalking`
+- `AgentUITests.testTappingTheWaitingBarOpensTheDrawerToType`
+- `AgentUITests.testTypeFreelyInSettingsSkipsCardForTyping`
+- `AgentUITests.testTypingIndicatorCoversWholePaste`
+- `AgentUITests.testVoiceButtonInTheDrawerSwitchesToVoiceMode`
+- `AgentUITests.testVoiceModeShowsCaptionsAndTicker`
+- `AgentUITests.testVoiceTickerNamesTheTarget`

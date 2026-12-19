@@ -13,7 +13,8 @@ final class ConversationJourneyTests: XCTestCase {
         journey.model.agent.transcript.compactMap { if case .user(_, let text) = $0 { text } else { nil } }
     }
 
-    /// AgentUITests.testHarnessLaunchesScriptedAgent: the scripted agent is in place and nothing starts on its own.
+    /// Replaces the retired UI test AgentUITests.testHarnessLaunchesScriptedAgent: the scripted agent is in place and
+    /// nothing starts on its own.
     func testHarnessLaunchesScriptedAgent() async throws {
         let journey = try await makeAgentJourney(script: "live-on-start")
         await journey.openSession()
@@ -21,7 +22,8 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertEqual(journey.model.agent.phase, .idle)
     }
 
-    /// AgentUITests.testLaunchButtonStartsScriptedConversation: tapping the bar starts a text conversation, docked.
+    /// Replaces the retired UI test AgentUITests.testLaunchButtonStartsScriptedConversation: tapping the bar starts a
+    /// text conversation, docked.
     func testLaunchButtonStartsScriptedConversation() async throws {
         let journey = try await makeAgentJourney(script: "live-on-start")
         await journey.openSession()
@@ -31,8 +33,9 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertEqual(journey.model.agent.presentation, .docked)
     }
 
-    /// AgentUITests.testTappingTheWaitingBarOpensTheDrawerToType: before any conversation, tapping the bar starts a
-    /// text one in the drawer and asks for the keyboard. (The keyboard taking focus is the UI test's.)
+    /// Replaces the retired UI test AgentUITests.testTappingTheWaitingBarOpensTheDrawerToType: before any conversation,
+    /// tapping the bar starts a text one in the drawer and asks for the keyboard. (The keyboard taking focus is the UI
+    /// test's.)
     func testTappingTheWaitingBarOpensTheDrawerToType() async throws {
         let journey = try await makeAgentJourney(script: "live-on-start")
         await journey.openSession()
@@ -44,8 +47,8 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertEqual(journey.model.agent.presentation, .expanded)
     }
 
-    /// AgentUITests.testDockShowsToolCaptionThenAnswer: while read_pane runs the bar says so and "Working", then
-    /// shows the answer and what the tool read.
+    /// Replaces the retired UI test AgentUITests.testDockShowsToolCaptionThenAnswer: while read_pane runs the bar says
+    /// so and "Working", then shows the answer and what the tool read.
     func testDockShowsToolCaptionThenAnswer() async throws {
         let journey = try await makeAgentJourney(
             script: "read-pane-on-start",
@@ -67,7 +70,8 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertTrue(journey.dock.caption?.contains("· lines: 40") == true, "caption: \(String(describing: journey.dock.caption))")
     }
 
-    /// AgentUITests.testDockPersistsAcrossSessionSwitch: going Home and back to the session keeps the conversation.
+    /// Replaces the retired UI test AgentUITests.testDockPersistsAcrossSessionSwitch: going Home and back to the
+    /// session keeps the conversation.
     func testDockPersistsAcrossSessionSwitch() async throws {
         let journey = try await makeAgentJourney(script: "live-on-start")
         await journey.openSession()
@@ -82,8 +86,8 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertFalse(journey.transport?.log.contains("end") == true, "the conversation ended: \(journey.transport?.log ?? [])")
     }
 
-    /// AgentUITests.testStreamingAgentTextUpdatesSingleBubble: a streamed reply fills one bubble, under one of the
-    /// user's.
+    /// Replaces the retired UI test AgentUITests.testStreamingAgentTextUpdatesSingleBubble: a streamed reply fills one
+    /// bubble, under one of the user's.
     func testStreamingAgentTextUpdatesSingleBubble() async throws {
         let journey = try await makeAgentJourney(script: "stream-on-text")
         await journey.openSession()

@@ -6,6 +6,7 @@ final class AgentHomeHighlightTests: XCTestCase {
         .tool(AgentToolRecord(id: id, name: "open_session", summary: summary, status: status))
     }
 
+    /// Replaces the retired UI test AgentUITests.testHomeRowShowsOpeningWhileTheAgentOpensIt.
     func testRunningOpenSessionHighlights() {
         let items = [open("1", "server: \"mac\", session: \"main\"", .running)]
         XCTAssertEqual(AgentHomeHighlight.make(items), AgentHomeHighlight(server: "mac", session: "main"))

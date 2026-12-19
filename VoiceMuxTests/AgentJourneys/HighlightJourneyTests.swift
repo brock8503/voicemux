@@ -14,8 +14,8 @@ final class HighlightJourneyTests: XCTestCase {
         journey.model.agentHighlights.highlights.filter { $0.style == .action }
     }
 
-    /// AgentUITests.testReadPaneOutlinesFocusedPaneWithVerb: read_pane outlines the focused pane, saying "reading",
-    /// and draws no approval outline.
+    /// Replaces the retired UI test AgentUITests.testReadPaneOutlinesFocusedPaneWithVerb: read_pane outlines the
+    /// focused pane, saying "reading", and draws no approval outline.
     func testReadPaneOutlinesFocusedPaneWithVerb() async throws {
         let journey = try await makeAgentJourney(
             script: "activity-highlight",
@@ -33,8 +33,8 @@ final class HighlightJourneyTests: XCTestCase {
         XCTAssertFalse(journey.model.agentHighlights.highlights.contains { $0.style == .approval }, "an approval outline was drawn")
     }
 
-    /// AgentUITests.testNewWindowPulsesItsTab: new_window outlines the new window's tab (index 1, the first free
-    /// one), says "new window", and shows that window; no pane is outlined.
+    /// Replaces the retired UI test AgentUITests.testNewWindowPulsesItsTab: new_window outlines the new window's tab
+    /// (index 1, the first free one), says "new window", and shows that window; no pane is outlined.
     func testNewWindowPulsesItsTab() async throws {
         let journey = try await makeAgentJourney(
             script: "activity-highlight",

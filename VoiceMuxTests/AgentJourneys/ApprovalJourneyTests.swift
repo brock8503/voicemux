@@ -16,7 +16,8 @@ final class ApprovalJourneyTests: XCTestCase {
         return try XCTUnwrap(journey.model.approvals.pending.first { $0.id == id }, file: file, line: line)
     }
 
-    /// AgentUITests.testHarnessRecordsControlCalls: a conversation starts and no tool has asked anything yet.
+    /// Replaces the retired UI test AgentUITests.testHarnessRecordsControlCalls: a conversation starts and no tool has
+    /// asked anything yet.
     func testHarnessRecordsControlCalls() async throws {
         let journey = try await makeAgentJourney(script: "live-on-start")
         await journey.openSession()
@@ -25,8 +26,8 @@ final class ApprovalJourneyTests: XCTestCase {
         XCTAssertEqual(journey.controlCalls, [])
     }
 
-    /// AgentUITests.testApproveRunsTheCommand: the card shows the command and where it runs, outlines the pane,
-    /// and runs it once on Run.
+    /// Replaces the retired UI test AgentUITests.testApproveRunsTheCommand: the card shows the command and where it
+    /// runs, outlines the pane, and runs it once on Run.
     func testApproveRunsTheCommand() async throws {
         let journey = try await makeAgentJourney(script: "run-command-needs-approval", controlReplies: Self.runCommandReply)
         await journey.openSession()
@@ -52,7 +53,8 @@ final class ApprovalJourneyTests: XCTestCase {
         XCTAssertTrue(unlit, "the outline outlived the approval")
     }
 
-    /// AgentUITests.testDenyNeverRunsAndAgentIsTold: denying the close_window card runs nothing and tells the agent.
+    /// Replaces the retired UI test AgentUITests.testDenyNeverRunsAndAgentIsTold: denying the close_window card runs
+    /// nothing and tells the agent.
     func testDenyNeverRunsAndAgentIsTold() async throws {
         let journey = try await makeAgentJourney(script: "close-window-approval")
         await journey.openSession()
@@ -73,8 +75,8 @@ final class ApprovalJourneyTests: XCTestCase {
         XCTAssertNil(journey.model.approvalCards.state(for: record), "the drawer would still draw the card")
     }
 
-    /// AgentUITests.testMCPApprovalRunAnswersTheHostServer: a call the host server holds gets a card naming the
-    /// host; Run answers the host server, runs nothing in the app, and outlines nothing.
+    /// Replaces the retired UI test AgentUITests.testMCPApprovalRunAnswersTheHostServer: a call the host server holds
+    /// gets a card naming the host; Run answers the host server, runs nothing in the app, and outlines nothing.
     func testMCPApprovalRunAnswersTheHostServer() async throws {
         let journey = try await makeAgentJourney(script: "mcp-approval", hostServerName: "mac-mini")
         await journey.openSession()
@@ -95,15 +97,16 @@ final class ApprovalJourneyTests: XCTestCase {
         XCTAssertTrue(journey.controlCalls.isEmpty, "calls: \(journey.controlCalls)")
     }
 
-    /// AgentUITests.testTypeFreelySwitchSkipsCardForTyping: with type freely on, the next run_command runs without a
-    /// card, and the earlier one still waits.
-    func testTypeFreelySwitchSkipsCardForTyping() async throws {
+    /// Replaces the retired UI test AgentUITests.testTypeFreelyInSettingsSkipsCardForTyping: with type freely on, the
+    /// next run_command runs without a card, and the earlier one still waits.
+    func testTypeFreelyInSettingsSkipsCardForTyping() async throws {
         let journey = try await makeAgentJourney(script: "run-command-needs-approval", controlReplies: Self.runCommandReply)
         await journey.openSession()
         await journey.launch()
         _ = try await pending(journey, "t1")
 
-        journey.model.router.policy.typeFreely = true
+        // Settings' switch: TerminalSettingsView's binding writes the setting, which the live conversation follows.
+        await journey.model.updateTerminalSettings { $0.agentTypesFreely = true }
         await journey.model.agent.send("again")
 
         let ran = await journey.waitUntil { journey.toolStatus("t2")?.contains("done") == true }
@@ -111,15 +114,24 @@ final class ApprovalJourneyTests: XCTestCase {
         XCTAssertTrue(journey.controlCalls.contains { $0.hasPrefix("runCommand(make test") }, "calls: \(journey.controlCalls)")
         XCTAssertNil(journey.card("t2"), "a card came up for a call that types freely")
         XCTAssertFalse(journey.controlCalls.contains { $0.hasPrefix("runCommand(make serve") }, "the earlier call ran unapproved")
+        XCTAssertNotNil(journey.card("t1"), "the waiting card went")
     }
 
-    /// AgentUITests.testApprovalInVoiceModeRequiresTap: in voice mode the approval waits for a tap; the chip opens the
-    /// drawer at the card, and Run runs it. (The chip's own label is the UI test's to read.)
+    /// Replaces the retired UI test AgentUITests.testApprovalInVoiceModeRequiresTap: in voice mode the approval waits
+    /// for a tap; the chip opens the drawer at the card, and Run runs it.
     func testApprovalInVoiceModeRequiresTap() async throws {
         let journey = try await makeAgentJourney(script: "voice-approval", controlReplies: Self.runCommandReply)
         await journey.openSession()
         await journey.launch(.voice)
         let request = try await pending(journey, "t1")
+        // The voice screen's chip for t1, as AgentVoiceView draws it: tapping it opens its card.
+        let approvals = journey.model.approvalCoordinator.dockApprovals
+        let chip = AgentCaptions.make(journey.model.agent.transcript, actions: journey.model.router.activity.actions)
+            .ticker.first { $0.record.id == "t1" }
+            .map { AgentVoiceView.chip(for: $0.record, target: $0.target, approvals: approvals) }
+        let shown = String(describing: chip)
+        XCTAssertEqual(chip?.isReviewable, true, "the voice chip for t1 doesn't open its card: \(shown)")
+        XCTAssertEqual(chip?.accessibilityLabel.hasPrefix("run_command, needs approval"), true, shown)
         XCTAssertTrue(journey.model.agent.transcript.contains { item in
             if case .agent(_, let text, _) = item { return text.contains("I need your OK") } else { return false }
         })
@@ -127,6 +139,7 @@ final class ApprovalJourneyTests: XCTestCase {
 
         AgentVoiceTerminal.shown.leave(journey.model.agent, to: .expanded, reviewing: "t1")
         XCTAssertEqual(journey.model.agent.presentation, .expanded)
+        XCTAssertNotNil(journey.card("t1"), "no card for Run")
         XCTAssertFalse(journey.controlCalls.contains { $0.hasPrefix("runCommand") }, "ran before the tap")
 
         await journey.model.approvalCoordinator.approve(AgentApprovalCoordinator.Expected(request))
