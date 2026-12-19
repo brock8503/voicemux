@@ -38,10 +38,11 @@ enum AppHarness {
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
             return XCTFail("no window scene")
         }
-        // The host's own launch window, and the last test's.
+        // The host's own launch window, and the last test's, lose their RootView too: a hidden one could make a model
+        // after TestReset and be the one `model` names.
         for old in scene.windows where old.rootViewController != nil && !isSystemWindow(old) {
             old.isHidden = true
-            if old === window { old.rootViewController = nil }
+            old.rootViewController = nil
         }
         let next = UIWindow(windowScene: scene)
         // Outside the app's own WindowGroup, scenePhase reads .background, and the app holds its terminals back.
