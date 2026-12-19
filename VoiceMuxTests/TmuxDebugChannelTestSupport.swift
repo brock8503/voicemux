@@ -16,6 +16,8 @@ final class TmuxDebugChannelHarness {
     private(set) var feedSinks: [UUID: @Sendable (String) -> Void] = [:]
     private(set) var unsubscribedFeeds: [UUID] = []
     private(set) var snapshotCount = 0
+    /// How many times the channel logged a failed send.
+    private(set) var sendFailureLogs = 0
     var shot = TmuxDebugShot.png(Data([0x89, 0x50, 0x4E, 0x47]))
     /// tmux answers the shot subscription with an error, as tmux before 3.2 does.
     var refusesShotSubscription = false
@@ -47,7 +49,8 @@ final class TmuxDebugChannelHarness {
                 self.snapshotCount += 1
                 return self.shot
             },
-            sleep: { [sleeper] duration in try await sleeper.sleep(duration) }
+            sleep: { [sleeper] duration in try await sleeper.sleep(duration) },
+            logSendFailure: { [weak self] _ in self?.sendFailureLogs += 1 }
         )
     }
 

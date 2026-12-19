@@ -29,6 +29,8 @@ final class TmuxDebugChannel {
     private let subscribeFeed: (@escaping @Sendable (String) -> Void) -> UUID
     private let unsubscribeFeed: (UUID) -> Void
     private let sleep: @Sendable (Duration) async throws -> Void
+    /// Logs the first failed send of a run of failures (`TmuxDebugLineInbox.ownFailureEvent`).
+    private let logSendFailure: (any Error) -> Void
     let flushInterval: Duration
     /// The lines not sent yet; a reconnect's channel takes over the one before it's (`stop`).
     let inbox: TmuxDebugLineInbox
@@ -56,9 +58,13 @@ final class TmuxDebugChannel {
         snapshot: @escaping @MainActor () -> TmuxDebugShot,
         inbox: TmuxDebugLineInbox = TmuxDebugLineInbox(),
         flushInterval: Duration = .seconds(1),
-        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) }
+        sleep: @escaping @Sendable (Duration) async throws -> Void = { try await Task.sleep(for: $0) },
+        logSendFailure: @escaping (any Error) -> Void = { error in
+            VoiceMuxLog.warning(.tmux, TmuxDebugLineInbox.ownFailureEvent, error: error)
+        }
     ) {
         self.inbox = inbox
+        self.logSendFailure = logSendFailure
         self.run = run
         self.sftp = sftp
         self.subscribeFeed = subscribeFeed
@@ -183,7 +189,7 @@ final class TmuxDebugChannel {
             remoteLogSize = nil
             if !isFailing {
                 isFailing = true
-                VoiceMuxLog.warning(.tmux, TmuxDebugLineInbox.ownFailureEvent, error: error)
+                logSendFailure(error)
             }
         }
     }
