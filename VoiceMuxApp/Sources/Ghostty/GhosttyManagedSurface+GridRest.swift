@@ -30,4 +30,10 @@ extension GhosttyManagedSurface {
         _ = controlSurface.setFollowLimit(row: nil)
         VoiceMuxLog.debug(.terminal, "grid.followLimitCleared", ["surface": ghosttyDiagnosticShortID(id)])
     }
+
+    /// Whether the user's scroll rests in the slide's room (`GhosttyPaneGridScroll.slideRestRows`), for the scroll to
+    /// bottom button: no row of the terminal's, but off the followed bottom.
+    var restsInSlide: Bool {
+        scrollState.offset >= scrollState.maxRow && gridScroll.slideRestRows != nil
+    }
 }

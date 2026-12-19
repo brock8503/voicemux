@@ -121,6 +121,10 @@ final class GhosttyManagedSurface {
     var readFingerState: (() -> GhosttyFingerState)?
     /// For the screen's scroll to bottom button, apart from the pane viewport that owns `onScrollStateChange`.
     var onScrollPositionChange: (() -> Void)?
+    /// Called on main each time the app has just moved Ghostty's viewport, a scroll's tell or a place put back, whether
+    /// or not the state read back differs: tmux's clear wake for a pane scrolled up waits for the place to be told
+    /// again after the clear moved the viewport to the bottom (`TmuxClearWakeHolds`).
+    var onViewportTold: (() -> Void)?
     /// For the viewport: the user's input went to the pane, typed, from the toolbar or sent from the composer, so a
     /// wide window follows its cursor.
     var onInputSent: (() -> Void)?
@@ -1074,12 +1078,6 @@ final class GhosttyManagedSurface {
         #endif
     }
 
-    /// Whether the user's scroll rests in the slide's room (`GhosttyPaneGridScroll.slideRestRows`), for the scroll to
-    /// bottom button: no row of the terminal's, but off the followed bottom.
-    var restsInSlide: Bool {
-        scrollState.offset >= scrollState.maxRow && gridScroll.slideRestRows != nil
-    }
-
     /// Moves the viewport to `position`, counted up from this surface's bottom. A history shorter than that
     /// can't show the lines the user was reading, so it opens at the bottom, on live output. A pane whose
     /// scrolling doesn't move its viewport stays as it is.
@@ -1541,7 +1539,9 @@ final class GhosttyManagedSurface {
         #endif
         // Ghostty drops a follow limit when its viewport is moved.
         followLimitRow = nil
-        return controlSurface.scrollToPosition(row: row, cellOffset: cellOffset)
+        let state = controlSurface.scrollToPosition(row: row, cellOffset: cellOffset)
+        onViewportTold?()
+        return state
     }
 
     #if DEBUG
