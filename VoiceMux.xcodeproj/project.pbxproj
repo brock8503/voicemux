@@ -1048,7 +1048,9 @@
 		A640681C5E6889A51B0FB47C /* GhosttyComposerAudioLevelMeter.swift in Sources */ = {isa = PBXBuildFile; fileRef = 851097B39EADD4661AC3A40D /* GhosttyComposerAudioLevelMeter.swift */; };
 		A6B63473EF6AC47D404CB8A1 /* GhosttyKeyboardCursorTrackpadStick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9B128060F4D0886280A49916 /* GhosttyKeyboardCursorTrackpadStick.swift */; };
 		D7C426055DA4437C913ADC7C /* ComposerFieldCap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C496768A570AC62CBBA8E2A /* ComposerFieldCap.swift */; };
+		0ACDE6E8026A44681697E3E1 /* ComposerFieldCap.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C496768A570AC62CBBA8E2A /* ComposerFieldCap.swift */; };
 		A7307823841207E5FDCCCAB5 /* ComposerLayoutChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFED888BD947B0861F57392C /* ComposerLayoutChecker.swift */; };
+		DB8741CE02224CBDC504043C /* ComposerLayoutChecker.swift in Sources */ = {isa = PBXBuildFile; fileRef = AFED888BD947B0861F57392C /* ComposerLayoutChecker.swift */; };
 		A7556CDD56866C21311CEFB2 /* VoiceMuxAppPalette+Secondary.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4B43F08B091BEC1E282DC19D /* VoiceMuxAppPalette+Secondary.swift */; };
 		A780A2A3FB9A6695B4320165 /* AgentSessionConnectTimeoutTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6B33F62503A8E82E6EDFAC1C /* AgentSessionConnectTimeoutTests.swift */; };
 		A7B21BF190EC95A8C0BD50A0 /* GhosttyPhoneChromeLayout.swift in Sources */ = {isa = PBXBuildFile; fileRef = 429A11E186EE035190BA5964 /* GhosttyPhoneChromeLayout.swift */; };
@@ -6240,6 +6242,9 @@
 			isa = PBXSourcesBuildPhase;
 			buildActionMask = 2147483647;
 			files = (
+				B9A2B4E7FA8E7BB199C0B492 /* ComposerLayoutCheckerGeometryTests.swift in Sources */,
+				DB8741CE02224CBDC504043C /* ComposerLayoutChecker.swift in Sources */,
+				0ACDE6E8026A44681697E3E1 /* ComposerFieldCap.swift in Sources */,
 				6DFE1C61D78C2017E75CD9D2 /* AcknowledgementsTests.swift in Sources */,
 				2898226531611A259F884C9F /* MainThreadStallWatchTests.swift in Sources */,
 				6022EC4670FDAD18352D5BC1 /* AgentAccentTests.swift in Sources */,
@@ -6949,7 +6954,6 @@
 				C3B730A953A04073EDCFDB5C /* ComposerHeightStopsUITests.swift in Sources */,
 				E8973399463446BC050660BA /* ComposerHandleDragUITests.swift in Sources */,
 				55732A5E5E18843845988E40 /* AgentComposerTallDragUITests.swift in Sources */,
-				B9A2B4E7FA8E7BB199C0B492 /* ComposerLayoutCheckerGeometryTests.swift in Sources */,
 				3B792906E874FDC180CB9D2D /* ComposerLayoutCheckerSmokeUITests.swift in Sources */,
 				127A7795F01B53E3616AB7B0 /* ComposerDropUITests.swift in Sources */,
 				B7A85596C3868DAE4D00B132 /* ComposerLiveDictationUITests.swift in Sources */,

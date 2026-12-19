@@ -152,6 +152,11 @@ targets:
       - path: VoiceMuxUITests
         type: folder
         buildPhase: resources
+      # The composer layout checker's pure geometry tests need no app launch, so they run here, against the
+      # checker the UI tests use.
+      - path: VoiceMuxUITests/Support/ComposerLayoutChecker.swift
+      - path: VoiceMuxUITests/Support/ComposerFieldCap.swift
+      - path: VoiceMuxUITests/ComposerLayoutCheckerGeometryTests.swift
     dependencies:
       - target: VoiceMux
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
@@ -186,6 +191,9 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: VoiceMuxUITests
+        # Runs in VoiceMuxTests: no app launch.
+        excludes:
+          - ComposerLayoutCheckerGeometryTests.swift
       # The live tests read the same configuration file the app does. A source entry rather than a
       # symlink, since the unit tests bundle VoiceMuxUITests as a folder and a relative link dangles there.
       - path: VoiceMuxApp/Sources/Agent/Debug/LiveAgentConfigurationFile.swift
