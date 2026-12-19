@@ -1,8 +1,9 @@
 import XCTest
 
 /// A server on the home network that doesn't answer may be one iOS isn't allowed to reach: the terminal's repair panel
-/// and the add-server form say to allow Local Network, and the panel opens Settings. A server elsewhere reads as
-/// before. The simulator doesn't enforce Local Network, so the failure is forced. Each state's screenshot is attached.
+/// says to allow Local Network and opens Settings. A server elsewhere reads as before. The simulator doesn't enforce
+/// Local Network, so the failure is forced. Each state's screenshot is attached. The add-server form's hint is a unit
+/// test: LocalNetworkHintTests.
 final class LocalNetworkHintUITests: VoiceMuxUITestCase {
     private static let hint = "Allow Local Network for VoiceMux in Settings"
     private static let standard = "UICTContentSizeCategoryL"
@@ -51,39 +52,6 @@ final class LocalNetworkHintUITests: VoiceMuxUITestCase {
                     XCTAssertTrue(overlap.isNull || overlap.width * overlap.height == 0, "\(tag): overlap \(overlap)")
                 }
             }
-        }
-    }
-
-    func testAddingAnUnreachableHomeServerSaysToAllowLocalNetwork() {
-        for (host, tag) in [("192.168.1.20", "local"), ("example.com", "public")] {
-            app.terminate()
-            app.launchArguments = ["-UIPreferredContentSizeCategoryName", Self.standard]
-            app.launchEnvironment = [
-                "VOICEMUX_UI_TESTING": "1", "VOICEMUX_UI_TEST_THEME": "dracula",
-                "VOICEMUX_UI_TEST_SETUP_SERVER_CHECK": "unreachable"
-            ]
-            app.launch()
-            XCTAssertTrue(app.buttons["library.empty.add-server"].waitToExist(timeout: 5))
-            app.buttons["library.empty.add-server"].tap()
-            let name = app.textFields["connection.name"]
-            XCTAssertTrue(name.waitToExist(timeout: 3))
-            name.tap()
-            name.typeText("Studio")
-            let hostField = app.textFields["connection.host"]
-            hostField.tap()
-            hostField.typeText(host)
-            let user = app.textFields["connection.username"]
-            user.tap()
-            user.typeText("demo")
-            let password = app.secureTextFields["connection.password"]
-            password.tap()
-            password.typeText("secret")
-            app.buttons["connection.save"].tap()
-
-            let line = app.descendants(matching: .any)["connection.notice.line"].firstMatch
-            XCTAssertTrue(line.waitToExist(timeout: 10), "\(tag): no notice")
-            XCTAssertEqual(line.label.contains(Self.hint), tag == "local", "\(tag): read \(line.label)")
-            shoot("localnet-add-\(tag)")
         }
     }
 
