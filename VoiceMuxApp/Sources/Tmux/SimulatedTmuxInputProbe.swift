@@ -12,6 +12,9 @@ import SwiftUI
 
     @Published private(set) var received = Data()
 
+    /// Empties what was received, for an in-process test's new launch.
+    func resetForInProcessTests() { received = Data() }
+
     func append(_ input: Data) {
         guard Self.isActive else { return }
         received.append(input)

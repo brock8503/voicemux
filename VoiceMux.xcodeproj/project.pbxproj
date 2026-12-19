@@ -1494,6 +1494,7 @@
 		F0FB374920A1D75E44EF480D /* SimulatedTmuxTransportStartTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BF8670FDE6DCF24363495B87 /* SimulatedTmuxTransportStartTests.swift */; };
 		F0FF7EBE99C0EABD8F3845D9 /* SimulatedTmuxServer+Redraw.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A69AC93C1A42E399525C15C /* SimulatedTmuxServer+Redraw.swift */; };
 		F13D8582F60AD2CFEB097F46 /* VoiceMuxProcessEnvironment.swift in Sources */ = {isa = PBXBuildFile; fileRef = 03627449EF946D4ED1DE1D3D /* VoiceMuxProcessEnvironment.swift */; };
+		37BC6AC02416818DD2991DC6 /* TestReset.swift in Sources */ = {isa = PBXBuildFile; fileRef = B61FB57402D15B179B101223 /* TestReset.swift */; };
 		F164A86B12AA084FDF6D3481 /* AgentStyleInstruction.swift in Sources */ = {isa = PBXBuildFile; fileRef = DB35DDF2503738591B3F3724 /* AgentStyleInstruction.swift */; };
 		F16EBB838C3450E4002F265B /* SimulatedTmuxControlTransport+ClientPauses.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9A3136B841E861DBB5D4D43B /* SimulatedTmuxControlTransport+ClientPauses.swift */; };
 		F187EC8D334D570E1DC40F09 /* GhosttySurfaceMouseEvent.swift in Sources */ = {isa = PBXBuildFile; fileRef = 41E5838D9051DCAD1A939179 /* GhosttySurfaceMouseEvent.swift */; };
@@ -1668,6 +1669,7 @@
 		03248AE6BE861B6406CE04D3 /* GhosttyDictationRollingWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyDictationRollingWindow.swift; sourceTree = "<group>"; };
 		036265EB20E07AD6044DF6AB /* AgentFocusResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFocusResultTests.swift; sourceTree = "<group>"; };
 		03627449EF946D4ED1DE1D3D /* VoiceMuxProcessEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxProcessEnvironment.swift; sourceTree = "<group>"; };
+		B61FB57402D15B179B101223 /* TestReset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestReset.swift; sourceTree = "<group>"; };
 		0367CC031302D77ABD5BE481 /* ScriptedAgentLiveTranscriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedAgentLiveTranscriptTests.swift; sourceTree = "<group>"; };
 		037CA039153CBB4332EFA326 /* AgentCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCredentialStore.swift; sourceTree = "<group>"; };
 		03CBF8635DFE4947866B89A4 /* GhosttyHeldAnchorPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyHeldAnchorPolicy.swift; sourceTree = "<group>"; };
@@ -3476,6 +3478,7 @@
 				DBFA70FC3ACCDC1964F9E2C5 /* VoiceMuxPreparedTransportCoordinator.swift */,
 				7C5A22AC3DADC8EF1185920B /* VoiceMuxPrimaryRowButton.swift */,
 				03627449EF946D4ED1DE1D3D /* VoiceMuxProcessEnvironment.swift */,
+				B61FB57402D15B179B101223 /* TestReset.swift */,
 				9F4A8639619401D4B9CAFC9D /* VoiceMuxReconnectLog.swift */,
 				4DF9682DA9259E676E469A36 /* VoiceMuxRootModel.swift */,
 				47E267B81D1ADB2146BC0324 /* VoiceMuxRootModel+Agent.swift */,
@@ -6098,6 +6101,7 @@
 				CB66CCEC1BEE2634DE4CC607 /* VoiceMuxPreparedTransportCoordinator.swift in Sources */,
 				83896FA1974267D907159F40 /* VoiceMuxPrimaryRowButton.swift in Sources */,
 				F13D8582F60AD2CFEB097F46 /* VoiceMuxProcessEnvironment.swift in Sources */,
+				37BC6AC02416818DD2991DC6 /* TestReset.swift in Sources */,
 				C4D04C6E6531C648D471480A /* VoiceMuxReconnectLog.swift in Sources */,
 				4D78A8C0B3AFFC67B9095E4D /* VoiceMuxRootModel+Agent.swift in Sources */,
 				2C8DD79B7F6879823887E1A1 /* VoiceMuxRootModel+AgentContext.swift in Sources */,

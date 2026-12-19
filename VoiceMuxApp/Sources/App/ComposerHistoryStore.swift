@@ -54,16 +54,27 @@ struct ComposerHistoryEntry: Codable, Equatable, Identifiable, Sendable {
 /// capped at `maxEntries` and `maxBytes` of text by dropping the oldest. Its text is never logged, and it lives
 /// outside the Logs folder, so Export Logs never takes it.
 @MainActor final class ComposerHistoryStore: ObservableObject, ComposerHistoryRecording {
-    static let shared: ComposerHistoryStore = {
 #if DEBUG
+    /// Made once per launch; an in-process test's next launch (`TestReset`) makes it again from the file, after
+    /// planting what that launch's environment asks for.
+    static var shared: ComposerHistoryStore {
+        if let launched { return launched }
         switch ProcessInfo.processInfo.environment["VOICEMUX_UI_TEST_COMPOSER_HISTORY"] {
         case "unreadable": plantUnreadableHistory(in: defaultDirectory)
         case "failed": plantFailedSend(in: defaultDirectory)
         default: break
         }
+        let store = ComposerHistoryStore(directory: defaultDirectory)
+        launched = store
+        return store
+    }
+
+    private static var launched: ComposerHistoryStore?
+
+    static func reloadForInProcessTests() { launched = nil }
+#else
+    static let shared = ComposerHistoryStore(directory: defaultDirectory)
 #endif
-        return ComposerHistoryStore(directory: defaultDirectory)
-    }()
     static let maxEntries = 500
     static let maxBytes = 2 * 1024 * 1024
     static let savingKey = "composerHistory.saving"

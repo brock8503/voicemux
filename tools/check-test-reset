@@ -1,0 +1,100 @@
+#!/usr/bin/env python3
+"""Fails on a launch-time cache that an in-process test's new launch would not put back.
+
+    tools/check-test-reset          lists each unregistered cache and exits 1 if there is one
+    tools/check-test-reset --list   prints every cache found, registered or allowed, and why
+
+A launch-time cache is a static stored property of an app type whose initializer reads the process environment,
+the launch arguments or UserDefaults (`ProcessInfo`, `VoiceMuxProcessEnvironment`, `CommandLine`, `UserDefaults`).
+XCUITest starts a new process for each test, so such a cache is always fresh there; VoiceMuxAppTests launches
+RootView again in one process, where it would keep the first test's value. Each one must be named, as
+`<Type>.<member>`, in `TestReset.registered` (VoiceMuxApp/Sources/App/TestReset.swift), which resets it, or in
+tools/test-reset-allowlist.txt with the reason it can't differ between tests. Run by tools/lint.
+"""
+import re
+import sys
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parent.parent
+SOURCES = ROOT / "VoiceMuxApp" / "Sources"
+REGISTRY = SOURCES / "App" / "TestReset.swift"
+ALLOWLIST = ROOT / "tools" / "test-reset-allowlist.txt"
+
+READS = re.compile(r"\b(ProcessInfo|VoiceMuxProcessEnvironment|CommandLine|UserDefaults)\b")
+TYPE = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|final|nonisolated)\s+)*"
+                  r"(?:class|struct|enum|actor|extension)\s+(\w+)")
+STATIC = re.compile(r"^\s*(?:@\w+(?:\([^)]*\))?\s+)*(?:(?:public|private|fileprivate|internal|nonisolated|"
+                    r"nonisolated\(unsafe\))\s+)*static\s+(?:let|var)\s+(\w+)\b[^{=]*=\s*(.*)$")
+
+
+def initializer(lines, index, first):
+    """The initializer's text: the rest of the line, plus a `{ ... }()` closure's body when it starts one."""
+    text = first
+    if not first.rstrip().endswith("{"):
+        return text
+    depth = first.count("{") - first.count("}")
+    for line in lines[index + 1:]:
+        text += "\n" + line
+        depth += line.count("{") - line.count("}")
+        if depth <= 0:
+            break
+    return text
+
+
+def caches():
+    found = []
+    for path in sorted(SOURCES.rglob("*.swift")):
+        if path == REGISTRY:
+            continue
+        lines = path.read_text(encoding="utf-8").split("\n")
+        types = []  # (name, brace depth inside the type's body), innermost last
+        depth = 0
+        for index, line in enumerate(lines):
+            code = line.split("//")[0]
+            declared = TYPE.match(code)
+            match = STATIC.match(code)
+            if match and types and READS.search(initializer(lines, index, match.group(2))):
+                found.append((f"{types[-1][0]}.{match.group(1)}", f"{path.relative_to(ROOT)}:{index + 1}"))
+            opened = code.count("{") - code.count("}")
+            if declared and "{" in code:
+                types.append((declared.group(1), depth + 1))
+            depth += opened
+            while types and depth < types[-1][1]:
+                types.pop()
+    return found
+
+
+def registered():
+    text = REGISTRY.read_text(encoding="utf-8")
+    block = text[text.index("static let registered"):]
+    block = block[:block.index("]")]
+    return set(re.findall(r'"([\w.]+)"', block))
+
+
+def allowed():
+    names = {}
+    for line in ALLOWLIST.read_text(encoding="utf-8").split("\n"):
+        if not line.strip() or line.startswith("#"):
+            continue
+        name, _, reason = line.partition("#")
+        names[name.strip()] = reason.strip()
+    return names
+
+
+def main():
+    reg, allow = registered(), allowed()
+    missing = []
+    for name, where in caches():
+        if "--list" in sys.argv:
+            state = "registered" if name in reg else (f"allowed: {allow[name]}" if name in allow else "MISSING")
+            print(f"{name}  {where}  {state}")
+        if name not in reg and name not in allow:
+            missing.append((name, where))
+    for name, where in missing:
+        print(f"check-test-reset: {where}: {name} is read once per launch; register it in TestReset (and reset it) "
+              f"or allow it in tools/test-reset-allowlist.txt with why it can't differ between tests", file=sys.stderr)
+    return 1 if missing else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

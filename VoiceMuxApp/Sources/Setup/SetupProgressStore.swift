@@ -37,7 +37,21 @@ import Foundation
     }
 
     /// This launch's store, made once: every wizard the app shows records into it.
+    #if DEBUG
+    static var current: SetupProgressStore {
+        if let launched { return launched }
+        let value = forLaunch(environment: VoiceMuxProcessEnvironment.current)
+        launched = value
+        return value
+    }
+
+    private static var launched: SetupProgressStore?
+
+    /// Made again on the next read, for an in-process test's new launch.
+    static func reloadForInProcessTests() { launched = nil }
+    #else
     static let current = forLaunch(environment: VoiceMuxProcessEnvironment.current)
+    #endif
 
     /// The store this launch uses. UI tests get their own suite, emptied at each launch and then given the outcomes
     /// `VOICEMUX_UI_TEST_SETUP_OUTCOMES` lists ("server=done,voice=skipped"), so no test inherits another's.

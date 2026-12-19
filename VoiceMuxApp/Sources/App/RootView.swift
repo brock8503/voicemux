@@ -42,6 +42,9 @@ private struct VoiceMuxRootContentView: View {
         // The App's body builds this view once, so the model is made once.
         let model = VoiceMuxRootModel(dependencies: dependencies, windowSplitMemory: .current)
         model.startAgentStatus()
+#if DEBUG
+        if VoiceMuxRootModel.launchedForInProcessTests == nil { VoiceMuxRootModel.launchedForInProcessTests = model }
+#endif
         _model = State(initialValue: model)
         _shortcutStore = State(
             initialValue: ShortcutStore(repository: dependencies.shortcutRepository)
@@ -144,3 +147,11 @@ extension View {
         }
     }
 }
+
+#if DEBUG
+extension VoiceMuxRootModel {
+    /// The model this launch's RootView keeps (SwiftUI's @State keeps the first one its init makes): in-process tests
+    /// reach the app's state through it. `TestReset` clears it before each launch.
+    @MainActor static weak var launchedForInProcessTests: VoiceMuxRootModel?
+}
+#endif

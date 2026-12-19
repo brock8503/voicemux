@@ -1,0 +1,35 @@
+# Launch-time caches an in-process test's new launch does not reset (tools/check-test-reset), each with why it
+# can't differ between VoiceMuxAppTests tests today. Register one in TestReset (with a reset) before a test needs
+# it to change; the reason says which switch would make it change.
+
+# Nil in a hosted test (XCTestConfigurationFilePath is set), as in unit tests, so nothing carries between tests.
+LastTerminalStore.app  # nil under XCTest hosting; a reopen test needs it registered first (VOICEMUX_UI_TEST_REOPEN)
+TmuxPlaceHistoryStore.app  # nil under XCTest hosting
+TmuxPlaceRecorder.app  # nil under XCTest hosting (built from TmuxPlaceHistoryStore.app)
+ElevenLabsAgentUpkeep.shared  # off under every test (VOICEMUX_UI_TESTING or XCTestConfigurationFilePath)
+
+# Every in-app test launches with VOICEMUX_UI_TESTING=1, so these read the same in each.
+GhosttySurfaceScreenPerfProbe.isEnabled  # on under VOICEMUX_UI_TESTING
+AgentUITestMotion.holdsStill  # same unless a test sets VOICEMUX_UI_TEST_MOTION: register first
+
+# Switches only XCUITests set; register before an in-app test sets the named variable.
+ScreenHistoryProbe.isActive  # VOICEMUX_UI_TEST_SCREEN_HISTORY
+GhosttyPresentedRowsProbe.isEnabled  # VOICEMUX_UI_TEST_ROW_ORACLE
+GhosttyPresentedRowsProbe.tracksPlace  # VOICEMUX_UI_TEST_ROW_PLACE
+GhosttyScrollFrameProbe.isEnabled  # VOICEMUX_UI_TEST_SCROLL_PROBE
+GhosttyScrollToBottomTracker.countsNewRows  # VOICEMUX_UI_TEST_NEW_ROWS
+GhosttyScrollToBottomTracker.describesPosition  # VOICEMUX_UI_TEST_SCROLL_POSITION
+GhosttyTerminalTapMenu.seedsTestClipboard  # VOICEMUX_UI_TEST_CLIPBOARD
+ElevenLabsAccess.shared  # ElevenLabs stand-ins (ElevenLabsUITestFakes); voice-dd's agent tests register it first
+TmuxClientSizePolicy.tallScreenEnabled  # VOICEMUX_TALL_SCREEN=0
+
+# Developer tracing and tuning switches, never set by a test.
+GhosttyRuntimeTrace.isEnabled  # VOICEMUX_TRACE_GHOSTTY_IO
+GhosttyRuntimeTrace.latencyMode  # VOICEMUX_TRACE_LATENCY
+GhosttyRuntimeTrace.perfEnabled  # VOICEMUX_TRACE_PERF
+GhosttyRuntimeTrace.tmuxViewportEnabled  # VOICEMUX_TRACE_TMUX_VIEWPORT
+GhosttyRuntimeTrace.composerPerfEnabled  # VOICEMUX_TRACE_COMPOSER_PERF
+GhosttyScrollTuning.routeForwardedGain  # VOICEMUX_SCROLL_PRECISE_GAIN
+
+# Not a value: a once-only observer of UserDefaults changes, which stays right across launches.
+GhosttyDictationModels.watchesPick  # registers a notification observer once per process

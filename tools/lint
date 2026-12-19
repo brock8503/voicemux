@@ -6,6 +6,8 @@
 #                                 pass, while the existing violations are paid down over time. A function,
 #                                 type or file the baseline already lists as too long or too complex may
 #                                 shrink but not grow
+#                                 Then tools/check-test-reset: no launch-time cache that VoiceMuxAppTests
+#                                 can't reset (TestReset) and the allow-list doesn't name
 #   tools/lint --all              every violation, the baseline's included
 #   tools/lint --report           the size and complexity report: counts per rule, then the largest offenders
 #   tools/lint --update-baseline  rewrites the baseline from the current tree; run it only after fixing
@@ -177,9 +179,9 @@ PY
 fetch_swiftlint
 cd "${repo_root}"
 case "${1:-}" in
-  "") check ;;
+  "") check; python3 -I "${repo_root}/tools/check-test-reset" ;;
   --all) exec "${swiftlint}" lint --quiet ;;
   --report) report ;;
   --update-baseline) "${swiftlint}" lint --quiet --write-baseline "${baseline}" > /dev/null || true ;;
-  *) sed -n '2,14p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
+  *) sed -n '2,16p' "$0" | sed 's/^# \{0,1\}//' >&2; exit 2 ;;
 esac

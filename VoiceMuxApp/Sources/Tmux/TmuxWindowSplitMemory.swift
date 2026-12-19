@@ -33,7 +33,21 @@ import Foundation
 
     /// This launch's memory, made once. UI tests get their own suite, emptied at each launch, and every workspace's
     /// flag from `VOICEMUX_UI_TEST_TMUX_REMEMBERED_SPLIT` ("1" split, "0" zoomed) when it's set.
+    #if DEBUG
+    static var current: TmuxWindowSplitMemory {
+        if let launched { return launched }
+        let value = forLaunch(environment: VoiceMuxProcessEnvironment.current)
+        launched = value
+        return value
+    }
+
+    private static var launched: TmuxWindowSplitMemory?
+
+    /// Made again on the next read, for an in-process test's new launch.
+    static func reloadForInProcessTests() { launched = nil }
+    #else
     static let current = forLaunch(environment: VoiceMuxProcessEnvironment.current)
+    #endif
 
     static func forLaunch(environment: [String: String]) -> TmuxWindowSplitMemory {
 #if DEBUG || VOICEMUX_LIVE_UI_TESTING
