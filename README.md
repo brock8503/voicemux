@@ -68,6 +68,16 @@ Talk to VoiceMux like a teammate who can see your screen. It reads panes, opens 
 
 VoiceMux is coming soon to TestFlight. Until then, build it from source.
 
+## The tmux plugin
+
+[tmux-voicemux-plugin](https://github.com/brock8503/tmux-voicemux-plugin) is the server side of VoiceMux, and it is
+optional. Your `tmux.conf` can set VoiceMux's theme, keys, aliases and menus for every phone that connects with or
+without it; the plugin checks those options as tmux loads them and tells the app when they change. Its prompt hook
+makes the history menu show each command at once, and agents on the server can see which app build is attached and,
+with a test build's debug sharing on, read its log and take a screenshot.
+VoiceMux's setup can install it for you (with TPM, or by cloning it); its README covers manual setup, every option
+and its API.
+
 ## Building from source
 
 Setting up a new machine, including the voice agent and release secrets, is covered in [docs/setup.md](docs/setup.md).
