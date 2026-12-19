@@ -1,7 +1,7 @@
 import XCTest
 
-/// Setup's step 1, Connect a server, against the simulated server: the live check, tmux missing, a sign-in that
-/// fails, skipping it, and its focused wizard from Settings.
+/// Setup's step 1, Connect a server, against the simulated server: the live check, a sign-in that fails, skipping it,
+/// and its focused wizard from Settings. Tmux missing is a unit test: ServerSetupCheckTests.
 final class SetupServerUITests: VoiceMuxUITestCase {
     private var header: XCUIElement { app.staticTexts["setup.header"] }
     private var primary: XCUIElement { app.buttons["setup.primary"] }
@@ -85,17 +85,6 @@ final class SetupServerUITests: VoiceMuxUITestCase {
         XCTAssertFalse(connected.waitForExistence(timeout: 3), "it connected with no user")
         XCTAssertEqual(primary.label, "Connect")
         XCTAssertFalse(primary.isEnabled, "Connect is enabled with no user")
-    }
-
-    func testTmuxMissingSaysSoAndStillContinues() {
-        launchAtTheServerStep(["VOICEMUX_UI_TEST_TMUX_MISSING": "1"])
-        fillAndConnect()
-        let tmux = element("setup.server.check.tmux")
-        XCTAssertTrue(tmux.waitToExist(timeout: 10))
-        XCTAssertTrue(tmux.label.contains("tmux not found"), "read \(tmux.label)")
-        XCTAssertTrue(primary.waitForLabel(containing: "Continue", timeout: 3))
-        primary.tap()
-        XCTAssertTrue(header.waitForLabel(containing: "Setup · 2 of 6", timeout: 3))
     }
 
     func testASignInFailureKeepsTheFieldsAndSaysWhy() {

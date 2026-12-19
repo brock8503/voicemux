@@ -1,7 +1,8 @@
 import XCTest
 
 /// Setup's tmux plugin step against the fake server answers (`VOICEMUX_UI_TEST_SETUP_TMUX_PLUGIN`), on the seeded
-/// server: the exact change, the confirmation, the result, a failure, and the focused wizard's installed badge.
+/// server: the confirmation, the result, a failure, an installed plugin, and the focused wizard's installed badge. The
+/// change a server without TPM gets is a unit test: TmuxPluginSetupPlanTests.
 final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
     private var header: XCUIElement { app.staticTexts["setup.header"] }
     private var primary: XCUIElement { app.buttons["setup.primary"] }
@@ -53,13 +54,6 @@ final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["setup.page.done"].firstMatch.waitToExist(timeout: 5))
         let row = app.descendants(matching: .any)["setup.done.row.tmuxPlugin"].firstMatch
         XCTAssertEqual(row.value as? String, "done")
-    }
-
-    func testWithoutTPMShowsTheCloneAndRunShellLine() {
-        launch("noTpm")
-        waitForPrimary("Install plugin")
-        XCTAssertTrue(change.label.contains("git clone"), "read \(change.label)")
-        XCTAssertTrue(change.label.contains("run-shell"), "read \(change.label)")
     }
 
     func testAlreadyInstalledOffersContinue() {

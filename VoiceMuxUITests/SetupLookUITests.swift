@@ -1,7 +1,7 @@
 import XCTest
 
-/// Setup's Make it yours step, the Tour, and the focused Terminal and Keyboard & Toolbar wizards: each control
-/// changes the setting at once and the previews redraw.
+/// Setup's Make it yours step, the Tour, and the focused Keyboard & Toolbar wizard: each control changes the setting at
+/// once and the previews redraw. The focused Terminal wizard's pages are unit tests: SetupLookStepsTests.
 final class SetupLookUITests: VoiceMuxUITestCase {
     private var wizard: XCUIElement { app.descendants(matching: .any)["setup.wizard"].firstMatch }
     private var header: XCUIElement { app.staticTexts["setup.header"] }
@@ -85,21 +85,6 @@ final class SetupLookUITests: VoiceMuxUITestCase {
             app.swipeUp()
         }
         XCTAssertTrue(latteName.exists, "Settings' theme isn't Catppuccin Latte")
-    }
-
-    func testTerminalWizardWalksItsThreePagesAndCloses() {
-        launch("VOICEMUX_UI_TEST_SETUP_FOCUSED", "terminal")
-        assertHeader("Terminal · 1 of 3")
-        XCTAssertTrue(element("settings.theme").waitToExist(timeout: 3))
-        primary.tap()
-        assertHeader("Terminal · 2 of 3")
-        XCTAssertTrue(element("settings.use-default-font").waitToExist(timeout: 3))
-        primary.tap()
-        assertHeader("Terminal · 3 of 3")
-        XCTAssertTrue(element("settings.terminal-width").waitToExist(timeout: 3))
-        XCTAssertEqual(primary.label, "Done")
-        primary.tap()
-        XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "Done didn't close the wizard")
     }
 
     func testKeyboardWizardsPreviewsFollowEachChange() {
