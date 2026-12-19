@@ -6,7 +6,7 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
     private let sftp: SFTPClient
     /// Each operation fails once the session has gone this long without an answer.
     private let operationTimeout: TimeAmount
-    private let leaseState: VoiceMuxSFTPLeaseTeardown
+    let leaseState: VoiceMuxSFTPLeaseTeardown
     /// When the session last got an answer. The server answers a session's requests in the order they came, so an
     /// operation can wait behind others (a preview's read behind an upload's writes on a slow link, or the last of a
     /// window of reads): its timeout goes on while the session keeps getting answers, and only a silent session
@@ -159,15 +159,17 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
         }
     }
 
-    private func openRemoteFile(
+    func openRemoteFile(
         at remotePath: String,
-        flags: SFTPOpenFileFlags
+        flags: SFTPOpenFileFlags,
+        attributes: SFTPFileAttributes = .none
     ) async throws -> VoiceMuxCitadelSFTPFileBox {
         try await withOperationTimeout(
             operation: {
                 let file = try await sftp.openFile(
                     filePath: remotePath,
-                    flags: flags
+                    flags: flags,
+                    attributes: attributes
                 )
                 return VoiceMuxCitadelSFTPFileBox(file: file)
             },
@@ -181,7 +183,7 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
         )
     }
 
-    private func closeRemoteFile(_ fileBox: VoiceMuxCitadelSFTPFileBox) async throws {
+    func closeRemoteFile(_ fileBox: VoiceMuxCitadelSFTPFileBox) async throws {
         try await withOperationTimeout {
             try await fileBox.file.close()
         }
@@ -197,13 +199,13 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
         return try await metadata(atPath: path)
     }
 
-    private func getAttributes(at path: String) async throws -> SFTPFileAttributes {
+    func getAttributes(at path: String) async throws -> SFTPFileAttributes {
         try await withOperationTimeout {
             try await sftp.getAttributes(at: path)
         }
     }
 
-    private func withOperationTimeout<Value: Sendable>(
+    func withOperationTimeout<Value: Sendable>(
         operation: @escaping @Sendable () async throws -> Value,
         cleanupLateSuccess: @escaping @Sendable (Value) async -> Void = { _ in }
     ) async throws -> Value {
@@ -230,7 +232,7 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
         }
     }
 
-    private func isNoSuchFile(_ error: Error) -> Bool {
+    func isNoSuchFile(_ error: Error) -> Bool {
         guard let status = error as? SFTPMessage.Status else {
             return false
         }
@@ -238,7 +240,7 @@ struct VoiceMuxCitadelSFTPClient: VoiceMuxSFTPUploadClient, VoiceMuxSFTPReadOnly
     }
 }
 
-private final class VoiceMuxCitadelSFTPFileBox: @unchecked Sendable {
+final class VoiceMuxCitadelSFTPFileBox: @unchecked Sendable {
     let file: SFTPFile
 
     init(file: SFTPFile) {
@@ -375,38 +377,6 @@ struct VoiceMuxCitadelSFTPClientProvider: VoiceMuxSFTPUploadClientProvider {
         } catch {
             await claimedRoot.release(.invalidated)
             throw error
-        }
-    }
-}
-
-/// What a preview that failed to load says: the server's SFTP refusal in words, not Citadel's raw status error.
-enum TerminalPreviewFailureMessage {
-    static let generic = "Couldn't open this file."
-
-    /// The message for `error`, logging what went wrong (the SFTP status, or the error's type), never the path.
-    static func text(for error: Error) -> String {
-        if let status = error as? SFTPMessage.Status {
-            VoiceMuxLog.info(.ui, "preview.failed", ["sftpStatus": status.errorCode.rawValue])
-            return text(forSFTPStatus: status.errorCode.rawValue)
-        }
-        // A failure of our own says what happened in words already.
-        if error is LocalizedError {
-            VoiceMuxLog.info(.ui, "preview.failed", ["error": String(describing: type(of: error))])
-            return error.localizedDescription
-        }
-        let nsError = error as NSError
-        VoiceMuxLog.info(.ui, "preview.failed", ["domain": nsError.domain, "code": nsError.code])
-        return generic
-    }
-
-    /// The message for an SFTP status code (`SSH_FX_*`).
-    static func text(forSFTPStatus code: UInt32) -> String {
-        switch code {
-        case SFTPStatusCode.noSuchFile.rawValue: "No such file on the server."
-        case SFTPStatusCode.permissionDenied.rawValue: "You don't have permission to open this file."
-        case SFTPStatusCode.noConnection.rawValue, SFTPStatusCode.connectionLost.rawValue:
-            "The connection to the server was lost."
-        default: generic
         }
     }
 }

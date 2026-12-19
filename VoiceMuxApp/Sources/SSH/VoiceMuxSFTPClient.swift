@@ -93,6 +93,11 @@ protocol VoiceMuxSFTPUploadClient: Sendable {
     ) async throws
     func renameFile(from temporaryPath: String, to finalPath: String) async throws
     func removeFileIfExists(atPath path: String) async throws
+    /// Adds `data` to the end of the file at `path`, making the file (mode 0600) when it is missing, and returns the
+    /// file's size after the write. Its directory must exist.
+    func appendData(_ data: Data, toFileAtPath path: String) async throws -> Int64
+    /// The size of the file at `path`, or nil when there is none: one stat.
+    func fileSize(atPath path: String) async throws -> Int64?
 }
 
 protocol VoiceMuxSFTPClientProvider: Sendable {
