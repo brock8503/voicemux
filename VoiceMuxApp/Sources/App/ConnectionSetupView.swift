@@ -177,8 +177,6 @@ struct ConnectionSetupView: View {
                     }
                     .connectionSetupListRowSurface()
 
-                    if DebugShare.isAvailable() { debugShareSection }
-
                     Section {
                         advancedToggleRow
                         if isAdvancedShown {
@@ -193,6 +191,9 @@ struct ConnectionSetupView: View {
                         }
                     }
                     .connectionSetupListRowSurface()
+
+                    // Last, so the form Advanced opens on is laid out as without it.
+                    if DebugShare.isAvailable() { debugShareSection }
                 } else if showsSessionFields {
                     Section {
                         sessionNameInputRow(title: "Name")

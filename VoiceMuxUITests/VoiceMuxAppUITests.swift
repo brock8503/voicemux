@@ -6800,7 +6800,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
     /// Taps a sign-in method's segment once it is reachable: its frame real (a snapshot mid-scroll can be infinite), on
     /// screen and clear of the keyboard the form opens with. It is never asked isHittable, which throws for a segment
-    /// the form clips under the keyboard; the form is swiped if the segment settles out of reach.
+    /// the form clips under the keyboard; the form is dragged up a little (`dragUp`) if it settles out of reach.
     private func selectAuthentication(_ name: String) {
         let button = app.buttons[name]
         let reachable = NSPredicate { _, _ in
@@ -6813,7 +6813,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             XCTWaiter.wait(for: [XCTNSPredicateExpectation(predicate: reachable, object: nil)], timeout: 8) == .completed
         }
         if !waitUntilReachable() {
-            app.swipeUp()
+            dragUp()
             guard waitUntilReachable() else {
                 return XCTFail("Authentication option \(name) is not reachable.")
             }

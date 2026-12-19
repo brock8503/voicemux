@@ -144,6 +144,13 @@ class VoiceMuxUITestCase: XCTestCase {
         add(log)
     }
 
+    /// Drags the screen up by `fraction` of its height, from above the keyboard a form opens with, and without a fling:
+    /// a swipe can carry a tall form far past a row near its top, under its header.
+    func dragUp(by fraction: CGFloat = 0.25) {
+        let start = app.coordinate(withNormalizedOffset: CGVector(dx: 0.03, dy: 0.55))
+        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: -fraction * app.frame.height)))
+    }
+
     /// A press and downward drag of 60 pt from the centre of the composer's grabber.
     func dragComposerGrabber(prefix: String = "terminal.composer") {
         let grabber = app.descendants(matching: .any)["\(prefix).keyboard-dismiss"].firstMatch
