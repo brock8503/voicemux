@@ -27,6 +27,8 @@ extension SimulatedTmuxServer {
 
     mutating func selectPane(_ pane: UInt64, keepingZoom: Bool = false) -> String {
         guard let index = windows.firstIndex(where: { $0.panes.contains(pane) }) else { return "" }
+        // As tmux 3.8 does: selecting the window's active pane changes nothing, its zoom included.
+        guard activePane(of: windows[index]) != pane else { return "" }
         let wasZoomed = isZoomed(windows[index])
         let changed = activePane(of: windows[index]) != pane
         // tmux 3.8 unzooms the window before it moves the zoom with -Z, and says so: the window's split layout

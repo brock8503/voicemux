@@ -180,8 +180,8 @@ final class SimulatedTmuxServerTests: XCTestCase {
 
     func testSelectPaneByDirectionMovesToTheNeighbour() {
         var tmux = server()
-        XCTAssertTrue(tmux.answer("select-pane -t %1 -L").afterReply.hasPrefix("%window-pane-changed @0 %0\n"))
         XCTAssertTrue(tmux.answer("select-pane -t %0 -R").afterReply.hasPrefix("%window-pane-changed @0 %1\n"))
+        XCTAssertTrue(tmux.answer("select-pane -t %1 -L").afterReply.hasPrefix("%window-pane-changed @0 %0\n"))
         XCTAssertTrue(tmux.answer("select-pane -t %0 -L").afterReply.isEmpty)
     }
 

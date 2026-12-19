@@ -198,7 +198,7 @@
     },
     {
       "line": "select-pane -t %4",
-      "reply": "%begin 1 11 1\n%end 1 11 1\n%window-pane-changed @1 %4\n"
+      "reply": "%begin 1 11 1\n%end 1 11 1\n"
     },
     {
       "line": "select-pane -t @0",
@@ -206,7 +206,7 @@
     },
     {
       "line": "select-pane -t %0 -Z",
-      "reply": "%begin 1 13 1\n%end 1 13 1\n%window-pane-changed @0 %0\n"
+      "reply": "%begin 1 13 1\n%end 1 13 1\n"
     },
     {
       "line": "resize-pane -Z -t %0",
