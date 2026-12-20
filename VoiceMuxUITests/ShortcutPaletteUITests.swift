@@ -19,124 +19,9 @@ final class ShortcutPaletteUITests: XCTestCase {
         ]
     }
 
-    func testLongPressControlOpensShortcutPalette() throws {
-        app.launch()
-
-        openTerminal()
-        openShortcutPalette()
-
-        app.buttons["terminal.shortcuts.settings"].tap()
-        XCTAssertTrue(app.navigationBars["Shortcuts"].waitToExist(timeout: 2))
-        XCTAssertFalse(app.staticTexts["Upload"].exists)
-        attachScreenshot(named: "terminal-shortcuts-shared-chrome")
-    }
-
-    func testShortcutPaletteFavoritesAndSettingsEditWorkflow() throws {
-        app.launch()
-
-        openTerminal()
-        openShortcutPalette()
-        tapVisiblePaletteTabs(["Favorites", "Shell", "Claude", "Codex"])
-
-        addFavoriteShortcut(title: "/clear", text: "/clear")
-        openShortcutPalette()
-        XCTAssertTrue(app.buttons["/clear"].waitToExist(timeout: 2))
-
-        addFavoriteShortcut(title: "^C", text: "stop")
-        openShortcutPalette()
-        XCTAssertTrue(app.buttons["/clear"].waitToExist(timeout: 2))
-        XCTAssertTrue(app.buttons["^C"].waitToExist(timeout: 2))
-
-        app.buttons["terminal.shortcuts.settings"].tap()
-        XCTAssertTrue(app.navigationBars["Shortcuts"].waitToExist(timeout: 2))
-
-        dragCollectionRow(named: "Shell", to: "Codex")
-        XCTAssertTrue(app.navigationBars["Shortcuts"].exists)
-
-        app.buttons["Edit"].tap()
-        XCTAssertEqual(app.buttons.matching(identifier: "Done").count, 1)
-        XCTAssertGreaterThan(app.images.matching(identifier: "minus.circle.fill").count, 0)
-        XCTAssertGreaterThan(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder")).count, 0)
-        dragCollectionRow(named: "Shell", to: "Codex")
-        deleteCollectionWithNativeControls(named: "Shell")
-        XCTAssertTrue(collectionRow(named: "Shell").waitToDisappear(timeout: 0.5))
-        XCTAssertTrue(app.buttons["Restore Default Collections"].waitToExist(timeout: 2))
-        app.buttons["Restore Default Collections"].tap()
-        XCTAssertTrue(collectionRow(named: "Shell").waitToExist(timeout: 2))
-    }
-
-    func testShortcutCollectionDetailEditUsesNativeControls() throws {
-        app.launch()
-
-        openTerminal()
-        openShortcutPalette()
-
-        app.buttons["terminal.shortcuts.settings"].tap()
-        XCTAssertTrue(app.navigationBars["Shortcuts"].waitToExist(timeout: 2))
-
-        let codexRow = collectionRow(named: "Codex")
-        XCTAssertTrue(codexRow.waitToExist(timeout: 2))
-        codexRow.tap()
-        XCTAssertTrue(app.navigationBars["Codex"].waitToExist(timeout: 2))
-
-        app.buttons["Edit"].tap()
-        XCTAssertEqual(app.buttons.matching(identifier: "Done").count, 1)
-        XCTAssertGreaterThan(app.images.matching(identifier: "minus.circle.fill").count, 0)
-        XCTAssertGreaterThan(app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", "Reorder")).count, 0)
-    }
-
-    func testShortcutPaletteAddEditFavoriteAndDeleteWorkflow() throws {
-        app.launch()
-
-        openTerminal()
-        openShortcutPalette()
-        addFavoriteShortcut(title: "A", text: "x")
-
-        openShortcutPalette()
-        let original = app.buttons["A"]
-        XCTAssertTrue(original.waitToExist(timeout: 2))
-        openContextMenu(for: original)
-        app.buttons["Edit"].tap()
-
-        XCTAssertTrue(app.navigationBars["Edit Shortcut"].waitToExist(timeout: 2))
-        XCTAssertEqual(app.textFields["Title"].firstMatch.label, "Title")
-        XCTAssertEqual(app.textFields["Hint"].firstMatch.label, "Hint")
-        XCTAssertEqual(editorActionField().label, "Text")
-        appendText("2", to: app.textFields["Title"].firstMatch, expecting: "A2")
-        appendText("h", to: app.textFields["Hint"].firstMatch, expecting: "h")
-        appendText("y", to: editorActionField(), expecting: "xy")
-        app.buttons["shortcut.editor.done"].tap()
-        XCTAssertTrue(app.navigationBars["Edit Shortcut"].waitToDisappear(timeout: 2))
-
-        openShortcutPalette()
-        let editedFavorite = app.buttons["A2"]
-        XCTAssertTrue(editedFavorite.waitToExist(timeout: 2))
-        openContextMenu(for: editedFavorite)
-        XCTAssertTrue(app.buttons["Remove from Favorites"].waitToExist(timeout: 2))
-        app.buttons["Remove from Favorites"].tap()
-        XCTAssertTrue(app.buttons["A2"].waitToDisappear(timeout: 1))
-
-        paletteTabButton(named: "Shell").tap()
-        XCTAssertTrue(paletteTabButton(named: "Shell").isSelected, "VoiceOver isn't told the open tab.")
-        XCTAssertFalse(paletteTabButton(named: "Favorites").isSelected)
-        let editedInCollection = app.buttons["A2"]
-        XCTAssertTrue(editedInCollection.waitToExist(timeout: 2))
-        openContextMenu(for: editedInCollection)
-        XCTAssertTrue(app.buttons["Add to Favorites"].waitToExist(timeout: 2))
-        app.buttons["Add to Favorites"].tap()
-        paletteTabButton(named: "Favorites").tap()
-        XCTAssertTrue(app.buttons["A2"].waitToExist(timeout: 2))
-
-        let executed = app.buttons["A2"]
-        XCTAssertTrue(executed.waitToExist(timeout: 2))
-        openContextMenu(for: executed)
-        app.buttons["Delete"].tap()
-        XCTAssertTrue(app.buttons["Delete A2"].waitToSettle(), "the delete confirmation never stopped moving")
-        app.buttons["Delete A2"].tap()
-        XCTAssertTrue(app.buttons["A2"].waitToDisappear(timeout: 2))
-    }
-
-    func testShortcutSettingsCollectionAndShortcutLifecycle() throws {
+    /// Edit's reorder handle moves a shortcut. It stays here: in the in-app tests (ShortcutPaletteAppTests) a
+    /// synthesized drag on the handle moves the row, but the drop never completes.
+    func testShortcutSettingsReordersShortcutsInEdit() throws {
         app.launch()
 
         openTerminal()
@@ -146,23 +31,11 @@ final class ShortcutPaletteUITests: XCTestCase {
 
         app.buttons["Add Collection"].tap()
         XCTAssertTrue(app.navigationBars["New Collection"].waitToExist(timeout: 2))
-        let collectionSave = app.buttons["Save"]
-        XCTAssertFalse(collectionSave.isEnabled)
         enterText("O", in: app.textFields["Name"].firstMatch)
-        XCTAssertTrue(collectionSave.isEnabled)
-        app.buttons["terminal"].tap()
         app.buttons["Save"].tap()
-        XCTAssertTrue(collectionRow(named: "O").waitToExist(timeout: 2))
-
-        collectionRow(named: "O").tap()
+        XCTAssertTrue(shortcutRow(named: "O").waitToExist(timeout: 2))
+        shortcutRow(named: "O").tap()
         XCTAssertTrue(app.navigationBars["O"].waitToExist(timeout: 2))
-        app.buttons["Collection Actions"].tap()
-        app.buttons["Rename Collection"].tap()
-        XCTAssertTrue(app.navigationBars["Edit Collection"].waitToExist(timeout: 2))
-        appendText("2", to: app.textFields["Name"].firstMatch, expecting: "O2")
-        XCTAssertFalse(app.buttons["Save"].exists, "Edit Collection still has Save")
-        app.buttons["shortcut.editor.done"].tap()
-        XCTAssertTrue(app.navigationBars["O2"].waitToExist(timeout: 2))
 
         app.buttons["Add Shortcut"].tap()
         XCTAssertTrue(app.navigationBars["New Shortcut"].waitToExist(timeout: 2))
@@ -171,7 +44,6 @@ final class ShortcutPaletteUITests: XCTestCase {
         enterText("x", in: editorActionField())
         app.buttons["Save"].tap()
         XCTAssertTrue(shortcutRow(named: "R").waitToExist(timeout: 2))
-        XCTAssertTrue(app.staticTexts["h"].exists)
 
         app.buttons["Add Shortcut"].tap()
         enterText("S", in: app.textFields["Title"].firstMatch)
@@ -184,41 +56,6 @@ final class ShortcutPaletteUITests: XCTestCase {
         dragShortcutRow(named: "R", to: "S")
         app.buttons["Done"].tap()
         XCTAssertGreaterThan(shortcutRow(named: "R").frame.midY, shortcutRow(named: "S").frame.midY)
-
-        shortcutRow(named: "R").tap()
-        XCTAssertTrue(app.navigationBars["Edit Shortcut"].waitToExist(timeout: 2))
-        appendText("2", to: app.textFields["Title"].firstMatch, expecting: "R2")
-        appendText("2", to: app.textFields["Hint"].firstMatch, expecting: "h2")
-        appendText("y", to: editorActionField(), expecting: "xy")
-        app.switches["Auto-send Enter"].switches.firstMatch.tap()
-        app.buttons["shortcut.editor.done"].tap()
-        XCTAssertFalse(shortcutRow(named: "R").exists)
-        let reload = shortcutRow(named: "R2")
-        XCTAssertTrue(reload.waitToExist(timeout: 2))
-        XCTAssertTrue(app.staticTexts["h2"].exists)
-
-        reload.swipeRight()
-        XCTAssertTrue(app.buttons["Favorite"].waitToExist(timeout: 2))
-        app.buttons["Favorite"].tap()
-        XCTAssertTrue(reload.images["Favorite"].waitToExist(timeout: 2))
-        reload.swipeRight()
-        XCTAssertTrue(app.buttons["Unfavorite"].waitToExist(timeout: 2))
-        app.buttons["Unfavorite"].tap()
-        XCTAssertFalse(reload.images["Favorite"].exists)
-
-        reload.swipeLeft()
-        XCTAssertTrue(app.buttons["Hide"].waitToExist(timeout: 2))
-        app.buttons["Hide"].tap()
-        XCTAssertTrue(reload.images["Hidden"].waitToExist(timeout: 2))
-        reload.swipeLeft()
-        XCTAssertTrue(app.buttons["Show"].waitToExist(timeout: 2))
-        app.buttons["Show"].tap()
-        XCTAssertFalse(reload.images["Hidden"].exists)
-
-        reload.swipeLeft()
-        XCTAssertTrue(app.buttons["Delete"].waitToExist(timeout: 2))
-        app.buttons["Delete"].tap()
-        XCTAssertTrue(shortcutRow(named: "R2").waitToDisappear(timeout: 2))
     }
 
     func openTerminal() {
@@ -234,13 +71,6 @@ final class ShortcutPaletteUITests: XCTestCase {
         )
     }
 
-    private func attachScreenshot(named name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
     func openShortcutPalette() {
         let control = app.buttons["terminal.toolbar-key.0"]
         XCTAssertTrue(control.waitToExist(timeout: 5))
@@ -248,41 +78,6 @@ final class ShortcutPaletteUITests: XCTestCase {
 
         XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToExist(timeout: 2))
         XCTAssertTrue(app.buttons["terminal.shortcuts.add"].waitToExist(timeout: 2))
-    }
-
-    private func tapVisiblePaletteTabs(_ titles: [String]) {
-        for title in titles {
-            let tab = paletteTabButton(named: title)
-            XCTAssertTrue(tab.waitToExist(timeout: 2), "Missing palette tab \(title)")
-            tab.tap()
-        }
-    }
-
-    func addFavoriteShortcut(title: String, text: String) {
-        paletteTabButton(named: "Favorites").tap()
-        XCTAssertTrue(app.buttons["terminal.shortcuts.add"].waitToExist(timeout: 2))
-
-        app.buttons["terminal.shortcuts.add"].tap()
-        XCTAssertTrue(app.navigationBars["New Shortcut"].waitToExist(timeout: 2))
-
-        let titleField = app.textFields["Title"].firstMatch
-        XCTAssertTrue(titleField.waitToExist(timeout: 2))
-        enterText(title, in: titleField)
-
-        let textField = app.textFields["Text"].firstMatch
-        XCTAssertTrue(textField.waitToExist(timeout: 2))
-        textField.tap()
-        for character in text {
-            app.typeText(String(character))
-        }
-        XCTAssertTrue(app.staticTexts["\(text)⏎"].waitToExist(timeout: 2))
-
-        app.buttons["Save"].tap()
-        XCTAssertTrue(app.navigationBars["New Shortcut"].waitToDisappear(timeout: 2))
-    }
-
-    func openContextMenu(for element: XCUIElement) {
-        element.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
     }
 
     private func enterText(_ text: String, in field: XCUIElement) {
@@ -300,16 +95,6 @@ final class ShortcutPaletteUITests: XCTestCase {
                 "Expected \(field.label) to contain \(entered)"
             )
         }
-    }
-
-    func appendText(_ text: String, to field: XCUIElement, expecting expected: String) {
-        if !field.waitToExist(timeout: 1) {
-            app.collectionViews.firstMatch.swipeUp()
-        }
-        XCTAssertTrue(field.waitToExist(timeout: 2))
-        field.tap()
-        field.typeText(text)
-        XCTAssertTrue(waitForValue(field, expected: expected))
     }
 
     private func editorActionField() -> XCUIElement {
@@ -333,42 +118,6 @@ final class ShortcutPaletteUITests: XCTestCase {
         return XCTWaiter.wait(for: [expectation], timeout: timeout) == .completed
     }
 
-    private func paletteTabButton(named title: String) -> XCUIElement {
-        let query = app.buttons.matching(identifier: "terminal.shortcuts.tab.\(paletteTabID(for: title))")
-        let firstMatch = query.firstMatch
-        _ = firstMatch.waitToExist(timeout: 2)
-        return query.allElementsBoundByIndex.first { $0.exists && $0.isHittable } ?? firstMatch
-    }
-
-    private func paletteTabID(for title: String) -> String {
-        switch title {
-        case "Favorites":
-            return "favorites"
-        case "Shell":
-            return "collection.shell"
-        case "Claude":
-            return "collection.claude"
-        case "Codex":
-            return "collection.codex"
-        default:
-            XCTFail("Unknown palette tab \(title)")
-            return title
-        }
-    }
-
-    private func dragCollectionRow(named source: String, to destination: String) {
-        let sourceRow = collectionRow(named: source)
-        let destinationRow = collectionRow(named: destination)
-        XCTAssertTrue(sourceRow.waitToSettle(), "Missing or moving source row \(source)")
-        XCTAssertTrue(destinationRow.waitToSettle(), "Missing or moving destination row \(destination)")
-
-        sourceRow.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
-            .press(
-                forDuration: 0.25,
-                thenDragTo: destinationRow.coordinate(withNormalizedOffset: CGVector(dx: 0.92, dy: 0.5))
-            )
-    }
-
     private func dragShortcutRow(named source: String, to destination: String) {
         // In Edit, iOS names a handle after its row's label, which for a row with no hint is its delete control's,
         // and drops that row's title, so the handles are taken in the rows' order: the source's row is above.
@@ -385,10 +134,6 @@ final class ShortcutPaletteUITests: XCTestCase {
                 forDuration: 0.8,
                 thenDragTo: destinationHandle.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 1.25))
             )
-    }
-
-    func collectionRow(named title: String) -> XCUIElement {
-        app.cells.containing(.staticText, identifier: title).firstMatch
     }
 
     private func shortcutRow(named title: String) -> XCUIElement {

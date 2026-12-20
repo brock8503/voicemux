@@ -73,12 +73,15 @@ enum TouchDriver {
         return true
     }
 
-    /// A finger put down at `start`, moved to `end` in `steps` moves `stepDelay` apart, then lifted.
-    static func drag(from start: CGPoint, to end: CGPoint, steps: Int = 20, stepDelay: TimeInterval = 0.01) {
+    /// A finger put down at `start`, held for `hold` (a list's drag to reorder waits for one), moved to `end` in
+    /// `steps` moves `stepDelay` apart, then lifted.
+    static func drag(
+        from start: CGPoint, to end: CGPoint, hold: TimeInterval = 0, steps: Int = 20, stepDelay: TimeInterval = 0.01
+    ) {
         guard let touch = touch(at: start) else { return }
         touch.setPhaseAndUpdateTimestamp(.began)
         send([touch])
-        AppHarness.spin(timeout: stepDelay)
+        AppHarness.spin(timeout: max(hold, stepDelay))
         for step in 1...steps {
             let fraction = CGFloat(step) / CGFloat(steps)
             let point = CGPoint(x: start.x + (end.x - start.x) * fraction, y: start.y + (end.y - start.y) * fraction)

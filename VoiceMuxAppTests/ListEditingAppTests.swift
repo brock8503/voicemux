@@ -15,19 +15,19 @@ final class ListEditingAppTests: XCTestCase {
         AppHarness.launchSeededSimulatorTerminal()
         openShortcutsSettings()
 
-        XCTAssertFalse(navigationBarHas("Shortcuts", "Add Collection"), "toolbar plus")
+        XCTAssertFalse(AXDriver.navigationBar("Shortcuts", has: "Add Collection"), "toolbar plus")
         XCTAssertNotNil(AXDriver.waitFor("shortcuts.collections.add", timeout: 2), "no Add Collection row")
 
         XCTAssertTrue(TouchDriver.tap("Shell"))
-        XCTAssertNotNil(waitForNavigationBar("Shell"), "Shell didn't open")
-        XCTAssertFalse(navigationBarHas("Shell", "Add Shortcut"), "toolbar plus")
+        XCTAssertNotNil(AXDriver.navigationBar("Shell", timeout: 3), "Shell didn't open")
+        XCTAssertFalse(AXDriver.navigationBar("Shell", has: "Add Shortcut"), "toolbar plus")
         guard let addShortcut = AXDriver.waitFor("shortcuts.shortcuts.add", timeout: 2) else {
             return XCTFail("no Add Shortcut row")
         }
         AXDriver.scrollToVisible(addShortcut)
         assertOneInk(addShortcut)
         XCTAssertTrue(AXDriver.tap("shortcuts.shortcuts.add"))
-        XCTAssertNotNil(waitForNavigationBar("New Shortcut"), "Add Shortcut didn't open New Shortcut")
+        XCTAssertNotNil(AXDriver.navigationBar("New Shortcut", timeout: 3), "Add Shortcut didn't open New Shortcut")
     }
 
     func testAFullSwipeOnASessionDoesNotDisconnect() {
@@ -36,14 +36,14 @@ final class ListEditingAppTests: XCTestCase {
         AppHarness.launch(environment)
         // The same gesture on a row that allows a full swipe runs its first action, so it is a full swipe.
         XCTAssertTrue(fullSwipeLeft("library.session.resume"))
-        guard let editSession = waitForNavigationBar("Edit Session") else {
+        guard let editSession = AXDriver.navigationBar("Edit Session", timeout: 3) else {
             return XCTFail("the gesture isn't a full swipe")
         }
         // Closed with a touch on the dimmed page above the sheet, as a finger closes it.
         let sheetTop = editSession.convert(editSession.bounds, to: nil).minY
         TouchDriver.tap(at: CGPoint(x: editSession.bounds.midX, y: sheetTop / 2))
         XCTAssertTrue(
-            AppHarness.spin(timeout: 5) { navigationBar("Edit Session") == nil }, "Edit Session stayed open"
+            AppHarness.spin(timeout: 5) { AXDriver.navigationBar("Edit Session") == nil }, "Edit Session stayed open"
         )
         XCTAssertTrue(AXDriver.tap("library.session.resume", timeout: 3))
         XCTAssertNotNil(AXDriver.waitFor("terminal.input.ready", timeout: 10), "the terminal never opened")
@@ -92,27 +92,12 @@ final class ListEditingAppTests: XCTestCase {
         XCTAssertNotNil(AXDriver.waitFor("terminal.input.ready", timeout: 10), line: line)
         XCTAssertTrue(TouchDriver.longPress("terminal.toolbar-key.0", duration: 1.2), line: line)
         XCTAssertTrue(TouchDriver.tap("terminal.shortcuts.settings", timeout: 2), line: line)
-        XCTAssertNotNil(waitForNavigationBar("Shortcuts"), "Shortcuts didn't open", line: line)
+        XCTAssertNotNil(AXDriver.navigationBar("Shortcuts", timeout: 3), "Shortcuts didn't open", line: line)
     }
 
     /// A drag from the row's trailing edge past its leading one, fast: the system's full swipe.
     private func fullSwipeLeft(_ key: String) -> Bool {
         TouchDriver.swipe(key, from: 0.95, to: -0.2, steps: 4, stepDelay: 0.01)
-    }
-
-    private func navigationBar(_ title: String) -> UINavigationBar? {
-        AXDriver.findAll { $0 == title }.lazy.compactMap { $0 as? UINavigationBar }.first
-    }
-
-    private func waitForNavigationBar(_ title: String, timeout: TimeInterval = 3) -> UINavigationBar? {
-        var bar: UINavigationBar?
-        AppHarness.spin(timeout: timeout) { bar = navigationBar(title); return bar != nil }
-        return bar
-    }
-
-    private func navigationBarHas(_ title: String, _ label: String) -> Bool {
-        guard let bar = navigationBar(title) else { return false }
-        return AXDriver.labels(inside: bar).contains(label)
     }
 
     /// The row's plus and its title in one ink, the accent: a List button's title otherwise takes the system blue.

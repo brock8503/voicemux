@@ -41,6 +41,19 @@ enum AXDriver {
         return found
     }
 
+    /// Every accessibility element whose label `matches` ("Done", or a "Reorder" handle's prefix), in `find`'s order.
+    static func findAllByLabel(_ matches: (String) -> Bool) -> [NSObject] {
+        var found: [NSObject] = []
+        var seen = Set<ObjectIdentifier>()
+        for window in windows {
+            walk(window, &seen) { node in
+                if node.isAccessibilityElement, node.accessibilityLabel.map(matches) ?? false { found.append(node) }
+                return false
+            }
+        }
+        return found
+    }
+
     private static func first(_ test: (NSObject) -> Bool) -> NSObject? {
         var seen = Set<ObjectIdentifier>()
         for window in windows {
@@ -154,7 +167,7 @@ enum AXDriver {
     /// opens takes it back.
     @discardableResult
     static func focus(_ key: String) -> (UIView & UITextInput)? {
-        guard let input = textInput(key) else {
+        guard let input = textInput(key) ?? textInputAfterATap(key) else {
             XCTFail("no text input for \(key)")
             return nil
         }
