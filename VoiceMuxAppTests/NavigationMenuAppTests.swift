@@ -3,7 +3,7 @@ import XCTest
 @testable import VoiceMux
 
 /// The terminal's navigation menu over the simulated tmux server, through the real controller (replaces
-/// four NavigationMenuUITests rows, each proven by mutation).
+/// five NavigationMenuUITests rows, each proven by mutation).
 @MainActor
 final class NavigationMenuAppTests: XCTestCase {
     private static let longName = "a-very-long-window-name-that-runs-past-the-menu"
@@ -120,5 +120,46 @@ final class NavigationMenuAppTests: XCTestCase {
         XCTAssertNotNil(
             AXDriver.waitFor("terminal.navigation.split-right", timeout: 2), "the pane segment didn't open the panes"
         )
+    }
+
+    /// The window's pane rows, as the UI test counts them: not their go-to arrows.
+    private var paneRows: [NSObject] {
+        AXDriver.findAll { $0.hasPrefix("terminal.navigation.pane.") && !$0.hasSuffix(".connect") }
+    }
+
+    private func askToClose() {
+        guard let first = paneRows.first else { return XCTFail("no pane row") }
+        XCTAssertTrue(first.accessibilityActivate(), "the pane row didn't open its grid")
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.pane-action.close", timeout: 3), "no Close Pane action")
+    }
+
+    /// Close Pane asks first: Cancel keeps the pane, Close Pane closes it on the simulated tmux server.
+    /// NavigationMenuUITests keeps its own copy until touch lands: here the alert's buttons are pressed through
+    /// their handlers, which can't catch a break in the button or its dismissal.
+    func testClosePaneAsksBeforeClosingThePane() {
+        AppHarness.launchSeededSimulatorTerminal([
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
+        ])
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.title", timeout: 5))
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.window.window-0", timeout: 3), "no window in the menu")
+        XCTAssertTrue(AppHarness.spin(timeout: 3) { !self.paneRows.isEmpty }, "no panes in the menu")
+        let before = paneRows.count
+        XCTAssertGreaterThan(before, 1, "the window needs two panes to close one")
+
+        askToClose()
+        guard let alert = AXDriver.alert(timeout: 3) else { return XCTFail("Close Pane didn't ask") }
+        XCTAssertEqual(alert.title, "Close this pane?")
+        XCTAssertEqual(alert.message, "Anything running in it stops.")
+        XCTAssertTrue(AXDriver.tapAlertAction("Cancel"))
+        XCTAssertTrue(AppHarness.spin(timeout: 3) { AXDriver.alert(timeout: 0) == nil }, "the alert stayed")
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.back"))
+        XCTAssertTrue(AppHarness.spin(timeout: 2) { !self.paneRows.isEmpty }, "Back left the panes")
+        XCTAssertEqual(paneRows.count, before, "Cancel closed the pane")
+
+        askToClose()
+        XCTAssertEqual(AXDriver.alert(timeout: 3)?.title, "Close this pane?", "Close Pane didn't ask the second time")
+        XCTAssertTrue(AXDriver.tapAlertAction("Close Pane"))
+        let closed = AppHarness.spin(timeout: 8) { self.paneRows.count == before - 1 }
+        XCTAssertTrue(closed, "the pane stayed after confirming: \(paneRows.count) of \(before)")
     }
 }

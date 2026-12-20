@@ -43,25 +43,6 @@ final class HistoryMenuUITests: VoiceMuxUITestCase {
 
     private func row(_ name: String) -> XCUIElement { app.buttons["terminal.navigation.history.\(name)"] }
 
-    func testTheButtonOpensHistoryNewestFirstWithoutTheWindowOnScreen() {
-        openHistory()
-        XCTAssertTrue(app.staticTexts["History"].exists || app.staticTexts["HISTORY"].exists, "no History title")
-        XCTAssertTrue(app.buttons["terminal.navigation.settings"].exists, "no Settings where Back was")
-        XCTAssertFalse(app.buttons["terminal.navigation.back"].exists, "History has a Back")
-        XCTAssertTrue(app.buttons["terminal.navigation.home"].exists, "no Home")
-        XCTAssertTrue(app.buttons["terminal.navigation.flip"].exists, "no Flip")
-        XCTAssertFalse(row("editor").exists, "the window on screen is listed")
-        let names = ["logs", "build", "server", "deploy"]
-        for name in names { XCTAssertTrue(row(name).exists, "no \(name)") }
-        let tops = names.map { row($0).frame.minY }
-        XCTAssertEqual(tops, tops.sorted(), "not newest first: \(zip(names, tops).map { "\($0) \($1)" })")
-        XCTAssertGreaterThan(app.buttons["terminal.navigation.flip"].frame.minY, tops.last ?? 0, "Flip isn't last")
-        let server = NSPredicate(format: "label BEGINSWITH %@", "3: server, api, 1 agent needs attention, 1 working")
-        let read = XCTNSPredicateExpectation(predicate: server, object: row("server"))
-        XCTAssertEqual(XCTWaiter().wait(for: [read], timeout: 2), .completed, "server reads \(row("server").label)")
-        shoot("history-1-open")
-    }
-
     func testEditOpensTheWindowsActionsInPlace() {
         openHistory()
         let logs = row("logs")
@@ -104,11 +85,5 @@ final class HistoryMenuUITests: VoiceMuxUITestCase {
         let editor = row("editor")
         editor.coordinate(withNormalizedOffset: CGVector(dx: 0.96, dy: 0.5)).tap()
         assertOn("editor", "the chevron")
-    }
-
-    func testFlipClosesTheMenu() {
-        openHistory()
-        app.buttons["terminal.navigation.flip"].tap()
-        XCTAssertTrue(menu.waitForNonExistence(timeout: 3), "Flip left the menu open")
     }
 }

@@ -44,6 +44,7 @@
 		01872A1E2F55A3AEC83C1257 /* AgentAppLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3E4B2360463806F172432E /* AgentAppLaunch.swift */; };
 		B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */; };
 		CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */; };
+		6962DA2C9ABA4EAE800D8C56 /* HistoryMenuAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4CDEA85F320486D2FF8B92 /* HistoryMenuAppTests.swift */; };
 		458BF5758EE7DAE72A45C5B9 /* NavigationMenuLargestTextAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 80230EDB168945F69656435F /* NavigationMenuLargestTextAppTests.swift */; };
 		19458F3086BA9503CB501454 /* NavigationMenuAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 77718DE419C78AB3A1BABDC7 /* NavigationMenuAppTests.swift */; };
 		1CFB6129D10B80825E2B9673 /* HomeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE121D0417FC33ED0B746949 /* HomeAppTests.swift */; };
@@ -95,6 +96,7 @@
 		0B283ABC6646AE98F8CF0814 /* TmuxWordList.swift in Sources */ = {isa = PBXBuildFile; fileRef = 38C4CF6E7BF8048538557E7E /* TmuxWordList.swift */; };
 		0B4C29ECA2E6191C32B30CCC /* VoiceSetupPages.swift in Sources */ = {isa = PBXBuildFile; fileRef = 44E43AD71D88AF8EADD51B85 /* VoiceSetupPages.swift */; };
 		E07D847A30B12C3CFF70F6BF /* AXDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15C2E439ECCD0047159DD80D /* AXDriver.swift */; };
+		CB454A12C69A2A9C377E06C1 /* AXDriver+Alerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4933C707D094104AF34A660 /* AXDriver+Alerts.swift */; };
 		E1E0DF5F26DF862D5208E871 /* ContentSizeOverride.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */; };
 		744BA2E735E38729BE494ABF /* FailureCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53ACAD3765D5464764E5ED37 /* FailureCapture.swift */; };
 		F862BB3BBBB0D5FD5AAF7549 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2AEFDADE662B027142B9E84 /* IOKit.framework */; };
@@ -1715,6 +1717,7 @@
 		2C9DF6C80C3D2D8F2F48F021 /* UIView+KIFPrivateAPI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIView+KIFPrivateAPI.h"; sourceTree = "<group>"; };
 		246564DB1EDA331760F81DCA /* UITouch-KIFAdditions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UITouch-KIFAdditions.m"; sourceTree = "<group>"; };
 		190B68E227F5C5FDE3AABDFC /* UITouch-KIFAdditions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UITouch-KIFAdditions.h"; sourceTree = "<group>"; };
+		B4933C707D094104AF34A660 /* AXDriver+Alerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AXDriver+Alerts.swift"; sourceTree = "<group>"; };
 		32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSizeOverride.swift; sourceTree = "<group>"; };
 		53ACAD3765D5464764E5ED37 /* FailureCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailureCapture.swift; sourceTree = "<group>"; };
 		23606F1CC87062588FF6A99C /* VoiceMuxCitadelSFTPClient+Append.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VoiceMuxCitadelSFTPClient+Append.swift"; sourceTree = "<group>"; };
@@ -1798,6 +1801,7 @@
 		3D3E4B2360463806F172432E /* AgentAppLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAppLaunch.swift; sourceTree = "<group>"; };
 		2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestResetAppTests.swift; sourceTree = "<group>"; };
 		F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalChromeAppTests.swift; sourceTree = "<group>"; };
+		5A4CDEA85F320486D2FF8B92 /* HistoryMenuAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryMenuAppTests.swift; sourceTree = "<group>"; };
 		80230EDB168945F69656435F /* NavigationMenuLargestTextAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationMenuLargestTextAppTests.swift; sourceTree = "<group>"; };
 		77718DE419C78AB3A1BABDC7 /* NavigationMenuAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationMenuAppTests.swift; sourceTree = "<group>"; };
 		FE121D0417FC33ED0B746949 /* HomeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeAppTests.swift; sourceTree = "<group>"; };
@@ -4002,6 +4006,7 @@
 				BA64DCECE819BEC5FED10588 /* AccessibilityEnabler.swift */,
 				FCC0A4FF5EC57E914B49DED4 /* AppHarness.swift */,
 				15C2E439ECCD0047159DD80D /* AXDriver.swift */,
+				B4933C707D094104AF34A660 /* AXDriver+Alerts.swift */,
 				32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */,
 				53ACAD3765D5464764E5ED37 /* FailureCapture.swift */,
 				432FD471EC55ED55C38C206C /* KIF */,
@@ -4167,6 +4172,7 @@
 				3D3E4B2360463806F172432E /* AgentAppLaunch.swift */,
 				2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */,
 				F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */,
+				5A4CDEA85F320486D2FF8B92 /* HistoryMenuAppTests.swift */,
 				80230EDB168945F69656435F /* NavigationMenuLargestTextAppTests.swift */,
 				77718DE419C78AB3A1BABDC7 /* NavigationMenuAppTests.swift */,
 				FE121D0417FC33ED0B746949 /* HomeAppTests.swift */,
@@ -7032,6 +7038,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				E07D847A30B12C3CFF70F6BF /* AXDriver.swift in Sources */,
+				CB454A12C69A2A9C377E06C1 /* AXDriver+Alerts.swift in Sources */,
 				E1E0DF5F26DF862D5208E871 /* ContentSizeOverride.swift in Sources */,
 				744BA2E735E38729BE494ABF /* FailureCapture.swift in Sources */,
 				5B352E6ED8EC3493F70BE863 /* AccessibilityEnabler.swift in Sources */,
@@ -7048,6 +7055,7 @@
 				01872A1E2F55A3AEC83C1257 /* AgentAppLaunch.swift in Sources */,
 				B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */,
 				CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */,
+				6962DA2C9ABA4EAE800D8C56 /* HistoryMenuAppTests.swift in Sources */,
 				458BF5758EE7DAE72A45C5B9 /* NavigationMenuLargestTextAppTests.swift in Sources */,
 				19458F3086BA9503CB501454 /* NavigationMenuAppTests.swift in Sources */,
 				1CFB6129D10B80825E2B9673 /* HomeAppTests.swift in Sources */,
