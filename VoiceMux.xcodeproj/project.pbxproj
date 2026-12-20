@@ -64,6 +64,7 @@
 		8F7F10AE02BDCCDABC00DBD5 /* NavigationMenuSwipeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D20ED855D8069C6815F83B0E /* NavigationMenuSwipeAppTests.swift */; };
 		A388DCE8E7503BA8F1AEDD19 /* NavigationMenuTouchAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 565BE2062C834589B6B237E4 /* NavigationMenuTouchAppTests.swift */; };
 		141F5B64618F5208BB0E2960 /* HistoryMenuTouchAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE272EF7F6A68D7F3C78610C /* HistoryMenuTouchAppTests.swift */; };
+		2AB380CD55A76A00DEFF5984 /* RedrawSwitchHoldAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 792BB88E93138ECFB10C279D /* RedrawSwitchHoldAppTests.swift */; };
 		AABD9870F3A80AC56BCC04E3 /* SettingsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02CDBE5F406741FC4690FF72 /* SettingsAppTests.swift */; };
 		D69FFD01068550F030CB0244 /* ShortcutsListLargestTextAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 645D2473F03DBC72E3F15863 /* ShortcutsListLargestTextAppTests.swift */; };
 		7C249714C2CF8B054DAECDF2 /* HistoryFlipLargestTextAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 21435849E00EA7F188EF9F87 /* HistoryFlipLargestTextAppTests.swift */; };
@@ -122,6 +123,7 @@
 		E07D847A30B12C3CFF70F6BF /* AXDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15C2E439ECCD0047159DD80D /* AXDriver.swift */; };
 		3AFA1B6214F25232754FE88E /* AppHarness+Routes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4103B84C76F112121A3AA182 /* AppHarness+Routes.swift */; };
 		2B29F613850CD257C5EB84D3 /* AXDriver+Scroll.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5419CAFA4D3B9A2EEB8AB356 /* AXDriver+Scroll.swift */; };
+		0C9184C3123736994EC07499 /* RedrawAppProbe.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65DC46C0F21B24BE461F5A75 /* RedrawAppProbe.swift */; };
 		CB454A12C69A2A9C377E06C1 /* AXDriver+Alerts.swift in Sources */ = {isa = PBXBuildFile; fileRef = B4933C707D094104AF34A660 /* AXDriver+Alerts.swift */; };
 		55D9F0E55DBA062818473EC0 /* AXDriver+Bars.swift in Sources */ = {isa = PBXBuildFile; fileRef = CBB544CC634B6A2D3898438B /* AXDriver+Bars.swift */; };
 		E1E0DF5F26DF862D5208E871 /* ContentSizeOverride.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */; };
@@ -1437,7 +1439,6 @@
 		DED01D3B64BB867B1931DE23 /* TerminalEdgeFade.swift in Sources */ = {isa = PBXBuildFile; fileRef = 841D790A09FAAD52D7234E74 /* TerminalEdgeFade.swift */; };
 		DF25ECD76265FD72DDEED1A7 /* GhosttyMissingImageTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4614DF81D6FCBD1C7FAA186A /* GhosttyMissingImageTests.swift */; };
 		DF6C05ED114C53DD9C04446C /* GhosttyTerminalCoverPhase.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D6FC4539F2AA3C9286453C6 /* GhosttyTerminalCoverPhase.swift */; };
-		DF7818A2BFF0446B40C4BC44 /* RedrawSmoothnessSlowLinkShellUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32FB22843EB76C3A9869385D /* RedrawSmoothnessSlowLinkShellUITests.swift */; };
 		3B046096557E0FDE4668178F /* RedrawSmoothnessRepaintUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5AE0F4E51A2E886E360F82A6 /* RedrawSmoothnessRepaintUITests.swift */; };
 		E014F1C7D4F8428139E99245 /* RedrawSmoothnessChunkedRepaintUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2BF431A93F379F67964706A2 /* RedrawSmoothnessChunkedRepaintUITests.swift */; };
 		003B7444FAFBEF19D9945E97 /* ScrollReplayUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8B63263E669BD347B89EC255 /* ScrollReplayUITests.swift */; };
@@ -1741,6 +1742,7 @@
 		190B68E227F5C5FDE3AABDFC /* UITouch-KIFAdditions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UITouch-KIFAdditions.h"; sourceTree = "<group>"; };
 		4103B84C76F112121A3AA182 /* AppHarness+Routes.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AppHarness+Routes.swift"; sourceTree = "<group>"; };
 		5419CAFA4D3B9A2EEB8AB356 /* AXDriver+Scroll.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AXDriver+Scroll.swift"; sourceTree = "<group>"; };
+		65DC46C0F21B24BE461F5A75 /* RedrawAppProbe.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawAppProbe.swift; sourceTree = "<group>"; };
 		B4933C707D094104AF34A660 /* AXDriver+Alerts.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AXDriver+Alerts.swift"; sourceTree = "<group>"; };
 		CBB544CC634B6A2D3898438B /* AXDriver+Bars.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "AXDriver+Bars.swift"; sourceTree = "<group>"; };
 		32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSizeOverride.swift; sourceTree = "<group>"; };
@@ -1845,6 +1847,7 @@
 		D20ED855D8069C6815F83B0E /* NavigationMenuSwipeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationMenuSwipeAppTests.swift; sourceTree = "<group>"; };
 		565BE2062C834589B6B237E4 /* NavigationMenuTouchAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NavigationMenuTouchAppTests.swift; sourceTree = "<group>"; };
 		FE272EF7F6A68D7F3C78610C /* HistoryMenuTouchAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryMenuTouchAppTests.swift; sourceTree = "<group>"; };
+		792BB88E93138ECFB10C279D /* RedrawSwitchHoldAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSwitchHoldAppTests.swift; sourceTree = "<group>"; };
 		02CDBE5F406741FC4690FF72 /* SettingsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAppTests.swift; sourceTree = "<group>"; };
 		645D2473F03DBC72E3F15863 /* ShortcutsListLargestTextAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsListLargestTextAppTests.swift; sourceTree = "<group>"; };
 		21435849E00EA7F188EF9F87 /* HistoryFlipLargestTextAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryFlipLargestTextAppTests.swift; sourceTree = "<group>"; };
@@ -2097,7 +2100,6 @@
 		32DBBF0D4FE320D22841C987 /* AgentPaneModeInputTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentPaneModeInputTests.swift; sourceTree = "<group>"; };
 		32E4C21EC25434B2553832CD /* GhosttyTerminalDebugLatencyProbeController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalDebugLatencyProbeController.swift; sourceTree = "<group>"; };
 		32F6A9EFED70179093C6B0A3 /* ServerStatusBadge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ServerStatusBadge.swift; sourceTree = "<group>"; };
-		32FB22843EB76C3A9869385D /* RedrawSmoothnessSlowLinkShellUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessSlowLinkShellUITests.swift; sourceTree = "<group>"; };
 		5AE0F4E51A2E886E360F82A6 /* RedrawSmoothnessRepaintUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessRepaintUITests.swift; sourceTree = "<group>"; };
 		2BF431A93F379F67964706A2 /* RedrawSmoothnessChunkedRepaintUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawSmoothnessChunkedRepaintUITests.swift; sourceTree = "<group>"; };
 		8B63263E669BD347B89EC255 /* ScrollReplayUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScrollReplayUITests.swift; sourceTree = "<group>"; };
@@ -3906,7 +3908,6 @@
 				E17FD5FE52098287E85B6748 /* NoticeUITests.swift */,
 				3CABE5EDAD5E3D41C81C99E8 /* PreviewFontUITests.swift */,
 				E17A52F4C7B02C223FEB3A83 /* RedrawSmoothnessHeldCoverageUITests.swift */,
-				32FB22843EB76C3A9869385D /* RedrawSmoothnessSlowLinkShellUITests.swift */,
 				5AE0F4E51A2E886E360F82A6 /* RedrawSmoothnessRepaintUITests.swift */,
 				2BF431A93F379F67964706A2 /* RedrawSmoothnessChunkedRepaintUITests.swift */,
 				8B63263E669BD347B89EC255 /* ScrollReplayUITests.swift */,
@@ -4039,6 +4040,7 @@
 				15C2E439ECCD0047159DD80D /* AXDriver.swift */,
 				4103B84C76F112121A3AA182 /* AppHarness+Routes.swift */,
 				5419CAFA4D3B9A2EEB8AB356 /* AXDriver+Scroll.swift */,
+				65DC46C0F21B24BE461F5A75 /* RedrawAppProbe.swift */,
 				B4933C707D094104AF34A660 /* AXDriver+Alerts.swift */,
 				CBB544CC634B6A2D3898438B /* AXDriver+Bars.swift */,
 				32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */,
@@ -4225,6 +4227,7 @@
 				D20ED855D8069C6815F83B0E /* NavigationMenuSwipeAppTests.swift */,
 				565BE2062C834589B6B237E4 /* NavigationMenuTouchAppTests.swift */,
 				FE272EF7F6A68D7F3C78610C /* HistoryMenuTouchAppTests.swift */,
+				792BB88E93138ECFB10C279D /* RedrawSwitchHoldAppTests.swift */,
 				02CDBE5F406741FC4690FF72 /* SettingsAppTests.swift */,
 				645D2473F03DBC72E3F15863 /* ShortcutsListLargestTextAppTests.swift */,
 				21435849E00EA7F188EF9F87 /* HistoryFlipLargestTextAppTests.swift */,
@@ -7110,6 +7113,7 @@
 				E07D847A30B12C3CFF70F6BF /* AXDriver.swift in Sources */,
 				3AFA1B6214F25232754FE88E /* AppHarness+Routes.swift in Sources */,
 				2B29F613850CD257C5EB84D3 /* AXDriver+Scroll.swift in Sources */,
+				0C9184C3123736994EC07499 /* RedrawAppProbe.swift in Sources */,
 				CB454A12C69A2A9C377E06C1 /* AXDriver+Alerts.swift in Sources */,
 				55D9F0E55DBA062818473EC0 /* AXDriver+Bars.swift in Sources */,
 				E1E0DF5F26DF862D5208E871 /* ContentSizeOverride.swift in Sources */,
@@ -7148,6 +7152,7 @@
 				8F7F10AE02BDCCDABC00DBD5 /* NavigationMenuSwipeAppTests.swift in Sources */,
 				A388DCE8E7503BA8F1AEDD19 /* NavigationMenuTouchAppTests.swift in Sources */,
 				141F5B64618F5208BB0E2960 /* HistoryMenuTouchAppTests.swift in Sources */,
+				2AB380CD55A76A00DEFF5984 /* RedrawSwitchHoldAppTests.swift in Sources */,
 				AABD9870F3A80AC56BCC04E3 /* SettingsAppTests.swift in Sources */,
 				D69FFD01068550F030CB0244 /* ShortcutsListLargestTextAppTests.swift in Sources */,
 				7C249714C2CF8B054DAECDF2 /* HistoryFlipLargestTextAppTests.swift in Sources */,
@@ -7265,7 +7270,6 @@
 				BAC2CC5255C6198F33CB1BC1 /* NoticeUITests.swift in Sources */,
 				C1F2DF2D31AE6700892EC256 /* PreviewFontUITests.swift in Sources */,
 				0F0F05D5AD4B782541CE6A64 /* RedrawSmoothnessHeldCoverageUITests.swift in Sources */,
-				DF7818A2BFF0446B40C4BC44 /* RedrawSmoothnessSlowLinkShellUITests.swift in Sources */,
 				3B046096557E0FDE4668178F /* RedrawSmoothnessRepaintUITests.swift in Sources */,
 				E014F1C7D4F8428139E99245 /* RedrawSmoothnessChunkedRepaintUITests.swift in Sources */,
 				003B7444FAFBEF19D9945E97 /* ScrollReplayUITests.swift in Sources */,
