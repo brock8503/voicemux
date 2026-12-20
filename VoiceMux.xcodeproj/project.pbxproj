@@ -37,6 +37,8 @@
 		F00F00BEB62A7335EAD96348 /* ErrorStatesAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */; };
 		F03AB9A54D0885A55774435A /* NoticeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */; };
 		0848D0DACD1029E62DDEA6A5 /* ToastAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD079DEAA7BD02F31A0507C7 /* ToastAppTests.swift */; };
+		3A3F96DDF8E9059B79D5B73E /* AgentMicrophoneNoticeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53E32099F3FBF8BC2969652B /* AgentMicrophoneNoticeAppTests.swift */; };
+		F7B092770328A62B6D403CC8 /* AgentVoiceWindowOutlineAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 201B0AC0E80B069977DCA516 /* AgentVoiceWindowOutlineAppTests.swift */; };
 		DE7FE765341B707A881AD292 /* SetupVoiceAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */; };
 		BAA8B7DCB3F0A2557D20B674 /* SettingsSwitchesAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */; };
 		B2EB55730B288ECD9D39F5BB /* LibraryServerMenuAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */; };
@@ -1799,6 +1801,8 @@
 		F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorStatesAppTests.swift; sourceTree = "<group>"; };
 		99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticeAppTests.swift; sourceTree = "<group>"; };
 		FD079DEAA7BD02F31A0507C7 /* ToastAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastAppTests.swift; sourceTree = "<group>"; };
+		53E32099F3FBF8BC2969652B /* AgentMicrophoneNoticeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentMicrophoneNoticeAppTests.swift; sourceTree = "<group>"; };
+		201B0AC0E80B069977DCA516 /* AgentVoiceWindowOutlineAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentVoiceWindowOutlineAppTests.swift; sourceTree = "<group>"; };
 		7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupVoiceAppTests.swift; sourceTree = "<group>"; };
 		7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSwitchesAppTests.swift; sourceTree = "<group>"; };
 		27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryServerMenuAppTests.swift; sourceTree = "<group>"; };
@@ -4171,6 +4175,8 @@
 				F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */,
 				99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */,
 				FD079DEAA7BD02F31A0507C7 /* ToastAppTests.swift */,
+				53E32099F3FBF8BC2969652B /* AgentMicrophoneNoticeAppTests.swift */,
+				201B0AC0E80B069977DCA516 /* AgentVoiceWindowOutlineAppTests.swift */,
 				7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */,
 				7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */,
 				27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */,
@@ -7065,6 +7071,8 @@
 				F00F00BEB62A7335EAD96348 /* ErrorStatesAppTests.swift in Sources */,
 				F03AB9A54D0885A55774435A /* NoticeAppTests.swift in Sources */,
 				0848D0DACD1029E62DDEA6A5 /* ToastAppTests.swift in Sources */,
+				3A3F96DDF8E9059B79D5B73E /* AgentMicrophoneNoticeAppTests.swift in Sources */,
+				F7B092770328A62B6D403CC8 /* AgentVoiceWindowOutlineAppTests.swift in Sources */,
 				DE7FE765341B707A881AD292 /* SetupVoiceAppTests.swift in Sources */,
 				BAA8B7DCB3F0A2557D20B674 /* SettingsSwitchesAppTests.swift in Sources */,
 				B2EB55730B288ECD9D39F5BB /* LibraryServerMenuAppTests.swift in Sources */,

@@ -2,7 +2,7 @@ import XCTest
 
 /// A problem that stays until it is fixed shows as a Notice where it belongs: the server page, the add-server form
 /// and the agent's drawer. Each is photographed in a dark and a light theme. The server page's unreachable notice
-/// and its largest-text layout are NoticeAppTests.
+/// and its largest-text layout are NoticeAppTests, the agent's microphone notice AgentMicrophoneNoticeAppTests.
 final class NoticeUITests: AgentUITestCase {
     private static let themes = ["dracula", "voicemuxLight"]
 
@@ -88,28 +88,6 @@ final class NoticeUITests: AgentUITestCase {
             host.tap()
             host.typeText("1")
             XCTAssertTrue(title.waitForNonExistence(timeout: 3), "the notice stayed after an edit")
-        }
-    }
-
-    /// Dismissed, the microphone notice stays gone for that launch, and comes back on the next denial.
-    func testADismissedMicrophoneNoticeStaysGone() {
-        for theme in Self.themes {
-            app.terminate()
-            app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = theme
-            app.launchEnvironment["VOICEMUX_UI_TEST_MIC_PERMISSION"] = "denied"
-            launchWithAgentScript("live-on-start")
-            startVoiceFromDock()
-
-            let title = app.staticTexts["agent.audio.banner.title"]
-            XCTAssertTrue(title.waitToExist(timeout: 5), "no microphone notice")
-            XCTAssertEqual(title.label, "VoiceMux can’t use the microphone")
-            XCTAssertTrue(app.buttons["agent.audio.banner.settings"].exists)
-            attach("microphone-denied", theme: theme)
-
-            app.buttons["agent.audio.banner.dismiss"].tap()
-            XCTAssertTrue(title.waitForNonExistence(timeout: 3), "the notice didn't go")
-            Thread.sleep(forTimeInterval: 1)
-            XCTAssertFalse(title.exists, "the notice came back")
         }
     }
 }
