@@ -3646,12 +3646,24 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// Swipes the preview sheet away by its header, as a person closes it; returns the header to wait on.
-    private func swipePreviewSheetDown(file: StaticString = #filePath, line: UInt = #line) -> XCUIElement {
+    /// A quick swipe down, 3,000 points a second: XCUITest's default (500) and `.fast` (750) take over 1 s for the 600
+    /// points of a close.
+    private static let quickClose = XCUIGestureVelocity(3_000)
+
+    /// Swipes the preview sheet away by its header, as a person closes it; returns the header to wait on. A
+    /// `velocity` drags at that speed instead of XCUITest's default.
+    private func swipePreviewSheetDown(
+        velocity: XCUIGestureVelocity? = nil, file: StaticString = #filePath, line: UInt = #line
+    ) -> XCUIElement {
         let title = elementWithIdentifier("terminal.preview.title")
         XCTAssertTrue(title.waitToExist(timeout: 5), "The preview sheet should be up.", file: file, line: line)
         let start = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        start.press(forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: 0, dy: 600)))
+        let end = start.withOffset(CGVector(dx: 0, dy: 600))
+        if let velocity {
+            start.press(forDuration: 0.05, thenDragTo: end, withVelocity: velocity, thenHoldForDuration: 0)
+        } else {
+            start.press(forDuration: 0.05, thenDragTo: end)
+        }
         return title
     }
 
@@ -4153,7 +4165,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         fflush(stdout)
 
         let previewCloseStarted = ProcessInfo.processInfo.systemUptime
-        let previewTitle = swipePreviewSheetDown()
+        let previewTitle = swipePreviewSheetDown(velocity: Self.quickClose)
         XCTAssertTrue(
             waitForElementToDisappear(previewTitle, timeout: 5),
             "A swipe down should return directly to the retained terminal."
@@ -4192,7 +4204,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             elementWithIdentifier("terminal.preview.title").waitToExist(timeout: 2),
             "Preview chrome should appear immediately while the file is loading."
         )
-        let rapidTitle = swipePreviewSheetDown()
+        let rapidTitle = swipePreviewSheetDown(velocity: Self.quickClose)
         XCTAssertTrue(
             waitForElementToDisappear(rapidTitle, timeout: 5),
             "An immediate swipe down should return to the retained terminal."
@@ -4282,7 +4294,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
                 XCTAssertFalse(scenarioContent.exists)
             }
 
-            XCTAssertTrue(waitForElementToDisappear(swipePreviewSheetDown(), timeout: 5))
+            XCTAssertTrue(waitForElementToDisappear(swipePreviewSheetDown(velocity: Self.quickClose), timeout: 5))
             waitForLiveTerminalInputReady(timeout: 10)
             XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 10))
         }
@@ -5530,7 +5542,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         let start = Date()
         let deadline = start.addingTimeInterval(timeout)
         let hardDeadline = start.addingTimeInterval(max(timeout, hardTimeout))
-        var previous: XCUIScreenshot?
+        var previous: (screenshot: XCUIScreenshot, pixels: [UInt8])?
+        var previousSize = CGSize.zero
         var lastScreenshot: XCUIScreenshot?
         var lastStats: (distinctColors: Int, nonBackgroundPixels: Int)?
         var lastDifference: Int?
@@ -5541,15 +5554,19 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             let screenshot = XCUIScreen.main.screenshot()
             lastScreenshot = screenshot
 
-            guard let stats = liveTerminalRenderedPixelStats(screenshot: screenshot) else {
+            // Each shot is cropped and decoded once, for its stats and both comparisons it takes part in: decoding it
+            // three times took about 2 s a look on the Intel iMac.
+            guard let pixels = liveTerminalContentPixels(screenshot: screenshot) else {
                 XCTFail("Unable to inspect live terminal screenshot.", file: file, line: line)
                 return nil
             }
+            let stats = pixelStats(pixels)
             lastStats = stats
+            let size = CGSize(width: pixels.width, height: pixels.height)
 
             if let previous {
-                lastDifference = liveTerminalPixelDifference(before: previous, after: screenshot)
-                comparedWith = previous
+                lastDifference = size == previousSize ? pixelDifference(previous.pixels, pixels.pixels) : nil
+                comparedWith = previous.screenshot
                 comparisons += 1
             }
 
@@ -5566,7 +5583,8 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
                 return screenshot
             }
 
-            previous = screenshot
+            previous = (screenshot, pixels.pixels)
+            previousSize = size
             RunLoop.current.run(until: Date().addingTimeInterval(0.5))
         }
 
@@ -5680,15 +5698,19 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         else {
             return nil
         }
+        return pixelDifference(beforeSnapshot.pixels, afterSnapshot.pixels)
+    }
 
+    /// The pixels that differ between two decoded crops of the same size.
+    private func pixelDifference(_ before: [UInt8], _ after: [UInt8]) -> Int {
         var changedPixels = 0
         var index = 0
-        let pixelCount = beforeSnapshot.width * beforeSnapshot.height
+        let pixelCount = min(before.count, after.count) / 4
         while index < pixelCount {
             let offset = index * 4
-            let redDelta = abs(Int(beforeSnapshot.pixels[offset] / 4) - Int(afterSnapshot.pixels[offset] / 4))
-            let greenDelta = abs(Int(beforeSnapshot.pixels[offset + 1] / 4) - Int(afterSnapshot.pixels[offset + 1] / 4))
-            let blueDelta = abs(Int(beforeSnapshot.pixels[offset + 2] / 4) - Int(afterSnapshot.pixels[offset + 2] / 4))
+            let redDelta = abs(Int(before[offset] / 4) - Int(after[offset] / 4))
+            let greenDelta = abs(Int(before[offset + 1] / 4) - Int(after[offset + 1] / 4))
+            let blueDelta = abs(Int(before[offset + 2] / 4) - Int(after[offset + 2] / 4))
             if redDelta + greenDelta + blueDelta > 3 {
                 changedPixels += 1
             }
