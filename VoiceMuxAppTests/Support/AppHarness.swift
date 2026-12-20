@@ -85,21 +85,39 @@ enum AppHarness {
         XCTAssertNotNil(AXDriver.waitFor("terminal.input.ready", timeout: 10), "the terminal's input never got ready")
     }
 
-    /// The window as drawn, kept with the test's results under `name`.
-    static func attachScreenshot(_ name: String, to test: XCTestCase) {
-        guard let window else { return }
+    /// Waits while a presentation, dismissal or push is under way: UIKit drops touches until it ends, which can
+    /// be after the elements on the way in have stopped moving.
+    @discardableResult
+    static func waitForTransitions(timeout: TimeInterval = 3) -> Bool {
+        spin(timeout: timeout) { !isTransitioning(window?.rootViewController) }
+    }
+
+    private static func isTransitioning(_ controller: UIViewController?) -> Bool {
+        guard let controller else { return false }
+        if controller.transitionCoordinator != nil { return true }
+        if controller.children.contains(where: isTransitioning) { return true }
+        return isTransitioning(controller.presentedViewController)
+    }
+
+    /// The window as drawn, with the app's own windows above it (the toast's) over it, as the screen shows them.
+    static func screenshot() -> UIImage? {
+        guard let window else { return nil }
         spin(timeout: 0.3)
-        // The app's own windows above it (the toast's) are drawn over it, as the screen shows them.
         let above = (window.windowScene?.windows ?? []).filter {
             $0 !== window && !$0.isHidden && $0.windowLevel >= window.windowLevel
                 && !String(describing: Swift.type(of: $0)).contains("Keyboard")
         }.sorted { $0.windowLevel < $1.windowLevel }
-        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+        return UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
             for other in above {
                 other.drawHierarchy(in: other.convert(other.bounds, to: window), afterScreenUpdates: true)
             }
         }
+    }
+
+    /// The window as drawn, kept with the test's results under `name`.
+    static func attachScreenshot(_ name: String, to test: XCTestCase) {
+        guard let image = screenshot() else { return }
         let attachment = XCTAttachment(image: image)
         attachment.name = name
         attachment.lifetime = .keepAlways

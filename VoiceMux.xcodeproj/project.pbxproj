@@ -7,6 +7,7 @@
 	objects = {
 
 /* Begin PBXBuildFile section */
+		5005263570703498E9286F3B /* ScreenshotPixels.swift in Sources */ = {isa = PBXBuildFile; fileRef = 878A03264C4C34166B35E2EC /* ScreenshotPixels.swift */; };
 		00055792C8025266EE326F4E /* BackendProblem.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4157CD1F3E7155D8CB3485F0 /* BackendProblem.swift */; };
 		0006B3FF321B12F158A41253 /* JetBrainsMono-Regular.ttf in Resources */ = {isa = PBXBuildFile; fileRef = 527209FA325E2AEA27037075 /* JetBrainsMono-Regular.ttf */; };
 		0058E7BEC70B7F69B1FF67B5 /* AgentDockView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D2A38105C3A5CD716D1D09DC /* AgentDockView.swift */; };
@@ -41,6 +42,7 @@
 		B2EB55730B288ECD9D39F5BB /* LibraryServerMenuAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */; };
 		1C36B632A75A920135B16FED /* AgentChatLogAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5816F6BE247189B63D17535A /* AgentChatLogAppTests.swift */; };
 		682037C766B87248C2DBCFB5 /* AgentLinksAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27952963E35A1667FE24BA9 /* AgentLinksAppTests.swift */; };
+		C37EFC3C1F2CFF46CFFFD3AB /* ListEditingAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 638A8300FCA46AD641D9D56F /* ListEditingAppTests.swift */; };
 		9A365FAABEDD54ED187EDBC7 /* AgentToolRunAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0F3F23E9A01E194A05CEB6 /* AgentToolRunAppTests.swift */; };
 		0483CF6C1D6FAE0947CE09A7 /* AgentHighlightStillsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91BC83817DEC6B4898573614 /* AgentHighlightStillsAppTests.swift */; };
 		CFD327A50BBD15EC3DBBB176 /* AgentConfigurationUnreadableAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */; };
@@ -1135,7 +1137,6 @@
 		AEB36903E76311D6F40F3A11 /* TerminalTheme+Ghostty.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4AA6FEC72730C4DDE3801D5A /* TerminalTheme+Ghostty.swift */; };
 		AEB8C927B054DC4366B2923D /* TmuxEscapeHatchPolicyReasonTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 466B914BCD81F91C756BA4A5 /* TmuxEscapeHatchPolicyReasonTests.swift */; };
 		579AC6FC3AADB5C009435B40 /* EditFormsSaveOnCloseUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF13FB6254A27A47E315929D /* EditFormsSaveOnCloseUITests.swift */; };
-		AEF3F11A9A0D9063540E48C2 /* ListEditingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8CDD68B04C3E210FA0ED1E7C /* ListEditingUITests.swift */; };
 		AF238126DA804D9E8F7CCAC3 /* PrivacyInfo.xcprivacy in Resources */ = {isa = PBXBuildFile; fileRef = 24267D3954DD6E5D1B34B7C7 /* PrivacyInfo.xcprivacy */; };
 		AF473F994E750126255327E3 /* GhosttyDictationResultsTally.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4C0C303AB93BFBC367BC83E2 /* GhosttyDictationResultsTally.swift */; };
 		AF7A52862B8308D05F298EB6 /* AgentApprovalCopyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0B01D40B60E5509AB0EF2338 /* AgentApprovalCopyTests.swift */; };
@@ -1803,6 +1804,7 @@
 		27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryServerMenuAppTests.swift; sourceTree = "<group>"; };
 		5816F6BE247189B63D17535A /* AgentChatLogAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChatLogAppTests.swift; sourceTree = "<group>"; };
 		B27952963E35A1667FE24BA9 /* AgentLinksAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLinksAppTests.swift; sourceTree = "<group>"; };
+		638A8300FCA46AD641D9D56F /* ListEditingAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListEditingAppTests.swift; sourceTree = "<group>"; };
 		FD0F3F23E9A01E194A05CEB6 /* AgentToolRunAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolRunAppTests.swift; sourceTree = "<group>"; };
 		91BC83817DEC6B4898573614 /* AgentHighlightStillsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHighlightStillsAppTests.swift; sourceTree = "<group>"; };
 		8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentConfigurationUnreadableAppTests.swift; sourceTree = "<group>"; };
@@ -2639,7 +2641,6 @@
 		8C908E1F56835CFC2A29F864 /* GhosttyComposerAttachmentMenuLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyComposerAttachmentMenuLayoutTests.swift; sourceTree = "<group>"; };
 		8CA004D04C2979B19DA524E0 /* TmuxConfigValues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxConfigValues.swift; sourceTree = "<group>"; };
 		AF13FB6254A27A47E315929D /* EditFormsSaveOnCloseUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditFormsSaveOnCloseUITests.swift; sourceTree = "<group>"; };
-		8CDD68B04C3E210FA0ED1E7C /* ListEditingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListEditingUITests.swift; sourceTree = "<group>"; };
 		8D04DE99D6745FD1A8602ADB /* GhosttyKeyboardBackdropExperimentTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardBackdropExperimentTests.swift; sourceTree = "<group>"; };
 		8D2F9A57D05641762C0F01DB /* AgentSessionTiming.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSessionTiming.swift; sourceTree = "<group>"; };
 		8D45FAEDE74EC52FD1667D1E /* AgentHomeHighlightTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHomeHighlightTests.swift; sourceTree = "<group>"; };
@@ -3863,7 +3864,6 @@
 				2E444309F45A4A6076238381 /* KeyboardShowBodyEvaluationUITests.swift */,
 				CEB6D4E47A5D2693CA4A4075 /* DebugShareSwitchUITests.swift */,
 				AF13FB6254A27A47E315929D /* EditFormsSaveOnCloseUITests.swift */,
-				8CDD68B04C3E210FA0ED1E7C /* ListEditingUITests.swift */,
 				1D263E2E5E08CFE9F8C6D76B /* LiveTerminalSettleFailure.swift */,
 				F1C08BC5491A811DCDCC17D2 /* RepairPanelLargestTextUITests.swift */,
 				96393830C0DFEF90982A395E /* LocalNetworkHintUITests.swift */,
@@ -4176,6 +4176,7 @@
 				27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */,
 				5816F6BE247189B63D17535A /* AgentChatLogAppTests.swift */,
 				B27952963E35A1667FE24BA9 /* AgentLinksAppTests.swift */,
+				638A8300FCA46AD641D9D56F /* ListEditingAppTests.swift */,
 				FD0F3F23E9A01E194A05CEB6 /* AgentToolRunAppTests.swift */,
 				91BC83817DEC6B4898573614 /* AgentHighlightStillsAppTests.swift */,
 				8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */,
@@ -7069,6 +7070,8 @@
 				B2EB55730B288ECD9D39F5BB /* LibraryServerMenuAppTests.swift in Sources */,
 				1C36B632A75A920135B16FED /* AgentChatLogAppTests.swift in Sources */,
 				682037C766B87248C2DBCFB5 /* AgentLinksAppTests.swift in Sources */,
+				C37EFC3C1F2CFF46CFFFD3AB /* ListEditingAppTests.swift in Sources */,
+				5005263570703498E9286F3B /* ScreenshotPixels.swift in Sources */,
 				9A365FAABEDD54ED187EDBC7 /* AgentToolRunAppTests.swift in Sources */,
 				0483CF6C1D6FAE0947CE09A7 /* AgentHighlightStillsAppTests.swift in Sources */,
 				CFD327A50BBD15EC3DBBB176 /* AgentConfigurationUnreadableAppTests.swift in Sources */,
@@ -7179,7 +7182,6 @@
 				09FA9FEDDBCB6D97BFE9FE91 /* KeyboardShowBodyEvaluationUITests.swift in Sources */,
 				8A8937FBFD2BC5158F577B31 /* DebugShareSwitchUITests.swift in Sources */,
 				579AC6FC3AADB5C009435B40 /* EditFormsSaveOnCloseUITests.swift in Sources */,
-				AEF3F11A9A0D9063540E48C2 /* ListEditingUITests.swift in Sources */,
 				2F4AC07722EE50C64B21B0FF /* LiveAgentConfigurationFile.swift in Sources */,
 				02A51A4EB6C52C090110D0E0 /* LiveSSHHarness.swift in Sources */,
 				7F94B4003B06D638D5E2FC0E /* PaneBorderLiveTestCase.swift in Sources */,

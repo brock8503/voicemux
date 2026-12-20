@@ -179,6 +179,8 @@ targets:
         excludes:
           - Support/KIF/LICENSE
           - Support/KIF/NOTICE
+      # The UI tests' screenshot pixel reader, shared so a twin's colour checks read pixels the same way.
+      - path: VoiceMuxUITests/Support/ScreenshotPixels.swift
     dependencies:
       - target: VoiceMux
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
