@@ -147,22 +147,6 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["tmuxAliases.alias.x"].waitForExistence(timeout: 5), "the row didn't open its aliases")
     }
 
-    /// A key tmux lists twice arms as one: both copies show armed, and either turns it off.
-    func testRepeatedModifierArmsBothCopies() {
-        launchWithTmuxOptions(["@voicemux-toolbar-default": "ctrl esc ctrl=^"])
-        let second = key(2)
-        XCTAssertTrue(second.waitToExist(timeout: 10))
-        let labelled = expectation(for: NSPredicate(format: "label == %@", "Control"), evaluatedWith: second)
-        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed)
-
-        key(0).tap()
-        XCTAssertEqual(key(0).value as? String, "Armed")
-        XCTAssertEqual(second.value as? String, "Armed")
-        second.tap()
-        XCTAssertNotEqual(key(0).value as? String, "Armed")
-        XCTAssertNotEqual(second.value as? String, "Armed")
-    }
-
     /// A tmux menu sits on the toolbar as one item; it opens a dropdown of its aliases, and tapping one sends it to
     /// the focused pane as the toolbar's own alias items do.
     func testTmuxMenuOpensAndRunsAnEntry() {

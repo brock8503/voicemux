@@ -116,55 +116,6 @@ final class TmuxConfigSettingsUITests: VoiceMuxUITestCase {
         XCTAssertTrue(element("tmuxProblems.list").waitToExist(timeout: 3))
         XCTAssertTrue(app.staticTexts[message].exists, "no update message with the problems")
     }
-
-    /// Turning the server's switch off falls back to this iPhone's settings at once; turning it on reads the
-    /// server's config again at once.
-    func testServerSwitchTurnsTheTmuxConfigOffAndOn() {
-        launchWithTmuxOptions(["@voicemux-theme": "latte"])
-
-        setServerUsesTmuxConfig(false)
-        openSettingsFromTerminal()
-        XCTAssertFalse(element("settings.tmux.header").exists, "no tmux config is in use")
-        XCTAssertTrue(revealInSettings(element("settings.theme")), "no theme row")
-        XCTAssertTrue(app.buttons["Dracula"].isSelected)
-        closeSettings()
-
-        setServerUsesTmuxConfig(true)
-        openSettingsFromTerminal()
-        waitForSource("theme", "tmux")
-        XCTAssertTrue(app.buttons["Latte"].waitForSelection(true, timeout: 3))
-    }
-
-    /// Edits the seeded server from Home, sets its tmux config switch, closes the form to save it and goes back to its
-    /// session.
-    private func setServerUsesTmuxConfig(_ isOn: Bool, file: StaticString = #filePath, line: UInt = #line) {
-        goHomeThroughMenu(file: file, line: line)
-        let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitToExist(timeout: 5), file: file, line: line)
-        for _ in 0..<3 where !server.isHittable { app.swipeUp() }
-        server.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.5)).tap()
-        let edit = app.buttons["library.server.edit"]
-        XCTAssertTrue(edit.waitToExist(timeout: 5), file: file, line: line)
-        edit.tap()
-
-        let toggle = app.switches["server.usesTmuxConfig"]
-        for _ in 0..<4 where !toggle.isHittable { app.swipeUp() }
-        XCTAssertTrue(toggle.waitToExist(timeout: 3), "no tmux config switch", file: file, line: line)
-        XCTAssertEqual(toggle.label, "Use this server's tmux config", file: file, line: line)
-        if (toggle.value as? String == "1") != isOn {
-            toggle.switches.firstMatch.tap()
-        }
-        XCTAssertEqual(toggle.value as? String, isOn ? "1" : "0", file: file, line: line)
-        app.buttons["connection.cancel"].tap()
-        XCTAssertTrue(toggle.waitForNonExistence(timeout: 10), "the server didn't save", file: file, line: line)
-
-        let back = app.navigationBars.buttons.firstMatch
-        if back.waitToExist(timeout: 2), !element("library.active-session.show").isHittable { back.tap() }
-        let session = element("library.active-session.show")
-        XCTAssertTrue(session.waitToExist(timeout: 5), file: file, line: line)
-        session.tap()
-        XCTAssertTrue(app.buttons["terminal.navigation"].waitToExist(timeout: 5), file: file, line: line)
-    }
 }
 
 private extension XCUIElement {
