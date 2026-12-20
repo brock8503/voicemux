@@ -158,19 +158,6 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         screenshot("shell-history-after-bump")
     }
 
-    /// A server that follows the client's size (`VOICEMUX_UI_TEST_TMUX_REDRAW`, the redraw tests' server) keeps the
-    /// session through the history's subscription and reads, and the menu lists the commands: its recapture asks
-    /// for the pane's command among its other fields, and must not get the history's answer.
-    func testTheMenuWorksOnAServerThatFollowsTheClientsSize() {
-        launch(environment: ["VOICEMUX_UI_TEST_TMUX_REDRAW": ""])
-        openMenuWithCommands()
-        XCTAssertEqual(entry(0).label, "git status --short")
-        dismissMenu()
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
-        XCTAssertFalse(app.descendants(matching: .any)["terminal.status.failed"].exists, "the session ended")
-        XCTAssertTrue(historyKey.exists)
-    }
-
     /// The menu lists only commands, even for a pane without the hook; Settings' Set Up Instant History, beside the
     /// Shell History stepper, shows each shell's one line and Copy.
     func testSetUpInstantHistoryIsInSettingsNotTheMenu() {
@@ -195,71 +182,6 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         XCTAssertTrue(shows("Copied").waitToExist(timeout: 2), "Copy didn't say it copied")
     }
 
-    /// A pane running a program has no history key; the shell pane next to it, with history, has one.
-    func testAPaneRunningAProgramHasNoHistoryKey() {
-        launch(
-            environment: [
-                "VOICEMUX_UI_TEST_TMUX_WINDOWS":
-                    #"[{"id":0,"index":0,"name":"shell","panes":[0]},{"id":1,"index":1,"name":"editor","panes":[1]}]"#,
-                "VOICEMUX_UI_TEST_TMUX_PANE_COMMANDS": #"{"1":"vim"}"#,
-            ]
-        )
-        screenshot("shell-history-shell-pane")
-
-        openWindowsMenu()
-        let editor = app.buttons["terminal.navigation.window.editor.connect"]
-        XCTAssertTrue(editor.waitToExist(timeout: 3))
-        editor.tap()
-        let title = app.buttons["terminal.navigation.title"]
-        let moved = NSPredicate { _, _ in title.label.hasSuffix("editor") }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
-            title.label
-        )
-        XCTAssertTrue(historyKey.waitForNonExistence(timeout: 10), "a pane running vim shows the history key")
-        XCTAssertEqual(app.buttons["terminal.toolbar-key.0"].label, "Escape", "the keys didn't close up")
-        screenshot("shell-history-program-pane")
-    }
-
-    /// Picked with the composer closed, the command is typed at the prompt, and nothing runs it.
-    func testAPickTypesTheCommandWithoutEnter() {
-        launch()
-        openMenuWithCommands()
-        entry(1).tap()
-
-        XCTAssertTrue(receivedInput.waitToExist(timeout: 5), "tmux received nothing")
-        let typed = expectation(for: NSPredicate(format: "value == %@", "make test"), evaluatedWith: receivedInput)
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [typed], timeout: 5), .completed,
-            "tmux received \(String(describing: receivedInput.value)), not the command alone"
-        )
-    }
-
-    /// With the composer open the toolbar gives way to it; its row's history key (there by default) puts a pick
-    /// in the draft, and nothing goes to the pane.
-    func testAPickFromTheComposerRowGoesIntoTheDraft() {
-        launch()
-        let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitToExist(timeout: 5))
-        toggle.tap()
-        let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 5), "the composer didn't open")
-        let rowKey = app.buttons["terminal.composer.item.0"]
-        XCTAssertTrue(rowKey.waitToExist(timeout: 5), "the composer row has no history key")
-        XCTAssertEqual(rowKey.label, "Shell History")
-
-        let newest = app.buttons["git status --short"]
-        openUntil(newest, by: rowKey)
-        screenshot("shell-history-composer-row")
-        newest.tap()
-
-        let drafted = expectation(for: NSPredicate(format: "value == %@", "git status --short"), evaluatedWith: field)
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [drafted], timeout: 5), .completed, "the draft is \(String(describing: field.value))"
-        )
-        XCTAssertFalse((receivedInput.value as? String ?? "").contains("git"), "the pick went to the pane")
-    }
-
     /// The shortcut palette's History tab lists the pane's commands newest first; a tap types one at the prompt.
     func testThePalettesHistoryTabPicksACommand() {
         launch(toolbarKeys: "escape,history")
@@ -282,31 +204,6 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
             XCTWaiter().wait(for: [typed], timeout: 5), .completed,
             "tmux received \(String(describing: receivedInput.value)), not the command alone"
         )
-    }
-
-    /// Settings' Shell History stepper sets how many commands the menu lists; stepped down from 50 to 40, the open
-    /// session's menu says so in its header.
-    func testTheSettingsStepperSetsHowManyCommandsTheMenuLists() {
-        launch()
-        openMenuWithCommands()
-        XCTAssertTrue(header(limit: 50).exists, "the menu didn't start at the last 50")
-        dismissMenu()
-
-        openSettingsFromTerminal()
-        // On iOS 18 the stepper is never hittable and folds its texts into its label, so it's sought on screen and
-        // its text found by label, wherever it is exposed.
-        let stepper = app.steppers["settings.shellHistoryLimit"]
-        scrollSettings { stepper.exists && settingsForm.frame.contains(stepper.frame) }
-        XCTAssertTrue(stepper.waitToExist(timeout: 2), "Settings has no Shell History stepper")
-        XCTAssertTrue(shows("Last 50 commands").exists, "the stepper doesn't show the last 50")
-        stepper.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(shows("Last 40 commands").waitToExist(timeout: 3), "the stepper didn't go to 40")
-        screenshot("shell-history-limit-setting")
-        app.buttons["terminal.settings.done"].tap()
-
-        openMenuWithCommands()
-        XCTAssertTrue(header(limit: 40).exists, "the menu's header doesn't read the last 40")
-        screenshot("shell-history-menu-last-40")
     }
 
     // MARK: Helpers

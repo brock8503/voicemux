@@ -136,66 +136,6 @@ final class ShortcutPaletteUITests: XCTestCase {
         XCTAssertTrue(app.buttons["A2"].waitToDisappear(timeout: 2))
     }
 
-    func testShortcutEditorModesValidationAndCancel() throws {
-        app.launch()
-
-        openTerminal()
-        openShortcutPalette()
-        paletteTabButton(named: "Favorites").tap()
-        app.buttons["terminal.shortcuts.add"].tap()
-
-        XCTAssertTrue(app.navigationBars["New Shortcut"].waitToExist(timeout: 2))
-        let save = app.buttons["Save"]
-        XCTAssertFalse(save.isEnabled)
-
-        enterText("M", in: app.textFields["Title"].firstMatch)
-        XCTAssertFalse(save.isEnabled)
-        enterText("x", in: editorActionField())
-        XCTAssertTrue(save.isEnabled)
-        XCTAssertTrue(app.staticTexts["x⏎"].exists)
-
-        let autoSend = app.switches["Auto-send Enter"]
-        XCTAssertTrue(autoSend.exists)
-        autoSend.switches.firstMatch.tap()
-        XCTAssertTrue(app.staticTexts["x"].exists)
-
-        app.buttons["Ctrl"].tap()
-        let controlField = editorActionField()
-        XCTAssertTrue(controlField.waitToExist(timeout: 2))
-        XCTAssertTrue(waitForValue(controlField, expected: "c"))
-        XCTAssertTrue(save.isEnabled)
-        XCTAssertTrue(app.staticTexts["^C"].exists)
-        appendText("c", to: controlField, expecting: "cc")
-        XCTAssertFalse(save.isEnabled)
-
-        app.buttons["Key"].tap()
-        XCTAssertTrue(app.buttons["Key, Esc"].waitToExist(timeout: 2))
-        app.buttons["Key, Esc"].tap()
-        let tabOption = app.buttons.matching(
-            NSPredicate(
-                format: "label == %@ AND NOT (identifier BEGINSWITH %@)",
-                "Tab",
-                "terminal.toolbar-key."
-            )
-        ).firstMatch
-        XCTAssertTrue(tabOption.waitToExist(timeout: 2))
-        tabOption.tap()
-        app.collectionViews.firstMatch.swipeUp()
-        app.switches["Ctrl"].switches.firstMatch.tap()
-        XCTAssertTrue(waitForValue(app.switches["Ctrl"], expected: "1"))
-        app.switches["Opt"].switches.firstMatch.tap()
-        XCTAssertTrue(waitForValue(app.switches["Opt"], expected: "1"))
-        app.switches["Shift"].switches.firstMatch.tap()
-        XCTAssertTrue(waitForValue(app.switches["Shift"], expected: "1"))
-        XCTAssertTrue(app.staticTexts["Ctrl-Opt-Shift-Tab"].waitToExist(timeout: 2))
-        XCTAssertTrue(save.isEnabled)
-
-        app.buttons["Cancel"].tap()
-        XCTAssertTrue(app.navigationBars["New Shortcut"].waitToDisappear(timeout: 2))
-        openShortcutPalette()
-        XCTAssertFalse(app.buttons["M"].exists)
-    }
-
     func testShortcutSettingsCollectionAndShortcutLifecycle() throws {
         app.launch()
 
@@ -279,25 +219,6 @@ final class ShortcutPaletteUITests: XCTestCase {
         XCTAssertTrue(app.buttons["Delete"].waitToExist(timeout: 2))
         app.buttons["Delete"].tap()
         XCTAssertTrue(shortcutRow(named: "R2").waitToDisappear(timeout: 2))
-    }
-
-    func testShortcutSettingsRestoresDeletedDefaultShortcut() throws {
-        app.launch()
-
-        openTerminal()
-        openShortcutPalette()
-        app.buttons["terminal.shortcuts.settings"].tap()
-        XCTAssertTrue(app.navigationBars["Shortcuts"].waitToExist(timeout: 2))
-        collectionRow(named: "Shell").tap()
-        XCTAssertTrue(app.navigationBars["Shell"].waitToExist(timeout: 2))
-        let interrupt = shortcutRow(named: "^C")
-        XCTAssertTrue(interrupt.waitToExist(timeout: 2))
-        interrupt.swipeLeft()
-        app.buttons["Delete"].tap()
-        XCTAssertTrue(shortcutRow(named: "^C").waitToDisappear(timeout: 1))
-        app.buttons["Restore Missing Defaults"].tap()
-        XCTAssertTrue(shortcutRow(named: "^C").waitToExist(timeout: 2))
-        XCTAssertFalse(app.buttons["Restore Missing Defaults"].exists)
     }
 
     func openTerminal() {

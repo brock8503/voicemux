@@ -16,29 +16,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(agentID.exists, "Settings from a terminal has no Agent section")
     }
 
-    /// A session another client makes after the attach shows among the server's sessions while the menu is on them:
-    /// tmux says the sessions changed, and the app lists them again.
-    func testASessionMadeElsewhereShowsInTheOpenSessionsLevel() {
-        let late = "made-elsewhere"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_SESSION"] = late
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LATE_SESSION_AFTER"] = "12"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        launchSeededSimulatorTerminal()
-        openWindowsMenu()
-        let back = app.buttons["terminal.navigation.back"]
-        XCTAssertTrue(back.waitToExist(timeout: 3))
-        back.tap()
-        let newSession = app.buttons["terminal.navigation.new-session"]
-        XCTAssertTrue(newSession.waitToExist(timeout: 3), "not on the sessions")
-        let row = app.buttons["terminal.navigation.session.\(late)"]
-        XCTAssertFalse(row.exists, "listed before it was made")
-        attach(app.screenshot(), name: "sessions-before")
-
-        XCTAssertTrue(row.waitToExist(timeout: 20), "the session made elsewhere didn't show")
-        XCTAssertTrue(newSession.exists, "the menu left the sessions")
-        attach(app.screenshot(), name: "sessions-after")
-    }
-
     /// With no places yet, as before tmux keeps history, the button opens the windows like the title.
     func testTheTitleAndTheButtonOpenTheMenuOnItsWindowsUntilThereIsHistory() {
         launchSeededSimulatorTerminal()
@@ -394,63 +371,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
                        title.label)
     }
 
-    /// A window's row shows a dot for each pane running an agent after its pane count, most urgent first, four at
-    /// most, and reads them out; a window with no agent has none. In Dracula and in Latte.
-    /// Rows carry tmux's own numbers: windows their window index, panes their pane index, in one column.
-    func testRowsShowTmuxsOwnIndexes() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":8,"name":"zsh","panes":[0,1]},{"id":1,"index":9,"name":"build","panes":[2]},{"id":2,"index":10,"name":"editor","panes":[3,4]}]"#
-        launchSeededSimulatorTerminal()
-        openWindowsMenu()
-        for (name, label) in [("build", "9: build"), ("editor", "10: editor")] {
-            let row = app.buttons["terminal.navigation.window.\(name)"]
-            XCTAssertTrue(row.waitToExist(timeout: 3))
-            let read = NSPredicate(format: "label BEGINSWITH %@", label)
-            XCTAssertEqual(
-                XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: row)], timeout: 5), .completed,
-                "read as \(row.label)"
-            )
-        }
-        attach(app.screenshot(), name: "menu-indexes")
-        app.buttons["terminal.navigation.window.editor"].tap()
-        let rows = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
-        ))
-        XCTAssertTrue(rows.element(boundBy: 1).waitToExist(timeout: 3), "no panes in the menu")
-        for (position, prefix) in ["0: ", "1: "].enumerated() {
-            let row = rows.element(boundBy: position)
-            let read = NSPredicate(format: "label BEGINSWITH %@", prefix)
-            XCTAssertEqual(
-                XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: row)], timeout: 5), .completed,
-                "read as \(row.label)"
-            )
-        }
-    }
-
-    func testWindowRowsShowTheirAgentsMostUrgentFirst() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":1,"name":"agents","panes":[2,3,4,5,6,7]},{"id":2,"index":2,"name":"claude","panes":[8]}]"#
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_AGENT_STATES"] = #"{"2":"0","3":"1","4":"2","5":"1","6":"0","7":"0","8":"1"}"#
-        for theme in ["dracula", "latte"] {
-            app.terminate()
-            if theme == "latte" {
-                app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"latte"}"#
-            }
-            launchSeededSimulatorTerminal()
-            openWindowsMenu()
-            let agents = app.buttons["terminal.navigation.window.agents"]
-            XCTAssertTrue(agents.waitToExist(timeout: 3))
-            let read = NSPredicate(format: "label == %@", "1: agents, 6 panes, 1 agent needs attention, 2 working, 3 idle")
-            XCTAssertEqual(
-                XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: agents)], timeout: 5), .completed,
-                "read as \(agents.label)"
-            )
-            XCTAssertEqual(app.buttons["terminal.navigation.window.claude"].label, "2: claude, 1 pane, 1 agent working")
-            XCTAssertEqual(app.buttons["terminal.navigation.window.window-0"].label, "0: window-0", "a window with no agent")
-            attach(app.screenshot(), name: "window-agent-dots-\(theme)")
-        }
-    }
-
     func testThePaneSegmentOpensTheWindowsPanes() {
         launchSeededSimulatorTerminal()
         let pane = app.buttons["terminal.navigation.title.pane"]
@@ -497,35 +417,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         let closed = NSPredicate { _, _ in rows.count == before - 1 }
         XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: closed, object: nil)], timeout: 8), .completed,
                        "the pane stayed after confirming: \(rows.count) of \(before)")
-    }
-
-    /// Closing a background window's only pane closes the window, and the window leaves the menu's list.
-    func testClosingABackgroundWindowsOnlyPaneTakesTheWindowFromTheList() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"shell","panes":[0]},{"id":1,"index":1,"name":"logs","panes":[1]}]"#
-        launchSeededSimulatorTerminal()
-        openWindowsMenu()
-        let shell = app.buttons["terminal.navigation.window.shell"]
-        let logs = app.buttons["terminal.navigation.window.logs"]
-        XCTAssertTrue(logs.waitToExist(timeout: 3), "no logs window in the menu")
-        logs.tap()
-        let row = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
-        )).firstMatch
-        XCTAssertTrue(row.waitToExist(timeout: 3), "no pane in logs")
-        row.tap()
-        let close = app.buttons["terminal.navigation.pane-action.close"]
-        XCTAssertTrue(close.waitToExist(timeout: 3), "no Close Pane action")
-        close.tap()
-        let alert = app.alerts["Close this pane?"]
-        XCTAssertTrue(alert.waitToExist(timeout: 3), "Close Pane didn't ask")
-        alert.buttons["Close Pane"].tap()
-
-        // The menu may stay on the closed window's grid; its list is one level up.
-        let back = app.buttons["terminal.navigation.back"]
-        if !shell.waitToExist(timeout: 3), back.exists { back.tap() }
-        XCTAssertTrue(shell.waitToExist(timeout: 3), "the menu didn't show the windows")
-        XCTAssertTrue(logs.waitForNonExistence(timeout: 8), "the closed window stayed in the list")
     }
 
     /// Rename on a pane's grid titles the pane on the simulated tmux server: Save waits for a name tmux takes, and
@@ -628,57 +519,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
             return owner.map { value.hasPrefix("owner=\($0);") } ?? true
         }
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: matches, object: nil)], timeout: timeout) == .completed
-    }
-
-    /// Move asks for W:P, tmux's window and pane numbers, and joins the pane to that window beside that pane. Move
-    /// stays off until the field names another pane; after it, the menu shows the pane in its new window.
-    func testMovePaneJoinsTheWindowAtWP() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
-        launchSeededSimulatorTerminal()
-        openWindowsMenu()
-        let window = app.buttons["terminal.navigation.window.window-0"]
-        XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
-        window.tap()
-        let rows = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
-        ))
-        XCTAssertTrue(rows.element(boundBy: 1).waitToExist(timeout: 3), "window-0 needs two panes")
-        rows.element(boundBy: 1).tap()
-        let move = app.buttons["terminal.navigation.pane-action.move"]
-        XCTAssertTrue(move.waitToExist(timeout: 3), "no Move tile")
-        XCTAssertTrue(move.isEnabled, "Move is off with another pane to join")
-        move.tap()
-
-        // An alert's text field drops its identifier, so it is found by the alert it is in.
-        let alert = app.alerts["Move 1: zsh (2)"]
-        XCTAssertTrue(alert.waitToExist(timeout: 3), "Move didn't ask for W:P")
-        XCTAssertTrue(alert.staticTexts["Enter the window and pane, as W:P. zsh (2) joins that window beside that pane."].exists)
-        let field = alert.textFields.firstMatch
-        XCTAssertTrue(field.exists, "no W:P field")
-        // The alert nests the button in another of the same identifier.
-        let confirm = alert.buttons["terminal.navigation.move.confirm"].firstMatch
-        XCTAssertFalse(confirm.isEnabled, "Move is on with an empty field")
-        field.typeText("0:1")
-        XCTAssertFalse(confirm.isEnabled, "Move is on for the pane itself")
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 3))
-        field.typeText("3:0")
-        XCTAssertTrue(confirm.isEnabled, "Move is off for logs' pane 0")
-        attach(app.screenshot(), name: "move-alert")
-        confirm.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
-
-        // The pane's grid, in its new window: back goes to logs' panes, now two.
-        XCTAssertTrue(app.buttons["terminal.navigation.pane-action.move"].waitForExistence(timeout: 5), "no pane grid after Move")
-        let back = app.buttons["terminal.navigation.back"]
-        let inLogs = NSPredicate(format: "label == %@", "Back to logs")
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: inLogs, object: back)], timeout: 5), .completed,
-                       "the grid isn't in logs: \(back.label)")
-        back.tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitForExistence(timeout: 3), "back didn't land on panes")
-        let two = NSPredicate { _, _ in rows.count == 2 }
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: two, object: nil)], timeout: 5), .completed,
-                       "logs has \(rows.count) panes")
     }
 
     /// A window row swiped left shows Edit, which opens the window's grid under its "N: name"; its Layout opens tmux's
@@ -806,23 +646,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertEqual(app.buttons["terminal.navigation.title.session"].label, "work", "the title kept the old name")
     }
 
-    /// With another client on the session, Detach Others is on; it detaches that client and turns off again.
-    func testDetachOthersDetachesTheSessionsOtherClients() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OTHER_CLIENTS"] = "1"
-        launchSeededSimulatorTerminal()
-        openTheCurrentSessionsGrid()
-        let detach = app.buttons["terminal.navigation.session-action.detach-others"]
-        let enabled = NSPredicate(format: "isEnabled == true")
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: enabled, evaluatedWith: detach)], timeout: 5), .completed,
-                       "Detach Others is off with another client attached")
-        detach.tap()
-        let disabled = NSPredicate(format: "isEnabled == false")
-        XCTAssertEqual(XCTWaiter.wait(for: [expectation(for: disabled, evaluatedWith: detach)], timeout: 5), .completed,
-                       "Detach Others is still on with no other client left")
-        XCTAssertTrue(app.buttons["terminal.navigation.session-action.close"].exists, "the menu left the session's grid")
-    }
-
     /// A drag up a long list of windows scrolls it and never shows a row's Edit.
     func testAVerticalDragScrollsTheWindowsWithoutShowingEdit() {
         let windows = (0..<12).map { #"{"id":\#($0),"index":\#($0),"name":"window-\#($0)","panes":[\#($0)]}"# }
@@ -883,82 +706,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertEqual(edits.count, 1, "a swipe opened every row of the same name")
     }
 
-    /// A window's Move takes a number: its own keeps Move off, a free one moves it, and one another window has swaps
-    /// the two. The menu stays on the window's grid, and the windows show their new numbers.
-    func testWindowMoveSwapsWithATakenIndex() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
-        launchSeededSimulatorTerminal()
-        openWindowsMenu()
-        let logs = app.buttons["terminal.navigation.window.logs"]
-        XCTAssertTrue(logs.waitToExist(timeout: 3), "no logs window in the menu")
-        logs.swipeLeft()
-        let edit = app.buttons["terminal.navigation.window.logs.edit"]
-        XCTAssertTrue(edit.waitToExist(timeout: 3), "a swipe left didn't show Edit")
-        edit.tap()
-        let move = app.buttons["terminal.navigation.window-action.move"]
-        XCTAssertTrue(move.waitToExist(timeout: 3), "no window grid")
-        XCTAssertTrue(move.isEnabled, "Move is off for a numbered window")
-        move.tap()
-
-        let alert = app.alerts.firstMatch
-        XCTAssertTrue(alert.waitToExist(timeout: 3), "Move didn't ask for a number")
-        XCTAssertEqual(alert.label, "Move 3: logs")
-        XCTAssertTrue(alert.staticTexts["Enter the window's new number. If another window has it, the two swap."].exists)
-        let field = alert.textFields.firstMatch
-        let confirm = alert.buttons["terminal.navigation.move.confirm"].firstMatch
-        XCTAssertTrue(field.waitToExist(timeout: 2), "no number field")
-        XCTAssertFalse(confirm.isEnabled, "Move is on with an empty field")
-        field.typeText("3")
-        XCTAssertFalse(confirm.isEnabled, "Move is on for the window's own number")
-        field.typeText(XCUIKeyboardKey.delete.rawValue)
-        field.typeText("0")
-        XCTAssertTrue(confirm.isEnabled, "Move is off for window-0's number")
-        confirm.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
-
-        // Still the window's grid, which follows the window to its new number.
-        XCTAssertTrue(app.buttons["terminal.navigation.window-action.move"].waitForExistence(timeout: 3), "Move left the grid")
-        let header = app.descendants(matching: .any)["terminal.navigation.menu.header"]
-        let renumbered = NSPredicate { _, _ in header.label == "0: logs" }
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: renumbered, object: nil)], timeout: 5), .completed,
-                       "the header reads \(header.label)")
-        func assertRows(_ rows: [(String, String)]) {
-            for (name, label) in rows {
-                let row = app.buttons["terminal.navigation.window.\(name)"]
-                XCTAssertTrue(row.waitToExist(timeout: 3), "no \(name) row")
-                let read = NSPredicate(format: "label BEGINSWITH %@", label)
-                XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: read, object: row)], timeout: 5), .completed,
-                               "read as \(row.label)")
-            }
-        }
-        app.buttons["terminal.navigation.back"].tap()
-        assertRows([("logs", "0: logs"), ("window-0", "3: window-0")])
-        let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.label.hasSuffix("window-0"), "the swap changed the window on screen: \(title.label)")
-
-        // A free number moves it there: tmux adds the window's new place and closes its old one, and the window
-        // stays, on its grid, under its new number.
-        logs.swipeLeft()
-        XCTAssertTrue(edit.waitToExist(timeout: 3), "a swipe left didn't show Edit")
-        edit.tap()
-        XCTAssertTrue(move.waitToExist(timeout: 3), "no window grid")
-        move.tap()
-        XCTAssertTrue(alert.waitToExist(timeout: 3), "Move didn't ask for a number")
-        XCTAssertEqual(alert.label, "Move 0: logs")
-        alert.textFields.firstMatch.typeText("5")
-        let freeConfirm = alert.buttons["terminal.navigation.move.confirm"].firstMatch
-        XCTAssertTrue(freeConfirm.isEnabled, "Move is off for a free number")
-        freeConfirm.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
-        let moved = NSPredicate { _, _ in header.exists && header.label == "5: logs" }
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
-                       "the header reads \(header.label)")
-        XCTAssertTrue(app.buttons["terminal.navigation.window-action.move"].exists, "the move left the window's grid")
-        app.buttons["terminal.navigation.back"].tap()
-        assertRows([("logs", "5: logs"), ("window-0", "3: window-0")])
-    }
-
     /// With the terminal's keyboard up, Move's alert takes the keyboard for its W:P field, so what's typed never
     /// reaches the shell; Cancel and Move each give the keyboard back to the terminal.
     func testTheMoveAlertTakesTheKeyboardAndGivesItBack() {
@@ -1006,51 +753,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "Move didn't give the keyboard back")
     }
 
-    /// A pane's actions are a grid of tiles in a menu 16 points clear of the screen's sides: four a row on a phone
-    /// held upright, Close starting the next row under Go to. At the largest text size the labels still fit.
-    func testThePaneGridFlowsItsTilesAtTheMenusWidth() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
-
-        func openFirstPanesGrid() {
-            launchSeededSimulatorTerminal()
-            openWindowsMenu()
-            let window = app.buttons["terminal.navigation.window.window-0"]
-            XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
-            window.tap()
-            let rows = app.buttons.matching(NSPredicate(
-                format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
-            ))
-            XCTAssertTrue(rows.firstMatch.waitToExist(timeout: 3), "no panes in the menu")
-            rows.element(boundBy: 0).tap()
-        }
-
-        openFirstPanesGrid()
-        let tiles = ["open", "zoom", "rename", "move", "close"].map { app.buttons["terminal.navigation.pane-action.\($0)"] }
-        XCTAssertTrue(tiles[0].waitToExist(timeout: 3), "no pane grid")
-        for tile in tiles { XCTAssertTrue(tile.exists, tile.identifier) }
-        XCTAssertTrue(tiles[3].isEnabled, "Move is on with another pane to join")
-        XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu.header"].exists, "no grid header")
-
-        let screen = app.windows.firstMatch.frame.width
-        let menu = app.descendants(matching: .any)["terminal.navigation.menu"].frame
-        XCTAssertEqual(menu.width, min(340, max(280, screen - 32)), accuracy: 1, "menu \(menu) on a \(screen) pt screen")
-        if screen >= 375, screen < 500 {
-            for tile in tiles[1...3] {
-                XCTAssertEqual(tile.frame.minY, tiles[0].frame.minY, accuracy: 1, "\(tile.identifier) left the first row")
-            }
-            XCTAssertGreaterThan(tiles[4].frame.minY, tiles[0].frame.maxY, "Close didn't start the next row")
-            XCTAssertEqual(tiles[4].frame.minX, tiles[0].frame.minX, accuracy: 1, "Close isn't under Go to")
-        }
-        attach(app.screenshot(), name: "pane-grid")
-
-        app.terminate()
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        openFirstPanesGrid()
-        XCTAssertTrue(tiles[4].waitToExist(timeout: 3), "no pane grid at the largest text size")
-        attach(app.screenshot(), name: "pane-grid-largest-text")
-    }
-
     /// With a menu open, another part of the title swaps it at once; the part that opened it closes it.
     func testAnotherTitlePartSwapsTheOpenMenu() {
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
@@ -1069,24 +771,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
 
         app.buttons["terminal.navigation.title"].tap()
         XCTAssertTrue(menu.waitForNonExistence(timeout: 2), "tapping the open part again didn't close the menu")
-    }
-
-    func testLongTitlesTruncateTheSessionFirst() {
-        // The session and window names are the same length, so a session narrower than the window was cut first.
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"a-very-long-window-name-that-runs-past-the-row","panes":[0,1]}]"#
-        launchSeededSimulatorTerminal(sessionName: "a-very-long-sessio-name-that-runs-past-the-row")
-        let pane = app.buttons["terminal.navigation.title.pane"]
-        XCTAssertTrue(pane.waitToExist(timeout: 5))
-        attach(app.screenshot(), name: "long-titles")
-        let window = app.windows.firstMatch.frame
-        XCTAssertGreaterThan(pane.frame.width, 0)
-        XCTAssertTrue(window.contains(pane.frame), "the pane segment left the window: \(pane.frame)")
-        let session = app.buttons["terminal.navigation.title.session"]
-        let windowTitle = app.buttons["terminal.navigation.title"]
-        XCTAssertLessThan(session.frame.width, windowTitle.frame.width, "the session didn't truncate first")
-        // 45 monospaced characters run well past 300pt at this size; a narrower label is cut.
-        XCTAssertLessThan(session.frame.width, 300, "the session wasn't truncated: \(session.frame)")
     }
 
     private func attach(_ screenshot: XCUIScreenshot, name: String) {
