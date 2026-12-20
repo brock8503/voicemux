@@ -116,19 +116,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["JetBrains Mono (default)"].waitToExist(timeout: 2), "the menu didn't open")
     }
 
-    /// At the largest text size the terminal's location title still fits the capsule it's drawn in, which
-    /// keeps the navigation button's height.
-    func testTerminalTitleStaysInItsCapsuleAtTheLargestTextSize() {
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        launchSeededSimulatorTerminal()
-        let title = app.buttons["terminal.navigation.title.session"]
-        let navigation = app.buttons["terminal.navigation"]
-        XCTAssertTrue(app.buttons["terminal.navigation.title.pane"].waitToExist(timeout: 10))
-        XCTAssertTrue(title.exists)
-        XCTAssertGreaterThanOrEqual(title.frame.minY, navigation.frame.minY - 1, "the title rose out of its capsule")
-        XCTAssertLessThanOrEqual(title.frame.maxY, navigation.frame.maxY + 1, "the title spilled out of its capsule")
-    }
-
     func testCreatesSSHServerThenStartsFirstSessionWithSimulatorTransport() {
         launchSimulatorApp()
         openConnectionSetup()
@@ -136,27 +123,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         saveServerAndStartSession()
         _ = waitForTerminalHomeButton()
-    }
-
-    /// VoiceOver names each server field by its caption, since the caption is a separate text above it.
-    func testServerFormFieldsAreNamedForVoiceOver() {
-        launchSimulatorApp()
-        openConnectionSetup()
-        XCTAssertTrue(app.textFields["connection.name"].waitToExist(timeout: 5))
-        XCTAssertEqual(app.textFields["connection.name"].label, "Name")
-        XCTAssertEqual(app.textFields["connection.host"].label, "IP or Hostname")
-        XCTAssertEqual(app.textFields["connection.port"].label, "Port")
-        XCTAssertEqual(app.textFields["connection.username"].label, "User")
-        XCTAssertEqual(app.secureTextFields["connection.password"].label, "Password")
-    }
-
-    /// A new server form opens ready to type in its first field, with no tap first.
-    func testNewServerFormFocusesName() {
-        launchSimulatorApp()
-        openConnectionSetup()
-        let name = app.textFields["connection.name"]
-        XCTAssertTrue(name.waitToExist(timeout: 5))
-        XCTAssertTrue(waitForKeyboardFocus(name), "New Server opened without Name focused")
     }
 
     /// At the largest text size the sign-in method is a menu, since its three segments clip, and choosing from it
@@ -184,32 +150,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(importKey.waitToExist(timeout: 2), "choosing Private Key didn't show its rows")
     }
 
-    /// At the largest text size a recent session's time moves under its name, beside the server's, so the name
-    /// isn't broken a few letters a line beside a trailing time.
-    func testRecentSessionTimeMovesUnderTheNameAtTheLargestTextSize() {
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launchEnvironment.merge(
-            [
-                "VOICEMUX_UI_TESTING": "1",
-                "VOICEMUX_DEBUG_SEED_CONNECTION": "1",
-                "VOICEMUX_DEBUG_SERVER_NAME": "devbox",
-                "VOICEMUX_DEBUG_SERVER_HOST": "example.com",
-                "VOICEMUX_DEBUG_SERVER_USERNAME": "tester",
-                "VOICEMUX_DEBUG_SERVER_PASSWORD": "password",
-                "VOICEMUX_DEBUG_TMUX_SESSION": "workbench",
-            ],
-            uniquingKeysWith: { _, new in new }
-        )
-        app.launch()
-
-        let row = app.descendants(matching: .any)["library.session.resume"].firstMatch
-        XCTAssertTrue(row.waitToExist(timeout: 5))
-        let subtitle = row.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", "devbox, Opened")).firstMatch
-        XCTAssertTrue(subtitle.exists, "the time isn't under the name: \(row.debugDescription)")
-        XCTAssertTrue(row.staticTexts["workbench"].exists)
-        XCTAssertFalse(row.staticTexts["just now"].exists, "the time still trails the row")
-    }
-
     /// A new session form opens ready to type its name.
     func testNewSessionFormFocusesItsName() {
         app.launchEnvironment.merge(
@@ -235,29 +175,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func waitForKeyboardFocus(_ element: XCUIElement) -> Bool {
         let expectation = XCTNSPredicateExpectation(predicate: NSPredicate(format: "hasKeyboardFocus == true"), object: element)
         return XCTWaiter.wait(for: [expectation], timeout: 3) == .completed
-    }
-
-    /// While Add is disabled, the form says what it still needs, and the line goes once it has it all.
-    func testServerFormSaysWhatItStillNeeds() {
-        launchSimulatorApp()
-        openConnectionSetup()
-        let footer = app.staticTexts["connection.server.footer"]
-        XCTAssertTrue(footer.waitToExist(timeout: 5))
-        XCTAssertEqual(footer.label, "Enter a name, a host, a user and a password.")
-        XCTAssertEqual(app.textFields["connection.host"].placeholderValue, "Required")
-
-        app.textFields["connection.name"].tap()
-        app.textFields["connection.name"].typeText("Example Server")
-        app.textFields["connection.host"].tap()
-        app.textFields["connection.host"].typeText("127.0.0.1")
-        XCTAssertTrue(waitForLabel(footer, "Enter a user and a password."))
-
-        tapFormField(app.textFields["connection.username"])
-        typeTextThenReturn("demo", into: app.textFields["connection.username"])
-        let password = app.secureTextFields["connection.password"]
-        XCTAssertTrue(password.waitToExist(timeout: 2))
-        password.typeText("demo-password")
-        XCTAssertTrue(footer.waitForNonExistence(timeout: 3), "the line stayed once the form could be added")
     }
 
     private func waitForLabel(_ element: XCUIElement, _ label: String) -> Bool {
@@ -455,26 +372,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             app.descendants(matching: .any)["library.server.detail"].waitToExist(timeout: 5)
         )
         assertNoPasswordSaveOffer(after: "Save")
-    }
-
-    /// Return on the last field shown saves the server. The tmux path is
-    /// hidden in the collapsed Advanced group, so Return skips it.
-    func testReturnOnPasswordSavesServer() {
-        launchSimulatorApp()
-        openConnectionSetup()
-        fillConnectionForm()
-        let enabled = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "isEnabled == true"),
-            object: app.buttons["connection.save"]
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [enabled], timeout: 5), .completed)
-
-        app.secureTextFields["connection.password"].typeText("\n")
-
-        XCTAssertTrue(
-            app.descendants(matching: .any)["library.server.detail"].waitToExist(timeout: 5),
-            "Return on the password should save the server."
-        )
     }
 
     /// Advanced, a control and not a field, takes the keyboard down as it opens, and its path comes into view rather

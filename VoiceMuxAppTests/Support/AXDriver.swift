@@ -63,8 +63,58 @@ enum AXDriver {
                 }
             }
         }
+        // SwiftUI keeps a combined element's parts (a button's texts) as its automation elements, which XCUITest
+        // lists as the element's children.
+        if result.isEmpty, let parts = node.automationElements as? [NSObject] { result += parts }
         if let view = node as? UIView { result += view.subviews }
         return result
+    }
+
+    /// The labels of the elements inside `element`, as XCUITest's `staticTexts` of an element lists them.
+    static func labels(inside element: NSObject) -> [String] {
+        var result: [String] = []
+        var seen = Set<ObjectIdentifier>()
+        func walk(_ node: NSObject) {
+            guard seen.insert(ObjectIdentifier(node)).inserted else { return }
+            if node !== element, node.isAccessibilityElement, let label = node.accessibilityLabel {
+                result.append(label)
+            }
+            children(of: node).forEach(walk)
+        }
+        walk(element)
+        return result
+    }
+
+    /// The text input behind `key`'s field: the element itself for a UIKit field, else the one its frame covers.
+    static func textInput(_ key: String) -> (UIView & UITextInput)? {
+        guard let element = find(key) else { return nil }
+        if let field = element as? UIView & UITextInput { return field }
+        let frame = element.accessibilityFrame
+        var found: (UIView & UITextInput)?
+        func walk(_ view: UIView) {
+            if found == nil, let input = view as? UIView & UITextInput,
+               view.convert(view.bounds, to: nil).intersects(frame) {
+                found = input
+            }
+            view.subviews.forEach(walk)
+        }
+        windows.forEach(walk)
+        return found
+    }
+
+    /// Focuses `key`'s field and types `text` at its end, as the keyboard does; "\n" is Return.
+    static func type(_ text: String, into key: String) {
+        guard let input = textInput(key) else { return XCTFail("no text input for \(key)") }
+        // Wait for the focus to hold, as a tap does: a form that moves its own focus as it opens takes it back.
+        let focused = AppHarness.spin(timeout: 3) {
+            if !input.isFirstResponder { input.becomeFirstResponder() }
+            AppHarness.spin(timeout: 0.1)
+            return input.isFirstResponder
+        }
+        guard focused else { return XCTFail("\(key) never took the focus") }
+        input.selectedTextRange = input.textRange(from: input.endOfDocument, to: input.endOfDocument)
+        input.insertText(text)
+        AppHarness.spin(timeout: 0.1)
     }
 
     static func waitFor(_ key: String, timeout: TimeInterval) -> NSObject? {
@@ -105,8 +155,11 @@ enum AXDriver {
         return found
     }
 
+    /// Whether `element` is enabled. A toolbar button's identifier is on its bar item host, which never says it is
+    /// disabled: the button node inside it does.
     static func isEnabled(_ element: NSObject) -> Bool {
         !element.accessibilityTraits.contains(.notEnabled)
+            && !children(of: element).contains { $0.accessibilityTraits.contains(.notEnabled) }
     }
 
     /// Scrolls the scroll views that hold `element` until it is whole on screen, as a swipe would.

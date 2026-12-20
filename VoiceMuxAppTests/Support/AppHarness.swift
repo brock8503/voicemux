@@ -62,10 +62,12 @@ enum AppHarness {
     }
 
     /// Opens the seeded server's tmux session, as `launchSeededSimulatorTerminal` does, and waits for input.
-    static func launchSeededSimulatorTerminal(_ environment: [String: String] = [:]) {
+    static func launchSeededSimulatorTerminal(
+        _ environment: [String: String] = [:], contentSize: UIContentSizeCategory? = nil
+    ) {
         var all = seededServerEnvironment.merging(environment) { _, new in new }
         all["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
-        launch(all)
+        launch(all, contentSize: contentSize)
         XCTAssertTrue(AXDriver.tap("library.session.resume", timeout: 15), "the library never showed its resume row")
         XCTAssertNotNil(AXDriver.waitFor("terminal.toolbar-key.0", timeout: 15), "the terminal never opened")
         XCTAssertNotNil(AXDriver.waitFor("terminal.input.ready", timeout: 10), "the terminal's input never got ready")
