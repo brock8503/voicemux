@@ -78,16 +78,14 @@ extension SimulatedTmuxServer {
     /// The picture the first pane shows, lost or uploaded, and the client size held while it's restored.
     private mutating func readPictures(_ environment: [String: String]) {
         lostPictureID = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE"].flatMap(UInt8.init)
-        racesPictureRestore = environment["VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE"] == "1"
         lateClientSize = environment["VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE"].flatMap(Double.init).map { .seconds($0) }
-        if racesPictureRestore || lateClientSize != nil {
+        if lateClientSize != nil {
             clientSizeHold = environment["VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY"] == "1" ? .rows : .whole
         }
         if let picture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE"].flatMap(UInt8.init) {
             lostPictureID = picture
             uploadsPicture = true
             uploadsTallPicture = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_TALL"] == "1"
-            interleavesPictureFrame = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_INTERLEAVED"] == "1"
             pictureHeld = environment["VOICEMUX_UI_TEST_TMUX_PICTURE_HELD"].flatMap(Double.init).map { .seconds($0) }
         }
     }

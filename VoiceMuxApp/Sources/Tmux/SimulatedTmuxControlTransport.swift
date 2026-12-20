@@ -37,8 +37,6 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     var deliveryScheduled = false
     /// Panes tmux paused (`Redraw.pauseEvery`), whose output goes nowhere until the client recaptures them.
     var pausedPanes: Set<UInt64> = []
-    /// The lost picture's pane has been captured once, which starts the race (`racesPictureRestore`).
-    private var pictureRaceStarted = false
     /// The held picture's pane's captures so far: its upload starts once they stop (`SimulatedTmuxServer.pictureHeld`).
     var heldPictureCaptures = 0
     /// With `Redraw.recaptureDelay`, the lines sent so far, answered one after another, so a held capture holds the
@@ -105,11 +103,6 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         if server.exited {
             finishOnceDelivered()
             return
-        }
-        if server.racesPictureRestore, !pictureRaceStarted, line.contains("capture-pane"),
-           let pane = server.windows.first?.panes.first, line.contains("-t %\(pane)") {
-            pictureRaceStarted = true
-            startPictureRace(pane: pane)
         }
         if server.pictureHeld != nil, !server.picturePrinted, line.contains("capture-pane"),
            let pane = server.windows.first?.panes.first, line.contains("-t %\(pane)") {
@@ -258,13 +251,6 @@ struct SimulatedTmuxServer: Sendable {
     /// The upload is `tallPicturePNG`, five times taller than wide, not the square one
     /// (`VOICEMUX_UI_TEST_TMUX_PICTURE_TALL`).
     var uploadsTallPicture = false
-    /// Another program's frame lands inside the picture's upload, as Claude Code's do when it draws while
-    /// `kitty-img` uploads (`VOICEMUX_UI_TEST_TMUX_PICTURE_INTERLEAVED`): its sequences come with a single ESC, and
-    /// its title and link end in `ESC \`, which reads as the passthrough's end.
-    var interleavesPictureFrame = false
-    /// The windows keep their size until the copy of the lost picture waits to go in, and take the client's in the
-    /// same read as what it waits for (`VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE`).
-    var racesPictureRestore = false
     /// What of the client's size the windows don't take yet, as tmux keeps a window's size until something gives it
     /// the client's (`takeClientSize`); nil, they take it as it comes.
     var clientSizeHold: ClientSizeHold?

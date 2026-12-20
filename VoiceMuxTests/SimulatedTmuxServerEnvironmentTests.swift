@@ -58,12 +58,10 @@ final class SimulatedTmuxServerEnvironmentTests: XCTestCase {
     private func pictureFields(_ server: SimulatedTmuxServer) -> [String: String] {
         [
             "lostPictureID": "\(server.lostPictureID as Any)",
-            "racesPictureRestore": "\(server.racesPictureRestore)",
             "lateClientSize": "\(server.lateClientSize as Any)",
             "clientSizeHold": "\(server.clientSizeHold as Any)",
             "uploadsPicture": "\(server.uploadsPicture)",
-            "uploadsTallPicture": "\(server.uploadsTallPicture)",
-            "interleavesPictureFrame": "\(server.interleavesPictureFrame)"
+            "uploadsTallPicture": "\(server.uploadsTallPicture)"
         ]
     }
 
@@ -117,9 +115,9 @@ final class SimulatedTmuxServerEnvironmentTests: XCTestCase {
             "disturbsAfterReconnect": "false", "historyComesLate": "false", "reconnectColumns": "nil",
             "reconnectSizeReturn": "\(Duration.milliseconds(600))", "network": "nil", "lineWidth": "nil",
             "lineEnd": "", "echoesInput": "false", "wrappedPath": "nil", "wrapsPathItself": "false",
-            "wrapsPathBare": "false", "replay": "0", "lostPictureID": "nil", "racesPictureRestore": "false",
+            "wrapsPathBare": "false", "replay": "0", "lostPictureID": "nil",
             "lateClientSize": "nil", "clientSizeHold": "nil", "uploadsPicture": "false",
-            "uploadsTallPicture": "false", "interleavesPictureFrame": "false", "paneCommands": "",
+            "uploadsTallPicture": "false", "paneCommands": "",
             "paneAgentStates": "", "historyBump": "nil", "redraw": "\(SimulatedTmuxServer.Redraw())"
         ]
         for (key, value) in wanted { XCTAssertEqual(defaults[key], value, key) }
@@ -154,11 +152,11 @@ final class SimulatedTmuxServerEnvironmentTests: XCTestCase {
             "VOICEMUX_UI_TEST_TMUX_LINE_WIDTH": "120", "VOICEMUX_UI_TEST_TMUX_LINE_END": "$",
             "VOICEMUX_UI_TEST_TMUX_ECHO": "1", "VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH": "/a/b",
             "VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF": "1", "VOICEMUX_UI_TEST_TMUX_REPLAY": "/nonexistent/replay",
-            "VOICEMUX_UI_TEST_TMUX_LOST_PICTURE": "23", "VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE": "1",
+            "VOICEMUX_UI_TEST_TMUX_LOST_PICTURE": "23",
             "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE": "2"
         ], [
             "lineWidth": "Optional(120)", "lineEnd": "$", "echoesInput": "true", "wrappedPath": #"Optional("/a/b")"#,
-            "wrapsPathItself": "true", "lostPictureID": "Optional(23)", "racesPictureRestore": "true",
+            "wrapsPathItself": "true", "lostPictureID": "Optional(23)",
             "lateClientSize": "\(Duration.seconds(2) as Duration?)",
             "clientSizeHold": "\(SimulatedTmuxServer.ClientSizeHold.whole as SimulatedTmuxServer.ClientSizeHold?)"
         ])
@@ -167,10 +165,9 @@ final class SimulatedTmuxServerEnvironmentTests: XCTestCase {
     func testAnUploadedPictureTakesTheLostPicturesPlace() throws {
         try assertReads([
             "VOICEMUX_UI_TEST_TMUX_LOST_PICTURE": "23", "VOICEMUX_UI_TEST_TMUX_PICTURE": "40",
-            "VOICEMUX_UI_TEST_TMUX_PICTURE_TALL": "1", "VOICEMUX_UI_TEST_TMUX_PICTURE_INTERLEAVED": "1"
+            "VOICEMUX_UI_TEST_TMUX_PICTURE_TALL": "1"
         ], [
-            "lostPictureID": "Optional(40)", "uploadsPicture": "true", "uploadsTallPicture": "true",
-            "interleavesPictureFrame": "true"
+            "lostPictureID": "Optional(40)", "uploadsPicture": "true", "uploadsTallPicture": "true"
         ])
         try assertReads(["VOICEMUX_UI_TEST_TMUX_PICTURE": "300", "VOICEMUX_UI_TEST_TMUX_PICTURE_TALL": "1"], [:])
     }
@@ -197,15 +194,15 @@ final class SimulatedTmuxServerEnvironmentTests: XCTestCase {
         try assertReads(["VOICEMUX_UI_TEST_TMUX_LATE_SESSION": "late"], [
             "lateSession": "\((name: "late", after: Duration.seconds(3)) as (name: String, after: Duration)?)"
         ])
-        // "bare" wraps the path both ways; rows only holds the rows, and only with a late size or a race.
+        // "bare" wraps the path both ways; rows only holds the rows, and only with a late size.
         try assertReads(["VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF": "bare"], [
             "wrapsPathItself": "true", "wrapsPathBare": "true"
         ])
         try assertReads(["VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY": "1"], [:])
         try assertReads([
-            "VOICEMUX_UI_TEST_TMUX_LOST_PICTURE_RACE": "1", "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY": "1"
+            "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_SIZE": "2", "VOICEMUX_UI_TEST_TMUX_LATE_CLIENT_ROWS_ONLY": "1"
         ], [
-            "racesPictureRestore": "true",
+            "lateClientSize": "\(Duration.seconds(2) as Duration?)",
             "clientSizeHold": "\(SimulatedTmuxServer.ClientSizeHold.rows as SimulatedTmuxServer.ClientSizeHold?)"
         ])
         // A bump needs its milliseconds and a colon; a reprint pacing needs a redraw list.

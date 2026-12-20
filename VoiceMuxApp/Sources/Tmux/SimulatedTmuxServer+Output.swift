@@ -28,8 +28,7 @@ extension SimulatedTmuxServer {
             let row = "\\033[38;5;\(lostPictureID)m" + String(repeating: "\u{10EEEE}", count: 12) + "\\033[39m\\015\\012"
             let before = scrollbackLines > 0 ? (1...scrollbackLines).map { line($0, of: pane) + "\\015\\012" }.joined() : ""
             let after = scrollbackLines > 0 ? (1...12).map { "after \($0)\\015\\012" }.joined() : ""
-            let upload = uploadsPicture
-                ? Self.pictureUpload(id: lostPictureID, tall: uploadsTallPicture, interleaved: interleavesPictureFrame) : ""
+            let upload = uploadsPicture ? Self.pictureUpload(id: lostPictureID, tall: uploadsTallPicture) : ""
             return "%output %\(pane) " + before + "$ kitty-img photo.png\\015\\012" + upload + String(repeating: row, count: 3)
                 + after + "$ \n"
         }

@@ -11,17 +11,10 @@ extension SimulatedTmuxServer {
 
     /// The upload of picture `id`, a virtual placement 12 cells by 3, wrapped for tmux's passthrough and written as
     /// tmux writes `%output`: control characters and backslashes in three-digit octal.
-    static func pictureUpload(id: UInt8, tall: Bool = false, interleaved: Bool = false) -> String {
+    static func pictureUpload(id: UInt8, tall: Bool = false) -> String {
         let png = tall ? tallPicturePNG : picturePNG
         let command = "\u{1b}_Ga=T,U=1,q=2,f=100,i=\(id),c=12,r=3;\(png)\u{1b}\\"
-        var wrapped = "\u{1b}Ptmux;" + command.replacingOccurrences(of: "\u{1b}", with: "\u{1b}\u{1b}") + "\u{1b}\\"
-        if interleaved, let semicolon = wrapped.firstIndex(of: ";"), let payload = wrapped[semicolon...].dropFirst().firstIndex(of: ";") {
-            // Mid-payload: a synchronized frame with a title and a link, each ended by `ESC \`, and some text.
-            let frame = "\u{1b}[?2026h\u{1b}[2K\u{1b}[1A\u{1b}]0;* Claude\u{1b}\\\u{1b}]8;;https://example.com/\u{1b}\\docs"
-                + "\u{1b}]8;;\u{1b}\\ * thinking\r\n\u{1b}[?2026l"
-            let middle = wrapped.index(payload, offsetBy: png.count / 2)
-            wrapped.insert(contentsOf: frame, at: middle)
-        }
+        let wrapped = "\u{1b}Ptmux;" + command.replacingOccurrences(of: "\u{1b}", with: "\u{1b}\u{1b}") + "\u{1b}\\"
         return controlEscaped(wrapped)
     }
 
