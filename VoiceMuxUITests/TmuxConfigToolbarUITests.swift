@@ -42,23 +42,6 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         add(attachment)
     }
 
-    func testTmuxInsertAliasOpensComposerWithItsText() {
-        launchWithTmuxOptions([
-            "@voicemux-toolbar-default": "@note",
-            "@voicemux-alias-note": #"label=note insert="git commit -m ""#,
-        ])
-
-        let note = key(0)
-        XCTAssertTrue(note.waitToExist(timeout: 10))
-        let labelled = expectation(for: NSPredicate(format: "label == %@", "note"), evaluatedWith: note)
-        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no note alias")
-
-        note.tap()
-        let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 5), "the composer didn't open")
-        XCTAssertEqual(field.value as? String, "git commit -m ")
-    }
-
     /// The server's collections are tabs in the shortcut palette, after Favorites; an alias there sends as one on
     /// the toolbar does.
     func testPaletteTmuxCollectionRunsItsAlias() {
