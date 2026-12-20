@@ -49,6 +49,9 @@ enum AppHarness {
         keys = Set(all.keys)
         ContentSizeOverride.category = contentSize
         TestReset.all()
+        // The agent's debug probes outlive a test in process, unlike a relaunched app: start each launch empty.
+        AgentDebugProbeModel.shared.setControlCalls([])
+        _ = AgentDebugProbeModel.shared.beginTransport()
 
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
             return XCTFail("no window scene")

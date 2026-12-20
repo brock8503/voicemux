@@ -16,42 +16,6 @@ final class AgentE2ETests: AgentUITestCase {
     private var dock: XCUIElement { app.buttons["agent.dock"] }
     private var drawer: XCUIElement { element("agent.drawer") }
 
-    // MARK: J6
-
-    private static var runCommandReply: [String: Any] { [
-        "runCommand": ["pane": "%0", "text": "[api] listening on :8080", "truncated": false],
-    ] }
-
-    func testJ6VoiceModeCaptionsAndApprovalTap() {
-        launchWithAgentScript("voice-approval", recordControl: true, controlReplies: Self.runCommandReply)
-        startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: navigation))
-        XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: inDrawer), "transport log: \(transportLog())")
-
-        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "I need your OK", timeout: inDrawer))
-        let chip = app.buttons["agent.voice.tool.t1"]
-        XCTAssertTrue(chip.waitForLabel(containing: "run_command, needs approval", timeout: inDrawer), chip.label)
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before approval")
-
-        chip.tap()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: navigation))
-        XCTAssertTrue(drawer.waitToExist(timeout: navigation), "the chip didn't open the drawer")
-        let run = app.buttons["agent.approval.t1.run"]
-        let shown = NSPredicate { _, _ in run.exists && run.isHittable }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: shown, object: nil)], timeout: inDrawer),
-            .completed,
-            "the drawer didn't open at the card: run \(run.exists) \(run.frame)"
-        )
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before the tap")
-
-        run.tap()
-        XCTAssertTrue(
-            waitForRecordedControlCall(prefix: "runCommand(make serve ENV=staging", timeout: inDrawer),
-            "calls: \(recordedControlCalls())"
-        )
-    }
-
     // MARK: J8
 
     func testJ8BackgroundEndsTextConversation() {
@@ -106,79 +70,9 @@ final class AgentE2ETests: AgentUITestCase {
         add(shot)
     }
 
-    // MARK: J10
-
-    /// `window-0` with panes %0 and %1 side by side, on screen, and `3:logs` with pane %4 behind it.
-    private static let activityWindows = #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
-
-    /// With the drawer down, one turn reads the focused pane, types in it, opens a window and reads a pane in
-    /// a window not on screen. Each call is held 12 s, so each outline is seen while its call runs: the holds
-    /// start as the calls do, and on a busy simulator the checks of the first have taken over 5 s. A wait for
-    /// what follows a held call allows for the hold.
-    func testJ10ActionsAreHighlightedWhileTheyRun() {
-        let hold: TimeInterval = 12
-        launchWithAgentScript(
-            "activity-highlight", recordControl: true, highlightLingerMs: 5000, autoSend: "walk me through it all",
-            controlReplies: [
-                "readPane": ["pane": "%0", "text": "GET /health 200", "truncated": false],
-                "typeText": [String: Any](),
-            ],
-            controlReplyDelayMs: Int(hold * 1000), typeFreely: true, tmuxWindows: Self.activityWindows
-        )
-        startAgentDocked()
-        XCTAssertTrue(dock.waitToExist(timeout: navigation))
-        let line = app.staticTexts["agent.dock.line"]
-
-        // Reading the focused pane, before the answer.
-        let focused = element("agent.highlight.pane.%0")
-        XCTAssertTrue(focused.waitToExist(timeout: navigation), "calls: \(recordedControlCalls())")
-        XCTAssertEqual(focused.value as? String, "reading")
-        XCTAssertFalse(line.label.contains("Your shell is at a prompt."), "the answer came before the outline: \(line.label)")
-        XCTAssertTrue(recordedControlCalls().contains { $0.hasPrefix("readPane(%0,") }, "calls: \(recordedControlCalls())")
-
-        // Typing in it.
-        XCTAssertTrue(element("agent.typing-indicator").waitForExistence(timeout: hold + navigation), "calls: \(recordedControlCalls())")
-        XCTAssertTrue(focused.waitForValue("typing", timeout: inDrawer), "outline: \(String(describing: focused.value))")
-        XCTAssertTrue(
-            recordedControlCalls().contains { $0.hasPrefix("typeText(make test") && $0.hasSuffix("pane: %0)") },
-            "calls: \(recordedControlCalls())"
-        )
-
-        // The new window's tab: index 1, the first free number after 0 (tmux fills the gap before 3).
-        let tab = element("agent.highlight.window.1")
-        XCTAssertTrue(tab.waitToExist(timeout: hold + navigation), "calls: \(recordedControlCalls())")
-        XCTAssertEqual(tab.value as? String, "new window")
-        XCTAssertTrue(recordedControlCalls().contains("newWindow(name: tests)"), "calls: \(recordedControlCalls())")
-
-        // A pane in a window not on screen is named in the chip, not outlined.
-        let chip = app.buttons["agent.activity-chip"]
-        XCTAssertTrue(chip.waitForLabel(containing: "Agent is reading pane %4 in 3:logs", timeout: navigation), chip.label)
-        XCTAssertFalse(element("agent.highlight.pane.%4").exists, "a pane not on screen is outlined")
-        XCTAssertTrue(recordedControlCalls().contains { $0.hasPrefix("readPane(%4,") }, "calls: \(recordedControlCalls())")
-
-        // Every outlined or named pane is one a recorded call acted on.
-        let calls = recordedControlCalls()
-        for pane in ["%0", "%4"] {
-            XCTAssertTrue(calls.contains { $0.contains("(\(pane),") || $0.hasSuffix("pane: \(pane))") }, "no call on \(pane): \(calls)")
-        }
-
-        XCTAssertTrue(line.waitForLabel(containing: "The logs are quiet.", timeout: hold + navigation), line.label)
-        // Up by a swipe: a tap could land on the chip in the dock, which jumps to the logs window instead.
-        dock.swipeUp()
-        XCTAssertTrue(drawer.waitToExist(timeout: navigation))
-        XCTAssertTrue(transcriptText("The logs are quiet.").waitToExist(timeout: inDrawer))
-    }
-
     // MARK: - Helpers
 
     private var agentBubbles: XCUIElementQuery {
         app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "agent.bubble.script-agent"))
-    }
-
-    /// The agent's bubble in the transcript that says `text`.
-    private func transcriptText(_ text: String) -> XCUIElement {
-        element("agent.transcript").descendants(matching: .any)
-            .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "agent.bubble.script-agent", text))
-            .firstMatch
     }
 }
