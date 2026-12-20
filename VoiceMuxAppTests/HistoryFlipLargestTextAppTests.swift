@@ -1,43 +1,54 @@
+import UIKit
 import XCTest
+@testable import VoiceMux
 
 /// At the largest text size, History's Flip reads as large as the places above it, and its row grows to hold it.
-final class HistoryFlipLargestTextUITests: VoiceMuxUITestCase {
+@MainActor
+final class HistoryFlipLargestTextAppTests: XCTestCase {
     private let windows =
         #"[{"id":0,"index":0,"name":"editor","panes":[0]},{"id":1,"index":1,"name":"logs","panes":[1]}]"#
     private let places = #"[{"index":0,"name":"editor"},{"index":1,"name":"logs"}]"#
 
+    override func tearDown() async throws {
+        await MainActor.run { AppHarness.tearDown() }
+    }
+
     func testFlipGrowsWithTheTextSize() {
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = windows
-        app.launchEnvironment["VOICEMUX_UI_TEST_HISTORY"] = places
-        launchSeededSimulatorTerminal()
-        let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.waitToExist(timeout: 10))
-        let onEditor = NSPredicate { _, _ in title.label.hasSuffix("editor") }
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: onEditor, object: nil)], timeout: 5),
-                       .completed, "not on editor: \(title.label)")
-        app.buttons["terminal.navigation"].tap()
-        let flip = app.buttons["terminal.navigation.flip"]
-        XCTAssertTrue(flip.waitToExist(timeout: 3), "no Flip")
-        let place = app.buttons["terminal.navigation.history.logs"]
-        XCTAssertTrue(place.waitToExist(timeout: 3), "no logs row")
-        let screenshot = app.screenshot()
-        let shot = XCTAttachment(screenshot: screenshot)
+        AppHarness.launchSeededSimulatorTerminal(
+            ["VOICEMUX_UI_TEST_TMUX_WINDOWS": windows, "VOICEMUX_UI_TEST_HISTORY": places],
+            contentSize: .accessibilityExtraExtraExtraLarge
+        )
+        XCTAssertTrue(
+            AppHarness.spin(timeout: 5) {
+                AXDriver.find("terminal.navigation.title")?.accessibilityLabel?.hasSuffix("editor") ?? false
+            },
+            "not on editor: \(AXDriver.find("terminal.navigation.title")?.accessibilityLabel ?? "no title")"
+        )
+        XCTAssertTrue(AXDriver.tap("terminal.navigation"))
+        guard let flip = AXDriver.waitForSettled("terminal.navigation.flip", timeout: 3) else {
+            return XCTFail("no Flip")
+        }
+        guard let place = AXDriver.waitForSettled("terminal.navigation.history.logs", timeout: 3) else {
+            return XCTFail("no logs row")
+        }
+        guard let screenshot = AppHarness.screenshot() else { return XCTFail("no screenshot") }
+        let shot = XCTAttachment(image: screenshot)
         shot.name = "history-flip-largest-text"
         shot.lifetime = .keepAlways
         add(shot)
         // The place's name and session, with the gap between them, are drawn light; Flip's arrow and word in the
         // tint. Flip as large as the name takes over a third of their height (0.40); held at 17 pt, under a fifth.
-        let ink = DrawnInk(screenshot.image)
-        let flipInk = ink.height(in: flip.frame) { _, green, blue in blue > 0.6 && blue - green > 0.2 }
-        let placeInk = ink.height(in: place.frame) { red, green, blue in min(red, green, blue) > 0.45 }
+        let ink = DrawnInk(screenshot)
+        let flipFrame = flip.accessibilityFrame, placeFrame = place.accessibilityFrame
+        let flipInk = ink.height(in: flipFrame) { _, green, blue in blue > 0.6 && blue - green > 0.2 }
+        let placeInk = ink.height(in: placeFrame) { red, green, blue in min(red, green, blue) > 0.45 }
         XCTAssertGreaterThan(flipInk, placeInk / 3,
                              "Flip's ink is \(flipInk) pt tall, the place's two lines \(placeInk) pt")
-        XCTAssertLessThan(flipInk, flip.frame.height, "Flip's ink \(flipInk) pt overflows its row \(flip.frame)")
+        XCTAssertLessThan(flipInk, flipFrame.height, "Flip's ink \(flipInk) pt overflows its row \(flipFrame)")
     }
 }
 
-/// The screenshot's pixels, to measure how tall what is drawn in a frame is.
+/// The drawn window's pixels, to measure how tall what is drawn in a frame is (HistoryFlipLargestTextUITests' own).
 private struct DrawnInk {
     private let pixels: [UInt8]
     private let width: Int
