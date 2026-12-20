@@ -10,14 +10,15 @@ struct TmuxClientSizePolicy: Equatable, Sendable {
     static let factorRange: ClosedRange<Double> = 1.0...4.0
 
     /// Whether the tall screen is on: in every build. A DEBUG launch with `VOICEMUX_TALL_SCREEN=0` turns it off, for
-    /// tests of today's size (`isEnabled(launchValue:)`).
-    static let tallScreenEnabled: Bool = {
-        #if DEBUG
-        return isEnabled(launchValue: VoiceMuxProcessEnvironment.current["VOICEMUX_TALL_SCREEN"])
-        #else
-        return true
-        #endif
-    }()
+    /// tests of today's size (`isEnabled(launchValue:)`). Read from the launch's environment each time, so an
+    /// in-process test's new launch (`TestReset` reloads the environment) can turn it off or on again.
+    #if DEBUG
+    static var tallScreenEnabled: Bool {
+        isEnabled(launchValue: VoiceMuxProcessEnvironment.current["VOICEMUX_TALL_SCREEN"])
+    }
+    #else
+    static let tallScreenEnabled = true
+    #endif
 
     /// On unless the launch's `VOICEMUX_TALL_SCREEN` is `0`.
     static func isEnabled(launchValue: String?) -> Bool {

@@ -807,101 +807,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForTerminalFirstResponder(true), "The terminal lost the keyboard to the menu.")
     }
 
-    func testComposerClosesWithKeyboardDownAndRestoresViewport() {
-        launchSeededSimulatorTerminal()
-
-        let terminal = app.otherElements["terminal.screen"]
-        XCTAssertTrue(terminal.waitToExist(timeout: 5))
-
-        XCTAssertNotNil(waitForKeyboardPresence(false, label: "terminal keyboard hidden before composer toggle"))
-
-        guard let hiddenContinuity = waitForKeyboardContinuity(owner: "none") else {
-            return
-        }
-        let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
-        composerToggle.tap()
-        let composerField = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(composerField.waitToExist(timeout: 3))
-        XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer opened with keyboard hidden"))
-        guard let hiddenOpenContinuity = waitForKeyboardContinuity(owner: "none") else {
-            return
-        }
-        // The composer covers the terminal's foot rather than shrink it, so tmux's rows don't change.
-        XCTAssertEqual(hiddenOpenContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
-        XCTAssertNotEqual(hiddenOpenContinuity.bottomChrome, hiddenContinuity.bottomChrome)
-
-        closeComposer()
-        XCTAssertTrue(composerField.waitToDisappear(timeout: 1))
-        XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer closed with keyboard hidden"))
-        guard let hiddenClosedContinuity = waitForKeyboardContinuity(owner: "none") else {
-            return
-        }
-        XCTAssertEqual(hiddenClosedContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
-
-        terminal.tap()
-        XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard before composer toggle"))
-        XCTAssertTrue(
-            waitForSoftwareKeyboardOnScreen(timeout: 3),
-            "Composer continuity must be exercised with the software keyboard visibly on screen."
-        )
-
-        let keyboard = app.keyboards.firstMatch
-        let initialKeyboardFrame = keyboard.frame
-        guard let initialContinuity = waitForKeyboardContinuity(owner: "terminal") else {
-            return
-        }
-
-        composerToggle.tap()
-        XCTAssertTrue(composerField.waitToExist(timeout: 3))
-        XCTAssertNotNil(waitForKeyboardPresence(true, label: "composer keyboard after terminal handoff"))
-        guard let composerContinuity = waitForKeyboardContinuity(owner: "composer") else {
-            return
-        }
-        XCTAssertEqual(composerContinuity.willHideCount, initialContinuity.willHideCount)
-        XCTAssertEqual(keyboard.frame, initialKeyboardFrame)
-        XCTAssertEqual(
-            composerContinuity.effectiveViewport,
-            initialContinuity.effectiveViewport,
-            "Opening the composer must cover the terminal viewport, not resize it, "
-                + "from live=\(initialContinuity.liveViewport), effective=\(initialContinuity.effectiveViewport) "
-                + "to live=\(composerContinuity.liveViewport), effective=\(composerContinuity.effectiveViewport); "
-                + "bottomChrome \(initialContinuity.bottomChrome) → \(composerContinuity.bottomChrome), "
-                + "safeAreaBottom \(initialContinuity.safeAreaBottom) → \(composerContinuity.safeAreaBottom)."
-        )
-        typeIntoTheComposerOnceItTakesKeys(composerField, "Keep this draft")
-        XCTAssertEqual(composerField.value as? String, "Keep this draft")
-        attachScreenshot(named: "composer-toggle-dock-open")
-
-        // The grabber hides the keyboard before it closes, so the composer closes with the keyboard down and
-        // the terminal's viewport is as it was.
-        closeComposer()
-        XCTAssertTrue(composerField.waitToDisappear(timeout: 1))
-        XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard stays hidden after composer close", stableFor: 0.75))
-        guard let closedContinuity = waitForKeyboardContinuity(owner: "none") else {
-            return
-        }
-        XCTAssertEqual(closedContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
-        attachScreenshot(named: "composer-toggle-dock-closed")
-
-        composerToggle.tap()
-        XCTAssertTrue(composerField.waitToExist(timeout: 3))
-        XCTAssertNotNil(waitForKeyboardPresence(false, label: "composer reopened with keyboard hidden"))
-        guard let reopenedContinuity = waitForKeyboardContinuity(owner: "none") else {
-            return
-        }
-        XCTAssertEqual(composerField.value as? String, "Keep this draft")
-        XCTAssertEqual(reopenedContinuity.effectiveViewport, hiddenOpenContinuity.effectiveViewport)
-
-        closeComposer()
-        XCTAssertTrue(composerField.waitToDisappear(timeout: 1))
-        XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard hidden after second composer close", stableFor: 0.75))
-        guard let reclosedContinuity = waitForKeyboardContinuity(owner: "none") else {
-            return
-        }
-        XCTAssertEqual(reclosedContinuity.effectiveViewport, hiddenContinuity.effectiveViewport)
-    }
-
     func testSwipeUpOnTheComposerBringsBackTheKeyboard() {
         launchSeededSimulatorTerminal()
 
@@ -3816,47 +3721,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(preview.waitToExist(timeout: 5), "With no drawer up, the picture previews.")
     }
 
-    /// With the keyboard up the image drawer is squeezed above it. A tall picture spans the drawer's width, its top
-    /// first, to scroll for the rest, with no zoom hint; the header keeps its two lines and its buttons. The
-    /// simulated pane draws an 8 by 40 picture just above the cursor, so the keyboard doesn't slide it away.
-    @MainActor
-    func testATallPictureFillsTheWidthOfADrawerTheKeyboardSquishes() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = ""
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE"] = "23"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PICTURE_TALL"] = "1"
-        launchSeededSimulatorTerminal()
-        let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitToExist(timeout: 10))
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
-        if !waitForSoftwareKeyboardOnScreen(timeout: 2) {
-            app.buttons["terminal.keyboard"].tap()
-        }
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "The keyboard is up.")
-
-        app.coordinate(withNormalizedOffset: .zero).withOffset(CGVector(dx: 50, dy: 176)).tap()
-        let preview = app.descendants(matching: .any)["terminal.imagePreview"].firstMatch
-        XCTAssertTrue(preview.waitToExist(timeout: 5), "The picture previews.")
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-        attach(app.screenshot(), named: "tall-picture-squished")
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 2), "The keyboard stayed up.")
-
-        let picture = app.images["terminal.imagePreview.picture"].firstMatch
-        XCTAssertTrue(picture.waitToExist(timeout: 3))
-        let keyboardTop = app.keyboards.firstMatch.frame.minY
-        XCTAssertGreaterThanOrEqual(
-            picture.frame.width, preview.frame.width * 0.9,
-            "The picture spans the drawer: \(picture.frame) in \(preview.frame)"
-        )
-        XCTAssertLessThan(picture.frame.minY + 40, keyboardTop, "The picture's top is above the keyboard.")
-        XCTAssertGreaterThan(picture.frame.maxY, keyboardTop, "The rest of the picture is below, to scroll to.")
-        XCTAssertFalse(app.staticTexts["Pinch or double tap to zoom"].exists, "The hint gives its room to the picture.")
-
-        let title = app.descendants(matching: .any)["terminal.imagePreview.title"].firstMatch
-        XCTAssertTrue(title.label.contains("8 \u{00D7} 40 \u{00B7} ui-test"), "The header keeps its second line: \(title.label)")
-        XCTAssertGreaterThan(app.buttons["terminal.imagePreview.expand"].frame.height, 32, "The buttons keep their size.")
-    }
-
     func testLiveTerminalRelativeFilePreviewWhenConfigured() throws {
         try requireLivePreparedFixture("relative-file-preview")
         let sessionName = try generatedLiveLatencySessionName("relative-preview")
@@ -4264,22 +4128,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// A tap on the scroll to bottom button while a fling is still coasting takes the pane to its bottom: one tap,
-    /// not one to stop the fling and another to go down.
-    @MainActor
-    func testScrollToBottomTapDuringAFlingGoesToTheBottom() throws {
-        let (terminal, button) = try launchScrolledUpSimulatedPane()
-        let target = CGPoint(x: button.frame.midX, y: button.frame.midY)
-
-        let frame = terminal.frame
-        let start = CGPoint(x: frame.midX, y: frame.minY + frame.height * 0.25)
-        try TouchPath.play(from: start, [.move(to: CGPoint(x: start.x, y: start.y + 300), over: 0.1)])
-        try TouchPath.play(from: target, [.hold(0.05)])
-
-        XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane did not go to the bottom")
-        attach(app.screenshot(), named: "after-tap")
-    }
-
     @MainActor
     private func assertReconnectKeepsTheScrolledLines(
         printedWhileAway: Int,
@@ -4383,113 +4231,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane did not stay at the bottom")
         attach(app.screenshot(), named: "after-drag-tap")
-    }
-
-    /// Scrolled up, bringing the keyboard up takes the pane back to its cursor, and it is still there once the
-    /// keyboard is up.
-    @MainActor
-    func testShowingTheKeyboardWhileScrolledUpGoesToTheCursor() throws {
-        let (_, button) = try launchScrolledUpSimulatedPane()
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertTrue(button.exists, "the pane didn't stay scrolled up")
-
-        app.buttons["terminal.keyboard"].tap()
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
-        XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane stayed scrolled up")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertFalse(button.exists, "the pane went back up after the keyboard rose")
-        attach(app.screenshot(), named: "keyboard-up-at-the-cursor")
-    }
-
-    /// Scrolled up, opening the composer (and its keyboard coming up) keeps the pane where it is: the user may be
-    /// reading what they reply to. Only the terminal's own keyboard goes to the cursor, and a send to the bottom.
-    @MainActor
-    func testOpeningTheComposerWhileScrolledUpKeepsThePlace() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
-        let (terminal, button) = try launchScrolledUpSimulatedPane()
-        let position = app.otherElements["terminal.scroll.position"].firstMatch
-        let before = try swipeIntoHistory(terminal, position: position)
-        XCTAssertGreaterThan(before.split(separator: "/").first.flatMap { Int($0) } ?? 0, 0, before)
-
-        app.buttons["terminal.composer.toggle"].tap()
-        let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 3))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let opened = position.value as? String
-        attach(app.screenshot(), named: "composer-open-\(opened ?? "?")")
-        XCTAssertEqual(opened, before, "opening the composer moved the pane")
-
-        field.tap()
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the composer's keyboard didn't come up")
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
-        let typing = position.value as? String
-        attach(app.screenshot(), named: "composer-keyboard-\(typing ?? "?")")
-        XCTAssertEqual(typing, before, "the composer's keyboard moved the pane")
-        XCTAssertTrue(button.exists, "the pane isn't scrolled up with the composer's keyboard up")
-    }
-
-    /// With the terminal's keyboard already up, scrolling up and then opening the composer (the keyboard handed over
-    /// to it) keeps the pane where it is too.
-    @MainActor
-    func testOpeningTheComposerWithTheKeyboardUpWhileScrolledUpKeepsThePlace() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_SCROLL_POSITION"] = "1"
-        let (terminal, button) = try launchScrolledUpSimulatedPane()
-        app.buttons["terminal.keyboard"].tap()
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
-        XCTAssertTrue(button.waitForNonExistence(timeout: 3), "the keyboard didn't go to the cursor")
-        terminal.swipeDown(velocity: .slow)
-        XCTAssertTrue(button.waitToExist(timeout: 5), "scrolling up with the keyboard up did not show the button")
-        let position = app.otherElements["terminal.scroll.position"].firstMatch
-        XCTAssertTrue(position.waitToExist(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let before = try XCTUnwrap(position.value as? String)
-
-        app.buttons["terminal.composer.toggle"].tap()
-        XCTAssertTrue(app.textViews["terminal.composer.field"].waitToExist(timeout: 3))
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard went away")
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
-        let after = position.value as? String
-        attach(app.screenshot(), named: "composer-handover-\(after ?? "?")")
-        XCTAssertEqual(after, before, "opening the composer moved the pane")
-        XCTAssertTrue(button.exists, "the pane isn't scrolled up with the composer open")
-    }
-
-    /// Settings' solid backdrop experiment covers the terminal under the keyboard, from the keyboard's top to the
-    /// screen's bottom edge, only while it is on and the keyboard is up.
-    @MainActor
-    func testTheSolidKeyboardBackdropCoversOnlyWithTheKeyboardUpAndTheExperimentOn() throws {
-        let cover = app.descendants(matching: .any)["terminal.keyboard-backdrop"].firstMatch
-        let keyboardButton = app.buttons["terminal.keyboard"]
-
-        // Off, as it starts: nothing with the keyboard up.
-        launchSeededSimulatorTerminal()
-        hideKeyboardIfPresent()
-        keyboardButton.tap()
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertFalse(cover.exists, "covered with the experiment off")
-        app.terminate()
-
-        app.launchArguments += ["-\(GhosttyKeyboardBackdropExperimentKey.key)", "YES"]
-        launchSeededSimulatorTerminal()
-        hideKeyboardIfPresent()
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertFalse(cover.exists, "covered with the keyboard down")
-
-        keyboardButton.tap()
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 5), "the keyboard didn't come up")
-        XCTAssertTrue(cover.waitToExist(timeout: 3), "not covered with the keyboard up and the experiment on")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let keyboard = app.keyboards.firstMatch.frame
-        XCTAssertEqual(cover.frame.maxY, app.frame.maxY, accuracy: 1, "the cover doesn't reach the screen's bottom: \(cover.frame)")
-        // XCUITest's keyboard starts at its keys, a little below the keyboard's top edge.
-        let toolbar = app.buttons["terminal.toolbar-key.0"].frame
-        XCTAssertGreaterThanOrEqual(cover.frame.minY, toolbar.maxY - 1, "the cover is over the toolbar: \(cover.frame) toolbar \(toolbar)")
-        XCTAssertLessThanOrEqual(cover.frame.minY, keyboard.minY, "the cover starts below the keys: \(cover.frame) keyboard \(keyboard)")
-        attach(app.screenshot(), named: "keyboard-backdrop-on")
-
-        keyboardButton.tap()
-        XCTAssertTrue(cover.waitForNonExistence(timeout: 3), "still covered with the keyboard down")
     }
 
     /// Holding the keyboard's space bar and sliding sends arrows the same way. iOS reports a cursor point rather than
@@ -6443,9 +6184,4 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         add(attachment)
     }
 
-}
-
-/// `GhosttyKeyboardBackdropExperiment.defaultsKey`, which the UI tests can't import.
-private enum GhosttyKeyboardBackdropExperimentKey {
-    static let key = "terminal.keyboard.solidBackdrop"
 }

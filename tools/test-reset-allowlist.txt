@@ -18,7 +18,6 @@ GhosttyPresentedRowsProbe.isEnabled  # VOICEMUX_UI_TEST_ROW_ORACLE
 GhosttyPresentedRowsProbe.tracksPlace  # VOICEMUX_UI_TEST_ROW_PLACE
 GhosttyTerminalTapMenu.seedsTestClipboard  # VOICEMUX_UI_TEST_CLIPBOARD
 ElevenLabsAccess.shared  # ElevenLabs stand-ins (ElevenLabsUITestFakes); voice-dd's agent tests register it first
-TmuxClientSizePolicy.tallScreenEnabled  # VOICEMUX_TALL_SCREEN=0
 
 # Developer tracing and tuning switches, never set by a test.
 GhosttyRuntimeTrace.isEnabled  # VOICEMUX_TRACE_GHOSTTY_IO

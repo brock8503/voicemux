@@ -216,33 +216,6 @@ extension VoiceMuxAppUITests {
         check("turned_portrait", mark, composerOpen: true, keyboardUp: true, allowedViewportMoves: nil, forbidsTmuxResize: false)
     }
 
-    /// A program that hides the terminal's cursor and draws its own input line (the user's report of 2026-12-08:
-    /// a pane whose input row, mode line and status line stayed under the keyboard, out of reach of a scroll): its
-    /// frames show no cursor, so its lowest drawn row must clear the keyboard and the composer, as a cursor's would.
-    func testAProgramThatDrawsItsOwnCursorKeepsItsBottomRowsAboveTheKeyboard() {
-        XCUIDevice.shared.orientation = .portrait
-        addTeardownBlock { XCUIDevice.shared.orientation = .portrait }
-        launchSimulatedTerminalForLayout(redraw: "ink_live=6,ink_stream=1,ink_hidden_cursor")
-
-        var mark = layoutMark()
-        app.buttons["terminal.keyboard"].tap()
-        XCTAssertTrue(waitForSoftwareKeyboardOnScreen(timeout: 8), "the keyboard didn't come up")
-        continuePastKeyboardTutorial()
-        check("keyboard_up_own_cursor", mark, composerOpen: false, keyboardUp: true, allowedViewportMoves: nil)
-
-        hideKeyboardIfPresent()
-        XCTAssertNotNil(waitForKeyboardPresence(false, label: "keyboard down before the composer", timeout: 5))
-        mark = layoutMark()
-        openTerminalComposer()
-        focusComposer(.terminal)
-        // The pane runs Claude Code (the simulated server names the program its ink redraws model), not a shell, so
-        // the composer's row lists no shell history key.
-        check(
-            "composer_up_own_cursor", mark, composerOpen: true, keyboardUp: true, allowedViewportMoves: nil,
-            requiresHistoryKey: false
-        )
-    }
-
     // MARK: Helpers
 
     /// One character of the composer's monospaced font at its default size: a portrait field 364 pt wide holds 46.

@@ -181,6 +181,9 @@ targets:
           - Support/KIF/NOTICE
       # The UI tests' screenshot pixel reader, shared so a twin's colour checks read pixels the same way.
       - path: VoiceMuxUITests/Support/ScreenshotPixels.swift
+      # The layout checker's pure checks, shared so the composer and keyboard twins judge a layout the same way.
+      - path: VoiceMuxUITests/Support/ComposerLayoutChecker.swift
+      - path: VoiceMuxUITests/Support/ComposerFieldCap.swift
     dependencies:
       - target: VoiceMux
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
