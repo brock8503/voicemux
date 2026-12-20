@@ -1,7 +1,7 @@
 import XCTest
 
-/// Settings > Agent > Conversations, the user's saved chat history: the seeded conversations by day, one opened as
-/// its transcript, Keep and Clear Conversations, and both pages at the largest text size.
+/// Settings > Agent > Conversations, the user's saved chat history, and its transcript, at the largest text size.
+/// The list and the transcript themselves are checked in process (AgentChatLogAppTests).
 @MainActor
 final class AgentChatLogUITests: AgentUITestCase {
     private var rows: XCUIElementQuery {
@@ -25,32 +25,6 @@ final class AgentChatLogUITests: AgentUITestCase {
         XCTAssertTrue(reached, "Settings has no Conversations row")
         conversations.tap()
         XCTAssertTrue(app.switches["agent.chatlog.saving"].waitToExist(timeout: 3), "Conversations didn't open")
-    }
-
-    func testConversationsListsSavedChatsByDayAndOpensOneAsItsTranscript() {
-        openConversations()
-
-        XCTAssertTrue(row("Rename the build window").waitToExist(timeout: 2))
-        XCTAssertTrue(row("Rename the build window").label.contains("main > editor"), row("Rename").label)
-        XCTAssertTrue(row("What's using the CPU?").label.hasSuffix("Home"), row("What's").label)
-        XCTAssertEqual(rows.count, 3)
-        XCTAssertTrue(app.staticTexts["Today"].exists || app.staticTexts["TODAY"].exists)
-        XCTAssertTrue(app.staticTexts["Yesterday"].exists || app.staticTexts["YESTERDAY"].exists)
-
-        row("Rename the build window").tap()
-
-        XCTAssertTrue(app.staticTexts["agent.chatlog.place"].waitToExist(timeout: 3), "the transcript didn't open")
-        XCTAssertEqual(app.staticTexts["agent.chatlog.place"].label, "main > editor")
-        let asked = app.staticTexts["agent.bubble.seed-today-0"]
-        let answered = app.staticTexts["agent.bubble.seed-today-3"]
-        XCTAssertTrue(asked.exists && answered.exists, "the bubbles are missing")
-        XCTAssertGreaterThan(asked.frame.midX, answered.frame.midX, "the user's bubble should be on the right")
-        let ran = app.descendants(matching: .any)["agent.chatlog.tool.seed-today-1"]
-        let failed = app.descendants(matching: .any)["agent.chatlog.tool.seed-today-2"]
-        XCTAssertTrue(ran.exists && failed.exists, "the tool chips are missing")
-        XCTAssertFalse(ran.label.contains("Failed"), ran.label)
-        XCTAssertTrue(failed.label.hasSuffix("Failed"), "a failed step says so to VoiceOver: \(failed.label)")
-        XCTAssertTrue(failed.label.contains("pane %3"), failed.label)
     }
 
     func testBothPagesPassTheTextAuditAtTheLargestTextSizeUprightAndOnTheirSide() throws {
