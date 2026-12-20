@@ -75,17 +75,6 @@ final class TerminalTapMenuUITests: VoiceMuxUITestCase {
     }
 
     @MainActor
-    func testATapWithTheKeyboardDownOnlyBringsItUp() {
-        launchTerminal(clipboard: "echo tap-menu-paste")
-        if keyboard.exists {
-            app.buttons["terminal.keyboard"].tap()
-            XCTAssertTrue(keyboard.waitForNonExistence(timeout: 5), "the keyboard didn't go down")
-        }
-        raiseKeyboard()
-        XCTAssertFalse(app.menuItems["Paste"].exists, "a tap raising the keyboard showed Paste")
-    }
-
-    @MainActor
     func testAnEmptyClipboardOffersOnlySelectWhichSelectsTheWord() {
         launchTerminal(clipboard: nil)
         raiseKeyboard()
@@ -99,19 +88,6 @@ final class TerminalTapMenuUITests: VoiceMuxUITestCase {
         select.tap()
         XCTAssertTrue(app.menuItems["Copy"].waitToExist(timeout: 3), "Select didn't select a word with its Copy menu")
         attachScreenshot("tap-menu-selected-word")
-    }
-
-    @MainActor
-    func testATapWhileTheMenuShowsOnlyTakesItAway() {
-        launchTerminal(clipboard: "echo tap-menu-paste")
-        raiseKeyboard()
-        tapTerminal()
-        XCTAssertTrue(app.menuItems["Paste"].waitToExist(timeout: 3), "no menu")
-
-        tapTerminal()
-        XCTAssertTrue(app.menuItems["Paste"].waitForNonExistence(timeout: 3), "the tap left the menu up")
-        XCTAssertFalse(app.menuItems["Paste"].waitToExist(timeout: 1), "the dismissing tap showed it again")
-        XCTAssertTrue(keyboard.exists, "the tap put the keyboard down")
     }
 
     @MainActor

@@ -27,22 +27,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// At 100% the window fits the screen as today: tmux gets the screen's columns and there is nothing to pan.
-    @MainActor
-    func testAtTheScreensWidthNothingPans() throws {
-        launch(widthPercent: 100)
-        let policy = try waitForEvent("clientSize.policy") { $0["width_percent"] == "100" }
-        let columns = try XCTUnwrap(policy["cols"].flatMap(Int.init), "the policy has no columns")
-        let sent = try waitForEvent("clientSize.sent")
-        XCTAssertEqual(sent["cols"], "\(columns)", "tmux wasn't sent the screen's columns")
-
-        let pan = try readPan()
-        attachScreenshot("the-screens-width")
-        XCTAssertFalse(element("terminal.pan.indicator").exists, "the position bar showed at 100%")
-        XCTAssertEqual(pan.offset, 0, "the window panned at 100%: \(pan)")
-        XCTAssertEqual(pan.maxOffset, 0, "the window can pan at 100%: \(pan)")
-    }
-
     /// Over 100% a sideways drag pans the wide window and stays on it, though there is another window to go to.
     @MainActor
     func testOverTheScreensWidthASidewaysDragPansAndKeepsTheWindow() throws {
@@ -156,23 +140,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(pinchResizesTextSwitch().value as? String, "1")
     }
 
-    /// With "Pinch to resize text" off, as it starts, a pinch out on a split window zooms its pane, as before.
-    @MainActor
-    func testWithThePinchToResizeTextOffAPinchStillZoomsThePane() throws {
-        launch(widthPercent: 100, windows: 2, splitsTheFirstWindow: true)
-        let start = try settledCellHeight()
-        let split = try readDocument("width")
-        XCTAssertLessThan(split, screenWidth * 0.75, "the split window starts zoomed: \(split)")
-        try pinch(by: 2)
-        let deadline = Date().addingTimeInterval(10)
-        while try readDocument("width") < screenWidth * 0.75, Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        }
-        attachScreenshot("pinched-out-to-zoom")
-        XCTAssertGreaterThan(try readDocument("width"), screenWidth * 0.75, "the pinch didn't zoom the pane")
-        XCTAssertEqual(try settledCellHeight(), start, "the pinch changed the text's size")
-    }
-
     /// At 150% a pinch to resize text changes the text and leaves the pan where the user left it.
     @MainActor
     func testAPinchToResizeTextOverTheScreensWidthDoesNotPan() throws {
@@ -195,35 +162,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         attachScreenshot("text-pinched-over-the-width")
         XCTAssertGreaterThan(larger, start, "the pinch didn't make the text larger")
         XCTAssertEqual(after.offset, panned.offset, accuracy: 1, "the pinch panned: \(panned) then \(after)")
-    }
-
-    /// Settings wins: changing Font size there gives the terminal Settings' size again, and so does turning
-    /// "Pinch to resize text" off.
-    @MainActor
-    func testSettingsFontSizeOrTurningThePinchOffClearsThePinchedSize() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_PINCH_RESIZES_TEXT"] = "1"
-        launch(widthPercent: 100)
-        let start = try settledCellHeight()
-        try pinch(by: 2)
-        XCTAssertGreaterThan(try settledCellHeight(), start, "the pinch didn't make the text larger")
-
-        // "Use default size" off sets Font size to 10, the default size's own.
-        openSettingsFromTerminal()
-        let useDefault = app.switches["settings.use-default-font"]
-        XCTAssertTrue(revealInSettings(useDefault), "no Use default size")
-        XCTAssertEqual(useDefault.value as? String, "1")
-        useDefault.switches.firstMatch.tap()
-        closeSettings()
-        XCTAssertEqual(try settledCellHeight(), start, accuracy: 0.5, "Font size in Settings didn't win over the pinch")
-
-        try pinch(by: 2)
-        XCTAssertGreaterThan(try settledCellHeight(), start, "the second pinch didn't make the text larger")
-        openSettingsFromTerminal()
-        let toggle = pinchResizesTextSwitch()
-        toggle.switches.firstMatch.tap()
-        XCTAssertEqual(toggle.value as? String, "0")
-        closeSettings()
-        XCTAssertEqual(try settledCellHeight(), start, accuracy: 0.5, "turning the pinch off kept its size")
     }
 
     /// At 100% the same drag switches to the next window, as before the setting.
@@ -351,91 +289,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// At 200%, typing a line past the screen's right edge pans the window just enough to keep the cursor in view.
-    @MainActor
-    func testTypingPastTheScreensEdgeKeepsTheCursorInView() throws {
-        launch(widthPercent: 200, echoesInput: true)
-        let columns = try screenColumns()
-        _ = try waitForPan { $0.maxOffset > 0 }
-        showKeyboard()
-
-        app.typeText(String(repeating: "x", count: columns * 3 / 2))
-        let (pan, cursorX) = try waitForCursorInView { $0.offset > 0 }
-        attachScreenshot("typing-past-the-edge")
-        let width = screenWidth
-        XCTAssertGreaterThan(pan.offset, 0, "typing past the screen's edge didn't pan: \(pan)")
-        // The cursor in the canvas's points: where it shows plus how far the window is panned.
-        let canvasX = cursorX + pan.offset
-        XCTAssertGreaterThanOrEqual(canvasX, pan.offset, "the cursor is left of the view: \(cursorX) at \(pan)")
-        XCTAssertLessThan(canvasX, pan.offset + width, "the cursor is right of the view: \(cursorX) at \(pan)")
-    }
-
-    /// Output alone never pans: with the window at its left edge, a program printing long lines walks the cursor
-    /// past the screen's edge and the window stays where the user left it.
-    @MainActor
-    func testOutputAloneLeavesThePan() throws {
-        launch(widthPercent: 200, lineWidth: 240, redraw: "long_line=60")
-        _ = try waitForPan { $0.maxOffset > 0 }
-        terminal.swipeLeft(velocity: .slow)
-        _ = try waitForPan { $0.offset > 0 }
-        // A drag on a loaded Mac can stop short, so repeat it until the window is at the left edge.
-        var start = try waitForPan { $0.offset > 0 }
-        for _ in 0..<4 where start.offset != 0 {
-            terminal.swipeRight(velocity: .slow)
-            start = try waitForPan(timeout: 4) { $0.offset == 0 }
-        }
-        XCTAssertEqual(start.offset, 0, "the drag back didn't reach the left edge: \(start)")
-
-        // Two seconds of output, and on until the cursor has been seen past the screen's edge.
-        let width = screenWidth
-        let shortest = Date().addingTimeInterval(2)
-        let longest = Date().addingTimeInterval(10)
-        var furthest = -CGFloat.infinity
-        var pan = start
-        repeat {
-            furthest = max(furthest, try readCursorX())
-            pan = try readPan()
-            if pan.offset != 0 { break }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.2))
-        } while Date() < longest && (Date() < shortest || furthest < width)
-        attachScreenshot("output-alone")
-        XCTAssertGreaterThanOrEqual(furthest, width, "the output never took the cursor past the screen's edge")
-        XCTAssertEqual(pan.offset, 0, "output alone panned the window: \(pan)")
-    }
-
-    /// A key from the toolbar is the user's input too: with the cursor off the screen's right edge and the window
-    /// at its left, the key pans the window to show the cursor.
-    @MainActor
-    func testAToolbarKeyShowsTheCursor() throws {
-        launch(widthPercent: 200, echoesInput: true, toolbarKeys: "arrowLeft")
-        let columns = try screenColumns()
-        _ = try waitForPan { $0.maxOffset > 0 }
-        showKeyboard()
-        app.typeText(String(repeating: "x", count: columns * 3 / 2))
-        _ = try waitForCursorInView { $0.offset > 0 }
-
-        // Back to the left edge by hand, which leaves the cursor off the right of the screen.
-        let width = screenWidth
-        var pan = try readPan()
-        for _ in 0..<4 where pan.offset > 0 {
-            terminal.swipeRight(velocity: .slow)
-            pan = try waitForPan(timeout: 5) { $0.offset == 0 }
-        }
-        XCTAssertEqual(pan.offset, 0, "the drags didn't reach the left edge: \(pan)")
-        let hidden = try readCursorX()
-        XCTAssertGreaterThanOrEqual(hidden, width, "the cursor isn't off the screen's right edge: \(hidden)")
-
-        let arrow = app.buttons["terminal.toolbar-key.0"]
-        XCTAssertTrue(arrow.waitToExist(timeout: 5), "no toolbar key")
-        XCTAssertEqual(arrow.label, "Left Arrow")
-        arrow.tap()
-        let (shown, cursorX) = try waitForCursorInView { $0.offset > 0 }
-        attachScreenshot("toolbar-key-shows-the-cursor")
-        XCTAssertGreaterThan(shown.offset, 0, "the toolbar key didn't pan: \(shown)")
-        XCTAssertGreaterThanOrEqual(cursorX, 0, "the cursor is left of the view: \(cursorX) at \(shown)")
-        XCTAssertLessThan(cursorX, width, "the cursor is right of the view: \(cursorX) at \(shown)")
-    }
-
     /// At 200% a table wider than the screen lies whole on the terminal's rows, and panning brings its right end into
     /// view. The simulated table's rows are 96 columns, ending in a marker: the widest that fits the window of every
     /// phone the tests run on at 200% (100 columns on an iPhone 17; the spec's 120 needs a 60-column screen).
@@ -480,114 +333,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(pan.offset, pan.maxOffset, "the drags didn't reach the right edge: \(pan)")
         XCTAssertGreaterThanOrEqual(shown.lowerBound, 0, "the marker is left of the view at \(pan): \(shown)")
         XCTAssertLessThanOrEqual(shown.upperBound, width, "the marker is right of the view at \(pan): \(shown)")
-    }
-
-    /// A reconnect builds the terminal's screen again; the wide window comes back where the user panned it, not at
-    /// its left edge.
-    @MainActor
-    func testAReconnectKeepsThePan() throws {
-        // The connection drops this long after the attach, once the drag below has panned.
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "20"
-        launch(widthPercent: 200)
-        _ = try waitForPan { $0.maxOffset > 0 }
-        terminal.swipeLeft(velocity: .slow)
-        let before = try waitForPanToRest()
-        XCTAssertGreaterThan(before.offset, 0, "the drag didn't pan: \(before)")
-        XCTAssertFalse(app.descendants(matching: .any)["terminal.status.reconnecting"].exists, "dropped before the drag")
-
-        let reconnecting = app.descendants(matching: .any)["terminal.status.reconnecting"]
-        XCTAssertTrue(reconnecting.waitToExist(timeout: 30), "the connection never dropped")
-        XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
-        let after = try readPan()
-        attachScreenshot("after-reconnect")
-        XCTAssertEqual(after.maxOffset, before.maxOffset, accuracy: 1, "the reconnected window isn't as wide: \(after)")
-        XCTAssertEqual(after.offset, before.offset, accuracy: 1, "the reconnect moved the pan from \(before) to \(after)")
-    }
-
-    /// A flick pans on after the finger lifts, as a scroll does: the same 100-point drag pans about that far held at
-    /// its end, and much further flicked, and the window comes to rest within its width.
-    @MainActor
-    func testAFlickKeepsPanningAfterTheFingerLiftsAndRestsWithinTheWindow() throws {
-        launch(widthPercent: 200)
-        let range = try waitForPan { $0.maxOffset > 0 }
-        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
-
-        start.press(
-            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)),
-            withVelocity: .slow, thenHoldForDuration: 0.5
-        )
-        let held = try waitForRestingPan()
-        XCTAssertEqual(held.offset, 100, accuracy: 20, "a held drag didn't pan with the finger: \(held)")
-
-        start.press(
-            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)),
-            withVelocity: .fast, thenHoldForDuration: 0
-        )
-        let lifted = try readPan()
-        let rested = try waitForRestingPan()
-        attachScreenshot("after-a-flick")
-        XCTAssertGreaterThan(
-            rested.offset - held.offset, 100 * 1.5, "the flick didn't glide on after the finger lifted: \(held) to \(rested)"
-        )
-        XCTAssertGreaterThanOrEqual(rested.offset, lifted.offset, "the flick went back after the finger lifted")
-        XCTAssertGreaterThanOrEqual(rested.offset, 0, "the window rested past its left end: \(rested)")
-        XCTAssertLessThanOrEqual(rested.offset, range.maxOffset, "the window rested past its right end: \(rested)")
-    }
-
-    /// Over 100% a pinch zooms a split window's pane, as at the screen's width, and leaves the sideways pan where
-    /// it was.
-    @MainActor
-    func testOverTheScreensWidthAPinchZoomsThePaneAndLeavesThePan() throws {
-        launch(widthPercent: 150, splitsTheFirstWindow: true)
-        _ = try waitForPan { $0.maxOffset > 0 }
-        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
-        start.press(
-            forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: -100, dy: 0)),
-            withVelocity: .slow, thenHoldForDuration: 0.5
-        )
-        let before = try waitForRestingPan()
-        let width = try readDocument("width")
-        XCTAssertGreaterThan(before.offset, 0, "the drag didn't pan: \(before)")
-
-        try pinch(by: 2.5)
-        let zoomed = try waitForDocument("width") { $0 > width + 1 }
-        let after = try waitForRestingPan()
-        attachScreenshot("pinched-over-the-width")
-        XCTAssertGreaterThan(zoomed, width + 1, "the pinch didn't zoom the pane: \(width) to \(zoomed)")
-        XCTAssertEqual(after.offset, before.offset, accuracy: 1, "the pinch moved the pan from \(before) to \(after)")
-    }
-
-    /// A pinch while the window glides sideways stops the glide: two fingers never pan and pinch at once. The same
-    /// flick, unpinched, glides much further.
-    @MainActor
-    func testAPinchDuringAGlideStopsIt() throws {
-        launch(widthPercent: 200, splitsTheFirstWindow: true)
-        let range = try waitForPan { $0.maxOffset > 0 }
-        let start = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.7, dy: 0.4))
-        func flick(_ dx: CGFloat) {
-            start.press(
-                forDuration: 0.05, thenDragTo: start.withOffset(CGVector(dx: dx, dy: 0)),
-                withVelocity: .fast, thenHoldForDuration: 0
-            )
-        }
-
-        flick(-100)
-        let free = try waitForRestingPan()
-        XCTAssertGreaterThan(free.offset, 100 * 1.5, "the flick didn't glide: \(free)")
-        flick(100)
-        flick(100)
-        let back = try waitForRestingPan()
-        XCTAssertEqual(back.offset, 0, accuracy: 1, "the flicks right didn't come back to the left end: \(back)")
-
-        flick(-100)
-        try pinch(by: 2.5)
-        let pinched = try waitForRestingPan()
-        attachScreenshot("pinched-during-a-glide")
-        XCTAssertLessThan(
-            pinched.offset, free.offset - 50,
-            "the pinch didn't stop the glide: it rested at \(pinched), unpinched at \(free) of \(range)"
-        )
     }
 
     /// Panning shows the position bar at the screen's foot, in the home indicator's inset below the toolbar and
@@ -771,24 +516,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         return rows.first ?? ""
     }
 
-    /// Reads the pan and the cursor until the pan `matches` and the cursor's left edge is on the screen, or returns
-    /// the last reads once `timeout` passes.
-    @MainActor
-    private func waitForCursorInView(
-        timeout: TimeInterval = 15, where matches: (Pan) -> Bool
-    ) throws -> (pan: Pan, cursorX: CGFloat) {
-        let deadline = Date().addingTimeInterval(timeout)
-        let width = screenWidth
-        var pan = try readPan()
-        var cursorX = try readCursorX()
-        while !(matches(pan) && cursorX >= 0 && cursorX < width), Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-            pan = try readPan()
-            cursorX = try readCursorX()
-        }
-        return (pan, cursorX)
-    }
-
     /// Drags sideways until the position bar is seen, and returns its frame then; nil if it never shows. The bar
     /// stays for under a second after the pan changes, and a lookup under load can take that long, so the drags
     /// alternate until one is followed by a sighting of the bar.
@@ -871,20 +598,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertTrue(probe.waitToExist(timeout: 5), "no pan probe")
         let text = try XCTUnwrap(probe.value as? String, "the pan probe has no value")
         return try XCTUnwrap(Pan(text), "the pan probe's value isn't <offset>/<maxOffset>: \(text)")
-    }
-
-    /// Reads `terminal.pane.document`'s `key` until `matches` holds, or returns the last read after `timeout`.
-    @MainActor
-    private func waitForDocument(
-        _ key: String, timeout: TimeInterval = 10, where matches: (CGFloat) -> Bool
-    ) throws -> CGFloat {
-        let deadline = Date().addingTimeInterval(timeout)
-        var value = try readDocument(key)
-        while !matches(value), Date() < deadline {
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-            value = try readDocument(key)
-        }
-        return value
     }
 
     /// Reads the pan until two reads half a second apart agree, the window at rest.

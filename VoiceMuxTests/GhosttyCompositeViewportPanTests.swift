@@ -42,12 +42,18 @@ final class GhosttyCompositeViewportPanTests: XCTestCase {
         settle(host)
         XCTAssertEqual(pan.offset, 100, "an update showing the same pane reset the pan")
 
+        host.rootView = viewport(focus: first, pan: pan, isServerZoomed: true)
+        settle(host)
+        XCTAssertEqual(pan.offset, 100, "zooming the pane shown reset the pan")
+
         host.rootView = viewport(focus: UUID(), pan: pan)
         settle(host)
         XCTAssertEqual(pan.offset, 0, "showing another pane didn't send the pan to the left edge")
     }
 
-    private func viewport(focus: UUID, pan: GhosttyTerminalHorizontalPan) -> GhosttyCompositeViewportView {
+    private func viewport(
+        focus: UUID, pan: GhosttyTerminalHorizontalPan, isServerZoomed: Bool = false
+    ) -> GhosttyCompositeViewportView {
         let frame = GhosttyTerminalGridRect(x: 0, y: 0, columns: grid.columns, rows: grid.rows)
         let projection = GhosttyTerminalViewportPresentationProjection(
             windowGrid: grid,
@@ -56,7 +62,7 @@ final class GhosttyCompositeViewportPanTests: XCTestCase {
                           currentPath: "")],
             paneLines: [],
             focusedSurfaceID: focus,
-            isServerZoomed: false,
+            isServerZoomed: isServerZoomed,
             windowCount: 1
         )
         return GhosttyCompositeViewportView(

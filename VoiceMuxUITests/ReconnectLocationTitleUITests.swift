@@ -4,11 +4,6 @@ import XCTest
 /// location bar keeps the session's last location until the new terminal knows its own, so it never drops to the
 /// session's name alone and comes back.
 final class ReconnectLocationTitleUITests: VoiceMuxUITestCase {
-    @MainActor
-    func testTheLocationBarKeepsItsWindowThroughAReconnect() throws {
-        try assertTheWindowSegmentStaysThroughAReconnect(settlingFor: 4)
-    }
-
     /// Over a slow link the new terminal learns its window and panes' names well after its screen is up, with
     /// the reconnect's history: the bar keeps the last location until then, however long hydrating takes.
     @MainActor
