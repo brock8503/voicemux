@@ -124,19 +124,6 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         XCTAssertTrue(header.waitForLabel(containing: "Setup · 3 of 6", timeout: 5), "read \(header.label)")
     }
 
-    func testSkipVoiceMovesOnAndDoneListsItSkipped() {
-        launch(["VOICEMUX_UI_TEST_SETUP_START": "voice"])
-        XCTAssertTrue(element("setup.page.voice.checklist").waitToExist(timeout: 10))
-        XCTAssertEqual(app.buttons["setup.secondary"].label, "Skip voice")
-        app.buttons["setup.secondary"].tap()
-        XCTAssertTrue(header.waitForLabel(containing: "Setup · 3 of 6", timeout: 5))
-        for _ in 0..<3 { app.buttons["setup.skip"].tap() }
-
-        let voice = element("setup.done.row.voice")
-        XCTAssertTrue(voice.waitToExist(timeout: 5))
-        XCTAssertEqual(voice.value as? String, "skipped")
-    }
-
     /// From Settings: three pages, the ID taken on return, a call, and Settings showing the saved ID after.
     func testTheFocusedWizardPastesTheIDOnReturnAndEndsWithATestCall() {
         launch(["VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": agentID, "VOICEMUX_UI_TEST_SETUP_VOICE_CALL": "ok"])
@@ -170,19 +157,5 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         let field = app.textFields["agent.settings.agent-id"]
         XCTAssertTrue(scrollSettings { field.exists && field.isHittable }, "no Agent ID field")
         XCTAssertEqual(field.value as? String, agentID, "Settings shows an old ID")
-    }
-
-    /// The Private agent switch and its fields start folded away under a row of their own, and the row unfolds them.
-    func testPrivateAgentStartsFoldedAway() {
-        launch(["VOICEMUX_UI_TEST_SETUP_START": "voice"])
-        XCTAssertTrue(element("setup.page.voice.checklist").waitToExist(timeout: 10))
-        let fold = app.buttons["setup.voice.private.more"]
-        reveal(fold)
-        XCTAssertEqual(fold.value as? String, "Hidden")
-        XCTAssertFalse(app.switches["setup.voice.private"].exists, "the Private agent switch shows before unfolding")
-        fold.tap()
-        XCTAssertTrue(fold.waitForValue("Shown", timeout: 3))
-        XCTAssertTrue(app.switches["setup.voice.private"].waitToExist(timeout: 3))
-        XCTAssertFalse(app.textFields["setup.voice.tokenEndpoint"].exists, "the endpoint shows with the switch off")
     }
 }

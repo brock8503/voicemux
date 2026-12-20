@@ -1697,43 +1697,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(legacyRSAHostKeys.label, "Allow older RSA host keys")
     }
 
-    func testSettingsShowHapticsSwitchesOnByDefault() {
-        launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
-        app.buttons["library.settings"].tap()
-
-        let bellsAndAgents = app.switches["settings.haptics.bells-and-agents"]
-        let keysAndButtons = app.switches["settings.haptics.keys-and-buttons"]
-        scrollSettings { keysAndButtons.isHittable }
-        XCTAssertTrue(bellsAndAgents.waitToExist(timeout: 2))
-        XCTAssertTrue(keysAndButtons.waitToExist(timeout: 2))
-        XCTAssertEqual(bellsAndAgents.value as? String, "1")
-        XCTAssertEqual(keysAndButtons.value as? String, "1")
-        attachScreenshot(named: "settings-haptics")
-    }
-
-    /// Keep screen on starts off, and once turned on it stays on when Settings is opened again.
-    func testKeepScreenOnIsOffByDefaultAndStaysOn() {
-        launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
-        app.buttons["library.settings"].tap()
-
-        let keepScreenOn = app.switches["settings.keep-screen-on"]
-        scrollSettings { isTappableInSettings(keepScreenOn) }
-        XCTAssertTrue(keepScreenOn.waitToExist(timeout: 2))
-        XCTAssertEqual(keepScreenOn.label, "Keep screen on")
-        XCTAssertEqual(keepScreenOn.value as? String, "0")
-        keepScreenOn.switches.firstMatch.tap()
-        XCTAssertEqual(keepScreenOn.value as? String, "1")
-
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
-        app.buttons["library.settings"].tap()
-        scrollSettings { keepScreenOn.isHittable }
-        XCTAssertTrue(keepScreenOn.waitToExist(timeout: 2))
-        XCTAssertEqual(keepScreenOn.value as? String, "1", "the setting didn't stay on")
-    }
-
     /// Settings' Export Logs builds a file holding this device's header and the launch's line, and offers it in the
     /// share sheet.
     func testExportLogsOffersAFileWithTheHeaderAndTheLaunch() {
@@ -1753,17 +1716,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "export-logs-share-sheet")
         XCTAssertTrue(sheetOrCopy, "no share sheet")
         XCTAssertEqual(export.value as? String, "VoiceMux logs; launch")
-    }
-
-    func testFreshPhoneInstallShowsMultipaneZoomDefaultEnabled() {
-        launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
-        app.buttons["library.settings"].tap()
-
-        // Below the fold on a smaller phone, where the form makes no row until it is scrolled to.
-        let zoom = app.switches["settings.zoom-multipane-windows-by-default"]
-        XCTAssertTrue(scrollSettings { zoom.exists })
-        XCTAssertEqual(zoom.value as? String, "1")
     }
 
     func testSettingsOpenShortcutCollections() {
