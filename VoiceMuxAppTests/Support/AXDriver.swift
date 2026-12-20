@@ -102,16 +102,31 @@ enum AXDriver {
         return found
     }
 
-    /// Focuses `key`'s field and types `text` at its end, as the keyboard does; "\n" is Return.
-    static func type(_ text: String, into key: String) {
-        guard let input = textInput(key) else { return XCTFail("no text input for \(key)") }
-        // Wait for the focus to hold, as a tap does: a form that moves its own focus as it opens takes it back.
+    /// Gives `key`'s field the focus and waits for it to hold, as a tap does: a form that moves its own focus as it
+    /// opens takes it back.
+    @discardableResult
+    static func focus(_ key: String) -> (UIView & UITextInput)? {
+        guard let input = textInput(key) else {
+            XCTFail("no text input for \(key)")
+            return nil
+        }
         let focused = AppHarness.spin(timeout: 3) {
             if !input.isFirstResponder { input.becomeFirstResponder() }
             AppHarness.spin(timeout: 0.1)
             return input.isFirstResponder
         }
-        guard focused else { return XCTFail("\(key) never took the focus") }
+        guard focused else {
+            XCTFail("\(key) never took the focus")
+            return nil
+        }
+        return input
+    }
+
+    /// Focuses `key`'s field and types `text` at its end, as the keyboard does; "\n" is Return. Empty text is
+    /// refused: the keyboard never inserts it, and SwiftUI's field stops taking its binding's changes after it.
+    static func type(_ text: String, into key: String) {
+        precondition(!text.isEmpty, "use focus(_:) to focus a field without typing")
+        guard let input = focus(key) else { return }
         input.selectedTextRange = input.textRange(from: input.endOfDocument, to: input.endOfDocument)
         input.insertText(text)
         AppHarness.spin(timeout: 0.1)
@@ -135,6 +150,13 @@ enum AXDriver {
             return false
         }
         if element.accessibilityActivate() { return true }
+        if let control = segmentedControl(holding: element), let label = element.accessibilityLabel,
+           let index = (0..<control.numberOfSegments).first(where: { control.titleForSegment(at: $0) == label }) {
+            // A segment doesn't answer activation; a tap on it selects it and tells the control's targets.
+            control.selectedSegmentIndex = index
+            control.sendActions(for: .valueChanged)
+            return true
+        }
         XCTFail("\(key) didn't activate (\(Swift.type(of: element)))")
         return false
     }
@@ -153,6 +175,15 @@ enum AXDriver {
             return false
         }
         return found
+    }
+
+    private static func segmentedControl(holding element: NSObject) -> UISegmentedControl? {
+        var view = (element as? UIView)?.superview
+        while let current = view {
+            if let control = current as? UISegmentedControl { return control }
+            view = current.superview
+        }
+        return nil
     }
 
     /// Whether `element` is enabled. A toolbar button's identifier is on its bar item host, which never says it is

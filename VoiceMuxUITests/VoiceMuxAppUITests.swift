@@ -410,50 +410,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// Save stays disabled while the tmux path is invalid, so the path's
-    /// problem shows as it is typed and Advanced can't be collapsed over it.
-    func testInvalidTmuxPathKeepsAdvancedOpen() {
-        launchSimulatorApp()
-        openConnectionSetup()
-        fillConnectionForm()
-
-        let advanced = app.buttons["Advanced"]
-        for _ in 0..<4 where !advanced.isHittable {
-            app.swipeUp()
-        }
-        advanced.tap()
-        let executable = app.textFields["connection.tmux-executable"]
-        XCTAssertTrue(executable.waitToExist(timeout: 2))
-        tapFormField(executable)
-        typeTextAndConfirm("~/bin/tmux", into: executable)
-        let problem = app.staticTexts["Enter an absolute path beginning with /."]
-        XCTAssertTrue(problem.waitToExist(timeout: 2), "The path's problem should show as it is typed.")
-        XCTAssertFalse(app.buttons["connection.save"].isEnabled)
-
-        advanced.tap()
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertTrue(executable.exists, "Advanced should stay open while the path is invalid.")
-        XCTAssertTrue(problem.exists)
-
-        // Correcting the path keeps Advanced open, also while it is briefly empty. Clear empties it to Automatic.
-        tapFormField(executable)
-        let clear = app.buttons["connection.tmux-executable.clear"]
-        let shown = clear.waitToExist(timeout: 2) && app.keyboards.firstMatch.waitToExist(timeout: 2)
-        XCTAssertTrue(shown && waitForElementToSettle(clear), "A filled, focused path should offer its clear button.")
-        clear.tap()
-        let emptied = XCTNSPredicateExpectation(
-            predicate: NSPredicate(format: "value == '' OR value == 'Automatic'"),
-            object: executable
-        )
-        XCTAssertEqual(XCTWaiter.wait(for: [emptied], timeout: 2), .completed, "Clear should empty the path.")
-        XCTAssertFalse(clear.exists, "An empty path has nothing to clear.")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertTrue(executable.exists, "Advanced closed while the path was being corrected.")
-        typeTextAndConfirm("/usr/local/bin/tmux", into: executable)
-        XCTAssertFalse(problem.exists)
-        XCTAssertTrue(app.buttons["connection.save"].isEnabled)
-    }
-
     /// Terminals stay alive behind Home. Home draws its colors from the default terminal theme (dark by
     /// default), not from the system appearance, so it stays dark under a light system.
     func testHomeFollowsTheDefaultThemeNotTheSystemAppearance() {
@@ -1590,24 +1546,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(field.value as? String, draft, "The viewer leaves the draft as it was.")
     }
 
-    /// A video in the composer shows a still from it, marked with its length, in place of a file tile. The app
-    /// attaches a 13 second test movie as a picked one, since UI tests can't reach the photo library.
-    func testAVideoAttachmentShowsAStillWithItsLength() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_COMPOSER_VIDEO"] = "1"
-        launchSeededSimulatorTerminal()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
-        hideKeyboardIfPresent()
-        app.buttons["terminal.composer.toggle"].tap()
-
-        let chip = app.buttons["Preview Video"]
-        XCTAssertTrue(chip.waitToExist(timeout: 10))
-        let hasLength = expectation(for: NSPredicate(format: "value == %@", "0:13"), evaluatedWith: chip)
-        wait(for: [hasLength], timeout: 15)
-        XCTAssertEqual(chip.frame.width, chip.frame.height, accuracy: 2, "A still fills a square chip, as a photo's does.")
-        XCTAssertLessThan(chip.frame.width, 100, "Not the wide file tile.")
-        attachScreenshot(named: "video-attachment-chip")
-    }
-
     enum SolidPicture: Equatable {
         case red, blue
 
@@ -2067,20 +2005,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCUIDevice.shared.orientation = .portrait
     }
 
-    /// Keys too many for one page still take the room up to the composer and keyboard buttons, and page.
-    func testToolbarKeyGroupStretchesWhenItsKeysPage() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TOOLBAR_KEYS"] = Self.twoPagesOfToolbarKeys
-        launchSeededSimulatorTerminal()
-        let group = app.otherElements["terminal.toolbar-key-group"]
-        XCTAssertTrue(group.waitToExist(timeout: 5))
-        XCTAssertTrue(app.scrollViews["terminal.toolbar-keys"].waitToExist(timeout: 5), "the keys don't page")
-        let composer = app.buttons["terminal.composer.toggle"].firstMatch
-        // The row's gap (6 or 10 points), less what the composer button's touch area reaches into it.
-        let gap = composer.frame.minX - group.frame.maxX
-        XCTAssertGreaterThanOrEqual(gap, -0.5, "the keys run under the composer button")
-        XCTAssertLessThanOrEqual(gap, 12, "the keys' glass stops \(gap) points short of the composer button")
-    }
-
     /// The first time the keys have a second page they glide toward it and back, or stay still under Reduce Motion
     /// (VOICEMUX_EXPECT_REDUCE_MOTION=1, with Reduce Motion set on the simulator beforehand).
     func testToolbarFirstTimeGlide() {
@@ -2251,23 +2175,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["connection.private-key.change"].waitToExist(timeout: 2))
         XCTAssertFalse(app.staticTexts["Ready"].exists)
         XCTAssertFalse(app.staticTexts["Add the public key to your server"].exists)
-    }
-
-    func testTailscaleAuthenticationIsExplicitAndHidesPassword() {
-        launchSimulatorApp()
-        openConnectionSetup()
-
-        selectAuthentication("Tailscale SSH")
-
-        let tailscaleInfo = app.descendants(matching: .any)["connection.authentication.tailscale-info"]
-        XCTAssertTrue(tailscaleInfo.waitToExist(timeout: 2))
-        XCTAssertTrue(
-            waitForElementToDisappear(
-                app.secureTextFields["connection.password"],
-                timeout: 2
-            )
-        )
-        attachScreenshot(named: "tailscale-authentication-explicit")
     }
 
     func testTailscaleCheckOffersToOpenVerificationInBrowser() {
