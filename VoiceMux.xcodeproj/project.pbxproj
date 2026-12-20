@@ -247,6 +247,7 @@
 		97D8BFD167A1051DB1977E1B /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7D65A23CCA4BC645E665AB0E /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift */; };
 		6DBA0561A9984B428041CDB6 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71DBE3340804783EE2486051 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift */; };
 		881B9B9B85EC071D49D2825D /* TmuxTerminalSessionShutdownDrainTests+RewrittenAnchorRow.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4843677916F6DBDDE627C804 /* TmuxTerminalSessionShutdownDrainTests+RewrittenAnchorRow.swift */; };
+		D07C64FE4FC848360D5F306A /* TmuxTerminalSessionShutdownDrainTests+TurnScrolledHeldPicture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6C444EB2B217BAA10AA60A03 /* TmuxTerminalSessionShutdownDrainTests+TurnScrolledHeldPicture.swift */; };
 		A71EA9BADC4B7D4004BCB9C7 /* TmuxTerminalSessionShutdownDrainTests+ViewportTold.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85B36A4FC53EAD8B291D7F59 /* TmuxTerminalSessionShutdownDrainTests+ViewportTold.swift */; };
 		C6ECEBA46F3F30DC98C8348E /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E52F387F852B87446AA7968 /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift */; };
 		ADC22C25FF3BBF8DD075B34A /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2718B658A1FAFFCCBEDA8EEB /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift */; };
@@ -792,6 +793,7 @@
 		4909159B85E6DE06975CD200 /* GhosttyPaneScrollContainerView+KeptView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0E537CD8BC509C2DFF840170 /* GhosttyPaneScrollContainerView+KeptView.swift */; };
 		470CC2D45FD107615EE40F23 /* GhosttyHeldPictureMoves.swift in Sources */ = {isa = PBXBuildFile; fileRef = 838CE72C9D86CA6C2FD9D0A1 /* GhosttyHeldPictureMoves.swift */; };
 		496CA50575DA2A40AA4DAFF2 /* GhosttyHeldPictureWindow.swift in Sources */ = {isa = PBXBuildFile; fileRef = BDD21224CF861D67F45FF2C5 /* GhosttyHeldPictureWindow.swift */; };
+		EF45E4FC4E207D304FA9DA12 /* GhosttyHeldPictureScrolledPlacement.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1302BEDCD18DD3039013CD6E /* GhosttyHeldPictureScrolledPlacement.swift */; };
 		087A19CB24883B68D38270B9 /* GhosttyScreenTurn.swift in Sources */ = {isa = PBXBuildFile; fileRef = B05D33D0D98F8A87AA7E85EB /* GhosttyScreenTurn.swift */; };
 		6E0607B2E4C7B1C27F06C360 /* ThemeShadeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 31A08FCA141541BCBAE2761A /* ThemeShadeTests.swift */; };
 		6E5BBAF8165D087E491DDDB6 /* AgentCheckInBargeInTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 004BB6BAB2D28EBD568E5F8C /* AgentCheckInBargeInTests.swift */; };
@@ -1617,6 +1619,7 @@
 		FA1BAE9B2D45A4F1A65AC331 /* VoiceMuxActiveSessionCollectionTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 72BD28F84F04D1745F60FFDC /* VoiceMuxActiveSessionCollectionTests.swift */; };
 		FA2F2FF89976648590043847 /* AgentChatLogViewTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3A6D3217BC8FC977D32FF5A8 /* AgentChatLogViewTests.swift */; };
 		FA48BFECBFDEFBD11BD77366 /* GhosttyHeldPicturePlacementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 08231A9E5CCEE50067BB2A01 /* GhosttyHeldPicturePlacementTests.swift */; };
+		5ADF26C0DD56BAFAA76D7C02 /* GhosttyHeldPictureScrolledPlacementTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 644781FB1CFEF993D9E13076 /* GhosttyHeldPictureScrolledPlacementTests.swift */; };
 		FA4D0FDDD1C46430F833CC2E /* VoiceMuxExternalTextInput.swift in Sources */ = {isa = PBXBuildFile; fileRef = 607E43825B7C9FE07B9765F8 /* VoiceMuxExternalTextInput.swift */; };
 		FA4E7744B46ACE923CA2B302 /* TerminalRuntimeStatusPresentationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C8B4D35A5EBA15CBCC3464D /* TerminalRuntimeStatusPresentationTests.swift */; };
 		FA78D0E4F79F0C33B7882D2F /* TerminalHomeEndLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD5EC3D76BE28441D5B55961 /* TerminalHomeEndLiveUITests.swift */; };
@@ -1797,6 +1800,7 @@
 		080B6F9C834D764C38650123 /* AgentWidgetToolBridge.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentWidgetToolBridge.swift; sourceTree = "<group>"; };
 		081197102D0759A87F2DA6BA /* AgentDockSummary.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDockSummary.swift; sourceTree = "<group>"; };
 		08231A9E5CCEE50067BB2A01 /* GhosttyHeldPicturePlacementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyHeldPicturePlacementTests.swift; sourceTree = "<group>"; };
+		644781FB1CFEF993D9E13076 /* GhosttyHeldPictureScrolledPlacementTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyHeldPictureScrolledPlacementTests.swift; sourceTree = "<group>"; };
 		087866F00A6ABBACB8D8A69D /* AgentLaunchButton.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLaunchButton.swift; sourceTree = "<group>"; };
 		089FCEFEAF2A89AC2E473CA7 /* TmuxPassthroughLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxPassthroughLogTests.swift; sourceTree = "<group>"; };
 		08BA3A5AB4E43D7EE1958118 /* SetupLookUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupLookUITests.swift; sourceTree = "<group>"; };
@@ -2116,6 +2120,7 @@
 		7D65A23CCA4BC645E665AB0E /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift"; sourceTree = "<group>"; };
 		71DBE3340804783EE2486051 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+SearchLook.swift"; sourceTree = "<group>"; };
 		4843677916F6DBDDE627C804 /* TmuxTerminalSessionShutdownDrainTests+RewrittenAnchorRow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+RewrittenAnchorRow.swift"; sourceTree = "<group>"; };
+		6C444EB2B217BAA10AA60A03 /* TmuxTerminalSessionShutdownDrainTests+TurnScrolledHeldPicture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+TurnScrolledHeldPicture.swift"; sourceTree = "<group>"; };
 		85B36A4FC53EAD8B291D7F59 /* TmuxTerminalSessionShutdownDrainTests+ViewportTold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+ViewportTold.swift"; sourceTree = "<group>"; };
 		8E52F387F852B87446AA7968 /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift"; sourceTree = "<group>"; };
 		2718B658A1FAFFCCBEDA8EEB /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift"; sourceTree = "<group>"; };
@@ -2649,6 +2654,7 @@
 		0E537CD8BC509C2DFF840170 /* GhosttyPaneScrollContainerView+KeptView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "GhosttyPaneScrollContainerView+KeptView.swift"; sourceTree = "<group>"; };
 		838CE72C9D86CA6C2FD9D0A1 /* GhosttyHeldPictureMoves.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyHeldPictureMoves.swift; sourceTree = "<group>"; };
 		BDD21224CF861D67F45FF2C5 /* GhosttyHeldPictureWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyHeldPictureWindow.swift; sourceTree = "<group>"; };
+		1302BEDCD18DD3039013CD6E /* GhosttyHeldPictureScrolledPlacement.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyHeldPictureScrolledPlacement.swift; sourceTree = "<group>"; };
 		B05D33D0D98F8A87AA7E85EB /* GhosttyScreenTurn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyScreenTurn.swift; sourceTree = "<group>"; };
 		8C908E1F56835CFC2A29F864 /* GhosttyComposerAttachmentMenuLayoutTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyComposerAttachmentMenuLayoutTests.swift; sourceTree = "<group>"; };
 		8CA004D04C2979B19DA524E0 /* TmuxConfigValues.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxConfigValues.swift; sourceTree = "<group>"; };
@@ -4720,6 +4726,7 @@
 				292735FDA1069E9D67D5B2F5 /* GhosttyHeldFadePlacementTests.swift */,
 				BD077D01DE994CC3AF0207A1 /* GhosttyHeldInputBufferTests.swift */,
 				08231A9E5CCEE50067BB2A01 /* GhosttyHeldPicturePlacementTests.swift */,
+				644781FB1CFEF993D9E13076 /* GhosttyHeldPictureScrolledPlacementTests.swift */,
 				DB96E10D2887D44A543F32D8 /* GhosttyHeldPictureReleaseTests.swift */,
 				180714BB62B0FA188ED0ABF3 /* GhosttyHorizontalPanIndicatorTests.swift */,
 				461DD013E76B39DBDCBF3B56 /* GhosttyHorizontalPanMomentumTests.swift */,
@@ -5015,6 +5022,7 @@
 				7D65A23CCA4BC645E665AB0E /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift */,
 				71DBE3340804783EE2486051 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift */,
 				4843677916F6DBDDE627C804 /* TmuxTerminalSessionShutdownDrainTests+RewrittenAnchorRow.swift */,
+				6C444EB2B217BAA10AA60A03 /* TmuxTerminalSessionShutdownDrainTests+TurnScrolledHeldPicture.swift */,
 				85B36A4FC53EAD8B291D7F59 /* TmuxTerminalSessionShutdownDrainTests+ViewportTold.swift */,
 				8E52F387F852B87446AA7968 /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift */,
 				2718B658A1FAFFCCBEDA8EEB /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift */,
@@ -5170,6 +5178,7 @@
 				0E537CD8BC509C2DFF840170 /* GhosttyPaneScrollContainerView+KeptView.swift */,
 				838CE72C9D86CA6C2FD9D0A1 /* GhosttyHeldPictureMoves.swift */,
 				BDD21224CF861D67F45FF2C5 /* GhosttyHeldPictureWindow.swift */,
+				1302BEDCD18DD3039013CD6E /* GhosttyHeldPictureScrolledPlacement.swift */,
 				B05D33D0D98F8A87AA7E85EB /* GhosttyScreenTurn.swift */,
 				C7C924C8D69EB79F0B2FC182 /* GhosttyPaneScrollContainerView+Picture.swift */,
 				F77918518FC7801F2F34F8EE /* GhosttyPaneSlideUnderBars.swift */,
@@ -5914,6 +5923,7 @@
 				4909159B85E6DE06975CD200 /* GhosttyPaneScrollContainerView+KeptView.swift in Sources */,
 				470CC2D45FD107615EE40F23 /* GhosttyHeldPictureMoves.swift in Sources */,
 				496CA50575DA2A40AA4DAFF2 /* GhosttyHeldPictureWindow.swift in Sources */,
+				EF45E4FC4E207D304FA9DA12 /* GhosttyHeldPictureScrolledPlacement.swift in Sources */,
 				087A19CB24883B68D38270B9 /* GhosttyScreenTurn.swift in Sources */,
 				595C6D6F6DF1B3479560A5C2 /* GhosttyPaneScrollContainerView+Picture.swift in Sources */,
 				72624C7E82FD76EBEB94CF9D /* GhosttyPaneScrollContainerView.swift in Sources */,
@@ -6648,6 +6658,7 @@
 				4D9E02D53E2FDAB315C8008B /* GhosttyHeldFadePlacementTests.swift in Sources */,
 				93DE4AC6C1CB19F3B51A19D4 /* GhosttyHeldInputBufferTests.swift in Sources */,
 				FA48BFECBFDEFBD11BD77366 /* GhosttyHeldPicturePlacementTests.swift in Sources */,
+				5ADF26C0DD56BAFAA76D7C02 /* GhosttyHeldPictureScrolledPlacementTests.swift in Sources */,
 				D4DA89DE9AAA025D6EB4B49F /* GhosttyHeldPictureReleaseTests.swift in Sources */,
 				3D936430A6C3605BF040FF77 /* GhosttyHorizontalPanIndicatorTests.swift in Sources */,
 				85A820CCD5B19D564FE4C5F9 /* GhosttyHorizontalPanMomentumTests.swift in Sources */,
@@ -6987,6 +6998,7 @@
 				97D8BFD167A1051DB1977E1B /* TmuxTerminalSessionShutdownDrainTests+RendererFailureLog.swift in Sources */,
 				6DBA0561A9984B428041CDB6 /* TmuxTerminalSessionShutdownDrainTests+SearchLook.swift in Sources */,
 				881B9B9B85EC071D49D2825D /* TmuxTerminalSessionShutdownDrainTests+RewrittenAnchorRow.swift in Sources */,
+				D07C64FE4FC848360D5F306A /* TmuxTerminalSessionShutdownDrainTests+TurnScrolledHeldPicture.swift in Sources */,
 				A71EA9BADC4B7D4004BCB9C7 /* TmuxTerminalSessionShutdownDrainTests+ViewportTold.swift in Sources */,
 				C6ECEBA46F3F30DC98C8348E /* TmuxTerminalSessionShutdownDrainTests+ClearKeepsGridRest.swift in Sources */,
 				ADC22C25FF3BBF8DD075B34A /* TmuxTerminalSessionShutdownDrainTests+ClearAfterFlick.swift in Sources */,

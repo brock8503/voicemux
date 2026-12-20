@@ -46,6 +46,9 @@ struct GhosttyHeldPicture {
         if followedBottoms.count > 4 { followedBottoms.removeFirst() }
     }
 
+    /// Where the window's top was in the surface while scrolled up, at each of its last few sizes.
+    var scrolledTops = GhosttyScrolledWindowTops()
+
     /// The followed bottom last noted for a surface `size` big (within half a point), if any.
     func followedBottom(surfaceSize size: CGSize) -> CGFloat? {
         followedBottoms.last { abs($0.size.width - size.width) <= 0.5 && abs($0.size.height - size.height) <= 0.5 }?
@@ -104,23 +107,6 @@ extension GhosttyPaneScrollContainerView {
     /// rotation or a zoom's frame, taken before tmux's new size reached the surface.
     nonisolated static func isResizedPicture(_ picture: CGSize, viewport: CGSize) -> Bool {
         abs(picture.width - viewport.width) > 0.5 || abs(picture.height - viewport.height) > 0.5
-    }
-
-    /// A resize's held picture over the pane's window, `window` big: its last used row's bottom at `rowsBottom`, where
-    /// the live surface puts the pane's last row (the window's followed bottom, above the slide's lift), as the reprint
-    /// will, so no row moves when the hold lets go. A pane with no history above its screen keeps its first row at
-    /// the top instead, as its rows don't reach the bottom. The rest of the window is the terminal's background, not
-    /// a cropped picture of the tall grid's history above the rows.
-    nonisolated static func resizedHeldPlacement(
-        picture: CGSize, usedBottom: CGFloat?, hasHistory: Bool, window: CGSize, rowsBottom: CGFloat
-    ) -> GhosttyHeldPicturePlacement {
-        let bottom = min(usedBottom.flatMap { $0.isFinite ? $0 : nil } ?? picture.height, picture.height)
-        let target = rowsBottom.isFinite ? min(max(rowsBottom, 0), window.height) : window.height
-        let top = hasHistory ? target - bottom : min(target - bottom, 0)
-        return GhosttyHeldPicturePlacement(
-            view: CGRect(origin: .zero, size: window),
-            picture: CGRect(origin: CGPoint(x: 0, y: top), size: picture)
-        )
     }
 
     /// A full-screen program's held picture through a resize, over the pane's window, `window` big: its first row
@@ -236,6 +222,7 @@ extension GhosttyPaneScrollContainerView {
         if viewportSize.height <= scrollWindowHeight + 0.5 {
             heldPicture.remember(followedBottom: followedBottom + surfaceRise, surfaceSize: viewportSize)
         }
+        heldPicture.scrolledTops.remember(surface.scrolledAnchor == nil ? nil : surfaceRise, surfaceSize: viewportSize)
         // A full-screen program's picture fading out follows the reprint's rows: the reprint that ended the hold can
         // come with tmux's last size, a row from the one the picture was placed by.
         if surface.redrawSettleFrame == nil, let rows = heldPictureRows, rows.isAlternateScreen,
@@ -263,7 +250,8 @@ extension GhosttyPaneScrollContainerView {
             : Self.resizedHeldPlacement(
                 picture: picture, usedBottom: rows.usedBottom, hasHistory: rows.hasHistory,
                 window: CGSize(width: viewportSize.width, height: window.height),
-                rowsBottom: heldRowsBottom(lift: lift)
+                rowsBottom: heldRowsBottom(lift: lift),
+                scrolledWindowTop: heldPicture.scrolledTops.top(surfaceSize: picture)
             )
         view.image = nil
         view.backgroundColor = surface.view.backgroundColor
