@@ -1496,8 +1496,8 @@ final class GhosttyManagedSurface {
     /// another width (the window went to another client's size while this one was away) still match. The surface
     /// is moved to look and put back; nil when the text isn't in the history.
     private func findRows(_ rows: [String], near expected: UInt64, screens: Int) -> UInt64? {
-        let key = Array(GhosttyKeptScrollAnchor.normalized(rows.joined()))
-        guard key.count >= GhosttyKeptScrollAnchor.minimumKeyLength else { return nil }
+        let anchor = GhosttyKeptScrollAnchor(position: .bottom, topRows: rows)
+        guard anchor.isFindable else { return nil }
         let maxRow = scrollState.maxRow
         let screen = scrollState.len
         guard screen > 1 else { return nil }
@@ -1507,31 +1507,25 @@ final class GhosttyManagedSurface {
         var starts = Array(stride(from: UInt64(0), through: maxRow, by: Int(step)))
         if starts.last != maxRow { starts.append(maxRow) }
         func distance(_ row: UInt64) -> UInt64 { row > expected ? row - expected : expected - row }
+        func nearest(_ kept: UInt64?, _ found: [UInt64]) -> UInt64? {
+            (found + [kept].compactMap { $0 }).min { distance($0) < distance($1) }
+        }
         starts.sort { distance($0) < distance($1) }
+        // All the rows, joined; failing them, most of them, row by row (`rowsMostlyMatch`): a row the program
+        // rewrites at each repaint, a status line or a spinner, may be among them.
         var best: UInt64?
+        var mostly: UInt64?
         defer { _ = setViewport(row: expected, cellOffset: scrollState.cellOffset) }
         for start in starts.prefix(screens) {
-            if let best, distance(start) > distance(best) + screen { break }
+            if let near = best ?? mostly, distance(start) > distance(near) + screen { break }
             anchorSearch.look(at: start, away: start != expected || scrollState.cellOffset != 0)
             _ = setViewport(row: start, cellOffset: 0)
             guard let shown = controlSurface.readViewportRows() else { continue }
-            // The screen's text without spaces or breaks, with the row each character is on.
-            var text: [Character] = []
-            var rowOf: [Int] = []
-            for (index, row) in shown.enumerated() {
-                for character in GhosttyKeptScrollAnchor.normalized(row) {
-                    text.append(character)
-                    rowOf.append(index)
-                }
-            }
-            guard text.count >= key.count else { continue }
-            for offset in 0...(text.count - key.count) where text[offset] == key[0] {
-                guard Array(text[offset..<(offset + key.count)]) == key else { continue }
-                let row = start + UInt64(rowOf[offset])
-                if best.map({ distance(row) < distance($0) }) ?? true { best = row }
-            }
+            let found = anchor.rowsStarting(in: shown, from: start)
+            best = nearest(best, found.joined)
+            mostly = nearest(mostly, found.mostly)
         }
-        return best
+        return best ?? mostly
     }
 
     /// Sets the terminal's viewport. Every move this surface makes goes through here, so the tests can count them.

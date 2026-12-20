@@ -177,7 +177,8 @@ struct GhosttyHeldAnchorPolicy {
     }
 
     /// Whether `rows`, a viewport top first, start with `anchor`'s rows, compared as the search compares them:
-    /// without spaces or line breaks, so rows wrapped at another width still match.
+    /// without spaces or line breaks, so rows wrapped at another width still match; or with most of them, row by row
+    /// (`GhosttyKeptScrollAnchor.rowsMostlyMatch`), so a status row rewritten in place leaves the place showing.
     static func isShowing(_ anchor: GhosttyKeptScrollAnchor, in rows: [String]?) -> Bool {
         guard let rows else { return false }
         let key = GhosttyKeptScrollAnchor.normalized(anchor.topRows.joined())
@@ -186,6 +187,6 @@ struct GhosttyHeldAnchorPolicy {
         for row in rows where shown.count < key.count {
             shown += GhosttyKeptScrollAnchor.normalized(row)
         }
-        return shown.hasPrefix(key)
+        return shown.hasPrefix(key) || anchor.rowsMostlyMatch(rows, at: 0)
     }
 }
