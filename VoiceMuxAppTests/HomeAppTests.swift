@@ -17,4 +17,14 @@ final class HomeAppTests: XCTestCase {
         let label = gear.accessibilityLabel ?? AXDriver.labels(inside: gear).first
         XCTAssertEqual(label, "Settings")
     }
+
+    /// The driver's predicate queries meet Home's elements by an identifier's prefix.
+    func testTheDriverFindsElementsByAnIdentifierPrefix() {
+        AppHarness.launch(AppHarness.seededServerEnvironment)
+        XCTAssertNotNil(AXDriver.waitFor("library.settings", timeout: 5))
+        XCTAssertNotNil(AXDriver.find { $0.hasPrefix("library.sett") }, "no element by prefix")
+        let library = AXDriver.findAll { $0.hasPrefix("library.") }
+        XCTAssertGreaterThan(library.count, 1, "only \(library.count) library elements")
+        XCTAssertNil(AXDriver.find { $0.hasPrefix("no.such.prefix.") })
+    }
 }

@@ -17,9 +17,34 @@ enum AXDriver {
     /// The first shown element whose identifier, or else label, is `key`: in the app's window, then in the app's
     /// other windows (the toast's).
     static func find(_ key: String) -> NSObject? {
+        first { node in
+            identifier(of: node) == key || (node.isAccessibilityElement && node.accessibilityLabel == key)
+        }
+    }
+
+    /// The first element whose identifier `matches`, as a predicate query on XCUITest's identifiers does
+    /// (`agent.highlight.window.` prefixes, say).
+    static func find(where matches: (String) -> Bool) -> NSObject? {
+        first { node in identifier(of: node).map(matches) ?? false }
+    }
+
+    /// Every element whose identifier `matches`, in the order `find` meets them.
+    static func findAll(where matches: (String) -> Bool) -> [NSObject] {
+        var found: [NSObject] = []
         var seen = Set<ObjectIdentifier>()
         for window in windows {
-            if let hit = search(window, key, &seen) { return hit }
+            walk(window, &seen) { node in
+                if identifier(of: node).map(matches) ?? false { found.append(node) }
+                return false
+            }
+        }
+        return found
+    }
+
+    private static func first(_ test: (NSObject) -> Bool) -> NSObject? {
+        var seen = Set<ObjectIdentifier>()
+        for window in windows {
+            if let hit = walk(window, &seen, stopAt: test) { return hit }
         }
         return nil
     }
@@ -33,13 +58,16 @@ enum AXDriver {
         return [root] + others
     }
 
-    private static func search(_ node: NSObject, _ key: String, _ seen: inout Set<ObjectIdentifier>) -> NSObject? {
+    /// Walks the shown views and elements under `node` once each, returning the first `stopAt` accepts.
+    @discardableResult
+    private static func walk(
+        _ node: NSObject, _ seen: inout Set<ObjectIdentifier>, stopAt: (NSObject) -> Bool
+    ) -> NSObject? {
         guard seen.insert(ObjectIdentifier(node)).inserted else { return nil }
         if let view = node as? UIView, view.isHidden || view.alpha == 0 { return nil }
-        if identifier(of: node) == key { return node }
-        if node.isAccessibilityElement, node.accessibilityLabel == key { return node }
+        if stopAt(node) { return node }
         for child in children(of: node) {
-            if let hit = search(child, key, &seen) { return hit }
+            if let hit = walk(child, &seen, stopAt: stopAt) { return hit }
         }
         return nil
     }
