@@ -15,3 +15,21 @@ extension GhosttyManagedSurface {
         scheduleRedrawSettle()
     }
 }
+
+extension GhosttyManagedSurface {
+    /// Main has run what the feed of the pane's clear sent: its state is whole again.
+    func noteClearCaughtUp() { scheduleRedrawSettle() }
+}
+
+extension GhosttyManagedSurface {
+    /// A cleared place whose rows didn't come back stands at its rows above the bottom, or, scrolled up further than
+    /// the repaint's history reaches, at the history's top: the nearest place there is, not the bottom. It ends on a
+    /// whole repaint (no hold ends on a half-drawn pane), unlike a reconnect's replay, whose place deeper than the
+    /// history goes to the bottom to follow the replay until it fits (`GhosttyPaneGridScroll.place`).
+    func restoreStandingInHistory(_ position: GhosttyKeptScrollPosition) {
+        refreshInteractionState()
+        guard case .rowsAboveBottom(let rows, _) = position else { return restore(position) }
+        let deepest = gridScroll.travelRows + scrollState.maxRow
+        restore(rows > deepest ? .rowsAboveBottom(deepest, cellOffset: 0) : position)
+    }
+}

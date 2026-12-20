@@ -62,6 +62,8 @@ final class TerminalPaneRenderer {
     private(set) var managedSurface: GhosttyManagedSurface?
     /// A held frame gave way to the live terminal after a redraw (`GhosttyRedrawSettle`), for the session's log.
     var onRedrawSettled: ((GhosttyRedrawSettle.Summary) -> Void)?
+    /// Whether the pane's clear is fed and main is yet to hear of it (`GhosttyManagedSurface.isClearUnheard`).
+    var isClearUnheard: () -> Bool = { false }
     /// The pane's scroll route changed (`GhosttyManagedSurface.onScrollRouteChange`).
     var onScrollRouteChange: ((GhosttySurfaceScrollRoute) -> Void)?
     private var presented = false
@@ -587,6 +589,7 @@ final class TerminalPaneRenderer {
         managed.tmuxCells = tmuxSize
         managed.onRedrawSettled = { [weak self] in self?.onRedrawSettled?($0) }
         managed.onScrollRouteChange = { [weak self] in self?.onScrollRouteChange?($0) }
+        managed.isClearUnheard = { [weak self] in self?.isClearUnheard() ?? false }
         managed.finishRendererReplacement(isAvailable: rendererIsAvailable && hasPublishedFrame)
         applyPresentationActivity()
         return managed
@@ -933,6 +936,9 @@ final class TerminalPaneRenderer {
 
     /// The pane's synchronized update opened or closed (`GhosttyManagedSurface.noteSynchronizedUpdate(open:)`).
     func noteSynchronizedUpdate(open: Bool) { managedSurface?.noteSynchronizedUpdate(open: open) }
+
+    /// Main caught up with the feed of the pane's clear (`GhosttyManagedSurface.noteClearCaughtUp`).
+    func noteClearCaughtUp() { managedSurface?.noteClearCaughtUp() }
 
     /// A new size, a clear or a render hold's timeout (`step`) reached a pane that is focused or on screen, and it
     /// began no hold over the reprint: which of the gates (`focused`, `isOnScreenForRedrawHold`) turned it away, so a

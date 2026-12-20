@@ -128,6 +128,7 @@ final class GhosttyManagedSurface {
     /// For the viewport: the user's input went to the pane, typed, from the toolbar or sent from the composer, so a
     /// wide window follows its cursor.
     var onInputSent: (() -> Void)?
+    var isClearUnheard: () -> Bool = { false } // Its clear fed, unheard: half drawn (`noteClearCaughtUp`).
     var onLocalSelectionGeometryChange: (() -> Void)?
     var onRendererRecoveryChange: (() -> Void)?
     /// The pane's last good frame, held over its terminal while a full redraw settles (`GhosttyRedrawSettle`).
@@ -776,7 +777,8 @@ final class GhosttyManagedSurface {
 
     private func expireRedrawSettle() {
         let now = ContinuousClock.now
-        // No hold, place or search ends inside the program's synchronized update; one left open too long closes.
+        // Nothing ends on a half-drawn pane: its clear unheard (`noteClearCaughtUp`), or inside the program's update.
+        if isClearUnheard() { return }
         if redrawSettle.isUpdateOpen(at: now) { return scheduleRedrawSettle() }
         if redrawSettle.closeOverdueUpdate(at: now) { terminalDidChange() }
         if placingPlace != nil, let placeBy = redrawSettle.placeDeadline, now >= placeBy {
@@ -1472,7 +1474,7 @@ final class GhosttyManagedSurface {
         guard let place = placingPlace else { return }
         placingPlace = nil
         let now = ContinuousClock.now
-        if !found { restore(place.anchor.position) }
+        if !found { restoreStandingInHistory(place.anchor.position) }
         var rowsBefore: UInt64 = 0
         if case .rowsAboveBottom(let rows, _) = place.anchor.position { rowsBefore = rows }
         VoiceMuxLog.info(.terminal, "redraw.place", [

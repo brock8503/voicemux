@@ -181,6 +181,8 @@ extension TmuxSessionController {
         var onPaneCleared: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
         /// The output that cleared a pane (`onPaneCleared`) is fed: Ghostty moved its viewport to the bottom already.
         var onPaneClearFed: @Sendable (TmuxPaneID) -> Void = { _ in }
+        /// Main has run what the feed of a chunk clearing these panes sent (`TmuxSessionController.isClearUnheard`).
+        var onPaneClearsCaughtUp: @Sendable ([TmuxPaneID]) -> Void = { _ in }
         /// A pane's output cleared its alternate screen (`TmuxClearScanner.clearsOnAlternateScreen`): a full-screen
         /// program begins a repaint, found before that output is fed.
         var onPaneClearedOnAlternateScreen: @Sendable (TmuxPaneID) -> Void = { _ in }

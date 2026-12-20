@@ -86,6 +86,8 @@ final class TmuxSessionController: @unchecked Sendable {
     /// Guards `kittyPredecessor`, `kittyDonorClaims` and `isHeldForSuccessor`, which a successor's init and its
     /// writer queue reach as well as this controller's.
     let kittyDonorLock = NSLock()
+    /// The panes whose clearing chunk is fed and not yet caught up with on main (`isClearUnheard`).
+    let unheardClears = TmuxUnheardClears()
     /// The controller a reconnect replaces. tmux keeps no passthrough data, so the kitty images its panes were sent
     /// are taken from its client as this one starts, for this client's panes to send again as they hydrate. Held
     /// (with a claim on it) until then, so its client outlives its own shutdown; when it never made a client (a

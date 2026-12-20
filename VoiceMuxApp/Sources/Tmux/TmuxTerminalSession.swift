@@ -193,6 +193,11 @@ final class TmuxTerminalSession: ObservableObject {
                 MainActor.assumeIsolated { relay.target?.handlePaneCleared(paneID, scannedAt: scannedAt) }
             },
             onPaneClearFed: { paneID in MainActor.assumeIsolated { relay.target?.clearWakeTells.fed(paneID) } },
+            onPaneClearsCaughtUp: { paneIDs in
+                MainActor.assumeIsolated {
+                    for paneID in paneIDs { relay.target?.surfacesByPaneID[paneID]?.renderer.noteClearCaughtUp() }
+                }
+            },
             onPaneClearedOnAlternateScreen: { paneID in
                 MainActor.assumeIsolated {
                     relay.target?.surfacesByPaneID[paneID]?.renderer.managedSurface?.noteFullScreenClear()
@@ -711,6 +716,7 @@ final class TmuxTerminalSession: ObservableObject {
 
     /// Hands the renderer's presentation, scroll routes and settled redraws to the session.
     private func wireRenderer(of surface: TmuxPaneSurface, paneID: TmuxPaneID) {
+        surface.renderer.isClearUnheard = { [weak self] in self?.controller?.isClearUnheard(paneID) ?? false }
         surface.renderer.onPresentationChange = { [weak self] in self?.presentationDidChange() }
         surface.onViewportTold = { [weak self] in self?.handleViewportTold(paneID) }
         surface.renderer.onScrollRouteChange = { [weak self] route in

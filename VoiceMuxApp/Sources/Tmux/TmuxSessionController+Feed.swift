@@ -27,21 +27,16 @@ extension TmuxSessionController {
             let sessionsChanged = scanSideChannels(in: notices)
             logHydrationReplies(in: data)
             stages.mark(\.scanned)
-            if holdsForOutsideSwitch(data, sessionsChanged: sessionsChanged) { return }
+            if holdsForOutsideSwitch(data, sessionsChanged: sessionsChanged) {
+                if !cleared.isEmpty { DispatchQueue.main.async { self.catchUpClears(cleared) } }
+                return
+            }
             dropFollowLimits(beforeClearing: cleared)
             var fed = data
             clearSyncHold.rewrite(&fed)
             var result = feedClient(client, openClearSyncHolds(cleared, startsLine: startsLine) + fed)
             stages.mark(\.fed)
-            if !cleared.isEmpty {
-                // After the feed: Ghostty moved the cleared panes' viewports to the bottom, so a place told after
-                // main hears this stays (`TmuxClearWakeTells`).
-                DispatchQueue.main.async { for paneID in cleared { self.callbacks.onPaneClearFed(paneID) } }
-            }
-            if !continued.isEmpty {
-                // After the feed: the recapture's replies, applied with the continue's, are in the terminals.
-                DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
-            }
+            announceFed(cleared: cleared, continued: continued)
             if result == GHOSTTY_TMUX_RESULT_OK { result = feedPendingKittyRestores(to: client) }
             stages.mark(\.restored)
             if state == .attaching {
@@ -59,6 +54,21 @@ extension TmuxSessionController {
                 handleClientFailure(result)
                 return
             }
+        }
+    }
+
+    /// After the feed: Ghostty moved the cleared panes' viewports to the bottom, so a place told after main hears this
+    /// stays (`TmuxClearWakeTells`), and main has caught up with their clears once it has run this; the continued
+    /// panes' recapture replies, applied with the continue's, are in the terminals.
+    private func announceFed(cleared: [TmuxPaneID], continued: [TmuxPaneID]) {
+        if !cleared.isEmpty {
+            DispatchQueue.main.async {
+                self.catchUpClears(cleared)
+                for paneID in cleared { self.callbacks.onPaneClearFed(paneID) }
+            }
+        }
+        if !continued.isEmpty {
+            DispatchQueue.main.async { for paneID in continued { self.callbacks.onPaneContinued(paneID) } }
         }
     }
 
@@ -81,6 +91,8 @@ extension TmuxSessionController {
             }
         }
         if !cleared.isEmpty {
+            // Before main hears of it: main ends nothing on the pane's state until it has caught up with the feed.
+            unheardClears.add(cleared)
             clearChangeGate.cleared(cleared)
             holdWakes(afterClearing: cleared)
             let scannedAt = ContinuousClock.now

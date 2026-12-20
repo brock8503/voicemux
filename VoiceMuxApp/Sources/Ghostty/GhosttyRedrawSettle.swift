@@ -258,6 +258,8 @@ struct GhosttyRedrawSettle {
     /// Its output is a picture half drawn (a clear before the rows that refill the history, say), so no hold ends,
     /// and the pane is laid out by none of it, until it closes; one left open `updateOpenLimit` closes then.
     private(set) var updateOpenedAt: ContinuousClock.Instant?
+    /// How many times the hold's end was checked (`expire`): its waits go by events, not rounds of main.
+    private(set) var endChecks = 0
     static let updateOpenLimit: Duration = .seconds(3)
 
     func isUpdateOpen(at now: ContinuousClock.Instant) -> Bool {
@@ -571,6 +573,7 @@ struct GhosttyRedrawSettle {
 
     /// Ends the hold once its deadline has passed.
     mutating func expire(at now: ContinuousClock.Instant) -> Summary? {
+        endChecks += 1
         guard !isUpdateOpen(at: now), let start, let capsFrom, let deadline, now >= deadline else { return nil }
         if awaitsRecapture { return end(.cap, at: now) }
         if let recaptureEnd, !waitsForReprint || deadlineIgnoringRecapture.map({ $0 <= recaptureEnd }) == true {
