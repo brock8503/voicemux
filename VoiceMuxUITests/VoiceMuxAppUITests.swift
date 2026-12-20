@@ -5518,18 +5518,26 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         minNonBackgroundPixels: Int = 2_500,
         stablePixelDifferenceLimit: Int = 1_500,
         timeout: TimeInterval = 8,
+        minimumComparisons: Int = 4,
+        hardTimeout: TimeInterval = 30,
         attachmentName: String,
         file: StaticString = #filePath,
         line: UInt = #line
     ) -> XCUIScreenshot? {
-        let deadline = Date().addingTimeInterval(timeout)
+        // Settled means two shots in a row alike. A loaded host can take seconds a shot, so the wait runs until both
+        // the timeout has passed and the shots were compared at least `minimumComparisons` times, up to `hardTimeout`:
+        // a screen that keeps changing still fails, and a slow host gets as many looks as a fast one.
+        let start = Date()
+        let deadline = start.addingTimeInterval(timeout)
+        let hardDeadline = start.addingTimeInterval(max(timeout, hardTimeout))
         var previous: XCUIScreenshot?
         var lastScreenshot: XCUIScreenshot?
         var lastStats: (distinctColors: Int, nonBackgroundPixels: Int)?
         var lastDifference: Int?
         var comparedWith: XCUIScreenshot?
+        var comparisons = 0
 
-        while Date() < deadline {
+        while Date() < hardDeadline, Date() < deadline || comparisons < minimumComparisons {
             let screenshot = XCUIScreen.main.screenshot()
             lastScreenshot = screenshot
 
@@ -5542,6 +5550,7 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             if let previous {
                 lastDifference = liveTerminalPixelDifference(before: previous, after: screenshot)
                 comparedWith = previous
+                comparisons += 1
             }
 
             if
@@ -5565,18 +5574,27 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             LiveTerminalSettleFailure.attachments(previous: comparedWith, last: lastScreenshot, name: attachmentName)
                 .forEach(add)
         }
+        let waitSummary = String(format: " comparisons=%d waited=%.1fs", comparisons, Date().timeIntervalSince(start))
+        failLiveTerminalSettle(stats: lastStats, difference: lastDifference, wait: waitSummary, file: file, line: line)
+        return nil
+    }
 
-        let statsSummary = lastStats.map {
+    private func failLiveTerminalSettle(
+        stats: (distinctColors: Int, nonBackgroundPixels: Int)?,
+        difference: Int?,
+        wait: String,
+        file: StaticString,
+        line: UInt
+    ) {
+        let statsSummary = stats.map {
             " distinctColors=\($0.distinctColors) nonBackgroundPixels=\($0.nonBackgroundPixels)"
         } ?? ""
-        let differenceSummary = lastDifference.map { " pixelDifference=\($0)" } ?? ""
-
+        let differenceSummary = difference.map { " pixelDifference=\($0)" } ?? ""
         XCTFail(
-            "Live terminal screenshot did not settle before timeout.\(statsSummary)\(differenceSummary)",
+            "Live terminal screenshot did not settle before timeout.\(statsSummary)\(differenceSummary)\(wait)",
             file: file,
             line: line
         )
-        return nil
     }
 
     private func liveTerminalRenderedPixelStats(
