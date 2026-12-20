@@ -1,0 +1,124 @@
+import UIKit
+import XCTest
+@testable import VoiceMux
+
+/// The terminal's navigation menu over the simulated tmux server, through the real controller (replaces
+/// four NavigationMenuUITests rows, each proven by mutation).
+@MainActor
+final class NavigationMenuAppTests: XCTestCase {
+    private static let longName = "a-very-long-window-name-that-runs-past-the-menu"
+    private static let threeWindows =
+        #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]},"#
+        + #"{"id":2,"index":4,"name":"a-very-long-window-name-that-runs-past-the-menu","panes":[5]}]"#
+
+    override func tearDown() async throws {
+        await MainActor.run { AppHarness.tearDown() }
+    }
+
+    /// The title's window part, found again each time: SwiftUI makes a new element as the title changes.
+    private var titleLabel: String { AXDriver.find("terminal.navigation.title")?.accessibilityLabel ?? "" }
+
+    /// A window's leading icon goes to it at once; its title only opens its panes.
+    func testAWindowsIconGoesThereAndItsTitleOpensItsPanes() {
+        AppHarness.launchSeededSimulatorTerminal(["VOICEMUX_UI_TEST_TMUX_WINDOWS": Self.threeWindows])
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.title", timeout: 5), "no window part in the title")
+        XCTAssertTrue(titleLabel.hasSuffix("window-0"), titleLabel)
+
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.title"))
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.window.logs", timeout: 3), "no logs row")
+        guard let long = AXDriver.waitForSettled("terminal.navigation.window.\(Self.longName)", timeout: 3),
+              let menu = AXDriver.waitForSettled("terminal.navigation.menu", timeout: 3) else {
+            return XCTFail("no long row or no menu")
+        }
+        XCTAssertLessThanOrEqual(
+            long.accessibilityFrame.maxX, menu.accessibilityFrame.maxX + 1,
+            "the long name pushed past the menu: \(long.accessibilityFrame) in \(menu.accessibilityFrame)"
+        )
+        AppHarness.attachScreenshot("menu-long-name", to: self)
+
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.window.logs"))
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.split-right", timeout: 2), "logs' panes didn't open")
+        // A switch would come back from tmux in a moment: give it that moment to show.
+        let switched = AppHarness.spin(timeout: 1.5) { !self.titleLabel.hasSuffix("window-0") }
+        XCTAssertFalse(switched, "opening a window's panes went to it: \(titleLabel)")
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.back"))
+
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.window.logs.connect", timeout: 3))
+        XCTAssertTrue(AXDriver.waitForAbsence("terminal.navigation.menu", timeout: 2), "the icon left the menu open")
+        let moved = AppHarness.spin(timeout: 5) { self.titleLabel.hasSuffix("logs") }
+        XCTAssertTrue(moved, "the icon didn't go to logs: \(titleLabel)")
+    }
+
+    func testAnotherTitlePartSwapsTheOpenMenu() {
+        AppHarness.launchSeededSimulatorTerminal([
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS":
+                #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
+        ])
+        // The pane part shows once the pane's name is known.
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.title.pane", timeout: 10))
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.split-right", timeout: 2), "the panes menu didn't open")
+
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.title"))
+        XCTAssertNotNil(
+            AXDriver.waitFor("terminal.navigation.window.logs", timeout: 2),
+            "the window segment closed the panes menu instead of opening the windows"
+        )
+        XCTAssertNotNil(AXDriver.find("terminal.navigation.menu"), "the menu closed")
+
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.title"))
+        XCTAssertTrue(
+            AXDriver.waitForAbsence("terminal.navigation.menu", timeout: 2),
+            "tapping the open part again didn't close the menu"
+        )
+    }
+
+    private func assertHomeAtTopRight(_ level: String, line: UInt = #line) {
+        guard let home = AXDriver.waitForSettled("terminal.navigation.home", timeout: 2),
+              let menu = AXDriver.waitForSettled("terminal.navigation.menu", timeout: 2) else {
+            return XCTFail("no Home on the \(level)", line: line)
+        }
+        let homeFrame = home.accessibilityFrame, menuFrame = menu.accessibilityFrame
+        XCTAssertGreaterThan(homeFrame.midX, menuFrame.maxX - 56,
+                             "Home isn't at the right on the \(level): \(homeFrame) in \(menuFrame)", line: line)
+        XCTAssertLessThan(homeFrame.midY, menuFrame.minY + 52,
+                          "Home isn't at the top on the \(level): \(homeFrame) in \(menuFrame)", line: line)
+    }
+
+    /// Home is on every level, at the top right of the menu across from the back chevron, and goes Home.
+    func testHomeIsAtTheTopRightOfEveryLevel() {
+        AppHarness.launchSeededSimulatorTerminal()
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.title", timeout: 5))
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.menu", timeout: 3), "the menu didn't open")
+
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.new-window", timeout: 2))
+        assertHomeAtTopRight("windows")
+        guard let window = AXDriver.find(where: {
+            $0.hasPrefix("terminal.navigation.window.") && !$0.hasSuffix(".connect")
+        }) else { return XCTFail("no window rows") }
+        XCTAssertTrue(window.accessibilityActivate(), "the window row didn't open its panes")
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.split-right", timeout: 2))
+        assertHomeAtTopRight("panes")
+        AppHarness.attachScreenshot("home-on-panes", to: self)
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.back"))
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.new-window", timeout: 2))
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.back"))
+        XCTAssertNotNil(AXDriver.waitFor("terminal.navigation.new-session", timeout: 2))
+        assertHomeAtTopRight("sessions")
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.back"))
+        XCTAssertTrue(AXDriver.waitForAbsence("terminal.navigation.back", timeout: 2), "not on the servers")
+        assertHomeAtTopRight("servers")
+        AppHarness.attachScreenshot("home-on-servers", to: self)
+
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.home"))
+        XCTAssertTrue(AXDriver.waitForAbsence("terminal.navigation.menu", timeout: 3))
+        XCTAssertNotNil(AXDriver.waitFor("library.active-session.show", timeout: 5), "Home didn't go Home")
+    }
+
+    func testThePaneSegmentOpensTheWindowsPanes() {
+        AppHarness.launchSeededSimulatorTerminal()
+        XCTAssertTrue(AXDriver.tap("terminal.navigation.title.pane", timeout: 5), "no pane segment in the title")
+        XCTAssertNotNil(
+            AXDriver.waitFor("terminal.navigation.split-right", timeout: 2), "the pane segment didn't open the panes"
+        )
+    }
+}

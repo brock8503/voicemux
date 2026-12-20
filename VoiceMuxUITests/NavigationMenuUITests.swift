@@ -77,46 +77,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         attach(app.screenshot(), name: "title-session-opens-sessions")
     }
 
-    /// Home is on every level, at the top right of the menu across from the back chevron, and goes Home.
-    func testHomeIsAtTheTopRightOfEveryLevel() {
-        launchSeededSimulatorTerminal()
-        let button = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(button.waitToExist(timeout: 5))
-        button.tap()
-        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
-        XCTAssertTrue(menu.waitToExist(timeout: 3))
-        let home = app.buttons["terminal.navigation.home"]
-
-        func assertHomeAtTopRight(_ level: String, line: UInt = #line) {
-            XCTAssertTrue(home.waitToExist(timeout: 2), "no Home on the \(level)", line: line)
-            let menuFrame = menu.frame
-            let homeFrame = home.frame
-            XCTAssertGreaterThan(homeFrame.midX, menuFrame.maxX - 56, "Home isn't at the right on the \(level): \(homeFrame) in \(menuFrame)", line: line)
-            XCTAssertLessThan(homeFrame.midY, menuFrame.minY + 52, "Home isn't at the top on the \(level): \(homeFrame) in \(menuFrame)", line: line)
-        }
-
-        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitToExist(timeout: 2))
-        assertHomeAtTopRight("windows")
-        let window = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.window.' AND NOT identifier ENDSWITH '.connect'")).firstMatch
-        window.tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitToExist(timeout: 2))
-        assertHomeAtTopRight("panes")
-        attach(app.screenshot(), name: "home-on-panes")
-        app.buttons["terminal.navigation.back"].tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitToExist(timeout: 2))
-        app.buttons["terminal.navigation.back"].tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.new-session"].waitToExist(timeout: 2))
-        assertHomeAtTopRight("sessions")
-        app.buttons["terminal.navigation.back"].tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.back"].waitForNonExistence(timeout: 2), "not on the servers")
-        assertHomeAtTopRight("servers")
-        attach(app.screenshot(), name: "home-on-servers")
-
-        home.tap()
-        XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.descendants(matching: .any)["library.active-session.show"].firstMatch.waitForExistence(timeout: 5), "Home didn’t go Home")
-    }
-
     /// Under Home, which covers the terminal, VoiceOver reaches none of the terminal's controls: its title sat over
     /// Home's Settings button, and its toolbar keys and composer under Home's rows. Back in the terminal they are
     /// all there again, its session still connected.
@@ -341,42 +301,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         openPanes()
         app.buttons["agent.dock.voice"].tap()
         assertOnlyClosed("the agent's orb")
-    }
-
-    /// A window's leading icon goes to it at once; its title only opens its panes.
-    func testAWindowsIconGoesThereAndItsTitleOpensItsPanes() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]},{"id":2,"index":4,"name":"a-very-long-window-name-that-runs-past-the-menu","panes":[5]}]"#
-        launchSeededSimulatorTerminal()
-        let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.waitToExist(timeout: 5))
-        XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
-
-        openWindowsMenu()
-        let logs = app.buttons["terminal.navigation.window.logs"]
-        XCTAssertTrue(logs.waitToExist(timeout: 3))
-        attach(app.screenshot(), name: "menu-long-name")
-        let long = app.buttons["terminal.navigation.window.a-very-long-window-name-that-runs-past-the-menu"]
-        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
-        XCTAssertLessThanOrEqual(long.frame.maxX, menu.frame.maxX + 1, "the long name pushed past the menu: \(long.frame)")
-        logs.tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitToExist(timeout: 2))
-        XCTAssertTrue(title.label.hasSuffix("window-0"), "opening a window's panes went to it: \(title.label)")
-        app.buttons["terminal.navigation.back"].tap()
-
-        app.buttons["terminal.navigation.window.logs.connect"].tap()
-        XCTAssertTrue(app.descendants(matching: .any)["terminal.navigation.menu"].waitForNonExistence(timeout: 2))
-        let moved = NSPredicate { _, _ in title.label.hasSuffix("logs") }
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 5), .completed,
-                       title.label)
-    }
-
-    func testThePaneSegmentOpensTheWindowsPanes() {
-        launchSeededSimulatorTerminal()
-        let pane = app.buttons["terminal.navigation.title.pane"]
-        XCTAssertTrue(pane.waitToExist(timeout: 5))
-        pane.tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitToExist(timeout: 2))
     }
 
     /// Close Pane asks first: Cancel keeps the pane, Close Pane closes it on the simulated tmux server.
@@ -751,26 +675,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         alert.buttons["terminal.navigation.move.confirm"].firstMatch.tap()
         XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
         XCTAssertTrue(waitForKeyboard(owner: "terminal", terminalFirstResponder: true), "Move didn't give the keyboard back")
-    }
-
-    /// With a menu open, another part of the title swaps it at once; the part that opened it closes it.
-    func testAnotherTitlePartSwapsTheOpenMenu() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]},{"id":1,"index":3,"name":"logs","panes":[4]}]"#
-        launchSeededSimulatorTerminal()
-        let pane = app.buttons["terminal.navigation.title.pane"]
-        XCTAssertTrue(pane.waitToExist(timeout: 5))
-        pane.tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.split-right"].waitToExist(timeout: 2))
-
-        app.buttons["terminal.navigation.title"].tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.window.logs"].waitToExist(timeout: 2),
-                      "the window segment closed the panes menu instead of opening the windows")
-        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
-        XCTAssertTrue(menu.exists)
-
-        app.buttons["terminal.navigation.title"].tap()
-        XCTAssertTrue(menu.waitForNonExistence(timeout: 2), "tapping the open part again didn't close the menu")
     }
 
     private func attach(_ screenshot: XCUIScreenshot, name: String) {
