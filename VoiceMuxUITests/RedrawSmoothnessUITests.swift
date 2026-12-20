@@ -23,6 +23,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// and printed again over 1.5 s.
     @MainActor
     func testBaselineReprintOnResize() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "reprint_on_resize", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
@@ -39,6 +40,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// Ink's full clear (`ESC[3J`) while the user reads further up: the rows they were reading should stay put.
     @MainActor
     func testBaselineFullClearWhileScrolledUp() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "clear_3j_after=16", scrollback: 600)
         try scrollUpIntoHistory(atLeast: 1, maxSwipes: 4)
         let before = try readRows()
@@ -303,6 +305,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// The keyboard up and down and the composer open and closed: none of these should resize tmux's client.
     @MainActor
     func testBaselineKeyboardAndComposer() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "")
         var metrics: [(String, Any)] = []
         func step(_ name: String, _ action: () -> Void) throws {
@@ -513,6 +516,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// navigation menu's Zoom and Unzoom, a control that works on the simulator, where a pinch doesn't zoom in.
     @MainActor
     func testBaselineZoomAndPaneSwitch() throws {
+        try skipUnlessMeasuring()
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
         launch(redraw: "reprint_on_resize", scrollback: 300, panes: [0, 1])
         var metrics: [(String, Any)] = []
@@ -786,6 +790,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// with few reapplications and no visible jump.
     @MainActor
     func testBaselineReconnectWithSpinner() throws {
+        try skipUnlessMeasuring()
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DROP_AFTER"] = "\(Self.scrolledDropAfter)"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_PRINT_DURING_DROP"] = "25"
         app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_DISTURB_AFTER_RECONNECT"] = "1"
@@ -933,6 +938,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// or the hold should cover it.
     @MainActor
     func testBaselineSyncBlock() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "reprint_on_resize,sync_block=3000", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
@@ -948,6 +954,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// cap, and the screen it lets go to should be whole.
     @MainActor
     func testBaselineSpinnerAfterReprint() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "reprint_on_resize,spinner_fps=12", scrollback: 600)
         let mark = try eventMark()
         let shown = Date()
@@ -964,6 +971,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// tmux's after each redraw, with none doubled.
     @MainActor
     func testBaselineStraddlingLiveRegion() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "straddle_live=34", scrollback: 100)
         let samples = sampleScreens(for: 4)
         let rows = try readRows()
@@ -980,6 +988,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// A full-screen program (vim) on the alternate screen: its last row should end above the toolbar's keys.
     @MainActor
     func testBaselineAlternateScreen() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "alternate_after=12", scrollback: 100)
         let mark = try eventMark()
         let deadline = Date().addingTimeInterval(20)
@@ -1026,6 +1035,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// never cut at the right edge.
     @MainActor
     func testBaselineWiderSecondClient() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "wide_client_after=12", scrollback: 100)
         let mark = try eventMark()
         let before = try readDocument()
@@ -1081,6 +1091,7 @@ final class RedrawSmoothnessUITests: VoiceMuxUITestCase {
     /// ends the simulated session: its first print arrives as a single `%output` line of that size.
     @MainActor
     func testBaselineLargeReprint() throws {
+        try skipUnlessMeasuring()
         launch(redraw: "reprint_on_resize", scrollback: 20_000, settle: 12)
         // The first print of the 20,000 lines has to finish before the app answers taps quickly again: its
         // history stops growing (at the terminal's scrollback limit, short of the 20,000).
