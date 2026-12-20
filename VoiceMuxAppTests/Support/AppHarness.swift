@@ -30,6 +30,7 @@ enum AppHarness {
     /// trait and SwiftUI's environment).
     static func launch(_ environment: [String: String], contentSize: UIContentSizeCategory? = nil) {
         AXDriver.enableAccessibility()
+        FailureCapture.install()
         for key in keys { unsetenv(key) }
         var all = environment
         all["VOICEMUX_UI_TESTING"] = "1"

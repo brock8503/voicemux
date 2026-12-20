@@ -72,6 +72,26 @@ enum AXDriver {
         return nil
     }
 
+    /// The shown elements, one a line, indented by depth: type, identifier, label and frame, for a failure's
+    /// record of what the screen held.
+    static func treeDescription() -> String {
+        var lines: [String] = []
+        var seen = Set<ObjectIdentifier>()
+        func describe(_ node: NSObject, _ depth: Int) {
+            guard seen.insert(ObjectIdentifier(node)).inserted else { return }
+            if let view = node as? UIView, view.isHidden || view.alpha == 0 { return }
+            let id = identifier(of: node).flatMap { $0.isEmpty ? nil : " id=\($0)" } ?? ""
+            let label = node.accessibilityLabel.flatMap { $0.isEmpty ? nil : " label=\"\($0)\"" } ?? ""
+            if !id.isEmpty || !label.isEmpty || node is UIWindow {
+                let frame = node.accessibilityFrame.integral
+                lines.append(String(repeating: "  ", count: depth) + "\(Swift.type(of: node))\(id)\(label) \(frame)")
+            }
+            for child in children(of: node) { describe(child, depth + 1) }
+        }
+        for window in windows { describe(window, 0) }
+        return lines.joined(separator: "\n")
+    }
+
     /// SwiftUI's elements answer accessibilityIdentifier without declaring UIAccessibilityIdentification.
     private static func identifier(of node: NSObject) -> String? {
         let selector = NSSelectorFromString("accessibilityIdentifier")
