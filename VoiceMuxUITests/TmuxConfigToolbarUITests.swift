@@ -19,11 +19,6 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         app.descendants(matching: .any)["simulated-tmux.received-input"].firstMatch
     }
 
-    /// What the simulated server received so far, or empty when it has received nothing.
-    private var receivedInputValue: String {
-        receivedInput.exists ? (receivedInput.value as? String ?? "") : ""
-    }
-
     private func waitForReceivedInput(_ expected: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(receivedInput.waitToExist(timeout: 5), "no received-input probe", file: file, line: line)
         let matches = expectation(for: NSPredicate(format: "value == %@", expected), evaluatedWith: receivedInput)
@@ -40,94 +35,6 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-
-    /// The server's collections are tabs in the shortcut palette, after Favorites; an alias there sends as one on
-    /// the toolbar does.
-    func testPaletteTmuxCollectionRunsItsAlias() {
-        launchWithTmuxOptions([
-            "@voicemux-alias-x": #"label=hi send="hi{Enter}""#,
-            "@voicemux-collection-c": "title=Claude items=@x",
-        ])
-
-        let control = key(0)
-        XCTAssertTrue(control.waitToExist(timeout: 10))
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
-        let tab = app.buttons["terminal.shortcuts.tab.tmux.c"]
-        XCTAssertTrue(tab.waitToExist(timeout: 10), "the palette has no tab for tmux's collection")
-        tab.tap()
-
-        let alias = app.buttons["terminal.shortcuts.alias.x"]
-        XCTAssertTrue(alias.waitToExist(timeout: 5), "the tmux tab doesn't show its alias")
-        XCTAssertEqual(alias.label, "hi")
-        saveScreenshot(named: "palette-tmux-collection")
-
-        alias.tap()
-        waitForReceivedInput(#"hi\r"#)
-        XCTAssertTrue(
-            app.buttons["terminal.shortcuts.settings"].waitForNonExistence(timeout: 5),
-            "the palette stays open after the alias sent"
-        )
-    }
-
-    /// Touching and holding an alias in the palette offers what it sends; the detail shows its text as written.
-    func testPaletteAliasShowsWhatItSends() {
-        launchWithTmuxOptions([
-            "@voicemux-alias-x": #"label=hi send="hi{Enter}""#,
-            "@voicemux-collection-c": "title=Claude items=@x",
-        ])
-
-        let control = key(0)
-        XCTAssertTrue(control.waitToExist(timeout: 10))
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
-        let tab = app.buttons["terminal.shortcuts.tab.tmux.c"]
-        XCTAssertTrue(tab.waitToExist(timeout: 10))
-        tab.tap()
-        let alias = app.buttons["terminal.shortcuts.alias.x"]
-        XCTAssertTrue(alias.waitToExist(timeout: 5))
-        alias.press(forDuration: 1.2)
-        let show = app.buttons["Show What It Sends"]
-        XCTAssertTrue(show.waitToExist(timeout: 5), "no Show What It Sends in the context menu")
-        show.tap()
-
-        let text = app.descendants(matching: .any)["tmuxAlias.text"].firstMatch
-        XCTAssertTrue(text.waitToExist(timeout: 5), "the alias detail didn't open")
-        XCTAssertEqual(text.label, "hi{Enter}")
-        saveScreenshot(named: "palette-alias-detail")
-        app.buttons["tmuxAlias.done"].tap()
-        XCTAssertTrue(text.waitForNonExistence(timeout: 5))
-        XCTAssertEqual(receivedInputValue, "", "showing the alias sent nothing")
-    }
-
-    /// Duplicate to iPhone on a "From tmux" row in shortcut settings copies the collection and says so, without
-    /// opening the row's alias list; tapping the row itself opens it.
-    func testDuplicateToIPhoneCopiesWithoutOpeningTheAliasList() {
-        launchWithTmuxOptions([
-            "@voicemux-alias-x": #"label=hi send="hi{Enter}""#,
-            "@voicemux-collection-c": #"title="Tmux Picks" items=@x"#,
-        ])
-
-        let control = key(0)
-        XCTAssertTrue(control.waitToExist(timeout: 10))
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["terminal.shortcuts.tab.tmux.c"].waitToExist(timeout: 10))
-        app.buttons["terminal.shortcuts.settings"].tap()
-
-        let duplicate = app.buttons["terminal.shortcuts.tmux.duplicate.c"]
-        XCTAssertTrue(duplicate.waitToExist(timeout: 5), "no Duplicate to iPhone on the tmux row")
-        let titles = app.staticTexts.matching(identifier: "Tmux Picks")
-        let before = titles.count
-        duplicate.tap()
-
-        let note = app.staticTexts["Copied 1 alias to Tmux Picks."]
-        XCTAssertTrue(note.waitToExist(timeout: 5), "no duplicate note")
-        XCTAssertEqual(titles.count, before + 1, "no device copy in Collections")
-        XCTAssertFalse(app.buttons["tmuxAliases.alias.x"].exists, "the alias list opened")
-        XCTAssertTrue(duplicate.isHittable, "shortcut settings stayed on screen")
-        saveScreenshot(named: "shortcut-settings-duplicated")
-
-        app.descendants(matching: .any)["terminal.shortcuts.tmux.collection.c"].firstMatch.tap()
-        XCTAssertTrue(app.buttons["tmuxAliases.alias.x"].waitForExistence(timeout: 5), "the row didn't open its aliases")
     }
 
     /// A tmux menu sits on the toolbar as one item; it opens a dropdown of its aliases, and tapping one sends it to
@@ -194,50 +101,5 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
 
         diff.tap()
         waitForReceivedInput(#"git diff\r"#)
-    }
-
-    /// A tmux menu's chevron turns up while its dropdown is open, as the history key's does: VoiceOver reads the key
-    /// as "Open" then, and as nothing once a pick or a tap outside closes it.
-    func testTmuxMenuChevronTurnsUpWhileOpen() {
-        launchWithTmuxOptions([
-            "@voicemux-toolbar-default": "esc @git",
-            "@voicemux-menu-git": #"label=git items="@status - @diff""#,
-            "@voicemux-alias-status": #"label=status send="git status{Enter}""#,
-            "@voicemux-alias-diff": #"label=diff send="git diff{Enter}""#,
-        ])
-
-        let git = key(1)
-        XCTAssertTrue(git.waitToExist(timeout: 10))
-        let labelled = expectation(for: NSPredicate(format: "label == %@", "git"), evaluatedWith: git)
-        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no git menu")
-        XCTAssertEqual(git.value as? String ?? "", "", "the closed menu reads as open")
-
-        git.tap()
-        let diff = app.buttons["diff"]
-        XCTAssertTrue(diff.waitToExist(timeout: 5), "the menu didn't open")
-        waitForMenuValue(of: git, "Open", "the chevron didn't turn up while the menu is open")
-        XCTAssertEqual(
-            app.buttons["terminal.toolbar-key.1.entry.2"].label, "diff", "the entry isn't found by its identifier"
-        )
-        saveScreenshot(named: "toolbar-menu-chevron-open")
-
-        diff.tap()
-        waitForReceivedInput(#"git diff\r"#)
-        waitForMenuValue(of: git, "", "the chevron didn't turn back after a pick")
-
-        git.tap()
-        XCTAssertTrue(diff.waitToExist(timeout: 5), "the menu didn't open again")
-        waitForMenuValue(of: git, "Open", "the chevron didn't turn up the second time")
-        app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.15)).tap()
-        XCTAssertTrue(diff.waitForNonExistence(timeout: 5), "a tap outside didn't close the menu")
-        waitForMenuValue(of: git, "", "the chevron didn't turn back after a tap outside")
-    }
-
-    private func waitForMenuValue(
-        of key: XCUIElement, _ expected: String, _ message: String, file: StaticString = #filePath, line: UInt = #line
-    ) {
-        let matches = NSPredicate { _, _ in (key.value as? String ?? "") == expected }
-        let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: matches, object: nil)], timeout: 3)
-        XCTAssertEqual(result, .completed, "\(message); value \(String(describing: key.value))", file: file, line: line)
     }
 }

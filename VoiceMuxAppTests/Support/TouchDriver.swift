@@ -39,7 +39,14 @@ enum TouchDriver {
         }
         AppHarness.waitForTransitions()
         let frame = element.accessibilityFrame
-        guard let touch = touch(at: CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+        return longPress(at: CGPoint(x: frame.midX, y: frame.midY), duration: duration)
+    }
+
+    /// A finger held still at `point`, in screen coordinates, for `duration`, then lifted, as XCUITest's
+    /// press(forDuration:) on a coordinate.
+    @discardableResult
+    static func longPress(at point: CGPoint, duration: TimeInterval = 1) -> Bool {
+        guard let touch = touch(at: point) else { return false }
         touch.setPhaseAndUpdateTimestamp(.began)
         send([touch])
         AppHarness.spin(timeout: duration)

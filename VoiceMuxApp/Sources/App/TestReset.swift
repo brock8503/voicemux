@@ -14,6 +14,7 @@ import Foundation
         "SetupProgressStore.current",
         "TmuxWindowSplitMemory.current",
         "SimulatedTmuxInputProbe.shared",
+        "SimulatedShellHistoryLog.shared",
         "VoiceMuxWorkspaceShell.hasCheckedFirstRun",
         "VoiceMuxRootModel.launchedForInProcessTests",
         "ComposerHistoryStore.shared"
@@ -25,6 +26,7 @@ import Foundation
         SetupProgressStore.reloadForInProcessTests()
         TmuxWindowSplitMemory.reloadForInProcessTests()
         SimulatedTmuxInputProbe.shared.resetForInProcessTests()
+        SimulatedShellHistoryLog.shared.resetForInProcessTests()
         VoiceMuxWorkspaceShell.hasCheckedFirstRun = false
         VoiceMuxRootModel.launchedForInProcessTests = nil
         ComposerHistoryStore.reloadForInProcessTests()

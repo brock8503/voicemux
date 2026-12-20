@@ -43,79 +43,11 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         app.buttons[Self.commands.reversed()[newestFirst]]
     }
 
-    private var receivedInput: XCUIElement {
-        app.descendants(matching: .any)["simulated-tmux.received-input"].firstMatch
-    }
-
     private func screenshot(_ name: String) {
         let attachment = XCTAttachment(screenshot: app.screenshot())
         attachment.name = name
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-
-    /// The menu opens with the commands already read, newest nearest the key, under the shell and server.
-    /// With a full history (50 commands, more than the list shows at once) the list opens on the newest, next to
-    /// the key, with no scrolling, and its header naming the shell and server is on screen; scrolling up reaches the
-    /// oldest. The list is most of the screen wide.
-    func testAFullHistoryOpensOnTheNewestCommandWithItsHeader() {
-        let fifty = (1...50).map { "command \($0)" }
-        launch(environment: ["VOICEMUX_UI_TEST_SHELL_HISTORY": fifty.joined(separator: "\u{1e}")])
-        let newest = app.buttons["command 50"]
-        openUntil(newest, by: historyKey)
-        screenshot("shell-history-fifty")
-        XCTAssertTrue(newest.isHittable, "the newest command needs a scroll to reach: \(newest.frame)")
-        let screen = app.windows.firstMatch.frame
-        XCTAssertTrue(screen.contains(newest.frame), "the newest command is off screen: \(newest.frame)")
-        XCTAssertLessThan(newest.frame.maxY, historyKey.frame.minY, "the newest isn't above the key")
-        let header = app.staticTexts.matching(NSPredicate(format: "label ENDSWITH ' · last 50'")).firstMatch
-        XCTAssertTrue(header.exists, "no header")
-        XCTAssertTrue(screen.contains(header.frame) && header.isHittable, "the header is off screen: \(header.frame)")
-        let panel = app.descendants(matching: .any)["terminal.shell-history.panel"]
-        XCTAssertGreaterThanOrEqual(panel.frame.width, min(screen.width * 0.85, 340), "the list is \(panel.frame.width) wide")
-        XCTAssertLessThanOrEqual(newest.frame.height, 44, "a one-line row is \(newest.frame.height) tall")
-        let orb = app.buttons["agent.dock.voice"]
-        if orb.exists {
-            let rows = header.frame.union(newest.frame)
-            XCTAssertFalse(rows.intersects(orb.frame), "the list runs under the voice orb: \(rows), \(orb.frame)")
-        }
-
-        // Scrolling up goes back to the oldest.
-        let oldest = app.buttons["command 1"]
-        for _ in 0..<12 where !oldest.isHittable {
-            header.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 3))
-                .press(forDuration: 0.05, thenDragTo: newest.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)))
-        }
-        screenshot("shell-history-oldest")
-        XCTAssertTrue(oldest.isHittable, "scrolling up never reached the oldest command")
-    }
-
-    func testTheMenuListsThePanesCommandsNewestNearestTheKey() {
-        launch()
-        XCTAssertEqual(historyKey.label, "Shell History")
-        let newest = entry(0)
-        // Read ahead when the key appeared; a first open may still beat it, as a slow server's would.
-        for _ in 0..<3 where !newest.exists {
-            historyKey.tap()
-            if newest.waitToExist(timeout: 3) { break }
-            dismissMenu()
-            RunLoop.current.run(until: Date().addingTimeInterval(1))
-        }
-        XCTAssertTrue(newest.exists, "the menu has no commands")
-        XCTAssertEqual(newest.label, "git status --short")
-        XCTAssertEqual(entry(2).label, "ls -la")
-        let header = app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'zsh · ' AND label ENDSWITH ' · last 50'")).firstMatch
-        XCTAssertTrue(header.exists, "no shell and server header")
-        XCTAssertGreaterThan(newest.frame.minY, entry(2).frame.minY, "the newest isn't nearest the key")
-        XCTAssertEqual(historyKey.value as? String, "Open", "the chevron didn't turn while the menu is open")
-        screenshot("shell-history-menu")
-        dismissMenu()
-        let closed = NSPredicate { _, _ in (self.historyKey.value as? String ?? "") != "Open" }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: closed, object: nil)], timeout: 3), .completed,
-            "the chevron didn't turn back when the menu closed"
-        )
-        screenshot("shell-history-closed")
     }
 
     /// A slow server, though quicker than the cache's 10 s limit: the key waits for the first read, the keys after
@@ -142,68 +74,6 @@ final class ShellHistoryUITests: VoiceMuxUITestCase {
         XCTAssertEqual(historyKey.identifier, "terminal.toolbar-key.0")
         openMenuWithCommands()
         XCTAssertEqual(entry(0).label, "git status --short")
-    }
-
-    /// With the menu open, the pane's shell runs a command and its prompt hook bumps `@voicemux-hist`: the open
-    /// menu lists it in place, nearest the key.
-    func testACommandRunWhileTheMenuIsOpenAppearsInIt() {
-        launch(environment: ["VOICEMUX_UI_TEST_SHELL_HISTORY_BUMP": "12000:docker compose up"])
-        openMenuWithCommands()
-        screenshot("shell-history-before-bump")
-
-        let added = app.buttons["docker compose up"]
-        XCTAssertTrue(added.waitToExist(timeout: 25), "the open menu never listed the new command")
-        XCTAssertEqual(historyKey.value as? String, "Open", "the menu closed")
-        XCTAssertGreaterThan(added.frame.minY, entry(0).frame.minY, "the new command isn't nearest the key")
-        screenshot("shell-history-after-bump")
-    }
-
-    /// The menu lists only commands, even for a pane without the hook; Settings' Set Up Instant History, beside the
-    /// Shell History stepper, shows each shell's one line and Copy.
-    func testSetUpInstantHistoryIsInSettingsNotTheMenu() {
-        launch()
-        openMenuWithCommands()
-        XCTAssertFalse(shows("instant history").exists, "the menu still offers to set up instant history")
-        dismissMenu()
-
-        openSettingsFromTerminal()
-        let setUp = app.buttons["settings.shell-history.setup"]
-        scrollSettings { setUp.exists && settingsForm.frame.contains(setUp.frame) }
-        XCTAssertTrue(setUp.waitToExist(timeout: 2), "Settings has no Set Up Instant History")
-        setUp.tap()
-        let line = app.descendants(matching: .any)["settings.shell-history.setup.zsh.line"]
-        XCTAssertTrue(line.waitToExist(timeout: 3), "the zsh line isn't shown")
-        XCTAssertTrue(line.label.contains("shell-hook zsh"), line.label)
-        XCTAssertTrue(shows("Add to ~/.zshrc").exists, "the zsh line doesn't say where it goes")
-        let copy = app.buttons["settings.shell-history.setup.zsh.copy"]
-        XCTAssertTrue(copy.exists, "no Copy")
-        screenshot("shell-history-set-up")
-        copy.tap()
-        XCTAssertTrue(shows("Copied").waitToExist(timeout: 2), "Copy didn't say it copied")
-    }
-
-    /// The shortcut palette's History tab lists the pane's commands newest first; a tap types one at the prompt.
-    func testThePalettesHistoryTabPicksACommand() {
-        launch(toolbarKeys: "escape,history")
-        let escape = app.buttons["terminal.toolbar-key.0"]
-        // Near its leading edge: its touch area runs on over the history key's, which a press there would open.
-        escape.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.5)).press(forDuration: 1.2)
-        let tab = app.buttons["terminal.shortcuts.tab.history"]
-        XCTAssertTrue(tab.waitToExist(timeout: 5), "the palette has no History tab")
-        tab.tap()
-
-        let newest = app.buttons["terminal.shortcuts.history.entry.0"]
-        XCTAssertTrue(newest.waitToExist(timeout: 15), "the History tab lists no commands")
-        XCTAssertEqual(newest.label, "git status --short")
-        screenshot("shell-history-palette")
-        app.buttons["terminal.shortcuts.history.entry.2"].tap()
-
-        XCTAssertTrue(receivedInput.waitToExist(timeout: 5), "tmux received nothing")
-        let typed = expectation(for: NSPredicate(format: "value == %@", "ls -la"), evaluatedWith: receivedInput)
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [typed], timeout: 5), .completed,
-            "tmux received \(String(describing: receivedInput.value)), not the command alone"
-        )
     }
 
     // MARK: Helpers

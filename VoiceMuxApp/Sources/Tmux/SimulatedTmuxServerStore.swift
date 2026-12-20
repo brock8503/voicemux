@@ -28,6 +28,9 @@ final class SimulatedShellHistoryLog: @unchecked Sendable {
 
     func append(_ command: String) { lock.withLock { commands.append(command) } }
     var all: [String] { lock.withLock { commands } }
+
+    /// Forgets what the shells ran, for an in-process test's next launch (XCUITest gets a new process).
+    func resetForInProcessTests() { lock.withLock { commands = [] } }
 }
 
 /// What a tmux server holds for all its clients: its global environment and server options. Two simulated clients
