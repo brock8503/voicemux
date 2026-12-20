@@ -5,13 +5,6 @@ import XCTest
 /// thinks it is, so the pane never resized and the tests failed waiting for events that could not come
 /// ("no redraw.settled", "the render hold didn't time out: []").
 extension RedrawSmoothnessUITests {
-    /// Launches the seeded terminal, telling the phone to stand upright first.
-    @MainActor
-    func launchUpright() {
-        XCUIDevice.shared.orientation = .portrait
-        launchSeededSimulatorTerminal()
-    }
-
     /// Waits `seconds` for the launch to settle, with the app upright. Home doesn't turn, so a simulator left on its
     /// side (by a test stopped before its tear down) brings the app up on its side a while after launch, whatever it
     /// was told before; such an app is turned away and back, and settles again, so a turn to landscape resizes it.

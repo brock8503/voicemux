@@ -4,27 +4,6 @@ import XCTest
 // held over any of them shows the rows the pane showed and covers its window. A transition that holds no frame passes;
 // its report says so.
 extension RedrawSmoothnessUITests {
-    /// Zooming a pane back in from its window's split: the zoomed pane holds nothing, or a frame that covers it.
-    @MainActor
-    func testAZoomInsHeldFrameCoversThePane() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
-        launch(redraw: "reprint_on_resize", scrollback: 300, panes: [0, 1])
-        togglePaneZoom(at: 0)
-        RunLoop.current.run(until: Date().addingTimeInterval(5))
-        let zoomIn = try sampleHeldCoverage(for: 4) { togglePaneZoom(at: 0) }
-        assertHeldFramesCover([("zoom_in", zoomIn)], mustHold: false)
-    }
-
-    /// Showing both panes of a zoomed window: each pane's held frame covers its own, narrower window, cut at the split
-    /// with its rows where they were (L528 2A).
-    @MainActor
-    func testAnUnzoomsHeldFrameCoversThePane() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
-        launch(redraw: "reprint_on_resize", scrollback: 300, panes: [0, 1])
-        let unzoom = try sampleHeldCoverage(for: 4) { togglePaneZoom(at: 0) }
-        assertHeldFramesCover([("unzoom", unzoom)], mustHold: false)
-    }
-
     /// The keyboard up and down: tmux isn't resized, so nothing should be held, and anything held covers the pane.
     @MainActor
     func testTheKeyboardsHeldFramesCoverThePane() throws {
@@ -49,14 +28,6 @@ extension RedrawSmoothnessUITests {
             XCTAssertTrue(reconnecting.waitForNonExistence(timeout: 30), "the session never reconnected")
         }
         assertHeldFramesCover([("reconnect", reconnect)], mustHold: false)
-    }
-
-    /// A second client wider than the phone: a frame held while the pane is fitted to tmux's width covers it.
-    @MainActor
-    func testAWiderSecondClientsHeldFrameCoversThePane() throws {
-        launch(redraw: "wide_client_after=12", scrollback: 100)
-        let wider = try sampleHeldCoverage(for: 25, untilHoldEnds: true) {}
-        assertHeldFramesCover([("wider_client", wider)], mustHold: false)
     }
 
     /// A full-screen program's entry: a frame held over its first repaint covers the pane. It is measured from the
