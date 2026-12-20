@@ -226,6 +226,7 @@ extension TmuxSessionController {
         preconditionOnWriterQueue()
         guard let client else { return }
         let paneID = TmuxPaneID(change.pane_id)
+        let opens = change.render_hold && renderHolds[paneID]?.generation != change.render_hold_generation
         let holdEnded = trackRenderHold(of: paneID, held: change.render_hold, generation: change.render_hold_generation)
         let endedAt = ContinuousClock.now
         logPassthroughBreak(of: paneID, client: client)
@@ -248,9 +249,19 @@ extension TmuxSessionController {
             return
         }
 
+        // Before the change, so main lays the pane out by none of the update. One that ended opens again after its
+        // end, when the change also began the next: the end lays the pane out once (a program drawing every frame in
+        // its own update), and the next keeps that layout.
+        if opens, !holdEnded { DispatchQueue.main.async { self.callbacks.onPaneSynchronizedUpdate(paneID, true) } }
         paneTerminalChanged(paneID)
         // After the change, so main counts the output before it hears the update ended.
-        if holdEnded { DispatchQueue.main.async { self.callbacks.onPaneRenderHoldEnded(paneID, endedAt) } }
+        guard holdEnded else { return }
+        let reopens = change.render_hold
+        DispatchQueue.main.async {
+            self.callbacks.onPaneRenderHoldEnded(paneID, endedAt)
+            self.callbacks.onPaneSynchronizedUpdate(paneID, false)
+            if reopens { self.callbacks.onPaneSynchronizedUpdate(paneID, true) }
+        }
     }
 
     private func passthroughStats(

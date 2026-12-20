@@ -254,10 +254,37 @@ struct GhosttyRedrawSettle {
     /// Whether a hold that waits for the reprint has seen none of it yet.
     private var isArmed: Bool { start != nil && waitsForReprint && outputs == 0 }
 
+    /// When the program's open synchronized update (DEC mode 2026) began, as the controller saw it; nil with none.
+    /// Its output is a picture half drawn (a clear before the rows that refill the history, say), so no hold ends,
+    /// and the pane is laid out by none of it, until it closes; one left open `updateOpenLimit` closes then.
+    private(set) var updateOpenedAt: ContinuousClock.Instant?
+    static let updateOpenLimit: Duration = .seconds(3)
+
+    func isUpdateOpen(at now: ContinuousClock.Instant) -> Bool {
+        updateOpenedAt.map { now < $0 + Self.updateOpenLimit } ?? false
+    }
+
+    mutating func noteUpdateOpened(at now: ContinuousClock.Instant) {
+        if updateOpenedAt == nil { updateOpenedAt = now }
+    }
+
+    /// Closes the open update. True when one was open.
+    mutating func closeUpdate() -> Bool {
+        defer { updateOpenedAt = nil }
+        return updateOpenedAt != nil
+    }
+
+    /// Closes an update left open `updateOpenLimit` or more by `now`. True when it does.
+    mutating func closeOverdueUpdate(at now: ContinuousClock.Instant) -> Bool {
+        guard let updateOpenedAt, now >= updateOpenedAt + Self.updateOpenLimit else { return false }
+        return closeUpdate()
+    }
+
     /// When the hold ends if nothing more happens: `placeDelay` after a search's final position was set; for an
     /// armed hold, `firstOutputWait` after its start or last resize; otherwise a quiet window after the last
     /// resize or output. All of them bounded by the cause's cap, which after `cap` waits for a burst to slow.
     var deadline: ContinuousClock.Instant? {
+        if let updateOpenedAt { return updateOpenedAt + Self.updateOpenLimit }
         guard let uncapped = uncappedDeadline else { return nil }
         guard capsMoved, let freezeLimit else { return uncapped }
         return min(uncapped, freezeLimit)
@@ -544,7 +571,7 @@ struct GhosttyRedrawSettle {
 
     /// Ends the hold once its deadline has passed.
     mutating func expire(at now: ContinuousClock.Instant) -> Summary? {
-        guard let start, let capsFrom, let deadline, now >= deadline else { return nil }
+        guard !isUpdateOpen(at: now), let start, let capsFrom, let deadline, now >= deadline else { return nil }
         if awaitsRecapture { return end(.cap, at: now) }
         if let recaptureEnd, !waitsForReprint || deadlineIgnoringRecapture.map({ $0 <= recaptureEnd }) == true {
             return end(.recaptured, at: now)

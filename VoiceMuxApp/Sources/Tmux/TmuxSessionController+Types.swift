@@ -207,6 +207,9 @@ extension TmuxSessionController {
         /// A pane's output ended a synchronized update it began (not the timeout), at the instant given, as that
         /// output was fed; sent after that output's change.
         var onPaneRenderHoldEnded: @Sendable (TmuxPaneID, ContinuousClock.Instant) -> Void = { _, _ in }
+        /// A pane's synchronized update opened (true) or closed (false): its end, the timeout or a clear hold's
+        /// release. Open, the pane's output is a picture half drawn, so main lays the pane out by none of it.
+        var onPaneSynchronizedUpdate: @Sendable (TmuxPaneID, Bool) -> Void = { _, _ in }
         var onActivePaneChanged: @Sendable (TmuxPaneID) -> Void = { _ in }
         var onPaneSurfaceFailed: @Sendable (TmuxPaneID, TerminalSurfaceHandle?) -> Void = { _, _ in }
         var onRequestFailed: @Sendable (Request) -> Void = { _ in }

@@ -152,7 +152,7 @@ final class GhosttyManagedSurface {
     /// The scroll route changed (`GhosttySurfaceScrollRoute`): the pane went to or left its alternate screen, or
     /// its program took or let go of the mouse.
     var onScrollRouteChange: ((GhosttySurfaceScrollRoute) -> Void)?
-    private(set) var redrawSettle = GhosttyRedrawSettle()
+    var redrawSettle = GhosttyRedrawSettle()
     private var redrawSettleTimer: DispatchWorkItem?
     /// The hold's next terminal change is the pane taking tmux's new size (`beginRedrawSettleForTmuxSize`).
     private var awaitsResizeChange = false
@@ -488,6 +488,8 @@ final class GhosttyManagedSurface {
             }
             scheduleRedrawSettle()
         }
+        // Inside the program's synchronized update nothing is laid out by: its close reads the change.
+        if redrawSettle.isUpdateOpen(at: .now) { return }
         let before = followedScrollPosition
         let sentInput = sentInputSinceTerminalChange
         sentInputSinceTerminalChange = false
@@ -755,7 +757,7 @@ final class GhosttyManagedSurface {
         finishRedrawSettle(summary)
     }
 
-    private func scheduleRedrawSettle() {
+    func scheduleRedrawSettle() {
         redrawSettleTimer?.cancel()
         guard let deadline = redrawSettle.deadline else {
             redrawSettleTimer = nil
@@ -774,6 +776,9 @@ final class GhosttyManagedSurface {
 
     private func expireRedrawSettle() {
         let now = ContinuousClock.now
+        // No hold, place or search ends inside the program's synchronized update; one left open too long closes.
+        if redrawSettle.isUpdateOpen(at: now) { return scheduleRedrawSettle() }
+        if redrawSettle.closeOverdueUpdate(at: now) { terminalDidChange() }
         if placingPlace != nil, let placeBy = redrawSettle.placeDeadline, now >= placeBy {
             giveUpClearedPlace(at: now)
             scheduleRedrawSettle()

@@ -51,7 +51,10 @@ extension TmuxSessionController {
                 continue
             }
             // Main hears of it before the renderer is woken, so it takes the pane's frame before the half-drawn update.
-            DispatchQueue.main.async { self.callbacks.onPaneRenderHoldTimedOut(paneID, endedAt, blockBegan) }
+            DispatchQueue.main.async {
+                self.callbacks.onPaneRenderHoldTimedOut(paneID, endedAt, blockBegan)
+                self.callbacks.onPaneSynchronizedUpdate(paneID, false)
+            }
             paneTerminalChanged(paneID)
         }
         scheduleRenderHoldTimer()

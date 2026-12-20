@@ -110,7 +110,10 @@ extension TmuxSessionController {
         }
         // Timed no more: the change the end reports doesn't end it a second time.
         renderHolds.removeValue(forKey: paneID)
-        if program == .ended { DispatchQueue.main.async { self.callbacks.onPaneRenderHoldEnded(paneID, endedAt) } }
+        DispatchQueue.main.async {
+            if program == .ended { self.callbacks.onPaneRenderHoldEnded(paneID, endedAt) }
+            self.callbacks.onPaneSynchronizedUpdate(paneID, false)
+        }
         paneTerminalChanged(paneID)
     }
 }

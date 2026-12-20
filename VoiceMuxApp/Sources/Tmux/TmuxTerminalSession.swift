@@ -227,6 +227,11 @@ final class TmuxTerminalSession: ObservableObject {
         callbacks.onPaneRenderHoldEnded = { paneID, endedAt in
             MainActor.assumeIsolated { relay.target?.handlePaneRenderHoldEnded(paneID, endedAt: endedAt) }
         }
+        callbacks.onPaneSynchronizedUpdate = { paneID, open in
+            MainActor.assumeIsolated {
+                relay.target?.surfacesByPaneID[paneID]?.renderer.noteSynchronizedUpdate(open: open)
+            }
+        }
         callbacks.onActivePaneChanged = { paneID in
             MainActor.assumeIsolated { relay.target?.handleActivePaneChanged(paneID) }
         }

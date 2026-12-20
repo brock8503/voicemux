@@ -931,6 +931,9 @@ final class TerminalPaneRenderer {
         managedSurface?.noteSynchronizedUpdateEnded() ?? false
     }
 
+    /// The pane's synchronized update opened or closed (`GhosttyManagedSurface.noteSynchronizedUpdate(open:)`).
+    func noteSynchronizedUpdate(open: Bool) { managedSurface?.noteSynchronizedUpdate(open: open) }
+
     /// A new size, a clear or a render hold's timeout (`step`) reached a pane that is focused or on screen, and it
     /// began no hold over the reprint: which of the gates (`focused`, `isOnScreenForRedrawHold`) turned it away, so a
     /// rotation or a reprint seen without a held frame says why. All gates true: the surface refused the hold.
