@@ -3,7 +3,7 @@ import XCTest
 @testable import VoiceMux
 
 /// The terminal's navigation menu over the simulated tmux server, through the real controller (replaces
-/// five NavigationMenuUITests rows, each proven by mutation).
+/// six NavigationMenuUITests rows, each proven by mutation).
 @MainActor
 final class NavigationMenuAppTests: XCTestCase {
     private static let longName = "a-very-long-window-name-that-runs-past-the-menu"
@@ -161,5 +161,16 @@ final class NavigationMenuAppTests: XCTestCase {
         XCTAssertTrue(AXDriver.tapAlertAction("Close Pane"))
         let closed = AppHarness.spin(timeout: 8) { self.paneRows.count == before - 1 }
         XCTAssertTrue(closed, "the pane stayed after confirming: \(paneRows.count) of \(before)")
+    }
+
+    /// Settings opened from a terminal has the agent's section, as Settings opened from Home does.
+    func testSettingsFromATerminalHasTheAgentSection() {
+        // As launchSeededSimulatorTerminal(attachesTmux: false): no input-ready wait.
+        AppHarness.launch(AppHarness.seededServerEnvironment)
+        XCTAssertTrue(AXDriver.tap("library.session.resume", timeout: 15), "the library never showed its resume row")
+        XCTAssertNotNil(AXDriver.waitFor("terminal.toolbar-key.0", timeout: 15), "the terminal never opened")
+        AppHarness.openSettingsFromTerminal()
+        let agentID = AXDriver.scroll("settings.form", untilFinds: "agent.settings.agent-id")
+        XCTAssertNotNil(agentID, "Settings from a terminal has no Agent section")
     }
 }

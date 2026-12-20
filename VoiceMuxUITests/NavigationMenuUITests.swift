@@ -2,20 +2,6 @@ import XCTest
 
 /// The terminal's one navigation menu: its title and button, its levels, and each row's two targets.
 final class NavigationMenuUITests: VoiceMuxUITestCase {
-    /// Settings opened from a terminal has the agent's section, as Settings opened from Home does.
-    func testSettingsFromATerminalHasTheAgentSection() {
-        launchSeededSimulatorTerminal(attachesTmux: false)
-        app.buttons["terminal.navigation"].tap()
-        let back = app.buttons["terminal.navigation.back"]
-        while back.waitToExist(timeout: 1) { back.tap() }
-        app.buttons["terminal.navigation.settings"].tap()
-        XCTAssertTrue(settingsForm.waitToExist(timeout: 5), "Settings didn't open")
-
-        let agentID = app.textFields["agent.settings.agent-id"]
-        scrollSettings { agentID.exists }
-        XCTAssertTrue(agentID.exists, "Settings from a terminal has no Agent section")
-    }
-
     /// With no places yet, as before tmux keeps history, the button opens the windows like the title.
     func testTheTitleAndTheButtonOpenTheMenuOnItsWindowsUntilThereIsHistory() {
         launchSeededSimulatorTerminal()
