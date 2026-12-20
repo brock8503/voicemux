@@ -26,8 +26,13 @@
 		027185CD5EEA2721CB76CB8C /* ElevenLabsToolSync+Retired.swift in Sources */ = {isa = PBXBuildFile; fileRef = CABD4E7376FD3EFBB99351F2 /* ElevenLabsToolSync+Retired.swift */; };
 		0278ABC6C9366ED2B02BCDEB /* TmuxVoiceMuxConfigParseOrderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63A7E1AE750D36521CBB53E /* TmuxVoiceMuxConfigParseOrderTests.swift */; };
 		02A51A4EB6C52C090110D0E0 /* LiveSSHHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 326585B32BF26CD3CC290D2D /* LiveSSHHarness.swift */; };
+		458A393597AC7F80D4D0F5BC /* TouchDriverAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 813C3DB69E96218AD49E39B3 /* TouchDriverAppTests.swift */; };
+		3F02499702FFAA9716157FE4 /* TouchDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E71DF724B9D10F1964EA60D /* TouchDriver.swift */; };
+		2CE7758E13B1715B609D34B3 /* UITouch-KIFAdditions.m in Sources */ = {isa = PBXBuildFile; fileRef = 246564DB1EDA331760F81DCA /* UITouch-KIFAdditions.m */; };
+		035D36458FE6B9C218244144 /* UIEvent+KIFAdditions.m in Sources */ = {isa = PBXBuildFile; fileRef = C43BB320BE9684A7A1DCF2FD /* UIEvent+KIFAdditions.m */; };
 		7548AA5214F8D3FF05970650 /* AppHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCC0A4FF5EC57E914B49DED4 /* AppHarness.swift */; };
 		70697856E1A50FBAB5810507 /* ComposerEmptyEnterAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD797FCF9C0327EBC5BD5CE6 /* ComposerEmptyEnterAppTests.swift */; };
+		95140D07965A1B0E770D89B2 /* IOHIDEvent+KIF.m in Sources */ = {isa = PBXBuildFile; fileRef = BD7D26FF15D65EF0CF9AA56F /* IOHIDEvent+KIF.m */; };
 		F00F00BEB62A7335EAD96348 /* ErrorStatesAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */; };
 		F03AB9A54D0885A55774435A /* NoticeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */; };
 		0848D0DACD1029E62DDEA6A5 /* ToastAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD079DEAA7BD02F31A0507C7 /* ToastAppTests.swift */; };
@@ -92,6 +97,7 @@
 		E07D847A30B12C3CFF70F6BF /* AXDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 15C2E439ECCD0047159DD80D /* AXDriver.swift */; };
 		E1E0DF5F26DF862D5208E871 /* ContentSizeOverride.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */; };
 		744BA2E735E38729BE494ABF /* FailureCapture.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53ACAD3765D5464764E5ED37 /* FailureCapture.swift */; };
+		F862BB3BBBB0D5FD5AAF7549 /* IOKit.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = B2AEFDADE662B027142B9E84 /* IOKit.framework */; };
 		FA53E94BC5DB94F4184FB685 /* HistoryFlipLargestTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D2C3DDDFF33F91CED2C456B /* HistoryFlipLargestTextUITests.swift */; };
 		043BF0187F4B4F58C08B1BE4 /* NavigationSwipeLeadingFadeUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 102155F0CF96794D1F367354 /* NavigationSwipeLeadingFadeUITests.swift */; };
 		8CA7A20B2985B533E4EA67B7 /* ConnectionFieldClearHitUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 929F5E3085538588AECAEB9C /* ConnectionFieldClearHitUITests.swift */; };
@@ -1704,7 +1710,11 @@
 		01A1BB4D69F131E3B7331BB8 /* AgentCarryOn.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCarryOn.swift; sourceTree = "<group>"; };
 		01D3C199BB96E8BF1CE8E927 /* AgentOutlineTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentOutlineTests.swift; sourceTree = "<group>"; };
 		01EAB48D2B6EA6FD8FF98605 /* VoiceMuxCitadelSFTPClient.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxCitadelSFTPClient.swift; sourceTree = "<group>"; };
+		0E477BC5BF71EA6DFBD8FEC3 /* VoiceMuxAppTests-Bridging-Header.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "VoiceMuxAppTests-Bridging-Header.h"; sourceTree = "<group>"; };
 		15C2E439ECCD0047159DD80D /* AXDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AXDriver.swift; sourceTree = "<group>"; };
+		2C9DF6C80C3D2D8F2F48F021 /* UIView+KIFPrivateAPI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIView+KIFPrivateAPI.h"; sourceTree = "<group>"; };
+		246564DB1EDA331760F81DCA /* UITouch-KIFAdditions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UITouch-KIFAdditions.m"; sourceTree = "<group>"; };
+		190B68E227F5C5FDE3AABDFC /* UITouch-KIFAdditions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UITouch-KIFAdditions.h"; sourceTree = "<group>"; };
 		32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentSizeOverride.swift; sourceTree = "<group>"; };
 		53ACAD3765D5464764E5ED37 /* FailureCapture.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = FailureCapture.swift; sourceTree = "<group>"; };
 		23606F1CC87062588FF6A99C /* VoiceMuxCitadelSFTPClient+Append.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VoiceMuxCitadelSFTPClient+Append.swift"; sourceTree = "<group>"; };
@@ -1714,6 +1724,12 @@
 		03248AE6BE861B6406CE04D3 /* GhosttyDictationRollingWindow.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyDictationRollingWindow.swift; sourceTree = "<group>"; };
 		036265EB20E07AD6044DF6AB /* AgentFocusResultTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentFocusResultTests.swift; sourceTree = "<group>"; };
 		03627449EF946D4ED1DE1D3D /* VoiceMuxProcessEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxProcessEnvironment.swift; sourceTree = "<group>"; };
+		B2AEFDADE662B027142B9E84 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
+		813C3DB69E96218AD49E39B3 /* TouchDriverAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchDriverAppTests.swift; sourceTree = "<group>"; };
+		8061BCD0B9EA3D343390B85F /* UIEvent+KIFAdditions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIEvent+KIFAdditions.h"; sourceTree = "<group>"; };
+		72B34CF6A2C2CAA392A1A1AD /* LoadableCategory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LoadableCategory.h; sourceTree = "<group>"; };
+		54C1474B0E551866FBDE3E48 /* IOHIDEvent+KIF.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "IOHIDEvent+KIF.h"; sourceTree = "<group>"; };
+		3E71DF724B9D10F1964EA60D /* TouchDriver.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchDriver.swift; sourceTree = "<group>"; };
 		B61FB57402D15B179B101223 /* TestReset.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestReset.swift; sourceTree = "<group>"; };
 		0367CC031302D77ABD5BE481 /* ScriptedAgentLiveTranscriptTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ScriptedAgentLiveTranscriptTests.swift; sourceTree = "<group>"; };
 		037CA039153CBB4332EFA326 /* AgentCredentialStore.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentCredentialStore.swift; sourceTree = "<group>"; };
@@ -1741,6 +1757,9 @@
 		05C3186B35926C2D2095CF0E /* TmuxConfigSettingsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxConfigSettingsUITests.swift; sourceTree = "<group>"; };
 		BB0B145D9AD26A9EDB50003A /* VoiceMuxAppTests.xctest */ = {isa = PBXFileReference; includeInIndex = 0; lastKnownFileType = wrapper.cfbundle; path = VoiceMuxAppTests.xctest; sourceTree = BUILT_PRODUCTS_DIR; };
 		BA64DCECE819BEC5FED10588 /* AccessibilityEnabler.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AccessibilityEnabler.swift; sourceTree = "<group>"; };
+		C43BB320BE9684A7A1DCF2FD /* UIEvent+KIFAdditions.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "UIEvent+KIFAdditions.m"; sourceTree = "<group>"; };
+		C03B36E0E6E1F4333ECDD6FF /* TouchEventPrivateAPI.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = TouchEventPrivateAPI.h; sourceTree = "<group>"; };
+		BD7D26FF15D65EF0CF9AA56F /* IOHIDEvent+KIF.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "IOHIDEvent+KIF.m"; sourceTree = "<group>"; };
 		C81F91632C498A5815815DF4 /* ToolbarProfileRowsUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarProfileRowsUITests.swift; sourceTree = "<group>"; };
 		C848B512613BE1E1B79E614B /* ComposerMicLevelMeterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerMicLevelMeterTests.swift; sourceTree = "<group>"; };
 		3C48ABCBB5187E2005EC3266 /* SetupHitAreaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupHitAreaUITests.swift; sourceTree = "<group>"; };
@@ -3330,6 +3349,7 @@
 			buildActionMask = 2147483647;
 			files = (
 				421759C6EA259F05E892ECE8 /* GhosttyKit.xcframework in Frameworks */,
+				F862BB3BBBB0D5FD5AAF7549 /* IOKit.framework in Frameworks */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -3961,6 +3981,21 @@
 			);
 			sourceTree = "<group>";
 		};
+		432FD471EC55ED55C38C206C /* KIF */ = {
+			isa = PBXGroup;
+			children = (
+				54C1474B0E551866FBDE3E48 /* IOHIDEvent+KIF.h */,
+				BD7D26FF15D65EF0CF9AA56F /* IOHIDEvent+KIF.m */,
+				72B34CF6A2C2CAA392A1A1AD /* LoadableCategory.h */,
+				8061BCD0B9EA3D343390B85F /* UIEvent+KIFAdditions.h */,
+				C43BB320BE9684A7A1DCF2FD /* UIEvent+KIFAdditions.m */,
+				190B68E227F5C5FDE3AABDFC /* UITouch-KIFAdditions.h */,
+				246564DB1EDA331760F81DCA /* UITouch-KIFAdditions.m */,
+				2C9DF6C80C3D2D8F2F48F021 /* UIView+KIFPrivateAPI.h */,
+			);
+			path = KIF;
+			sourceTree = "<group>";
+		};
 		45B79127F3B0F4D8952180E9 /* Support */ = {
 			isa = PBXGroup;
 			children = (
@@ -3969,6 +4004,10 @@
 				15C2E439ECCD0047159DD80D /* AXDriver.swift */,
 				32C8AC8F5E919D805754F5E0 /* ContentSizeOverride.swift */,
 				53ACAD3765D5464764E5ED37 /* FailureCapture.swift */,
+				432FD471EC55ED55C38C206C /* KIF */,
+				0E477BC5BF71EA6DFBD8FEC3 /* VoiceMuxAppTests-Bridging-Header.h */,
+				C03B36E0E6E1F4333ECDD6FF /* TouchEventPrivateAPI.h */,
+				3E71DF724B9D10F1964EA60D /* TouchDriver.swift */,
 			);
 			path = Support;
 			sourceTree = "<group>";
@@ -4134,6 +4173,7 @@
 				F566B17D9581C698FE4BD56A /* LargestTextAppTests.swift */,
 				FF92DDE35AA47876FFF9517C /* ServerFormAppTests.swift */,
 				45B79127F3B0F4D8952180E9 /* Support */,
+				813C3DB69E96218AD49E39B3 /* TouchDriverAppTests.swift */,
 			);
 			path = VoiceMuxAppTests;
 			sourceTree = "<group>";
@@ -4162,6 +4202,7 @@
 			children = (
 				906613966A9C49272C980662 /* FoundationModels.framework */,
 				D3098F3B5C65C854EE4154E9 /* GhosttyKit.xcframework */,
+				B2AEFDADE662B027142B9E84 /* IOKit.framework */,
 				CA916B6402F173B28E290EAE /* SwiftUI.framework */,
 				CCC890412291423630DD5AE4 /* WidgetKit.framework */,
 			);
@@ -7012,6 +7053,11 @@
 				1CFB6129D10B80825E2B9673 /* HomeAppTests.swift in Sources */,
 				9C49DFC2F38A9572399E3B22 /* LargestTextAppTests.swift in Sources */,
 				B923C428B6980BD3B5167E8A /* ServerFormAppTests.swift in Sources */,
+				2CE7758E13B1715B609D34B3 /* UITouch-KIFAdditions.m in Sources */,
+				035D36458FE6B9C218244144 /* UIEvent+KIFAdditions.m in Sources */,
+				458A393597AC7F80D4D0F5BC /* TouchDriverAppTests.swift in Sources */,
+				3F02499702FFAA9716157FE4 /* TouchDriver.swift in Sources */,
+				95140D07965A1B0E770D89B2 /* IOHIDEvent+KIF.m in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
@@ -7253,6 +7299,7 @@
 				PRODUCT_MODULE_NAME = VoiceMuxAppTests;
 				PRODUCT_NAME = VoiceMuxAppTests;
 				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "VoiceMuxAppTests/Support/VoiceMuxAppTests-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VoiceMux.app/VoiceMux";
 			};
@@ -7322,6 +7369,7 @@
 				PRODUCT_MODULE_NAME = VoiceMuxAppTests;
 				PRODUCT_NAME = VoiceMuxAppTests;
 				SDKROOT = iphoneos;
+				SWIFT_OBJC_BRIDGING_HEADER = "VoiceMuxAppTests/Support/VoiceMuxAppTests-Bridging-Header.h";
 				TARGETED_DEVICE_FAMILY = "1,2";
 				TEST_HOST = "$(BUILT_PRODUCTS_DIR)/VoiceMux.app/VoiceMux";
 			};

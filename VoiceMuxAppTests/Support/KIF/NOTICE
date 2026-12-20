@@ -1,0 +1,16 @@
+VoiceMux's in-app test target (VoiceMuxAppTests) includes code from KIF.
+
+KIF (Keep It Functional), https://github.com/kif-framework/KIF
+Copyright 2011-2016 Square, Inc.
+Licensed under the Apache License, Version 2.0; see LICENSE in this folder and
+http://www.apache.org/licenses/LICENSE-2.0
+
+Files copied unchanged from KIF at commit 2ef11f1d4e2b71eb0e8036a3c04cccf3f5ae9e1b
+(Sources/KIF), with their original headers:
+  IOHIDEvent+KIF.h, IOHIDEvent+KIF.m
+  UITouch-KIFAdditions.h, UITouch-KIFAdditions.m
+  UIEvent+KIFAdditions.h, UIEvent+KIFAdditions.m
+  LoadableCategory.h, UIView+KIFPrivateAPI.h
+
+They synthesize touch events in the test process. They are built into the test
+bundle only, never into the VoiceMux app.

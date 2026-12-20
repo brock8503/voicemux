@@ -175,16 +175,23 @@ targets:
     deploymentTarget: "18.0"
     sources:
       - path: VoiceMuxAppTests
+        # KIF's licence and notice for the touch files copied from it (Support/KIF).
+        excludes:
+          - Support/KIF/LICENSE
+          - Support/KIF/NOTICE
     dependencies:
       - target: VoiceMux
       - framework: ../ghostty-remux-upstream-rebuild/macos/GhosttyKit.xcframework
         embed: false
+      # KIF's touch synthesis builds its HID events with IOKit's private event calls: the test bundle only.
+      - sdk: IOKit.framework
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: io.github.brock8503.voicemux.apptests
         PRODUCT_NAME: VoiceMuxAppTests
         PRODUCT_MODULE_NAME: VoiceMuxAppTests
         GENERATE_INFOPLIST_FILE: YES
+        SWIFT_OBJC_BRIDGING_HEADER: VoiceMuxAppTests/Support/VoiceMuxAppTests-Bridging-Header.h
   VoiceMuxUITests:
     type: bundle.ui-testing
     platform: iOS

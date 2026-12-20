@@ -1,0 +1,69 @@
+import UIKit
+import XCTest
+
+/// Real touches for what accessibility can't drive: toolbar buttons, drags and scrolls. Each touch goes through
+/// UIApplication.sendEvent as the screen's would, built with KIF's touch additions (Support/KIF, Apache 2.0).
+@MainActor
+enum TouchDriver {
+    /// A tap at `point`, in screen coordinates, as a finger's: down, then up.
+    static func tap(at point: CGPoint) {
+        guard let touch = touch(at: point) else { return }
+        touch.setPhaseAndUpdateTimestamp(.began)
+        send([touch])
+        AppHarness.spin(timeout: 0.05)
+        touch.setPhaseAndUpdateTimestamp(.ended)
+        send([touch])
+        AppHarness.spin(timeout: 0.1)
+    }
+
+    /// A tap at the centre of `key`'s element.
+    @discardableResult
+    static func tap(_ key: String, timeout: TimeInterval = 5) -> Bool {
+        guard let element = AXDriver.waitFor(key, timeout: timeout) else {
+            XCTFail("no \(key) to tap")
+            return false
+        }
+        let frame = element.accessibilityFrame
+        tap(at: CGPoint(x: frame.midX, y: frame.midY))
+        return true
+    }
+
+    /// A finger put down at `start`, moved to `end` in `steps` moves `stepDelay` apart, then lifted.
+    static func drag(from start: CGPoint, to end: CGPoint, steps: Int = 20, stepDelay: TimeInterval = 0.01) {
+        guard let touch = touch(at: start) else { return }
+        touch.setPhaseAndUpdateTimestamp(.began)
+        send([touch])
+        AppHarness.spin(timeout: stepDelay)
+        for step in 1...steps {
+            let fraction = CGFloat(step) / CGFloat(steps)
+            let point = CGPoint(x: start.x + (end.x - start.x) * fraction, y: start.y + (end.y - start.y) * fraction)
+            touch.setLocationInWindow(touch.window?.convert(point, from: nil) ?? point)
+            touch.setPhaseAndUpdateTimestamp(.moved)
+            send([touch])
+            AppHarness.spin(timeout: stepDelay)
+        }
+        touch.setPhaseAndUpdateTimestamp(.ended)
+        send([touch])
+        AppHarness.spin(timeout: 0.1)
+    }
+
+    /// A touch on the view under `point` in the topmost window that takes it, as the screen's hit test picks it.
+    private static func touch(at point: CGPoint) -> UITouch? {
+        for window in AppHarness.touchableWindows {
+            let local = window.convert(point, from: nil)
+            if let view = window.hitTest(local, with: nil) {
+                return UITouch(at: view.convert(point, from: nil), in: view)
+            }
+        }
+        XCTFail("nothing on screen at \(point)")
+        return nil
+    }
+
+    private static func send(_ touches: [UITouch]) {
+        guard let event = UIApplication.shared._touchesEvent() else { return XCTFail("no touches event") }
+        event._clearTouches()
+        event.kif_setEvent(withTouches: touches)
+        for touch in touches { event._add(touch, forDelayedDelivery: false) }
+        UIApplication.shared.sendEvent(event)
+    }
+}

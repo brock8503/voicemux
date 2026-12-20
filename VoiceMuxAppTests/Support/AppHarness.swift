@@ -25,6 +25,17 @@ enum AppHarness {
 
     static var root: UIWindow? { window }
 
+    /// The scene's shown windows that take a finger, topmost first, as the screen's hit test meets them. The text
+    /// effects and keyboard windows are left out: after a test has typed, the text effects window stays over the
+    /// app and answers every point with an empty view, which never stands in a finger's way on the screen.
+    static var touchableWindows: [UIWindow] {
+        (window?.windowScene?.windows ?? []).filter {
+            let name = String(describing: Swift.type(of: $0))
+            return !$0.isHidden && $0.isUserInteractionEnabled
+                && !name.contains("TextEffects") && !name.contains("Keyboard")
+        }.sorted { $0.windowLevel > $1.windowLevel }
+    }
+
     /// Shows the app as a launch with `environment` (and VOICEMUX_UI_TESTING=1) would, at `contentSize` when given
     /// (as XCUITest's `-UIPreferredContentSizeCategoryName` launch argument: the app-wide size, the window's
     /// trait and SwiftUI's environment).

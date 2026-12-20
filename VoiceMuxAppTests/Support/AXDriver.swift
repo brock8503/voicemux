@@ -265,9 +265,7 @@ enum AXDriver {
         guard let window = AppHarness.root, !element.accessibilityElementsHidden else { return false }
         let point = element.accessibilityActivationPoint
         guard window.bounds.contains(window.convert(point, from: nil)) else { return false }
-        let windows = (window.windowScene?.windows ?? [window]).filter { !$0.isHidden }
-            .sorted { $0.windowLevel > $1.windowLevel }
-        for candidate in windows {
+        for candidate in AppHarness.touchableWindows {
             guard let hit = candidate.accessibilityHitTest(candidate.convert(point, from: nil), event: nil) as? NSObject
             else { continue }
             return isSelfOrInside(hit, element)
