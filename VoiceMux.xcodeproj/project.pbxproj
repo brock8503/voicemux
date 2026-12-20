@@ -58,6 +58,7 @@
 		B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */; };
 		CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */; };
 		AABD9870F3A80AC56BCC04E3 /* SettingsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 02CDBE5F406741FC4690FF72 /* SettingsAppTests.swift */; };
+		D69FFD01068550F030CB0244 /* ShortcutsListLargestTextAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 645D2473F03DBC72E3F15863 /* ShortcutsListLargestTextAppTests.swift */; };
 		D4BE5BBD95CECBC1CA44A7D1 /* TmuxConfigAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD5318A052AC6AC65D86A912 /* TmuxConfigAppTests.swift */; };
 		B4AB69941D8E17620A61ED6A /* TmuxConfigSettingsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1FC8BFBC322F0411E347824F /* TmuxConfigSettingsAppTests.swift */; };
 		6962DA2C9ABA4EAE800D8C56 /* HistoryMenuAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5A4CDEA85F320486D2FF8B92 /* HistoryMenuAppTests.swift */; };
@@ -1579,7 +1580,6 @@
 		F4545597A2DC353F266C003E /* HomeNavigationUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 726E6A8E8ED5C80967933E38 /* HomeNavigationUITests.swift */; };
 		CDA42075633B265640816363 /* HomeServerRowLargeTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F9B9D114DA23FC9D16A0D9B1 /* HomeServerRowLargeTextUITests.swift */; };
 		985E29C01A51F40531126D67 /* HomeRowIconAboveLargestTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5E859B738C0361872A45B24 /* HomeRowIconAboveLargestTextUITests.swift */; };
-		CCAEC239EF37BDD0A3F91F1B /* ShortcutsListLargestTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AB6C90A606EA309B2B1C6AFC /* ShortcutsListLargestTextUITests.swift */; };
 		F483DA6EFF4979EA0428C33A /* TerminalLocationTitleTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4BB877948E9C9363515B159A /* TerminalLocationTitleTests.swift */; };
 		F49E658FA23B0FEF4AFFBF3A /* ToolbarPanelHost.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27C3322A6429832DF5246B6F /* ToolbarPanelHost.swift */; };
 		F4C531913220A9376E23C4C2 /* GhosttyPinchZoomGestureTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F3EA76CC69218E91292CFC3D /* GhosttyPinchZoomGestureTests.swift */; };
@@ -1833,6 +1833,7 @@
 		2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestResetAppTests.swift; sourceTree = "<group>"; };
 		F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalChromeAppTests.swift; sourceTree = "<group>"; };
 		02CDBE5F406741FC4690FF72 /* SettingsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAppTests.swift; sourceTree = "<group>"; };
+		645D2473F03DBC72E3F15863 /* ShortcutsListLargestTextAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsListLargestTextAppTests.swift; sourceTree = "<group>"; };
 		DD5318A052AC6AC65D86A912 /* TmuxConfigAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxConfigAppTests.swift; sourceTree = "<group>"; };
 		1FC8BFBC322F0411E347824F /* TmuxConfigSettingsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxConfigSettingsAppTests.swift; sourceTree = "<group>"; };
 		5A4CDEA85F320486D2FF8B92 /* HistoryMenuAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HistoryMenuAppTests.swift; sourceTree = "<group>"; };
@@ -2502,7 +2503,6 @@
 		728CF9A44D9B435537E9E79D /* ElevenLabsConversationErrorLogTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsConversationErrorLogTests.swift; sourceTree = "<group>"; };
 		F9B9D114DA23FC9D16A0D9B1 /* HomeServerRowLargeTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeServerRowLargeTextUITests.swift; sourceTree = "<group>"; };
 		B5E859B738C0361872A45B24 /* HomeRowIconAboveLargestTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeRowIconAboveLargestTextUITests.swift; sourceTree = "<group>"; };
-		AB6C90A606EA309B2B1C6AFC /* ShortcutsListLargestTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutsListLargestTextUITests.swift; sourceTree = "<group>"; };
 		72980522C4A28AB3372F1D60 /* SimulatedTmuxServer+Client.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "SimulatedTmuxServer+Client.swift"; sourceTree = "<group>"; };
 		72BD28F84F04D1745F60FFDC /* VoiceMuxActiveSessionCollectionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxActiveSessionCollectionTests.swift; sourceTree = "<group>"; };
 		7300735861C5208D4E9F178E /* ElevenLabsClientEventsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsClientEventsTests.swift; sourceTree = "<group>"; };
@@ -3880,7 +3880,6 @@
 				726E6A8E8ED5C80967933E38 /* HomeNavigationUITests.swift */,
 				F9B9D114DA23FC9D16A0D9B1 /* HomeServerRowLargeTextUITests.swift */,
 				B5E859B738C0361872A45B24 /* HomeRowIconAboveLargestTextUITests.swift */,
-				AB6C90A606EA309B2B1C6AFC /* ShortcutsListLargestTextUITests.swift */,
 				2E444309F45A4A6076238381 /* KeyboardShowBodyEvaluationUITests.swift */,
 				CEB6D4E47A5D2693CA4A4075 /* DebugShareSwitchUITests.swift */,
 				AF13FB6254A27A47E315929D /* EditFormsSaveOnCloseUITests.swift */,
@@ -4210,6 +4209,7 @@
 				2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */,
 				F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */,
 				02CDBE5F406741FC4690FF72 /* SettingsAppTests.swift */,
+				645D2473F03DBC72E3F15863 /* ShortcutsListLargestTextAppTests.swift */,
 				DD5318A052AC6AC65D86A912 /* TmuxConfigAppTests.swift */,
 				1FC8BFBC322F0411E347824F /* TmuxConfigSettingsAppTests.swift */,
 				5A4CDEA85F320486D2FF8B92 /* HistoryMenuAppTests.swift */,
@@ -7124,6 +7124,7 @@
 				B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */,
 				CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */,
 				AABD9870F3A80AC56BCC04E3 /* SettingsAppTests.swift in Sources */,
+				D69FFD01068550F030CB0244 /* ShortcutsListLargestTextAppTests.swift in Sources */,
 				D4BE5BBD95CECBC1CA44A7D1 /* TmuxConfigAppTests.swift in Sources */,
 				B4AB69941D8E17620A61ED6A /* TmuxConfigSettingsAppTests.swift in Sources */,
 				6962DA2C9ABA4EAE800D8C56 /* HistoryMenuAppTests.swift in Sources */,
@@ -7221,7 +7222,6 @@
 				F4545597A2DC353F266C003E /* HomeNavigationUITests.swift in Sources */,
 				CDA42075633B265640816363 /* HomeServerRowLargeTextUITests.swift in Sources */,
 				985E29C01A51F40531126D67 /* HomeRowIconAboveLargestTextUITests.swift in Sources */,
-				CCAEC239EF37BDD0A3F91F1B /* ShortcutsListLargestTextUITests.swift in Sources */,
 				09FA9FEDDBCB6D97BFE9FE91 /* KeyboardShowBodyEvaluationUITests.swift in Sources */,
 				8A8937FBFD2BC5158F577B31 /* DebugShareSwitchUITests.swift in Sources */,
 				579AC6FC3AADB5C009435B40 /* EditFormsSaveOnCloseUITests.swift in Sources */,
