@@ -2,13 +2,42 @@ import UIKit
 import XCTest
 @testable import VoiceMux
 
-/// What the agent's tools do on screen: it finishes a long run of steps with the drawer following it (was
-/// AgentLongToolRunUITests), and outlines a pane that needs approval at the pane's size for VoiceOver (was
-/// AgentApprovalOutlineAccessibilityUITests).
+/// What the agent's tools do on screen: it scrolls the user's view of the pane (was AgentScrollUITests), finishes a
+/// long run of steps with the drawer following it (was AgentLongToolRunUITests), and outlines a pane that needs
+/// approval at the pane's size for VoiceOver (was AgentApprovalOutlineAccessibilityUITests).
 @MainActor
 final class AgentToolRunAppTests: XCTestCase {
     override func tearDown() async throws {
         await MainActor.run { AgentAppLaunch.tearDown() }
+    }
+
+    /// On the `scroll-back-on-start` script: up two pages, to the line it was asked for, then back to the bottom.
+    func testTheAgentScrollsTheUsersView() {
+        AgentAppLaunch.launch(
+            script: "scroll-back-on-start",
+            options: AgentAppLaunch.Options(tmuxWindows: #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#),
+            environment: ["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES": "200", "VOICEMUX_UI_TEST_SCROLL_POSITION": "1"]
+        )
+        AgentAppLaunch.startDocked()
+
+        XCTAssertNotNil(
+            AXDriver.waitFor("terminal.scrollToBottom", timeout: 10), "the agent's scroll up didn't move the view"
+        )
+        XCTAssertGreaterThan(rowsAboveBottom(), 0, "position: \(position())")
+
+        // Line 60 of 200 is in view: in the history the probe's top row is the view's own top row, so judge by the
+        // row; line 60 sits in the top 30 rows.
+        let found = AppHarness.spin(timeout: 8) {
+            guard let top = self.position().split(separator: "|").last?.split(separator: " ").last
+                .flatMap({ Int($0) }) else { return false }
+            return (31...60).contains(top)
+        }
+        XCTAssertTrue(found, "the view didn't go to line 60: \(position())")
+
+        XCTAssertTrue(
+            AXDriver.waitForAbsence("terminal.scrollToBottom", timeout: 8),
+            "the agent didn't take the view back to the bottom"
+        )
     }
 
     /// 25 reads, each with a line from the agent: every card finishes, and the drawer keeps the latest line in view.
@@ -54,5 +83,13 @@ final class AgentToolRunAppTests: XCTestCase {
         let frame = outline.accessibilityFrame
         XCTAssertGreaterThan(frame.width, window.width * 0.6, "the outline is \(frame)")
         XCTAssertGreaterThan(frame.height, 100, "the outline is \(frame)")
+    }
+
+    private func position() -> String {
+        AXDriver.find("terminal.scroll.position")?.accessibilityValue ?? ""
+    }
+
+    private func rowsAboveBottom() -> Int {
+        Int(position().split(separator: "/").first ?? "") ?? 0
     }
 }
