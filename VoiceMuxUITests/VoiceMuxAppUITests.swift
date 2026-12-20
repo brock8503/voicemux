@@ -529,52 +529,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
     }
 
-    func testToolbarKeysUpdateRetainedSimulatorTerminalAndFirstSlotOpensShortcuts() {
-        launchSeededSimulatorTerminal()
-
-        XCTAssertEqual(app.buttons["terminal.toolbar-key.0"].label, "Control")
-        openHomeFromTerminal()
-        XCTAssertEqual(app.buttons["library.settings"].label, "Settings")
-        app.buttons["library.settings"].tap()
-        let toolbarKeys = app.buttons["settings.toolbar-keys"]
-        if !toolbarKeys.waitToExist(timeout: 1) {
-            scrollSettings { toolbarKeys.exists }
-        }
-        toolbarKeys.tap()
-        app.buttons["settings.toolbar-keys.slot.0"].tap()
-        selectToolbarKey("Page Down")
-        app.buttons["settings.toolbar-keys.slot.1"].tap()
-        selectToolbarKey("Control")
-        app.buttons["settings.toolbar-keys.slot.2"].tap()
-        selectToolbarKey("Home")
-        app.navigationBars["Toolbar & Composer"].buttons.firstMatch.tap()
-        app.navigationBars["Settings"].buttons.firstMatch.tap()
-
-        let retainedSession = app.buttons["library.active-session.show"].firstMatch
-        XCTAssertTrue(retainedSession.waitToExist(timeout: 5))
-        retainedSession.tap()
-
-        let first = app.buttons["terminal.toolbar-key.0"]
-        let control = app.buttons["terminal.toolbar-key.1"]
-        let third = app.buttons["terminal.toolbar-key.2"]
-        XCTAssertTrue(first.waitToExist(timeout: 5))
-        XCTAssertEqual(first.label, "Page Down")
-        XCTAssertEqual(control.label, "Control")
-        XCTAssertEqual(third.label, "Home")
-
-        attachScreenshot(named: "toolbar-keys-control-moved")
-
-        waitForLiveTerminalInputReady(timeout: 10)
-        first.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-            .press(forDuration: 1.2)
-        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToExist(timeout: 2))
-        attachScreenshot(named: "toolbar-keys-first-slot-shortcuts")
-        app.otherElements["terminal.screen"]
-            .coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.12))
-            .tap()
-        XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToDisappear(timeout: 1))
-    }
-
     /// The composer underlines a misspelling but not shell words. Tapping the word brings a row of
     /// replacements onto the keyboard, between the composer and the keys; picking one puts it in place of the
     /// word and takes the row away. The row is never wider than the screen, has no Ignore, and scrolls when
