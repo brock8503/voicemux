@@ -215,6 +215,23 @@ targets:
         PRODUCT_MODULE_NAME: VoiceMuxUITests
         GENERATE_INFOPLIST_FILE: YES
 schemes:
+  # Build-for-testing only: one build makes the app and all three test bundles, so one .xctestrun runs any of
+  # them. Never `xcodebuild test` (or Cmd-U) this scheme: VOICEMUX_UI_TESTING isn't set, because the unit tests'
+  # host must start without it, so the in-app host would boot through the real setup path. Run one bundle per
+  # test-without-building, always with -only-testing, never two bundles in one run: unit tests plain, in-app
+  # tests with TEST_RUNNER_VOICEMUX_UI_TESTING=1 (it reaches every hosted bundle in the run), UI tests plain.
+  VoiceMuxAllTests:
+    build:
+      targets:
+        VoiceMux: all
+        VoiceMuxTests: [test]
+        VoiceMuxAppTests: [test]
+        VoiceMuxUITests: [test]
+    test:
+      targets:
+        - name: VoiceMuxTests
+        - name: VoiceMuxAppTests
+        - name: VoiceMuxUITests
   VoiceMuxAppTests:
     build:
       targets:

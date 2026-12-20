@@ -53,6 +53,31 @@ The UI tests (`-scheme VoiceMuxUIOnly`) take the same flag. Both schemes run the
 tests in parallel on cloned simulators; four clones cut the UI suite from about
 40 minutes to about 20 on a 10-core Mac.
 
+`-scheme VoiceMuxAllTests` is for build-for-testing only. One build makes the app
+and all three test bundles, and its xctestrun then runs one bundle per
+test-without-building, always with `-only-testing`:
+
+```bash
+xcodebuild build-for-testing \
+  -project VoiceMux.xcodeproj \
+  -scheme VoiceMuxAllTests \
+  -destination 'generic/platform=iOS Simulator' \
+  -derivedDataPath build/dd
+XCTESTRUN=$(ls build/dd/Build/Products/VoiceMuxAllTests_*.xctestrun)
+DEST='platform=iOS Simulator,name=iPhone 17,OS=latest'
+# Unit tests: no extra environment.
+xcodebuild test-without-building -xctestrun "$XCTESTRUN" -destination "$DEST" \
+  -only-testing VoiceMuxTests/VoiceMuxProcessEnvironmentTests
+# In-app tests: their host needs VOICEMUX_UI_TESTING=1.
+TEST_RUNNER_VOICEMUX_UI_TESTING=1 xcodebuild test-without-building -xctestrun "$XCTESTRUN" \
+  -destination "$DEST" -only-testing VoiceMuxAppTests/ToastAppTests
+```
+
+Don't `xcodebuild test` this scheme or run it with Cmd-U, and don't mix bundles
+in one run. The scheme leaves `VOICEMUX_UI_TESTING` unset so the unit tests' host
+starts normally, and `TEST_RUNNER_VOICEMUX_UI_TESTING=1` reaches every hosted
+bundle in the run, so it belongs only on in-app runs.
+
 ## Testing on a bad network
 
 `scripts/voicemux_netem.sh` slows and drops TCP traffic to one port on this Mac
