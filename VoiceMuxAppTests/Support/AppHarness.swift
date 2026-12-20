@@ -128,9 +128,19 @@ enum AppHarness {
     }
 
     static func tearDown() {
+        // A test's terminals outlive its window in process: their sessions went on drawing off screen and logging
+        // into the next tests' events (`pane.cleared reason=off_screen`, `clientSize.policy`). With the window gone
+        // (no view asks for a runtime after), end them as a failed launch does, runtimes then sessions, as the UI
+        // test's relaunch ends its process, and give their stops a moment to finish.
+        let running = model
         window?.isHidden = true
         window?.rootViewController = nil
         window = nil
+        if let running, !running.terminalRuntimes.isEmpty {
+            running.stopAllTerminalRuntimes()
+            running.updateActiveSessions { $0.removeAll() }
+            spin(timeout: 0.5)
+        }
         for key in keys { unsetenv(key) }
         keys = []
         ContentSizeOverride.category = nil
