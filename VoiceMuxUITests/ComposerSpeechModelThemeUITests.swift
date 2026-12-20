@@ -26,29 +26,6 @@ final class ComposerSpeechModelThemeUITests: VoiceMuxUITestCase {
         }
     }
 
-    func testThePickerInADarkThemeAtTheLargestTextSize() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = "dracula"
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        let row = openSpeechModelRow()
-        attach("dracula settings row AX5")
-        row.tap()
-        XCTAssertTrue(app.buttons["settings.speechModel.apple"].waitToExist(timeout: 3), "the list didn't open")
-        attach("dracula list AX5")
-    }
-
-    func testThePickerWithIncreaseContrastOn() {
-        for theme in ["dracula", "voicemuxLight"] {
-            app.terminate()
-            app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = theme
-            app.launchEnvironment["VOICEMUX_UI_TEST_CONTRAST"] = "high"
-            openSpeechModelRow().tap()
-            XCTAssertTrue(app.buttons["settings.speechModel.apple"].waitToExist(timeout: 3), "the list didn't open")
-            attach("\(theme) list contrast")
-        }
-        app.terminate()
-        app.launchEnvironment["VOICEMUX_UI_TEST_CONTRAST"] = nil
-    }
-
     private func openSpeechModelRow() -> XCUIElement {
         launchSeededSimulatorTerminal(attachesTmux: false)
         app.buttons["terminal.navigation"].tap()

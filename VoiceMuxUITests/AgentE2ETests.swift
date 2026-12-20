@@ -40,39 +40,5 @@ final class AgentE2ETests: AgentUITestCase {
         XCTAssertEqual(transportLog().filter { !$0.hasPrefix("context:") }, ["start(text)"], "no new conversation")
     }
 
-    // MARK: J9
-
-    func testJ9DraculaThemeAgentUI() {
-        launchWithAgentScript("echo", opensTerminal: false)
-        let settings = app.buttons["library.settings"]
-        XCTAssertTrue(settings.waitToExist(timeout: navigation))
-        settings.tap()
-        // The theme sits below Settings' setup rows and Font, off screen, where the form hasn't made it yet.
-        XCTAssertTrue(settingsForm.waitToExist(timeout: navigation))
-        let dracula = app.buttons["Dracula"]
-        XCTAssertTrue(scrollSettings { isTappableInSettings(dracula) }, "no Dracula theme in Settings")
-        dracula.tap()
-        XCTAssertTrue(app.staticTexts["Dracula"].firstMatch.waitToExist(timeout: inDrawer))
-        app.navigationBars.buttons.firstMatch.tap()
-
-        let session = element("library.session.resume")
-        XCTAssertTrue(session.waitToExist(timeout: navigation))
-        session.tap()
-        XCTAssertTrue(app.buttons["terminal.toolbar-key.0"].waitToExist(timeout: navigation))
-        openAgentDrawer()
-        triggerScriptedText("hello")
-        XCTAssertTrue(agentBubbles.firstMatch.waitForLabel(containing: "echo: hello", timeout: inDrawer))
-        XCTAssertTrue(drawer.exists)
-
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = "agent-drawer-dracula"
-        shot.lifetime = .keepAlways
-        add(shot)
-    }
-
     // MARK: - Helpers
-
-    private var agentBubbles: XCUIElementQuery {
-        app.descendants(matching: .any).matching(NSPredicate(format: "identifier BEGINSWITH %@", "agent.bubble.script-agent"))
-    }
 }

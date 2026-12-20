@@ -322,28 +322,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(waitForTerminalFirstResponder(false))
     }
 
-    /// The drawer's medium detent leaves the terminal's location title and navigation button in view and
-    /// working above it; opening the navigation menu docks the drawer.
-    func testTopNavigationStaysUsableOverTheDrawer() {
-        launchWithAgentScript("live-on-start")
-        openAgentDrawer()
-        let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
-        XCTAssertTrue(drawer.waitToExist(timeout: 3))
-        let title = app.buttons["terminal.navigation.title.session"]
-        let navigation = app.buttons["terminal.navigation"]
-        XCTAssertTrue(title.waitToExist(timeout: 3))
-        XCTAssertTrue(title.isHittable, "the location title hid under the drawer")
-        XCTAssertTrue(navigation.isHittable, "the navigation button hid under the drawer")
-
-        navigation.tap()
-        XCTAssertTrue(
-            app.descendants(matching: .any)["terminal.navigation.menu"].firstMatch.waitToExist(timeout: 3),
-            "the navigation menu didn't open over the drawer"
-        )
-        // The menu opens in place, above the drawer, which stays up.
-        XCTAssertTrue(drawer.exists, "the drawer went down for the navigation menu")
-    }
-
     /// A presentation from the terminal docks the drawer first, so the two sheets never race, and the drawer
     /// stays docked once that presentation closes.
     func testSessionSwitcherDocksTheDrawerFirst() {

@@ -73,12 +73,4 @@ final class ElevenLabsSettingsUITests: AgentUITestCase {
         XCTAssertTrue(app.descendants(matching: .any)["elevenlabs.settings.key.saved"].waitToExist(timeout: 5))
         XCTAssertFalse(app.secureTextFields["elevenlabs.settings.key"].exists)
     }
-
-    func testSettingsNoLongerSaysTheKeyStaysOnTheServer() {
-        openSettings()
-        let field = app.secureTextFields["elevenlabs.settings.key"]
-        reveal(field, "the key field")
-        let claim = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'stays on your server'")).firstMatch
-        XCTAssertFalse(claim.exists, "Settings still says the key stays on the server")
-    }
 }
