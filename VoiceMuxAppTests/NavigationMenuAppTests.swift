@@ -3,7 +3,7 @@ import XCTest
 @testable import VoiceMux
 
 /// The terminal's navigation menu over the simulated tmux server, through the real controller (replaces
-/// six NavigationMenuUITests rows, each proven by mutation).
+/// seven NavigationMenuUITests rows, each proven by mutation).
 @MainActor
 final class NavigationMenuAppTests: XCTestCase {
     private static let longName = "a-very-long-window-name-that-runs-past-the-menu"
@@ -134,8 +134,7 @@ final class NavigationMenuAppTests: XCTestCase {
     }
 
     /// Close Pane asks first: Cancel keeps the pane, Close Pane closes it on the simulated tmux server.
-    /// NavigationMenuUITests keeps its own copy until touch lands: here the alert's buttons are pressed through
-    /// their handlers, which can't catch a break in the button or its dismissal.
+    /// The alert's buttons are pressed with real touches (AXDriver.tapAlertAction).
     func testClosePaneAsksBeforeClosingThePane() {
         AppHarness.launchSeededSimulatorTerminal([
             "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#

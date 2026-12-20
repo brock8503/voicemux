@@ -11,36 +11,31 @@ extension AXDriver {
         return found ?? presentedAlert()
     }
 
-    /// Presses the alert's `title` button, as a tap on it does: activation first; otherwise the action's own handler,
-    /// a weaker path that checks only that the action is enabled (it dismisses the alert itself, so a broken
-    /// dismissal can't show). Which path ran is attached to the test as "alert-handler-path".
+    /// Presses the alert's `title` button with a real touch, once it has settled (the alert animates in), and waits for
+    /// the alert to go. Accessibility's activation doesn't press SwiftUI alert buttons in process.
     @discardableResult
     static func tapAlertAction(_ title: String) -> Bool {
         guard let alert = presentedAlert() else {
             XCTFail("no alert to press \(title) on")
             return false
         }
-        if let button = find(title), isInside(button, alert.view), button.accessibilityActivate() {
-            recordPath("\(title): activation")
-            return true
+        // The button inside the alert, not a control behind it with the same name, once its frame holds still.
+        var last = CGRect.null
+        var frame = CGRect.null
+        let settled = AppHarness.spin(timeout: 3) {
+            frame = button(title, in: alert.view)?.accessibilityFrame ?? .null
+            defer { last = frame }
+            return !frame.isNull && frame == last
         }
-        guard let action = alert.actions.first(where: { $0.title == title }) else {
-            XCTFail("the alert has no \(title): \(alert.actions.map { $0.title ?? "" })")
+        guard settled else {
+            XCTFail("the alert has no \(title) to touch")
             return false
         }
-        guard action.isEnabled else {
-            XCTFail("the alert's \(title) is disabled")
-            return false
-        }
-        typealias Handler = @convention(block) (UIAlertAction) -> Void
-        guard let block = action.value(forKey: "handler") else {
-            XCTFail("the alert's \(title) has no handler to call")
-            return false
-        }
-        let handler = unsafeBitCast(block as AnyObject, to: Handler.self)
-        recordPath("\(title): handler (activation failed)")
-        alert.dismiss(animated: false) { handler(action) }
-        return AppHarness.spin(timeout: 3) { presentedAlert() == nil }
+        TouchDriver.tap(at: CGPoint(x: frame.midX, y: frame.midY))
+        recordPath("\(title): touch")
+        let gone = AppHarness.spin(timeout: 3) { presentedAlert() == nil }
+        if !gone { XCTFail("the alert stayed after the touch on \(title)") }
+        return gone
     }
 
     /// Kept with the test's results, so a run shows which way the alert was pressed.
@@ -53,6 +48,18 @@ extension AXDriver {
         }
     }
 
+    /// The accessibility element labelled `title` under `view`.
+    private static func button(_ title: String, in view: UIView) -> NSObject? {
+        if view.isAccessibilityElement, view.accessibilityLabel == title { return view }
+        for element in (view.accessibilityElements as? [NSObject]) ?? [] where element.accessibilityLabel == title {
+            return element
+        }
+        for subview in view.subviews {
+            if let hit = button(title, in: subview) { return hit }
+        }
+        return nil
+    }
+
     private static func presentedAlert() -> UIAlertController? {
         var controller = AppHarness.root?.rootViewController
         while let next = controller?.presentedViewController {
@@ -62,8 +69,4 @@ extension AXDriver {
         return nil
     }
 
-    private static func isInside(_ element: NSObject, _ view: UIView) -> Bool {
-        let frame = element.accessibilityFrame
-        return view.convert(view.bounds, to: nil).contains(CGPoint(x: frame.midX, y: frame.midY))
-    }
 }
