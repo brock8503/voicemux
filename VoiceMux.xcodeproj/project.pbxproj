@@ -169,6 +169,7 @@
 		18AE5CA89A89302DD3049659 /* TerminalClipboard.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB6CA00212EBC2BD33B4617B /* TerminalClipboard.swift */; };
 		18CA9E07D1058EB034DC0E52 /* AgentToolCardView.swift in Sources */ = {isa = PBXBuildFile; fileRef = D890C86044452AB080626168 /* AgentToolCardView.swift */; };
 		18D61EC86BD93B1C7C2CF942 /* TerminalTapTargetTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E404ACFEB44D90AF623C1311 /* TerminalTapTargetTests.swift */; };
+		6A300733144202D89EA586D4 /* TerminalSoftWrappedPathTapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 1BDAAA1A33689712EA0E489E /* TerminalSoftWrappedPathTapTests.swift */; };
 		1DB58B9B0B2172E0B5E0CEF4 /* GhosttyCarriedLocationTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 075936BC699298F8F766F620 /* GhosttyCarriedLocationTests.swift */; };
 		1916CE3577B3143AE51F13E6 /* TmuxPaneTitlesRefreshTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 00BD48C3FCFCE51C1E4DA8B5 /* TmuxPaneTitlesRefreshTests.swift */; };
 		1954FF55E174203B2CC6305B /* AgentContextBuilderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2736AD437292152F977D512F /* AgentContextBuilderTests.swift */; };
@@ -3065,6 +3066,7 @@
 		E40387961C0E85FEBEDC4889 /* TourSetupStep.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TourSetupStep.swift; sourceTree = "<group>"; };
 		D1AE7EB018723139C55977AE /* TourSetupDemos.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TourSetupDemos.swift; sourceTree = "<group>"; };
 		E404ACFEB44D90AF623C1311 /* TerminalTapTargetTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalTapTargetTests.swift; sourceTree = "<group>"; };
+		1BDAAA1A33689712EA0E489E /* TerminalSoftWrappedPathTapTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalSoftWrappedPathTapTests.swift; sourceTree = "<group>"; };
 		E43CD59DA0256565995A7374 /* GhosttyPaneScrollRestingTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyPaneScrollRestingTests.swift; sourceTree = "<group>"; };
 		E450480C85E2221E96BD557E /* TerminalWebLink.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalWebLink.swift; sourceTree = "<group>"; };
 		E4541219AE53A470B2D6183F /* AgentDrawerLayoutMatrixUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDrawerLayoutMatrixUITests.swift; sourceTree = "<group>"; };
@@ -4767,6 +4769,7 @@
 				5C1B1597D5379FFC95879A75 /* TerminalSettingsTests.swift */,
 				BD6C072E9A5B93000E9E6606 /* TerminalShellWordTapTests.swift */,
 				E404ACFEB44D90AF623C1311 /* TerminalTapTargetTests.swift */,
+				1BDAAA1A33689712EA0E489E /* TerminalSoftWrappedPathTapTests.swift */,
 				4332D1FAF87FDD7D577DE76F /* TerminalThemePaneFocusTests.swift */,
 				ACC74E128D0C52D3814D8C5F /* TerminalThemePreviewRendererTests.swift */,
 				290F5C85CEAB30DAD93C6151 /* TerminalTopOverscanTests.swift */,
@@ -6700,6 +6703,7 @@
 				2981F89867176F6867495E92 /* TerminalSettingsTests.swift in Sources */,
 				6AE7F28B9B7D1D35940A2E9C /* TerminalShellWordTapTests.swift in Sources */,
 				18D61EC86BD93B1C7C2CF942 /* TerminalTapTargetTests.swift in Sources */,
+				6A300733144202D89EA586D4 /* TerminalSoftWrappedPathTapTests.swift in Sources */,
 				8A3B200F9C0A321AF92E68AB /* TerminalThemePaneFocusTests.swift in Sources */,
 				C8D2AD21A2222E08802C906F /* TerminalThemePreviewRendererTests.swift in Sources */,
 				1ECEEC2DD2703424C3268DDA /* TerminalTopOverscanTests.swift in Sources */,
