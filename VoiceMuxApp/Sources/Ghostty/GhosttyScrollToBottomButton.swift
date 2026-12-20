@@ -68,12 +68,15 @@ final class GhosttyScrollToBottomTracker {
     /// For UI tests that ask for it (VOICEMUX_UI_TEST_NEW_ROWS): the rows output added below the focused pane's view
     /// since it left the followed bottom (`GhosttyNewRowsBelow`), 0 at the bottom. Nothing on screen shows it.
     private(set) var newRowsBelow: UInt64 = 0
-    static let countsNewRows = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_NEW_ROWS"] == "1"
+    /// Read at each use, so an in-app test's launch (TestReset) sees its own environment.
+    static var countsNewRows: Bool { VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_NEW_ROWS"] == "1" }
     /// For UI tests that ask for it (VOICEMUX_UI_TEST_SCROLL_POSITION): the focused pane's rows above its bottom,
     /// its rows in all, and the text of its top row on screen, "rows/total|text". Reading the rows on every scroll
     /// would slow scrolling, so nothing else pays for it.
     private(set) var positionDescription = ""
-    static let describesPosition = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_SCROLL_POSITION"] == "1"
+    static var describesPosition: Bool {
+        VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_SCROLL_POSITION"] == "1"
+    }
     #endif
     @ObservationIgnored private weak var surface: GhosttyManagedSurface?
 

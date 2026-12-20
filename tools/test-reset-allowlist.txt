@@ -17,8 +17,6 @@ ScreenHistoryProbe.isActive  # VOICEMUX_UI_TEST_SCREEN_HISTORY
 GhosttyPresentedRowsProbe.isEnabled  # VOICEMUX_UI_TEST_ROW_ORACLE
 GhosttyPresentedRowsProbe.tracksPlace  # VOICEMUX_UI_TEST_ROW_PLACE
 GhosttyScrollFrameProbe.isEnabled  # VOICEMUX_UI_TEST_SCROLL_PROBE
-GhosttyScrollToBottomTracker.countsNewRows  # VOICEMUX_UI_TEST_NEW_ROWS
-GhosttyScrollToBottomTracker.describesPosition  # VOICEMUX_UI_TEST_SCROLL_POSITION
 GhosttyTerminalTapMenu.seedsTestClipboard  # VOICEMUX_UI_TEST_CLIPBOARD
 ElevenLabsAccess.shared  # ElevenLabs stand-ins (ElevenLabsUITestFakes); voice-dd's agent tests register it first
 TmuxClientSizePolicy.tallScreenEnabled  # VOICEMUX_TALL_SCREEN=0
