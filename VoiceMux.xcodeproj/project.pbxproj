@@ -31,6 +31,10 @@
 		F00F00BEB62A7335EAD96348 /* ErrorStatesAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */; };
 		F03AB9A54D0885A55774435A /* NoticeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */; };
 		0848D0DACD1029E62DDEA6A5 /* ToastAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD079DEAA7BD02F31A0507C7 /* ToastAppTests.swift */; };
+		CFD327A50BBD15EC3DBBB176 /* AgentConfigurationUnreadableAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */; };
+		0762B703000FD53DBB93F08B /* AgentDockAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAAF8284E19D92641F03AACB /* AgentDockAppTests.swift */; };
+		4213765EC9C61AC57E96BB59 /* AgentStopAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */; };
+		01872A1E2F55A3AEC83C1257 /* AgentAppLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3E4B2360463806F172432E /* AgentAppLaunch.swift */; };
 		B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */; };
 		CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */; };
 		1CFB6129D10B80825E2B9673 /* HomeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FE121D0417FC33ED0B746949 /* HomeAppTests.swift */; };
@@ -1768,6 +1772,10 @@
 		F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorStatesAppTests.swift; sourceTree = "<group>"; };
 		99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticeAppTests.swift; sourceTree = "<group>"; };
 		FD079DEAA7BD02F31A0507C7 /* ToastAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToastAppTests.swift; sourceTree = "<group>"; };
+		8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentConfigurationUnreadableAppTests.swift; sourceTree = "<group>"; };
+		BAAF8284E19D92641F03AACB /* AgentDockAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDockAppTests.swift; sourceTree = "<group>"; };
+		35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentStopAppTests.swift; sourceTree = "<group>"; };
+		3D3E4B2360463806F172432E /* AgentAppLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAppLaunch.swift; sourceTree = "<group>"; };
 		2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestResetAppTests.swift; sourceTree = "<group>"; };
 		F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalChromeAppTests.swift; sourceTree = "<group>"; };
 		FE121D0417FC33ED0B746949 /* HomeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HomeAppTests.swift; sourceTree = "<group>"; };
@@ -4122,6 +4130,10 @@
 				F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */,
 				99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */,
 				FD079DEAA7BD02F31A0507C7 /* ToastAppTests.swift */,
+				8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */,
+				BAAF8284E19D92641F03AACB /* AgentDockAppTests.swift */,
+				35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */,
+				3D3E4B2360463806F172432E /* AgentAppLaunch.swift */,
 				2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */,
 				F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */,
 				FE121D0417FC33ED0B746949 /* HomeAppTests.swift */,
@@ -6992,6 +7004,10 @@
 				F00F00BEB62A7335EAD96348 /* ErrorStatesAppTests.swift in Sources */,
 				F03AB9A54D0885A55774435A /* NoticeAppTests.swift in Sources */,
 				0848D0DACD1029E62DDEA6A5 /* ToastAppTests.swift in Sources */,
+				CFD327A50BBD15EC3DBBB176 /* AgentConfigurationUnreadableAppTests.swift in Sources */,
+				0762B703000FD53DBB93F08B /* AgentDockAppTests.swift in Sources */,
+				4213765EC9C61AC57E96BB59 /* AgentStopAppTests.swift in Sources */,
+				01872A1E2F55A3AEC83C1257 /* AgentAppLaunch.swift in Sources */,
 				B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */,
 				CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */,
 				1CFB6129D10B80825E2B9673 /* HomeAppTests.swift in Sources */,
