@@ -528,10 +528,8 @@ struct GhosttyKeyboardChrome<ComposerContent: View>: View {
         pages[shownPageIndex(pages)].values.contains { isArmed($0.item) }
     }
 
-    /// A modifier key is armed while its modifier is: a key tmux lists twice shows armed in both places.
     private func isArmed(_ item: InputSurfaceItem) -> Bool {
-        guard case .key(let key) = item.action else { return false }
-        return key.modifier.map(armedModifiers.contains) ?? false
+        GhosttyToolbarKeyArming.isArmed(item, armedModifiers: armedModifiers)
     }
 
     /// One page's keys. The first key of every page opens Shortcuts when held, so that stays one place
