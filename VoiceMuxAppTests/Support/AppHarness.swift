@@ -25,14 +25,17 @@ enum AppHarness {
 
     static var root: UIWindow? { window }
 
-    /// Shows the app as a launch with `environment` (and VOICEMUX_UI_TESTING=1) would.
-    static func launch(_ environment: [String: String]) {
+    /// Shows the app as a launch with `environment` (and VOICEMUX_UI_TESTING=1) would, at `contentSize` when given
+    /// (as XCUITest's `-UIPreferredContentSizeCategoryName` launch argument: the app-wide size, the window's
+    /// trait and SwiftUI's environment).
+    static func launch(_ environment: [String: String], contentSize: UIContentSizeCategory? = nil) {
         AXDriver.enableAccessibility()
         for key in keys { unsetenv(key) }
         var all = environment
         all["VOICEMUX_UI_TESTING"] = "1"
         for (key, value) in all { setenv(key, value, 1) }
         keys = Set(all.keys)
+        ContentSizeOverride.category = contentSize
         TestReset.all()
 
         guard let scene = UIApplication.shared.connectedScenes.compactMap({ $0 as? UIWindowScene }).first else {
@@ -45,9 +48,15 @@ enum AppHarness {
             old.rootViewController = nil
         }
         let next = UIWindow(windowScene: scene)
+        if let contentSize { next.traitOverrides.preferredContentSizeCategory = contentSize }
         // Outside the app's own WindowGroup, scenePhase reads .background, and the app holds its terminals back.
         let rootView = RootView(dependencies: VoiceMuxAppDependencies.launch()).environment(\.scenePhase, .active)
-        next.rootViewController = UIHostingController(rootView: rootView)
+        if let contentSize, let size = DynamicTypeSize(contentSize) {
+            // SwiftUI's text (the app's Font.custom(relativeTo:)) follows the environment; UIKit's, the trait.
+            next.rootViewController = UIHostingController(rootView: rootView.environment(\.dynamicTypeSize, size))
+        } else {
+            next.rootViewController = UIHostingController(rootView: rootView)
+        }
         next.makeKeyAndVisible()
         window = next
     }
@@ -62,12 +71,26 @@ enum AppHarness {
         XCTAssertNotNil(AXDriver.waitFor("terminal.input.ready", timeout: 10), "the terminal's input never got ready")
     }
 
+    /// The window as drawn, kept with the test's results under `name`.
+    static func attachScreenshot(_ name: String, to test: XCTestCase) {
+        guard let window else { return }
+        spin(timeout: 0.3)
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+        }
+        let attachment = XCTAttachment(image: image)
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        test.add(attachment)
+    }
+
     static func tearDown() {
         window?.isHidden = true
         window?.rootViewController = nil
         window = nil
         for key in keys { unsetenv(key) }
         keys = []
+        ContentSizeOverride.category = nil
     }
 
     private static func isSystemWindow(_ window: UIWindow) -> Bool {
