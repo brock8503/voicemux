@@ -1,7 +1,8 @@
 import XCTest
 
 /// With the agent's configuration unreadable, the drawer says it couldn't read it, not that the agent isn't set
-/// up, and Agent Settings says so too and won't save fields that never loaded.
+/// up, and Agent Settings says so too and won't save fields that never loaded. The voice screen's check is
+/// AgentConfigurationUnreadableAppTests.
 final class AgentConfigurationUnreadableUITests: AgentUITestCase {
     func testTheDrawerAndAgentSettingsSayTheSettingsCouldNotBeRead() {
         app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
@@ -32,22 +33,5 @@ final class AgentConfigurationUnreadableUITests: AgentUITestCase {
             app.staticTexts["agent.settings.saved"].waitToExist(timeout: 2),
             "a field left saved over settings it never read"
         )
-    }
-
-    func testTheVoiceScreenSaysTheSettingsCouldNotBeRead() {
-        app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
-        app.launchEnvironment["VOICEMUX_UI_TEST_AGENT_CONFIG"] = "unreadable"
-        app.launch()
-        let orb = app.buttons["agent.ask-bar.voice"]
-        XCTAssertTrue(orb.waitForExistence(timeout: 5))
-        orb.tap()
-
-        let caption = app.staticTexts["agent.voice.caption"]
-        XCTAssertTrue(caption.waitForExistence(timeout: 5), "the voice screen has no caption")
-        XCTAssertTrue(
-            caption.label.hasPrefix("Couldn’t read the agent’s settings."), "the caption says: \(caption.label)"
-        )
-        XCTAssertTrue(app.buttons["agent.voice.setup.retry"].isHittable, "no Try Again")
-        XCTAssertTrue(app.buttons["agent.voice.setup.open"].isHittable, "no Agent Settings")
     }
 }
