@@ -1617,40 +1617,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(runningSessions.element(boundBy: 1).waitToExist(timeout: 5))
     }
 
-    /// At every font size the terminal runs to the screen's bottom edge under the toolbar: the rows drawn under it
-    /// start at the grid's last row, which ends short of the terminal's bottom edge by part of a row that depends
-    /// on the font, and still reach the screen's edge, so no row is cut off above it.
-    func testTheTerminalReachesTheScreensBottomEdgeAtEveryFontSize() {
-        launchSeededSimulatorTerminal()
-        hideKeyboardIfPresent()
-        let bottom = app.descendants(matching: .any)["terminal.surface.bottom"].firstMatch
-        var size = 10
-        for steps in [0, 3, 3, 3, 3, 3] {
-            if steps > 0 {
-                openHomeFromTerminal()
-                app.buttons["library.settings"].tap()
-                XCTAssertTrue(settingsForm.waitToExist(timeout: 2))
-                if !app.steppers["settings.font-size.stepper"].waitToExist(timeout: 1) { tapFontDefaultToggle() }
-                let stepper = app.steppers["settings.font-size.stepper"]
-                XCTAssertTrue(stepper.waitToExist(timeout: 2))
-                for _ in 0..<steps { stepper.buttons.element(boundBy: 1).tap() }
-                size += steps
-                app.navigationBars["Settings"].buttons.firstMatch.tap()
-                app.buttons["library.active-session.show"].firstMatch.tap()
-                waitForLiveTerminalReady(timeout: 10)
-                hideKeyboardIfPresent()
-            }
-            XCTAssertTrue(bottom.waitToExist(timeout: 5))
-            let screenBottom = app.windows.firstMatch.frame.maxY
-            let onTheEdge = NSPredicate { _, _ in Self.aRowEndsOnTheEdge(probe: bottom, screenBottom: screenBottom) }
-            let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: onTheEdge, object: nil)], timeout: 3)
-            XCTAssertEqual(
-                result, .completed,
-                "at font size \(size) the terminal ends at \(bottom.frame.maxY), rows \(bottom.value ?? "?") pt, the screen at \(screenBottom)"
-            )
-        }
-    }
-
     /// The terminal reaches the screen's bottom edge, and a row ends exactly on it (within 0.5 pt): the surface
     /// runs past it only by whole rows. The probe's value is the row height.
     nonisolated static func aRowEndsOnTheEdge(probe: XCUIElement, screenBottom: CGFloat) -> Bool {
@@ -3667,78 +3633,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return title
     }
 
-    /// The preview drawer moves only from its top bar: a drag down or up inside what it shows (a page that scrolls,
-    /// or has its own drawer) is the content's, and the drawer stays at its height; the same drags on the title row
-    /// grow it and then close it.
-    @MainActor
-    func testOnlyThePreviewsTopBarMovesTheDrawer() throws {
-        let terminal = try launchWithAWrappedPath(wrapsItself: false)
-        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
-        let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened")
-        let content = elementWithIdentifier("terminal.preview.content")
-        XCTAssertTrue(content.waitToExist(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let top = title.frame.minY
-        XCTAssertGreaterThan(top, terminal.frame.height * 0.3, "The drawer opens at half height.")
-
-        let middle = content.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.3))
-        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: 400)))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertTrue(title.exists, "a drag down inside the content closed the drawer")
-        XCTAssertEqual(title.frame.minY, top, accuracy: 2, "a drag down inside the content moved the drawer")
-        attach(app.screenshot(), named: "after-a-drag-down-in-the-content")
-
-        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -300)))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertEqual(title.frame.minY, top, accuracy: 2, "a drag up inside the content grew the drawer")
-
-        let bar = title.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
-        bar.press(forDuration: 0.05, thenDragTo: bar.withOffset(CGVector(dx: 0, dy: -400)))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertLessThan(title.frame.minY, top - 100, "a drag up on the title row didn't grow the drawer")
-        attach(app.screenshot(), named: "grown-from-the-title-row")
-        // A long drag down on the title row closes it, from full height in one drag or two.
-        if !waitForElementToDisappear(swipePreviewSheetDown(), timeout: 3) { _ = swipePreviewSheetDown() }
-        XCTAssertTrue(waitForElementToDisappear(title, timeout: 5), "the title row didn't close the drawer")
-    }
-
-    /// A drag inside a preview long enough to scroll scrolls it, and the drawer keeps its height: up moves the page
-    /// on, down takes it back to its top and, once there, stops rather than pulling the drawer down.
-    @MainActor
-    func testADragInsideALongPreviewScrollsThePageNotTheDrawer() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_PREVIEW_STUB_LINES"] = "120"
-        let terminal = try launchWithAWrappedPath(wrapsItself: false)
-        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
-        let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened")
-        let content = elementWithIdentifier("terminal.preview.content")
-        let firstLine = app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'stand-in line 001'")).firstMatch
-        XCTAssertTrue(firstLine.waitToExist(timeout: 5), "the long preview didn't load")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        let top = title.frame.minY
-        let firstLineTop = firstLine.frame.minY
-        XCTAssertTrue(content.frame.contains(CGPoint(x: firstLine.frame.midX, y: firstLine.frame.midY)))
-
-        let middle = content.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.7))
-        middle.press(forDuration: 0.05, thenDragTo: middle.withOffset(CGVector(dx: 0, dy: -250)))
-        RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-        XCTAssertEqual(title.frame.minY, top, accuracy: 2, "a drag up inside the page moved the drawer")
-        XCTAssertLessThan(firstLine.frame.minY, firstLineTop - 100, "a drag up inside the page didn't scroll it")
-        attach(app.screenshot(), named: "scrolled-on")
-
-        // Back to the top and on past it in one drag, then again from the top.
-        let upper = content.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.2))
-        for drag in 0..<2 {
-            upper.press(forDuration: 0.05, thenDragTo: upper.withOffset(CGVector(dx: 0, dy: 450)))
-            RunLoop.current.run(until: Date().addingTimeInterval(1.5))
-            XCTAssertTrue(title.exists, "drag \(drag) down inside the page closed the drawer")
-            XCTAssertEqual(title.frame.minY, top, accuracy: 2, "drag \(drag) down inside the page moved the drawer")
-            XCTAssertEqual(firstLine.frame.minY, firstLineTop, accuracy: 2, "drag \(drag) didn't leave the page at its top")
-        }
-        attach(app.screenshot(), named: "back-at-the-top")
-    }
-
     /// A connection lost under a pane with a picture tmux never kept: the reconnected pane logs the lost picture
     /// again (cut 15's reconnect, now with no mark drawn), and still shows nothing over its cells.
     @MainActor
@@ -3799,80 +3693,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return true
     }
 
-    /// The preview drawer's header buttons are the same 36 pt circles in every drawer, a file's and an address's, in a
-    /// dark theme and a light one. Screenshots of each, for the drawer's raised surface and wrapped lines.
-    @MainActor
-    func testThePreviewDrawersHeaderButtonsMatch() throws {
-        // Every drawer is shown and photographed before any size is checked.
-        var offSize: [String] = []
-        for theme in ["dracula", "latte"] {
-            app.terminate()
-            // The server's tmux config names the theme, as a user's does.
-            app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"\#(theme)"}"#
-            let terminal = try launchWithAWrappedPath(wrapsItself: true)
-            terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
-            XCTAssertTrue(elementWithIdentifier("terminal.preview.title").waitToExist(timeout: 5))
-            XCTAssertTrue(elementWithIdentifier("terminal.preview.content").waitToExist(timeout: 5))
-            // The page draws a moment after its view is there.
-            RunLoop.current.run(until: Date().addingTimeInterval(3))
-            attach(app.screenshot(), named: "drawer-file-\(theme)")
-            offSize += drawerButtonsOffSize(["terminal.preview.share", "terminal.preview.refresh"], in: "file, \(theme)")
-        }
-
-        app.terminate()
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"dracula"}"#
-        let address = "https://example.com/voicemux/docs/guides/previews/opening-a-printed-address?tab=drawer&step=2"
-        let terminal = try launchWithAWrappedPath(wrapsItself: true, text: address)
-        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
-        XCTAssertTrue(elementWithIdentifier("terminal.preview.urlBar").waitToExist(timeout: 5))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        attach(app.screenshot(), named: "drawer-address-dracula")
-        offSize += drawerButtonsOffSize(
-            ["terminal.preview.openInSafari", "terminal.preview.share", "terminal.preview.refresh"], in: "address"
-        )
-
-        // A server's localhost address: laid out as a web address is, with the page's title over the address's host
-        // and port, the whole address in the bar and a reload beside it; no share or Safari, which the phone can't
-        // reach the server's localhost with.
-        app.terminate()
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = #"{"@voicemux-theme":"dracula"}"#
-        let local = "http://localhost:8765/index.html?tab=drawer&step=2"
-        let localTerminal = try launchWithAWrappedPath(wrapsItself: true, text: local)
-        localTerminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
-        let bar = elementWithIdentifier("terminal.preview.urlBar")
-        XCTAssertTrue(bar.waitToExist(timeout: 5), "no address bar in the localhost drawer")
-        XCTAssertEqual(bar.label, local)
-        let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitToExist(timeout: 5))
-        let titled = expectation(for: NSPredicate(format: "label CONTAINS %@", "Local test page"), evaluatedWith: title)
-        XCTAssertEqual(XCTWaiter().wait(for: [titled], timeout: 10), .completed, "the page's title: \(title.label)")
-        XCTAssertTrue(title.label.contains("localhost:8765"), "the host and port under it: \(title.label)")
-        XCTAssertFalse(elementWithIdentifier("terminal.preview.share").exists, "share in the localhost drawer")
-        XCTAssertFalse(elementWithIdentifier("terminal.preview.openInSafari").exists, "Safari in the localhost drawer")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        attach(app.screenshot(), named: "drawer-localhost-dracula")
-        offSize += drawerButtonsOffSize(["terminal.preview.refresh"], in: "localhost")
-        XCTAssertEqual(offSize, [], "every header button a 36 pt circle")
-        XCTAssertEqual(drawerButtonSizes.count, 1, "every drawer's buttons the same size, in tenths of a point: \(drawerButtonSizes)")
-    }
-
-    /// Each of the drawer's buttons that isn't a 36 pt circle, named. The sheet at half height reports its content a
-    /// little under full scale (36 pt reads as 34.6, the old 40 pt as 38.4), so a button passes square and no wider
-    /// than 36 pt; `drawerButtonSizes` gathers every size, to check they all match.
-    @MainActor
-    private func drawerButtonsOffSize(_ identifiers: [String], in drawer: String) -> [String] {
-        identifiers.compactMap { identifier in
-            let button = elementWithIdentifier(identifier)
-            guard button.waitToExist(timeout: 5) else { return "\(identifier) missing in the \(drawer) drawer" }
-            let size = button.frame.size
-            drawerButtonSizes.insert(Int((size.width * 10).rounded()))
-            guard abs(size.width - size.height) > 0.5 || size.width > 36.5 || size.width < 30 else { return nil }
-            return "\(identifier) is \(size.width)x\(size.height) in the \(drawer) drawer"
-        }
-    }
-
-    private var drawerButtonSizes: Set<Int> = []
-
     /// A hold on a path a shell operator follows (Claude Code's `Bash(cd ~/Development/scratch &&`, the row ending
     /// at the `&&`) selects the path alone, and Copy and Preview take only it: Ghostty's link pattern runs on over
     /// the space into the `&&`.
@@ -3902,38 +3722,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened")
         XCTAssertTrue(title.label.contains("scratch, ~/Development"), title.label)
         XCTAssertFalse(title.label.contains("&"), "the preview took the operator: \(title.label)")
-    }
-
-    /// A hold on a path selects all of it, over every row it wraps onto, with only Preview and Copy to choose.
-    @MainActor
-    func testAHoldOnAWrappedPathSelectsItWholeWithPreviewAndCopy() throws {
-        let terminal = try launchWithAWrappedPath(wrapsItself: true)
-        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).press(forDuration: 1.0)
-        let preview = app.menuItems["Preview"]
-        XCTAssertTrue(preview.waitToExist(timeout: 5))
-        XCTAssertTrue(app.menuItems["Copy"].exists)
-        XCTAssertEqual(app.menuItems.count, 2, "only Preview and Copy")
-        attach(app.screenshot(), named: "hold-on-a-wrapped-path")
-        preview.tap()
-        let title = elementWithIdentifier("terminal.preview.title")
-        XCTAssertTrue(title.waitToExist(timeout: 5))
-        XCTAssertTrue(title.label.contains(Self.wrappedPathName), title.label)
-        XCTAssertTrue(title.label.contains(Self.wrappedPathFolder), title.label)
-    }
-
-    /// A tap on a web address the program wrapped opens it in the drawer, under an address bar showing all of it.
-    @MainActor
-    func testATapOnAWrappedAddressOpensItInTheDrawer() throws {
-        let address = "https://example.com/voicemux/docs/guides/previews/opening-a-printed-address?tab=drawer&step=2"
-        let terminal = try launchWithAWrappedPath(wrapsItself: true, text: address)
-        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.30)).tap()
-        let bar = elementWithIdentifier("terminal.preview.urlBar")
-        XCTAssertTrue(bar.waitToExist(timeout: 5), "no web view opened")
-        XCTAssertEqual(bar.label, address)
-        XCTAssertTrue(elementWithIdentifier("terminal.preview.openInSafari").exists)
-        XCTAssertTrue(elementWithIdentifier("terminal.preview.share").exists)
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        attach(app.screenshot(), named: "address-in-the-drawer")
     }
 
     private static let wrappedPathFolder = "/home/demo/projects/voicemux/VoiceMuxApp/Sources/Preview/Components/Sheets/Drawer"
@@ -4702,34 +4490,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
 
         keyboardButton.tap()
         XCTAssertTrue(cover.waitForNonExistence(timeout: 3), "still covered with the keyboard down")
-    }
-
-    /// In a zoomed window, a pane sent to its bottom is still there after switching to the other pane and back,
-    /// though each switch moves the zoom and resizes both panes.
-    @MainActor
-    func testAZoomedPaneKeepsItsBottomAcrossAPaneSwitch() throws {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_ZOOM_BY_DEFAULT"] = "1"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "2000"
-        launchSeededSimulatorTerminal()
-        hideKeyboardIfPresent()
-        let terminal = app.otherElements["terminal.screen"].firstMatch
-        XCTAssertTrue(terminal.waitToExist(timeout: 10))
-        RunLoop.current.run(until: Date().addingTimeInterval(3))
-
-        terminal.swipeDown(velocity: .slow)
-        let button = app.buttons["terminal.scrollToBottom"]
-        XCTAssertTrue(button.waitToExist(timeout: 5), "scrolling up did not show the button")
-        button.tap()
-        XCTAssertTrue(button.waitForNonExistence(timeout: 2), "the pane did not go to the bottom")
-
-        goToPane(at: 1)
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        attach(app.screenshot(), named: "other-pane")
-        goToPane(at: 0)
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        attach(app.screenshot(), named: "back")
-        XCTAssertFalse(button.exists, "the pane came back scrolled up from its bottom")
     }
 
     /// Holding the keyboard's space bar and sliding sends arrows the same way. iOS reports a cursor point rather than

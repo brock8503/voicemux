@@ -147,6 +147,12 @@ extension SimulatedTmuxControlTransport {
 
     /// What the simulated tmux server has done across this process's connections to it.
     private static let history = ConnectionHistory()
+
+    /// Forgets the connections an earlier in-process test made (`TestReset`): each XCUITest starts a new process, so
+    /// its first connection is always the first, and only that one drops or aborts.
+    static func resetForInProcessTests() {
+        history.reset()
+    }
     /// With `VOICEMUX_UI_TEST_TMUX_DROP_RECONNECT=1`, the first reconnect drops too, just after tmux's greeting and
     /// before its screen draws: a link that fails again while the reconnect is still loading.
     private static let dropsFirstReconnect =
@@ -160,6 +166,15 @@ extension SimulatedTmuxControlTransport {
         private var printed = false
         private var dropped = false
         private var reconnectDropped = false
+
+        func reset() {
+            lock.withLock {
+                connections = 0
+                printed = false
+                dropped = false
+                reconnectDropped = false
+            }
+        }
 
         func connect() -> (number: Int, hasPrinted: Bool) {
             lock.withLock {

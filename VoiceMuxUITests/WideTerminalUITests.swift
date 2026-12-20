@@ -7,26 +7,6 @@ import XCTest
 /// whole points, "<offset>/<maxOffset>"), `terminal.pane.document` (its `cursorX`, the cursor's left edge on the
 /// screen) and `terminal.log.events` (the client size events, numbered).
 final class WideTerminalUITests: VoiceMuxUITestCase {
-    /// At 200% tmux gets twice the screen's columns and the window runs a screen's width past it, shown from its
-    /// left edge.
-    @MainActor
-    func testAtTwiceTheWidthTheWindowIsWiderThanTheScreen() throws {
-        launch(widthPercent: 200)
-        let policy = try waitForEvent("clientSize.policy") { $0["width_percent"] == "200" }
-        let columns = try XCTUnwrap(policy["cols"].flatMap(Int.init), "the policy has no columns")
-        XCTAssertGreaterThan(columns, 0)
-        let sent = try waitForEvent("clientSize.sent") { $0["cols"] == "\(2 * columns)" }
-        XCTAssertEqual(sent["cols"], "\(2 * columns)", "refresh-client -C didn't ask for twice the screen's columns")
-
-        let screenWidth = app.windows.firstMatch.frame.width
-        let pan = try waitForPan { $0.maxOffset >= 0.9 * screenWidth }
-        attachScreenshot("twice-the-width")
-        XCTAssertEqual(pan.offset, 0, "the wide window isn't shown from its left edge: \(pan)")
-        XCTAssertGreaterThanOrEqual(
-            pan.maxOffset, 0.9 * screenWidth, "the window doesn't run a screen's width past the screen: \(pan)"
-        )
-    }
-
     /// Over 100% a sideways drag pans the wide window and stays on it, though there is another window to go to.
     @MainActor
     func testOverTheScreensWidthASidewaysDragPansAndKeepsTheWindow() throws {
@@ -164,23 +144,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         XCTAssertEqual(after.offset, panned.offset, accuracy: 1, "the pinch panned: \(panned) then \(after)")
     }
 
-    /// At 100% the same drag switches to the next window, as before the setting.
-    @MainActor
-    func testAtTheScreensWidthASidewaysDragStillSwitchesWindows() throws {
-        launch(widthPercent: 100, windows: 2)
-        let title = app.buttons["terminal.navigation.title"]
-        XCTAssertTrue(title.waitToExist(timeout: 5))
-        XCTAssertTrue(title.label.hasSuffix("window-0"), title.label)
-
-        terminal.swipeLeft(velocity: .slow)
-        let moved = NSPredicate { _, _ in title.label.hasSuffix("window-1") }
-        let result = XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: moved, object: nil)], timeout: 10)
-        attachScreenshot("sideways-drag-at-the-width")
-        XCTAssertEqual(result, .completed, "the sideways drag didn't switch windows: \(title.label)")
-        let pan = try readPan()
-        XCTAssertEqual(pan.offset, 0, "the window panned at 100%: \(pan)")
-    }
-
     /// Over 100% a diagonal drag moves the terminal both ways at once, as a map pans: it pans the window sideways
     /// and scrolls the pane's history, and never switches windows though there is another to go to.
     @MainActor
@@ -289,52 +252,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         )
     }
 
-    /// At 200% a table wider than the screen lies whole on the terminal's rows, and panning brings its right end into
-    /// view. The simulated table's rows are 96 columns, ending in a marker: the widest that fits the window of every
-    /// phone the tests run on at 200% (100 columns on an iPhone 17; the spec's 120 needs a 60-column screen).
-    ///
-    /// The probes give the rows' text but not what is on screen, so where the marker shows is worked out from the
-    /// cursor, which waits at the start of the row after the table, and the window's cell width, its canvas over
-    /// its columns.
-    @MainActor
-    func testATableWiderThanTheScreenIsReadableByPanning() throws {
-        let tableColumns = 96
-        let marker = "#END#"
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_LINE_END"] = marker
-        launch(widthPercent: 200, lineWidth: tableColumns)
-        let columns = try screenColumns()
-        XCTAssertGreaterThanOrEqual(2 * columns, tableColumns, "the table doesn't fit the window at 200%")
-        XCTAssertLessThan(columns, tableColumns - marker.count, "the marker fits on the screen")
-        let start = try waitForPan { $0.maxOffset > 0 }
-        XCTAssertEqual(start.offset, 0, "the window isn't shown from its left edge: \(start)")
-
-        // A row of the table on one terminal row, the marker at its end.
-        let row = try waitForTopRow { $0.hasSuffix(marker) }
-        XCTAssertTrue(row.hasSuffix(marker), "no row of the table ends in its marker: \(row)")
-        XCTAssertEqual(row.count, tableColumns, "the table's row isn't whole on one row: \(row)")
-
-        // Where the marker's columns show on the screen, at the pan it is read at.
-        let width = screenWidth
-        let cellWidth = (start.maxOffset + width) / CGFloat(2 * columns)
-        func markerSpan() throws -> ClosedRange<CGFloat> {
-            let rowStart = try readCursorX()
-            return (rowStart + CGFloat(tableColumns - marker.count) * cellWidth)...(rowStart + CGFloat(tableColumns) * cellWidth)
-        }
-        let hidden = try markerSpan()
-        XCTAssertGreaterThanOrEqual(hidden.lowerBound, width, "the marker shows before any pan: \(hidden)")
-
-        var pan = start
-        for _ in 0..<4 where pan.offset < pan.maxOffset {
-            terminal.swipeLeft(velocity: .slow)
-            pan = try waitForPanToRest()
-        }
-        let shown = try markerSpan()
-        attachScreenshot("table-panned-to-its-right-end")
-        XCTAssertEqual(pan.offset, pan.maxOffset, "the drags didn't reach the right edge: \(pan)")
-        XCTAssertGreaterThanOrEqual(shown.lowerBound, 0, "the marker is left of the view at \(pan): \(shown)")
-        XCTAssertLessThanOrEqual(shown.upperBound, width, "the marker is right of the view at \(pan): \(shown)")
-    }
-
     /// Panning shows the position bar at the screen's foot, in the home indicator's inset below the toolbar and
     /// never over the terminal's rows, and it fades away once the window rests.
     @MainActor
@@ -374,41 +291,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
             bar.maxY, keyboard.minY - 17 - 2, "the bar isn't on the keyboard's top edge: \(bar), \(keyboard)"
         )
         XCTAssertGreaterThanOrEqual(bar.minY, toolbar.maxY - 0.5, "the bar runs over the toolbar: \(bar), toolbar \(toolbar)")
-    }
-
-    /// Settings' slider widens the terminal that is open: at its far end the label reads 200% and twice the
-    /// screen's columns, and back on the terminal the window runs past the screen.
-    @MainActor
-    func testTheWidthSliderWidensTheOpenTerminal() throws {
-        launch(widthPercent: 100)
-        let columns = try screenColumns()
-        _ = try waitForPan { $0.maxOffset == 0 }
-
-        openSettingsFromTerminal()
-        let slider = app.sliders["settings.terminal-width"]
-        XCTAssertTrue(scrollSettings { isTappableInSettings(slider) }, "no terminal width slider in Settings")
-        let value = element("settings.terminal-width.value")
-        XCTAssertTrue(value.waitToExist(timeout: 5), "no terminal width label")
-        XCTAssertEqual(value.label, "100% \u{00B7} \(columns) columns")
-
-        let widened = "200% \u{00B7} \(2 * columns) columns"
-        // A drag past the end leaves the slider at its top; one the runner hurried is made again.
-        for _ in 0..<3 where !value.label.hasPrefix("200%") {
-            slider.dragToItsTop()
-            let settled = expectation(for: NSPredicate(format: "label == %@", widened), evaluatedWith: value)
-            _ = XCTWaiter().wait(for: [settled], timeout: 2)
-        }
-        let labelled = expectation(for: NSPredicate(format: "label == %@", widened), evaluatedWith: value)
-        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 5), .completed, "the label reads \(value.label)")
-        attachScreenshot("width-slider")
-
-        app.buttons["terminal.settings.done"].tap()
-        XCTAssertTrue(slider.waitForNonExistence(timeout: 5), "Settings didn't close")
-        let sent = try waitForEvent("clientSize.sent") { $0["cols"] == "\(2 * columns)" }
-        XCTAssertEqual(sent["cols"], "\(2 * columns)", "tmux wasn't sent twice the screen's columns")
-        let pan = try waitForPan { $0.maxOffset > 0 }
-        attachScreenshot("widened-by-the-slider")
-        XCTAssertGreaterThan(pan.maxOffset, 0, "the open terminal didn't widen: \(pan)")
     }
 
     // MARK: Launch
@@ -473,21 +355,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
 
     private var screenWidth: CGFloat { app.windows.firstMatch.frame.width }
 
-    /// The screen's columns at 100%, from the size policy.
-    @MainActor
-    private func screenColumns() throws -> Int {
-        let policy = try waitForEvent("clientSize.policy")
-        let columns = try XCTUnwrap(policy["cols"].flatMap(Int.init), "the policy has no columns")
-        XCTAssertGreaterThan(columns, 0)
-        return columns
-    }
-
-    /// `cursorX` of `terminal.pane.document`: the cursor's left edge on the screen, -1 with none shown.
-    @MainActor
-    private func readCursorX() throws -> CGFloat {
-        try readDocument("cursorX")
-    }
-
     /// One field of `terminal.pane.document`, the focused pane's.
     @MainActor
     private func readDocument(_ key: String) throws -> CGFloat {
@@ -497,23 +364,6 @@ final class WideTerminalUITests: VoiceMuxUITestCase {
         let field = text.split(separator: ";").first { $0.hasPrefix(key + "=") }
         let value = try XCTUnwrap(field.flatMap { Double($0.dropFirst(key.count + 1)) }, "no \(key) in \(text)")
         return CGFloat(value)
-    }
-
-    /// The focused pane's top rows from `terminal.pane.rows` (its first line is the scroll state), until one
-    /// `matches` or `timeout` passes; that row, or the first when none matches.
-    @MainActor
-    private func waitForTopRow(timeout: TimeInterval = 15, where matches: (String) -> Bool) throws -> String {
-        let probe = element("terminal.pane.rows")
-        XCTAssertTrue(probe.waitToExist(timeout: 5), "no pane rows probe")
-        let deadline = Date().addingTimeInterval(timeout)
-        var rows: [String] = []
-        repeat {
-            let text = try XCTUnwrap(probe.value as? String, "the pane rows probe has no value")
-            rows = text.split(separator: "\n", omittingEmptySubsequences: false).dropFirst().map(String.init)
-            if let row = rows.first(where: matches) { return row }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
-        } while Date() < deadline
-        return rows.first ?? ""
     }
 
     /// Drags sideways until the position bar is seen, and returns its frame then; nil if it never shows. The bar
