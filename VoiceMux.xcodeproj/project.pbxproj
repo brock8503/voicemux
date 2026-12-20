@@ -826,6 +826,8 @@
 		79D0950FC2B1065D86DEAE03 /* ConnectionSetupView+PrivateKeyActions.swift in Sources */ = {isa = PBXBuildFile; fileRef = DCB6F22BAD69715935B3B563 /* ConnectionSetupView+PrivateKeyActions.swift */; };
 		79FC114F2C659C62ECFF1685 /* ComposerSpeechModelUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0FA3EFCA61992551FEF87072 /* ComposerSpeechModelUITests.swift */; };
 		7A62D6B29DEDB69293BFB817 /* ComposerDictationDeniedToastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4417C5A6B89974183DD1D4CA /* ComposerDictationDeniedToastTests.swift */; };
+		3DCE9CC1F049FD4922D4C0BC /* ComposerDictationScreenAwakeTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 65C297DE7A56D5C7731B8D55 /* ComposerDictationScreenAwakeTests.swift */; };
+		5B83DDAF18EFDD544E939D9C /* ComposerDictationNoSpeechToastTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5ECC88D2B6ECEB0916ECF261 /* ComposerDictationNoSpeechToastTests.swift */; };
 		7A9E1EB6ECD1472F2EF37F12 /* TmuxClearScannerOrderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E3D82C7EA54821E4C87E47FE /* TmuxClearScannerOrderTests.swift */; };
 		7AFB05C59CB0494E7B914847 /* RowChevron.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4C839FFC8F233F4E1F9A7D0 /* RowChevron.swift */; };
 		7B2BB4D38119192F3A669DDB /* SetupTmuxPluginUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6D20866430B823271DCCA182 /* SetupTmuxPluginUITests.swift */; };
@@ -2114,6 +2116,8 @@
 		87293B142A104A806094307D /* SetupLandscapeLargestTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupLandscapeLargestTextUITests.swift; sourceTree = "<group>"; };
 		D6AEBF43FA8B073C2387EFE6 /* SetupTourLargeTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupTourLargeTextUITests.swift; sourceTree = "<group>"; };
 		4417C5A6B89974183DD1D4CA /* ComposerDictationDeniedToastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerDictationDeniedToastTests.swift; sourceTree = "<group>"; };
+		65C297DE7A56D5C7731B8D55 /* ComposerDictationScreenAwakeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerDictationScreenAwakeTests.swift; sourceTree = "<group>"; };
+		5ECC88D2B6ECEB0916ECF261 /* ComposerDictationNoSpeechToastTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerDictationNoSpeechToastTests.swift; sourceTree = "<group>"; };
 		4438C03FAF944CD405B39E39 /* VoiceMuxToolDefinition.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxToolDefinition.swift; sourceTree = "<group>"; };
 		44587B8DC1F2E6D930907564 /* TerminalPreviewDocumentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPreviewDocumentView.swift; sourceTree = "<group>"; };
 		446BBD79C4DB451226FDBCF8 /* RemoteShellArgument.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RemoteShellArgument.swift; sourceTree = "<group>"; };
@@ -4516,6 +4520,8 @@
 				AFC97FB75E49C79551AC9F72 /* ComposerAttachmentFailureLogTests.swift */,
 				6C9B6C32B5634048005A9797 /* ComposerDictationBackspaceTests.swift */,
 				4417C5A6B89974183DD1D4CA /* ComposerDictationDeniedToastTests.swift */,
+				65C297DE7A56D5C7731B8D55 /* ComposerDictationScreenAwakeTests.swift */,
+				5ECC88D2B6ECEB0916ECF261 /* ComposerDictationNoSpeechToastTests.swift */,
 				EB68D7F730D4A944E23C2EFE /* ComposerDictationSpotTests.swift */,
 				C011AFE03FBE4F9991646032 /* ComposerDraftClosedPaneDictationTests.swift */,
 				DDD862F2BCDB8E0C43505439 /* ComposerDraftStoreTests.swift */,
@@ -6386,6 +6392,8 @@
 				3FAEC57717535603A0115355 /* ComposerAttachmentFailureLogTests.swift in Sources */,
 				DC4E0C85357D35C407B83839 /* ComposerDictationBackspaceTests.swift in Sources */,
 				7A62D6B29DEDB69293BFB817 /* ComposerDictationDeniedToastTests.swift in Sources */,
+				3DCE9CC1F049FD4922D4C0BC /* ComposerDictationScreenAwakeTests.swift in Sources */,
+				5B83DDAF18EFDD544E939D9C /* ComposerDictationNoSpeechToastTests.swift in Sources */,
 				8E9DBFBEA8015AACC7A0AD4C /* ComposerDictationSpotTests.swift in Sources */,
 				961CE9B2713FD5A0C7620A1F /* ComposerDictationWordsTests.swift in Sources */,
 				CB1DA859BCCBE30CD68FEC0B /* ComposerDraftClosedPaneDictationTests.swift in Sources */,

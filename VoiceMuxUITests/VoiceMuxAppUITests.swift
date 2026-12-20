@@ -722,27 +722,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertTrue(app.buttons["terminal.shortcuts.settings"].waitToDisappear(timeout: 1))
     }
 
-    /// Dictation keeps the screen from locking with Keep Screen On off, and stopping it lets the screen sleep
-    /// again, so a long dictation isn't cut off by the lock.
-    func testDictationHoldsTheScreenOnUntilItStops() {
-        app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_TRANSCRIPT"] = "Run the focused tests"
-        launchSeededSimulatorTerminal(attachesTmux: false)
-        let awake = app.descendants(matching: .any)["screen.awake"]
-        XCTAssertTrue(awake.waitToExist(timeout: 5))
-        XCTAssertTrue(awake.waitForValue("off", timeout: 3), "the screen is held on before dictating")
-
-        app.buttons["terminal.composer.toggle"].tap()
-        let mic = app.buttons["terminal.composer.mic"]
-        XCTAssertTrue(mic.waitToExist(timeout: 3))
-        mic.tap()
-        let stop = app.buttons["terminal.composer.dictation.stop"]
-        XCTAssertTrue(stop.waitToExist(timeout: 3))
-        XCTAssertTrue(awake.waitForValue("on", timeout: 3), "dictation let the screen lock")
-
-        stop.tap()
-        XCTAssertTrue(awake.waitForValue("off", timeout: 5), "the screen stayed held on after dictation stopped")
-    }
-
     /// The composer underlines a misspelling but not shell words. Tapping the word brings a row of
     /// replacements onto the keyboard, between the composer and the keys; picking one puts it in place of the
     /// word and takes the row away. The row is never wider than the screen, has no Ignore, and scrolls when
@@ -999,36 +978,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         stop.tap()
         XCTAssertTrue(mic.waitToExist(timeout: 3))
         XCTAssertEqual(composer.frame.width, composerWidth, accuracy: 1)
-    }
-
-    func testComposerDictationCanRestartAfterNoSpeech() {
-        app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_NO_SPEECH"] = "1"
-        launchSeededSimulatorTerminal(attachesTmux: false)
-
-        let composerToggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(composerToggle.waitToExist(timeout: 5))
-        composerToggle.tap()
-
-        let mic = app.buttons["terminal.composer.mic"]
-        let stop = app.buttons["terminal.composer.dictation.stop"]
-        XCTAssertTrue(mic.waitToExist(timeout: 3))
-
-        let field = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 3))
-        field.tap()
-        field.typeTextKeepingFirstKey("Can you check my Gmail?")
-        attachScreenshot(named: "composer-compact-polished")
-
-        mic.tap()
-        XCTAssertTrue(stop.waitToExist(timeout: 3))
-        stop.tap()
-
-        XCTAssertTrue(mic.waitToExist(timeout: 3))
-        XCTAssertTrue(app.staticTexts["No speech detected. Try again."].exists)
-
-        mic.tap()
-        XCTAssertTrue(stop.waitToExist(timeout: 3))
-        XCTAssertFalse(app.staticTexts["No speech detected. Try again."].exists)
     }
 
     /// On a tmux session the Tabs sheet covers the terminal, which gives up the keyboard under it and gets it
