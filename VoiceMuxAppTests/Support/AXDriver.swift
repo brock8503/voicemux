@@ -14,11 +14,23 @@ enum AXDriver {
 
     private static var isEnabled = false
 
-    /// The first shown element whose identifier, or else label, is `key`.
+    /// The first shown element whose identifier, or else label, is `key`: in the app's window, then in the app's
+    /// other windows (the toast's).
     static func find(_ key: String) -> NSObject? {
-        guard let window = AppHarness.root else { return nil }
         var seen = Set<ObjectIdentifier>()
-        return search(window, key, &seen)
+        for window in windows {
+            if let hit = search(window, key, &seen) { return hit }
+        }
+        return nil
+    }
+
+    /// The harness's window first, then the scene's other shown windows, the keyboard's left out.
+    private static var windows: [UIWindow] {
+        guard let root = AppHarness.root else { return [] }
+        let others = root.windowScene?.windows.filter {
+            $0 !== root && !$0.isHidden && !String(describing: Swift.type(of: $0)).contains("Keyboard")
+        } ?? []
+        return [root] + others
     }
 
     private static func search(_ node: NSObject, _ key: String, _ seen: inout Set<ObjectIdentifier>) -> NSObject? {
@@ -72,12 +84,69 @@ enum AXDriver {
             XCTFail("no \(key) to tap")
             return false
         }
-        let activated = element.accessibilityActivate()
-        XCTAssertTrue(activated, "\(key) didn't activate")
-        return activated
+        if element.accessibilityActivate() { return true }
+        XCTFail("\(key) didn't activate (\(Swift.type(of: element)))")
+        return false
+    }
+
+    /// `key`'s element once its frame has held still for two looks 0.1 s apart: an element that is still sliding
+    /// in has the frame of part of its way. XCUITest waits for the app to go idle before it reads a frame.
+    static func waitForSettled(_ key: String, timeout: TimeInterval) -> NSObject? {
+        var last = CGRect.null
+        var found: NSObject?
+        AppHarness.spin(timeout: timeout) {
+            found = find(key)
+            guard let frame = found?.accessibilityFrame else { return false }
+            defer { last = frame }
+            if frame == last { return true }
+            AppHarness.spin(timeout: 0.1)
+            return false
+        }
+        return found
     }
 
     static func isEnabled(_ element: NSObject) -> Bool {
         !element.accessibilityTraits.contains(.notEnabled)
+    }
+
+    /// Scrolls the scroll views that hold `element` until it is whole on screen, as a swipe would.
+    static func scrollToVisible(_ element: NSObject) {
+        guard let window = AppHarness.root else { return }
+        for scroll in scrollViews(in: window) {
+            let inScroll = scroll.convert(element.accessibilityFrame, from: nil)
+            // Only a scroll view whose content holds the element.
+            guard CGRect(origin: .zero, size: scroll.contentSize).intersects(inScroll) else { continue }
+            scroll.scrollRectToVisible(inScroll.insetBy(dx: 0, dy: -8), animated: false)
+        }
+        AppHarness.spin(timeout: 0.2)
+    }
+
+    private static func scrollViews(in view: UIView) -> [UIScrollView] {
+        var found = view.subviews.flatMap { scrollViews(in: $0) }
+        if let scroll = view as? UIScrollView, scroll.isScrollEnabled { found.insert(scroll, at: 0) }
+        return found
+    }
+
+    /// Whether a touch at `element`'s activation point reaches it, as XCUITest's isHittable asks: it is shown, its
+    /// point is on screen, and accessibility's hit test there finds it or something inside it, not a view over it.
+    static func isHittable(_ element: NSObject) -> Bool {
+        guard let window = AppHarness.root, !element.accessibilityElementsHidden else { return false }
+        let point = element.accessibilityActivationPoint
+        guard window.bounds.contains(window.convert(point, from: nil)) else { return false }
+        let windows = (window.windowScene?.windows ?? [window]).filter { !$0.isHidden }
+            .sorted { $0.windowLevel > $1.windowLevel }
+        for candidate in windows {
+            guard let hit = candidate.accessibilityHitTest(candidate.convert(point, from: nil), event: nil) as? NSObject
+            else { continue }
+            return isSelfOrInside(hit, element)
+        }
+        return false
+    }
+
+    /// Whether `object` is `element` or lies inside it, in the view tree or the accessibility tree.
+    private static func isSelfOrInside(_ object: NSObject, _ element: NSObject) -> Bool {
+        if object === element { return true }
+        if let view = object as? UIView, let owner = element as? UIView, view.isDescendant(of: owner) { return true }
+        return children(of: element).contains { isSelfOrInside(object, $0) }
     }
 }

@@ -75,8 +75,16 @@ enum AppHarness {
     static func attachScreenshot(_ name: String, to test: XCTestCase) {
         guard let window else { return }
         spin(timeout: 0.3)
+        // The app's own windows above it (the toast's) are drawn over it, as the screen shows them.
+        let above = (window.windowScene?.windows ?? []).filter {
+            $0 !== window && !$0.isHidden && $0.windowLevel >= window.windowLevel
+                && !String(describing: Swift.type(of: $0)).contains("Keyboard")
+        }.sorted { $0.windowLevel < $1.windowLevel }
         let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
             window.drawHierarchy(in: window.bounds, afterScreenUpdates: true)
+            for other in above {
+                other.drawHierarchy(in: other.convert(other.bounds, to: window), afterScreenUpdates: true)
+            }
         }
         let attachment = XCTAttachment(image: image)
         attachment.name = name

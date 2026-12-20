@@ -1,7 +1,8 @@
 import XCTest
 
 /// A problem that stays until it is fixed shows as a Notice where it belongs: the server page, the add-server form
-/// and the agent's drawer. Each is photographed in a dark and a light theme.
+/// and the agent's drawer. Each is photographed in a dark and a light theme. The server page's unreachable notice
+/// and its largest-text layout are NoticeAppTests.
 final class NoticeUITests: AgentUITestCase {
     private static let themes = ["dracula", "voicemuxLight"]
 
@@ -22,27 +23,6 @@ final class NoticeUITests: AgentUITestCase {
         attachment.name = "\(name)-\(theme)"
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-
-    func testAnUnreachableServerShowsANoticeWithTryAgainAndEditServer() {
-        for theme in Self.themes {
-            app.terminate()
-            app.launchEnvironment = Self.seededServerEnvironment
-            app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = theme
-            app.launchEnvironment["VOICEMUX_UI_TEST_SERVER_FAILURE"] = "unreachable"
-            app.launch()
-            openFirstServer()
-
-            let retry = app.buttons["library.server.retry"]
-            XCTAssertTrue(retry.waitToExist(timeout: 5), "no Try Again")
-            XCTAssertEqual(retry.label, "Try Again")
-            XCTAssertEqual(app.buttons["library.server.check-failed.edit"].label, "Edit Server")
-            XCTAssertEqual(element("library.server.check-failed.title").label, "Can’t reach the server")
-            attach("server-unreachable", theme: theme)
-
-            app.buttons["library.server.check-failed.edit"].tap()
-            XCTAssertTrue(app.textFields["connection.host"].waitToExist(timeout: 5), "Edit Server didn't open")
-        }
     }
 
     /// A server on the local network that doesn't answer may be blocked by a refused Local Network permission:
@@ -131,26 +111,5 @@ final class NoticeUITests: AgentUITestCase {
             Thread.sleep(forTimeInterval: 1)
             XCTAssertFalse(title.exists, "the notice came back")
         }
-    }
-
-    /// At the largest text size the actions sit one under the other, each whole and clear of the line.
-    func testANoticeWrapsItsActionsAtAX5() {
-        app.launchEnvironment = Self.seededServerEnvironment
-        app.launchEnvironment["VOICEMUX_UI_TEST_SERVER_FAILURE"] = "unreachable"
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
-        app.launch()
-        openFirstServer()
-
-        let retry = app.buttons["library.server.retry"]
-        let edit = app.buttons["library.server.check-failed.edit"]
-        XCTAssertTrue(retry.waitToExist(timeout: 5))
-        let line = element("library.server.check-failed.line")
-        for _ in 0..<4 where !edit.isHittable { app.swipeUp() }
-        XCTAssertTrue(retry.isHittable, "Try Again is covered")
-        XCTAssertTrue(edit.isHittable, "Edit Server is covered")
-        XCTAssertFalse(retry.frame.intersects(edit.frame), "the actions overlap")
-        XCTAssertFalse(retry.frame.intersects(line.frame), "Try Again overlaps the line")
-        XCTAssertGreaterThan(edit.frame.minY, retry.frame.minY, "the actions didn't stack")
-        attach("server-unreachable-ax5", theme: "default")
     }
 }
