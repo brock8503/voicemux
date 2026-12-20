@@ -37,31 +37,6 @@ final class TmuxConfigToolbarUITests: VoiceMuxUITestCase {
         add(attachment)
     }
 
-    /// A tmux menu sits on the toolbar as one item; it opens a dropdown of its aliases, and tapping one sends it to
-    /// the focused pane as the toolbar's own alias items do.
-    func testTmuxMenuOpensAndRunsAnEntry() {
-        launchWithTmuxOptions([
-            "@voicemux-toolbar-default": "esc @git",
-            "@voicemux-menu-git": #"label=git items="@status - @diff""#,
-            "@voicemux-alias-status": #"label=status send="git status{Enter}""#,
-            "@voicemux-alias-diff": #"label=diff send="git diff{Enter}""#,
-        ])
-
-        let git = key(1)
-        XCTAssertTrue(git.waitToExist(timeout: 10))
-        let labelled = expectation(for: NSPredicate(format: "label == %@", "git"), evaluatedWith: git)
-        XCTAssertEqual(XCTWaiter().wait(for: [labelled], timeout: 10), .completed, "the toolbar has no git menu")
-
-        git.tap()
-        let diff = app.buttons["diff"]
-        XCTAssertTrue(diff.waitToExist(timeout: 5), "the menu didn't open")
-        XCTAssertTrue(app.buttons["status"].exists)
-        saveScreenshot(named: "toolbar-menu-open")
-
-        diff.tap()
-        waitForReceivedInput(#"git diff\r"#)
-    }
-
     /// With the software keyboard up, a tmux menu's dropdown draws above the keyboard, not under it: every entry
     /// can be tapped, and tapping one runs it.
     func testTmuxMenuOpensAboveTheKeyboard() {
