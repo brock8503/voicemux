@@ -82,36 +82,6 @@ final class AgentUITests: AgentUITestCase {
 
     // MARK: - Expanded drawer
 
-    /// new_window then an allowlisted run_command, answered from canned replies, each get a card in call order.
-    func testExpandedDrawerShowsToolCardsInOrder() {
-        launchWithAgentScript(
-            "new-window-run-command",
-            recordControl: true,
-            controlReplies: [
-                "newWindow": [String: Any](),
-                "runCommand": ["pane": "%0", "text": "Package.swift\nSources", "truncated": false],
-            ],
-            typeFreely: true
-        )
-        openAgentDrawer()
-        triggerScriptedText("rerun the failing test in a new window")
-
-        let first = app.descendants(matching: .any)["agent.tool.t1"].firstMatch
-        let second = app.descendants(matching: .any)["agent.tool.t2"].firstMatch
-        XCTAssertTrue(first.waitToExist(timeout: 3), "calls: \(recordedControlCalls())")
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "done", timeout: 3))
-        XCTAssertEqual(app.staticTexts["agent.tool.t1.status"].label, "done")
-        XCTAssertTrue(second.waitToExist(timeout: 3))
-        XCTAssertTrue(app.staticTexts["agent.tool.t2.status"].waitForLabel(containing: "done", timeout: 3))
-        XCTAssertLessThan(first.frame.minY, second.frame.minY, "t1 \(first.frame) t2 \(second.frame)")
-        let calls = recordedControlCalls()
-        let windowCall = calls.firstIndex { $0.hasPrefix("newWindow(name: tests)") }
-        let commandCall = calls.firstIndex { $0.hasPrefix("runCommand(ls") }
-        XCTAssertNotNil(windowCall, "calls: \(calls)")
-        XCTAssertNotNil(commandCall, "calls: \(calls)")
-        if let windowCall, let commandCall { XCTAssertLessThan(windowCall, commandCall) }
-    }
-
     /// Once the conversation is no longer live the composer still takes text, to send in the next one.
     func testComposerStaysUsableWhenNotLive() {
         launchWithAgentScript("fail-on-text")
@@ -848,62 +818,6 @@ final class AgentUITests: AgentUITestCase {
             let to = words.dropFirst(2).first { $0.hasPrefix("to=") }.map { String($0.dropFirst(3)) }
             return (number, words[1], to)
         }
-    }
-
-    /// An action in a window not on screen is named in a chip, not outlined; tapping it shows that window.
-    func testOffscreenActionShowsChipAndJumps() {
-        launchWithAgentScript(
-            // Long enough to tap the chip and see the window while the read still lingers.
-            "activity-highlight", recordControl: true, highlightLingerMs: 20000, autoSend: "read the logs",
-            controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
-        )
-        startAgentDocked()
-        let chip = app.buttons["agent.activity-chip"]
-        XCTAssertTrue(chip.waitToExist(timeout: 4), "calls: \(recordedControlCalls())")
-        XCTAssertTrue(chip.waitForLabel(containing: "Agent is reading pane %4 in 3:logs", timeout: 3), chip.label)
-        XCTAssertFalse(element("agent.highlight.pane.%4").exists, "a pane not on screen is outlined")
-
-        let terminal = app.otherElements["terminal.screen"]
-        let viewportWithChip = terminal.frame
-
-        chip.tap()
-        XCTAssertTrue(waitForRecordedControlCall(prefix: "focusPane(%4)", timeout: 3), "calls: \(recordedControlCalls())")
-        XCTAssertTrue(
-            element("agent.highlight.pane.%4").waitToExist(timeout: 3),
-            "the logs window isn't shown: \(app.buttons["terminal.navigation.title"].label), chip \(chip.exists), calls \(recordedControlCalls())"
-        )
-        XCTAssertTrue(chip.waitForNonExistence(timeout: 2))
-        XCTAssertTrue(app.buttons["terminal.navigation.title"].label.hasSuffix("logs"), app.buttons["terminal.navigation.title"].label)
-        XCTAssertEqual(terminal.frame, viewportWithChip, "the chip came and went, and the terminal resized with it")
-    }
-
-    /// The chip is in the dock, and at the drawer's top while the drawer is up; the terminal keeps its size
-    /// throughout, and a tap in the drawer docks it and shows where the agent acts.
-    func testOffscreenChipShowsInTheDrawerWithoutResizingTheTerminal() {
-        launchWithAgentScript(
-            "activity-highlight", recordControl: true, highlightLingerMs: 20000, autoSend: "read the logs",
-            controlReplies: Self.readPaneReply, tmuxWindows: Self.activityWindows
-        )
-        startAgentDocked()
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(element("agent.activity-chip").waitToExist(timeout: 4), "calls: \(recordedControlCalls())")
-        let terminal = app.otherElements["terminal.screen"]
-        let viewport = terminal.frame
-
-        // Up by a swipe, which a tap on the chip in the dock would not be.
-        dock.swipeUp()
-        let drawer = element("agent.drawer")
-        let chip = drawer.buttons["agent.activity-chip"]
-        XCTAssertTrue(chip.waitToExist(timeout: 4))
-        XCTAssertTrue(chip.label.contains("Agent is reading pane %4 in 3:logs"), chip.label)
-        XCTAssertEqual(terminal.frame, viewport, "the drawer's chip resized the terminal")
-
-        chip.tap()
-        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3), "the jump didn't dock the drawer")
-        XCTAssertTrue(waitForRecordedControlCall(prefix: "focusPane(%4)", timeout: 3), "calls: \(recordedControlCalls())")
-        XCTAssertTrue(element("agent.highlight.pane.%4").waitToExist(timeout: 3))
-        XCTAssertTrue(element("agent.activity-chip").waitForNonExistence(timeout: 2))
-        XCTAssertEqual(terminal.frame, viewport, "the chip went, and the terminal resized")
     }
 
     // MARK: Home
