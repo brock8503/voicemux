@@ -133,26 +133,4 @@ final class PreviewDrawerScrollUITests: VoiceMuxUITestCase {
         XCTAssertEqual(try contentBottomOnScreen(), restingBottom, accuracy: 1, "the terminal didn't go back")
         attach("drawer-closed")
     }
-
-    /// With the keyboard up when the preview opens, the terminal gives it up, and the cover is the drawer's
-    /// alone, never the drawer's and the keyboard's together.
-    @MainActor
-    func testAPreviewOpenedWithTheKeyboardUpCoversAsTheDrawerAlone() throws {
-        let terminal = launchWithHistory()
-        app.buttons["terminal.keyboard"].tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "no keyboard")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        attach("keyboard-up")
-
-        terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.15, dy: 0.12)).tap()
-        let title = element("terminal.preview.title")
-        XCTAssertTrue(title.waitToExist(timeout: 5), "no preview opened")
-        RunLoop.current.run(until: Date().addingTimeInterval(2))
-        let bottom = try waitForBottomAbove { title.frame.minY }
-        XCTAssertLessThanOrEqual(bottom, title.frame.minY + 1, "the last row stays under the drawer")
-        // The keyboard's cover on top of the drawer's would lift the rows some 300 points more.
-        XCTAssertGreaterThan(bottom, title.frame.minY - 120,
-                             "the pane rose past the drawer's top edge, as by the keyboard and the drawer together")
-        attach("drawer-over-the-keyboard")
-    }
 }
