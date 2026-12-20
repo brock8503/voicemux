@@ -17,15 +17,20 @@ enum RedrawAppProbe {
         var description: String { "\(number) \(name) \(fields)" }
     }
 
-    /// `terminal.pane.rows`: whether a frame is held over the focused pane, its filled rows and its top rows.
+    /// `terminal.pane.rows`: the focused pane's viewport row, whether a frame is held over it, its filled rows and
+    /// its top rows.
     struct Rows: CustomStringConvertible {
+        let offset: Int
         let maxRow: Int
         let length: Int
         let isHeld: Bool
         let filledRows: Int
         let rows: [String]
 
-        var description: String { "len=\(length)\(isHeld ? " held" : "") filled=\(filledRows) \(rows)" }
+        var rowsAboveBottom: Int { max(0, maxRow - offset) }
+        var description: String {
+            "\(offset)/\(maxRow)/\(length)\(isHeld ? " held" : "") filled=\(filledRows) \(rows)"
+        }
 
         /// `text` as the probe gives it; nil when it isn't the probe's form.
         init?(_ text: String) {
@@ -33,6 +38,7 @@ enum RedrawAppProbe {
             let head = (lines.first ?? "").split(separator: " ")
             let state = (head.first ?? "").split(separator: "/").compactMap { Int($0) }
             guard state.count == 3 else { return nil }
+            offset = state[0]
             maxRow = state[1]
             length = state[2]
             isHeld = head.contains("held=1")
@@ -51,9 +57,9 @@ enum RedrawAppProbe {
     // MARK: Launch
 
     /// Opens the seeded session on the simulated server with `redraw`'s modes and `panes` in one window, as the UI
-    /// test's `launch(redraw:scrollback:panes:)` does, and waits for the pane to show its content: rows above the
-    /// viewport when `environment` seeds history, else a full viewport.
-    static func launch(redraw: String, panes: [Int], environment: [String: String] = [:]) {
+    /// test's `launch(redraw:scrollback:panes:)` does, waits `settle` seconds, and waits for the pane to show its
+    /// content: rows above the viewport when `environment` seeds history, else a full viewport.
+    static func launch(redraw: String, panes: [Int], environment: [String: String] = [:], settle: TimeInterval = 4) {
         let paneList = panes.map(String.init).joined(separator: ",")
         var all = environment
         all["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
@@ -62,7 +68,7 @@ enum RedrawAppProbe {
         AppHarness.launchSeededSimulatorTerminal(all)
         AXDriver.textInput("terminal.screen")?.resignFirstResponder()
         XCTAssertNotNil(AXDriver.waitFor("terminal.screen", timeout: 10), "no terminal screen")
-        AppHarness.spin(timeout: 4)
+        AppHarness.spin(timeout: settle)
         XCTAssertNotNil(AXDriver.waitFor("terminal.log.events", timeout: 5), "no log events probe")
         XCTAssertNotNil(AXDriver.waitFor("terminal.pane.document", timeout: 5), "no pane document probe")
         let fromHistory = environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] != nil
@@ -190,12 +196,17 @@ enum RedrawAppProbe {
     }
 
     /// The index of the window's current pane (in the menu's order), as the menu marks it; the menu is closed again
-    /// by going to that pane.
+    /// by going to that pane, or, when it marks none, by its title, so no pane is gone to.
     static func currentPaneIndex() -> Int? {
         openPanes(of: "window-0")
         let index = paneRows.firstIndex { $0.accessibilityValue == "Current" }
         let connects = paneConnects
-        if connects.indices.contains(index ?? 0) { _ = connects[index ?? 0].accessibilityActivate() }
+        if let index, connects.indices.contains(index) {
+            _ = connects[index].accessibilityActivate()
+        } else {
+            _ = AXDriver.tap("terminal.navigation.title", timeout: 1)
+            _ = AXDriver.waitForAbsence("terminal.navigation.menu", timeout: 2)
+        }
         return index
     }
 }

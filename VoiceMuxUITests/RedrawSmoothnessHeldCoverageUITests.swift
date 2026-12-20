@@ -29,14 +29,4 @@ extension RedrawSmoothnessUITests {
         }
         assertHeldFramesCover([("reconnect", reconnect)], mustHold: false)
     }
-
-    /// A full-screen program's entry: a frame held over its first repaint covers the pane. It is measured from the
-    /// held view's own placement (the probe's heldShown and heldCover), and a held picture of the program's screen
-    /// from its top (heldAlternate): the shell's band before the entry sat a window down its tall grid.
-    @MainActor
-    func testAFullScreenProgramsEntryHeldFrameCoversThePane() throws {
-        launch(redraw: "alternate_after=12", scrollback: 100)
-        let entry = try sampleHeldCoverage(for: 20, untilHoldEnds: true) {}
-        assertHeldFramesCover([("alternate_entry", entry)], mustHold: false)
-    }
 }

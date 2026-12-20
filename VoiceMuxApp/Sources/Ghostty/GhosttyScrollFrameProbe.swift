@@ -10,8 +10,15 @@ import UIKit
 /// moving the picture, and a change of the pane's size or rows as a reflow, each for a moment after.
 @MainActor
 final class GhosttyScrollFrameProbe: NSObject {
-    static let isEnabled = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_SCROLL_PROBE"] == "1"
-    static let shared = GhosttyScrollFrameProbe()
+    private(set) static var isEnabled = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_SCROLL_PROBE"] == "1"
+    private(set) static var shared = GhosttyScrollFrameProbe()
+
+    /// For an in-process test's next launch (`TestReset`): reads the switch again, and starts from a new probe.
+    static func reloadForInProcessTests() {
+        shared.displayLink?.invalidate()
+        shared = GhosttyScrollFrameProbe()
+        isEnabled = VoiceMuxProcessEnvironment.current["VOICEMUX_UI_TEST_SCROLL_PROBE"] == "1"
+    }
 
     /// How long after the keyboard starts to move, or the user taps something that moves the picture, the user is
     /// still moving it.

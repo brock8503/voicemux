@@ -17,7 +17,8 @@ import Foundation
         "SimulatedShellHistoryLog.shared",
         "VoiceMuxWorkspaceShell.hasCheckedFirstRun",
         "VoiceMuxRootModel.launchedForInProcessTests",
-        "ComposerHistoryStore.shared"
+        "ComposerHistoryStore.shared",
+        "GhosttyScrollFrameProbe.isEnabled"
     ]
 
     /// Run before each in-process launch, after the test has set the process environment.
@@ -30,6 +31,7 @@ import Foundation
         VoiceMuxWorkspaceShell.hasCheckedFirstRun = false
         VoiceMuxRootModel.launchedForInProcessTests = nil
         ComposerHistoryStore.reloadForInProcessTests()
+        GhosttyScrollFrameProbe.reloadForInProcessTests()
     }
 }
 #endif
