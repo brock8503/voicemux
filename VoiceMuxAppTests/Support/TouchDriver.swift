@@ -28,6 +28,24 @@ enum TouchDriver {
         return true
     }
 
+    /// A finger held on the centre of `key`'s element for `duration`, then lifted: a long press, for context menus.
+    @discardableResult
+    static func longPress(_ key: String, duration: TimeInterval = 1, timeout: TimeInterval = 5) -> Bool {
+        guard let element = AXDriver.waitFor(key, timeout: timeout) else {
+            XCTFail("no \(key) to press")
+            return false
+        }
+        let frame = element.accessibilityFrame
+        guard let touch = touch(at: CGPoint(x: frame.midX, y: frame.midY)) else { return false }
+        touch.setPhaseAndUpdateTimestamp(.began)
+        send([touch])
+        AppHarness.spin(timeout: duration)
+        touch.setPhaseAndUpdateTimestamp(.ended)
+        send([touch])
+        AppHarness.spin(timeout: 0.1)
+        return true
+    }
+
     /// A finger put down at `start`, moved to `end` in `steps` moves `stepDelay` apart, then lifted.
     static func drag(from start: CGPoint, to end: CGPoint, steps: Int = 20, stepDelay: TimeInterval = 0.01) {
         guard let touch = touch(at: start) else { return }
