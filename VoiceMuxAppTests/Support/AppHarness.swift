@@ -42,6 +42,7 @@ enum AppHarness {
     static func launch(_ environment: [String: String], contentSize: UIContentSizeCategory? = nil) {
         AXDriver.enableAccessibility()
         FailureCapture.install()
+        KeyboardDriver.install()
         for key in keys { unsetenv(key) }
         var all = environment
         all["VOICEMUX_UI_TESTING"] = "1"
@@ -128,6 +129,7 @@ enum AppHarness {
     }
 
     static func tearDown() {
+        restoreOrientation()
         // A test's terminals outlive its window in process: their sessions went on drawing off screen and logging
         // into the next tests' events (`pane.cleared reason=off_screen`, `clientSize.policy`). With the window gone
         // (no view asks for a runtime after), end them as a failed launch does, runtimes then sessions, as the UI
