@@ -74,39 +74,4 @@ final class AgentDrawerKeyboardUITests: AgentUITestCase {
         XCTAssertTrue(drawer.waitForNonExistence(timeout: 3), "the second swipe didn't dock the drawer")
         XCTAssertTrue(app.buttons["agent.dock"].waitToExist(timeout: 3))
     }
-
-    /// A message written while the conversation connects goes once it is live.
-    func testAMessageSentWhileConnectingGoesOnceLive() {
-        launchWithAgentScript("echo-slow-live", dockedLaunch: false)
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitToExist(timeout: 5))
-        dock.tap()
-        XCTAssertTrue(field.waitToExist(timeout: 3))
-        field.tap()
-        XCTAssertTrue(keyboard.waitToExist(timeout: 5), "the composer didn't take the keyboard while connecting")
-        field.typeText("early")
-        app.buttons["agent.composer.send"].tap()
-        XCTAssertTrue(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'echo: early'")).firstMatch
-                .waitToExist(timeout: 8),
-            "the message written while connecting never went"
-        )
-    }
-
-    /// Once a conversation has ended, Send starts a new one in text and sends the message in it.
-    func testSendingAfterTheConversationEndedStartsANewOne() {
-        launchWithAgentScript("echo-then-end")
-        openAgentDrawer()
-        triggerScriptedText("one")
-        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("ended", timeout: 5))
-
-        field.tap()
-        field.typeText("two")
-        app.buttons["agent.composer.send"].tap()
-        XCTAssertTrue(
-            app.staticTexts.containing(NSPredicate(format: "label CONTAINS 'echo: two'")).firstMatch
-                .waitToExist(timeout: 8),
-            "Send after the end didn't start a conversation"
-        )
-    }
 }

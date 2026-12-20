@@ -58,8 +58,8 @@ final class HomeJourneyTests: XCTestCase {
         XCTAssertEqual(journey.control.screen, .home, "the terminal opened")
     }
 
-    /// AgentE2ETests.testJ1OpenSessionFromHomeThenAskAboutIt: asked from Home, the agent opens the session, the
-    /// terminal shows it, and the agent is told where the user is.
+    /// Replaces the retired UI test AgentE2ETests.testJ1OpenSessionFromHomeThenAskAboutIt: asked from Home, the agent
+    /// opens the session, the terminal shows it, and the agent is told where the user is.
     func testJ1OpenSessionFromHomeThenAskAboutIt() async throws {
         let journey = try await makeAgentJourney(script: "open-session-from-home", windows: Self.answeringWindows)
         await ask(journey, "open my ui-test session")

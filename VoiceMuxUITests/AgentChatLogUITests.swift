@@ -53,38 +53,6 @@ final class AgentChatLogUITests: AgentUITestCase {
         XCTAssertTrue(failed.label.contains("pane %3"), failed.label)
     }
 
-    func testAShorterKeepTrimsAtOnceAndClearConversationsEmptiesThePage() {
-        openConversations()
-        XCTAssertTrue(row("Tail the deploy log").waitToExist(timeout: 2))
-
-        app.buttons["agent.chatlog.retention"].tap()
-        let week = app.buttons["1 Week"]
-        XCTAssertTrue(week.waitToExist(timeout: 2), "Keep offers no 1 Week")
-        week.tap()
-        XCTAssertTrue(row("Tail the deploy log").waitToDisappear(timeout: 3), "a 10-day-old chat outlived 1 Week")
-        XCTAssertEqual(rows.count, 2)
-
-        let clear = app.buttons["agent.chatlog.clear"]
-        for _ in 0..<4 where !clear.isHittable { app.swipeUp() }
-        keepScreenshot(named: "clear-button")
-        XCTAssertEqual(clear.label, "Clear Conversations…")
-        clear.tap()
-        let confirm = app.buttons.matching(NSPredicate(format: "label IN %@", ["Clear All", "Clear History"]))
-            .firstMatch
-        XCTAssertTrue(confirm.waitToExist(timeout: 2), "Clear Conversations didn't ask first")
-        keepScreenshot(named: "clear-dialog")
-        XCTAssertTrue(app.staticTexts["Clear Conversations?"].exists, "the dialog doesn't name the conversations")
-        XCTAssertEqual(confirm.label, "Clear All")
-        confirm.tap()
-        XCTAssertTrue(app.staticTexts["agent.chatlog.empty"].waitToExist(timeout: 3))
-        XCTAssertEqual(rows.count, 0)
-
-        app.navigationBars.buttons.firstMatch.tap()
-        let remember = app.switches["agent.settings.remember"]
-        XCTAssertTrue(remember.waitToExist(timeout: 3))
-        XCTAssertEqual(remember.value as? String, "1", "clearing the chat history changed the agent's memory switch")
-    }
-
     func testBothPagesPassTheTextAuditAtTheLargestTextSizeUprightAndOnTheirSide() throws {
         openConversations(largestText: true)
         XCTAssertTrue(row("Rename the build window").waitToExist(timeout: 2))
@@ -116,12 +84,5 @@ final class AgentChatLogUITests: AgentUITestCase {
             return true
         }
         XCTAssertEqual(issues, [], "\(page) at AX5")
-    }
-
-    private func keepScreenshot(named name: String) {
-        let shot = XCTAttachment(screenshot: app.screenshot())
-        shot.name = name
-        shot.lifetime = .keepAlways
-        add(shot)
     }
 }

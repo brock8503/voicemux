@@ -125,7 +125,8 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertTrue(sent, "\(userTexts(journey))")
     }
 
-    /// AgentE2ETests.testJ2ReadPaneAndAnswer: the agent reads the pane and answers from it.
+    /// Replaces the retired UI test AgentE2ETests.testJ2ReadPaneAndAnswer: the agent reads the pane and answers from
+    /// it.
     func testJ2ReadPaneAndAnswer() async throws {
         let journey = try await makeAgentJourney(
             script: "read-pane-then-answer",
@@ -141,8 +142,8 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertTrue(journey.controlCalls.contains("readPane(nil, lines: 40)"), "calls: \(journey.controlCalls)")
     }
 
-    /// AgentE2ETests.testJ5SwitchSessionsKeepsConversation: the agent opens another session and switches back, the
-    /// agent is told each time, and the one conversation keeps both turns.
+    /// Replaces the retired UI test AgentE2ETests.testJ5SwitchSessionsKeepsConversation: the agent opens another
+    /// session and switches back, the agent is told each time, and the one conversation keeps both turns.
     func testJ5SwitchSessionsKeepsConversation() async throws {
         let journey = try await makeAgentJourney(
             script: "switch-sessions", windows: [.init(id: 0, index: 0, name: "window-0", panes: [0])], extraSessions: ["build"]
@@ -170,9 +171,9 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertEqual(journey.model.agent.transcript.filter { if case .divider = $0 { true } else { false } }.count, 0)
     }
 
-    /// AgentE2ETests.testJ7TransportDropAndRelaunch: a dropped connection ends the conversation, the bar says why,
-    /// and a new conversation starts on a fresh transport. (The end line's four seconds before the placeholder are
-    /// the UI test's.)
+    /// Replaces the retired UI test AgentE2ETests.testJ7TransportDropAndRelaunch: a dropped connection ends the
+    /// conversation, the bar says why, and a new conversation starts on a fresh transport. (The end line's four seconds
+    /// are pinned by AgentSessionTests.testTheEndLineLastsFourSecondsUnlessAUITestAsksForLonger.)
     func testJ7TransportDropAndRelaunch() async throws {
         let journey = try await makeAgentJourney(script: "transport-drop")
         await journey.openSession()

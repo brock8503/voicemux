@@ -68,6 +68,12 @@ test gets one or the other.
 
 Each was deleted once its twin was mutation-proven (2026-12-19); the twin names it.
 
+- `AgentE2ETests.testJ1OpenSessionFromHomeThenAskAboutIt`
+- `AgentE2ETests.testJ2ReadPaneAndAnswer`
+- `AgentE2ETests.testJ3ApproveRunsCommand`
+- `AgentE2ETests.testJ4DenyAndTypeFreely`
+- `AgentE2ETests.testJ5SwitchSessionsKeepsConversation`
+- `AgentE2ETests.testJ7TransportDropAndRelaunch`
 - `AgentUITests.testApprovalInVoiceModeRequiresTap`
 - `AgentUITests.testApproveRunsTheCommand`
 - `AgentUITests.testAskBarOrbStartsVoiceMode`

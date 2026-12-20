@@ -38,8 +38,8 @@ final class AgentViewToolsTests: XCTestCase {
         XCTAssertTrue(names.contains(AgentViewTools.endName))
     }
 
-    /// The UI test's script, in-process (AgentViewToolsUITests.testTheAgentMovesItselfThenEnds): the agent opens
-    /// the half drawer, goes to the pill, then ends the conversation only after its goodbye is spoken.
+    /// The retired UI test's script, in-process (AgentViewToolsUITests.testTheAgentMovesItselfThenEnds): the agent
+    /// opens the half drawer, goes to the pill, then ends the conversation only after its goodbye is spoken.
     func testTheAgentMovesItselfThenEnds() async throws {
         let journey = try await makeAgentJourney(script: "view-tools-on-start")
         await journey.openSession()

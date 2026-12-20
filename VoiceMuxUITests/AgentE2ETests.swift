@@ -16,129 +16,11 @@ final class AgentE2ETests: AgentUITestCase {
     private var dock: XCUIElement { app.buttons["agent.dock"] }
     private var drawer: XCUIElement { element("agent.drawer") }
 
-    // MARK: J1
-
-    func testJ1OpenSessionFromHomeThenAskAboutIt() {
-        // The seeded server's session attaches once opened.
-        app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
-        launchWithAgentScript("open-session-from-home", opensTerminal: false, recordControl: true)
-        askFromHome("open my ui-test session")
-
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitForExistence(timeout: navigation), "the terminal didn't open")
-        XCTAssertTrue(dock.waitToExist(timeout: navigation), "the conversation didn't dock in the terminal")
-        XCTAssertFalse(drawer.exists, "the drawer stayed up over the terminal")
-        XCTAssertTrue(
-            waitForRecordedControlCall(prefix: "openSession(UI Test Server, ui-test)", timeout: inDrawer),
-            "calls: \(recordedControlCalls())"
-        )
-        XCTAssertTrue(
-            waitForTransportLog(containing: "context:User switched to session ui-test on UI Test Server", timeout: navigation),
-            "transport log: \(transportLog())"
-        )
-    }
-
-    // MARK: J2
-
-    func testJ2ReadPaneAndAnswer() {
-        launchWithAgentScript(
-            "read-pane-then-answer", recordControl: true,
-            controlReplies: ["readPane": ["pane": "%0", "text": "Test Case DrainTests failed", "truncated": false]]
-        )
-        openAgentDrawer()
-        triggerScriptedText("why did the tests fail")
-
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "done", timeout: inDrawer))
-        let answer = agentBubbles.firstMatch
-        XCTAssertTrue(answer.waitForLabel(containing: "DrainTests", timeout: inDrawer), answer.debugDescription)
-        XCTAssertTrue(recordedControlCalls().contains("readPane(nil, lines: 40)"), "calls: \(recordedControlCalls())")
-    }
-
-    // MARK: J3
+    // MARK: J6
 
     private static var runCommandReply: [String: Any] { [
         "runCommand": ["pane": "%0", "text": "[api] listening on :8080", "truncated": false],
     ] }
-
-    func testJ3ApproveRunsCommand() {
-        launchWithAgentScript("run-command-needs-approval", recordControl: true, controlReplies: Self.runCommandReply)
-        openAgentDrawer()
-
-        let run = app.buttons["agent.approval.t1.run"]
-        XCTAssertTrue(run.waitToExist(timeout: inDrawer))
-        XCTAssertTrue(element("agent.highlight").waitForExistence(timeout: inDrawer), "the pane isn't outlined before the tap")
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("runCommand") }, "ran before approval")
-
-        run.tap()
-        XCTAssertTrue(
-            waitForRecordedControlCall(prefix: "runCommand(make serve ENV=staging", timeout: inDrawer),
-            "calls: \(recordedControlCalls())"
-        )
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "done", timeout: inDrawer))
-        XCTAssertEqual(recordedControlCalls().filter { $0.hasPrefix("runCommand") }.count, 1)
-    }
-
-    // MARK: J4
-
-    func testJ4DenyAndTypeFreely() {
-        launchWithAgentScript("close-window-approval", recordControl: true, controlReplies: ["typeText": [String: Any]()])
-        openAgentDrawer()
-
-        XCTAssertTrue(app.buttons["agent.approval.t1.deny"].waitToExist(timeout: inDrawer))
-        app.buttons["agent.approval.t1.deny"].tap()
-        XCTAssertTrue(app.staticTexts["agent.tool.t1.status"].waitForLabel(containing: "denied", timeout: inDrawer))
-
-        letTheAgentTypeFreelyInSettings()
-        triggerScriptedText("type make test")
-
-        XCTAssertTrue(waitForRecordedControlCall(prefix: "typeText(make test", timeout: inDrawer), "calls: \(recordedControlCalls())")
-        XCTAssertTrue(app.staticTexts["agent.tool.t2.status"].waitForLabel(containing: "done", timeout: inDrawer))
-        XCTAssertFalse(element("agent.approval.t2").exists, "a card came up for typing that types freely")
-        XCTAssertFalse(recordedControlCalls().contains { $0.hasPrefix("closeWindow") }, "calls: \(recordedControlCalls())")
-    }
-
-    // MARK: J5
-
-    /// The simulated server lists a second session, `build`; the agent opens it and switches back to
-    /// `ui-test`. The conversation and its transcript go with each switch, and the agent is told of each.
-    /// The plan's simulated server had one session; `VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS` lists the second.
-    func testJ5SwitchSessionsKeepsConversation() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_EXTRA_TMUX_SESSIONS"] = "build"
-        // A server that answers what it is asked, so open_session finishes once it has the window indexes.
-        launchWithAgentScript(
-            "switch-sessions", recordControl: true,
-            tmuxWindows: #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        )
-        openAgentDrawer()
-        triggerScriptedText("open build")
-
-        XCTAssertTrue(
-            waitForTransportLog(containing: "context:User switched to session build on UI Test Server", timeout: navigation),
-            "transport log: \(transportLog())"
-        )
-        XCTAssertTrue(recordedControlCalls().contains("openSession(UI Test Server, build)"), "calls: \(recordedControlCalls())")
-        showDrawer()
-        XCTAssertTrue(
-            transcriptText("build is open.").waitToExist(timeout: inDrawer),
-            "transcript: \(element("agent.transcript").debugDescription)"
-        )
-        triggerScriptedText("switch back")
-
-        XCTAssertTrue(
-            waitForTransportLog(containing: "context:User switched to session ui-test on UI Test Server", timeout: navigation),
-            "transport log: \(transportLog())"
-        )
-        XCTAssertTrue(recordedControlCalls().contains("switchSession(ui-test)"), "calls: \(recordedControlCalls())")
-        showDrawer()
-        // The same transcript, both turns in it, from the one conversation.
-        XCTAssertTrue(transcriptText("Back on ui-test.").waitToExist(timeout: inDrawer))
-        XCTAssertTrue(transcriptText("build is open.").exists, "the first turn went with the switch")
-        XCTAssertTrue(element("agent.bubble.local-user-1").exists)
-        XCTAssertTrue(element("agent.bubble.local-user-2").exists)
-        XCTAssertEqual(transportLog().filter { $0.hasPrefix("start(") }, ["start(text)"], "transport log: \(transportLog())")
-        XCTAssertFalse(transportLog().contains("end"), "a switch ended the conversation: \(transportLog())")
-    }
-
-    // MARK: J6
 
     func testJ6VoiceModeCaptionsAndApprovalTap() {
         launchWithAgentScript("voice-approval", recordControl: true, controlReplies: Self.runCommandReply)
@@ -168,33 +50,6 @@ final class AgentE2ETests: AgentUITestCase {
             waitForRecordedControlCall(prefix: "runCommand(make serve ENV=staging", timeout: inDrawer),
             "calls: \(recordedControlCalls())"
         )
-    }
-
-    // MARK: J7
-
-    func testJ7TransportDropAndRelaunch() {
-        // The dock shows why the conversation ended for 4 s from docking, a window a busy runner's queries can
-        // miss; this test holds it 12 s and waits that long for the line, then for it to go.
-        app.launchEnvironment["VOICEMUX_UI_TEST_AGENT_ENDED_LINE_MS"] = "12000"
-        launchWithAgentScript("transport-drop")
-        openAgentDrawer()
-        triggerScriptedText("hello")
-        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("ended", timeout: inDrawer))
-
-        dockDrawer()
-        // The dock says why, for `AgentSession.endedLineDuration`, then goes.
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].waitForLabel(containing: "Connection lost", timeout: 12))
-        // Then the bar is back to its placeholder, as on Home, ready for a new conversation.
-        XCTAssertTrue(element("agent.dock.placeholder").waitForExistence(timeout: 20), "the end line outlived the failed conversation")
-
-        startAgentDocked()
-        XCTAssertTrue(dock.waitToExist(timeout: navigation))
-        // A new transport's log starts afresh: the failed conversation's send isn't in it.
-        XCTAssertTrue(waitForTransportLog(containing: "start(text)", timeout: inDrawer), "transport log: \(transportLog())")
-        // Context updates (the style instruction first) aside, it holds only the new start.
-        XCTAssertEqual(transportLog().filter { !$0.hasPrefix("context:") }, ["start(text)"], "\(transportLog())")
-        XCTAssertTrue(app.staticTexts["agent.dock.line"].exists)
-        XCTAssertFalse(app.staticTexts["agent.dock.line"].label.contains("Connection lost"), app.staticTexts["agent.dock.line"].label)
     }
 
     // MARK: J8
@@ -325,42 +180,5 @@ final class AgentE2ETests: AgentUITestCase {
         element("agent.transcript").descendants(matching: .any)
             .matching(NSPredicate(format: "identifier BEGINSWITH %@ AND label CONTAINS %@", "agent.bubble.script-agent", text))
             .firstMatch
-    }
-
-    /// Types to the agent from Home's Ask bar.
-    private func askFromHome(_ text: String) {
-        let bar = app.buttons["agent.ask-bar.text"]
-        XCTAssertTrue(bar.waitToExist(timeout: navigation))
-        bar.tap()
-        let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: navigation))
-        let focused = NSPredicate { _, _ in field.value(forKey: "hasKeyboardFocus") as? Bool ?? false }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: nil)], timeout: inDrawer),
-            .completed,
-            "the composer didn't take the keyboard"
-        )
-        field.typeText(text)
-        app.buttons["agent.composer.send"].tap()
-    }
-
-    /// Brings the drawer up from the dock, unless it is up already.
-    private func showDrawer() {
-        guard !drawer.exists else { return }
-        XCTAssertTrue(dock.waitToExist(timeout: navigation), "no dock to open the drawer from")
-        dock.tap()
-        XCTAssertTrue(drawer.waitToExist(timeout: navigation))
-    }
-
-    /// Docks the drawer with a tap on the terminal above it. While the composer has the keyboard (it keeps it
-    /// after a conversation ends), the drawer rides up over that part of the terminal, so a swipe down hides the
-    /// keyboard first, as it does for the user.
-    private func dockDrawer() {
-        if app.keyboards.firstMatch.exists {
-            drawer.swipeDown()
-            XCTAssertTrue(app.keyboards.firstMatch.waitForNonExistence(timeout: navigation), "the swipe didn't hide the keyboard")
-        }
-        app.otherElements["terminal.screen"].coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1)).tap()
-        XCTAssertTrue(drawer.waitForNonExistence(timeout: navigation), "the tap on the terminal didn't dock the drawer")
     }
 }

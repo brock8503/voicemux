@@ -147,7 +147,8 @@ final class ApprovalJourneyTests: XCTestCase {
         XCTAssertTrue(ran, "calls: \(journey.controlCalls)")
     }
 
-    /// AgentE2ETests.testJ3ApproveRunsCommand: the pane is outlined before Run, and Run runs the command once.
+    /// Replaces the retired UI test AgentE2ETests.testJ3ApproveRunsCommand: the pane is outlined before Run, and Run
+    /// runs the command once.
     func testJ3ApproveRunsCommand() async throws {
         let journey = try await makeAgentJourney(script: "run-command-needs-approval", controlReplies: Self.runCommandReply)
         await journey.openSession()
@@ -163,8 +164,9 @@ final class ApprovalJourneyTests: XCTestCase {
         XCTAssertEqual(journey.controlCalls.filter { $0.hasPrefix("runCommand") }.count, 1, "\(journey.controlCalls)")
     }
 
-    /// AgentE2ETests.testJ4DenyAndTypeFreely: after a denied close_window, type freely lets typing run without a card,
-    /// and the denied call never runs. (Typing into the composer is the UI test's.)
+    /// Replaces the retired UI test AgentE2ETests.testJ4DenyAndTypeFreely: after a denied close_window, type freely
+    /// lets typing run without a card, and the denied call never runs. (Typing into the composer itself is view code,
+    /// not tested here.)
     func testJ4DenyAndTypeFreely() async throws {
         let journey = try await makeAgentJourney(script: "close-window-approval", controlReplies: ["typeText": [String: Any]()])
         await journey.openSession()

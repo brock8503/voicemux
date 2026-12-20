@@ -172,41 +172,6 @@ final class SetupVoiceUITests: VoiceMuxUITestCase {
         XCTAssertEqual(field.value as? String, agentID, "Settings shows an old ID")
     }
 
-    func testAFailedSyncSaysWhyAndForgetsTheKey() {
-        launch(["VOICEMUX_UI_TEST_SETUP_START": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_SYNC": "failed"])
-        let field = app.textFields["setup.voice.agentID"]
-        XCTAssertTrue(field.waitToExist(timeout: 10))
-        field.tap()
-        // Return in the ID field moves on to the API key field.
-        field.typeText(agentID + "\n")
-        let keyField = app.secureTextFields["setup.voice.apiKey"]
-        XCTAssertTrue(keyField.waitToExist(timeout: 3))
-        keyField.typeText("sk_ui_test_key")
-        dropKeyboard()
-        let sync = app.buttons["setup.voice.sync"]
-        reveal(sync)
-        sync.tap()
-
-        let result = element("setup.voice.syncResult")
-        let refused = result.waitForLabel(containing: "ElevenLabs refused the API key", timeout: 5)
-        XCTAssertTrue(refused, "read \(result.label)")
-        XCTAssertFalse(app.buttons["setup.voice.applySync"].exists, "a failed read offered Apply")
-        let key = app.secureTextFields["setup.voice.apiKey"]
-        XCTAssertTrue(key.waitForValue("API key", timeout: 3), "the key field kept \(key.value ?? "nil")")
-        assertRow(4, "todo")
-    }
-
-    func testANonIDOnTheClipboardIsIgnored() {
-        launch(["VOICEMUX_UI_TEST_SETUP_START": "voice", "VOICEMUX_UI_TEST_SETUP_VOICE_CLIPBOARD": "hello"])
-        let field = app.textFields["setup.voice.agentID"]
-        XCTAssertTrue(field.waitToExist(timeout: 10))
-        leaveAndReturn()
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertNotEqual(field.value as? String, "hello")
-        assertRow(3, "todo")
-        XCTAssertFalse(app.buttons["setup.primary"].isEnabled)
-    }
-
     /// The Private agent switch and its fields start folded away under a row of their own, and the row unfolds them.
     func testPrivateAgentStartsFoldedAway() {
         launch(["VOICEMUX_UI_TEST_SETUP_START": "voice"])

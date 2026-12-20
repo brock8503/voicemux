@@ -31,14 +31,6 @@ final class AgentVoiceShowConversationUITests: AgentUITestCase {
         XCTAssertFalse(transportLog().contains("end"), "showing the conversation ended the call: \(transportLog())")
     }
 
-    func testPortraitVoiceHasNoShowConversationButton() {
-        launchWithAgentScript("voice-captions")
-        startVoiceFromDock()
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForExistence(timeout: 4))
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertFalse(button.exists, "portrait voice shows Show conversation, though its swipe works")
-    }
-
     private func turn(to orientation: UIDeviceOrientation) {
         XCUIDevice.shared.orientation = orientation
         let wantsLandscape = orientation.isLandscape

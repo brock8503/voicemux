@@ -3,7 +3,7 @@ import XCTest
 
 /// Standby waits for the agent to finish speaking, but the user speaking ends the agent's speech: a call whose last
 /// activity said "speaking" before the user talked over it still stands by at 45 s. Before, it never did, as
-/// AgentStandbyUITests' voice-captions script (no "listening" after the user's last word) showed.
+/// The retired AgentStandbyUITests' voice-captions script (no "listening" after the user's last word) showed.
 @MainActor
 final class AgentCheckInBargeInTests: XCTestCase {
     private var clock = CheckInTestClock()
