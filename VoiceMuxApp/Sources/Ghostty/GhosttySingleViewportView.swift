@@ -79,6 +79,7 @@ struct GhosttyCompositeViewportView: View {
             horizontalPan: horizontalPan
         )
         .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(GhosttyScreenTurnObserver().accessibilityHidden(true))
     }
 }
 

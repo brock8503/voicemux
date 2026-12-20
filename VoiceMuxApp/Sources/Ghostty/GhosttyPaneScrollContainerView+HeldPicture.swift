@@ -32,6 +32,8 @@ struct GhosttyHeldPicture {
     var taken = 0
     /// Where the held picture has shown under its hold, to log it moving (`redraw.heldMoved`).
     var moves = GhosttyHeldPictureMoves()
+    /// The window the picture is placed over, kept while the screen turns ahead of the pane.
+    var window = GhosttyHeldPictureWindowKeeper()
     /// From the surface's top, newest last.
     private(set) var followedBottoms: [(size: CGSize, bottom: CGFloat)] = []
 
@@ -228,7 +230,7 @@ extension GhosttyPaneScrollContainerView {
     /// Frames the held view: at `held`, the surface's place, for a picture of the surface's own size; for a resize's
     /// (`isResizedPicture`), over the window at `resizedHeldPlacement`.
     func placeHeldPicture(surface: GhosttyManagedSurface, viewportSize: CGSize, lift: CGFloat, held: CGRect) {
-        let view = redrawSettleImageView
+        let view = redrawSettleImageView, window = heldPictureWindow()
         // In the surface, so the same bottom however far the slide lifts it. Not for a surface taller than the window:
         // a program's first frames on the tall grid are drawn from its top, wherever the followed bottom is.
         if viewportSize.height <= scrollWindowHeight + 0.5 {
@@ -260,7 +262,7 @@ extension GhosttyPaneScrollContainerView {
             ? alternatePlacement(rows, surface: surface, viewport: viewportSize, lift: lift)
             : Self.resizedHeldPlacement(
                 picture: picture, usedBottom: rows.usedBottom, hasHistory: rows.hasHistory,
-                window: CGSize(width: viewportSize.width, height: scrollWindowHeight),
+                window: CGSize(width: viewportSize.width, height: window.height),
                 rowsBottom: heldRowsBottom(lift: lift)
             )
         view.image = nil
@@ -276,11 +278,11 @@ extension GhosttyPaneScrollContainerView {
 
     /// The live surface's followed bottom (`GhosttyPaneScrollGeometry.gridTravel`'s target), lifted by the slide.
     private func heldRowsBottom(lift: CGFloat) -> CGFloat {
-        followedBottom - (lift.isFinite ? max(lift, 0) : 0)
+        heldPictureWindow().followedBottom - (lift.isFinite ? max(lift, 0) : 0)
     }
 
     /// The bottom of the part of the window the pane's rows end above: the cover's top, or the window's bottom.
-    private var followedBottom: CGFloat {
+    var followedBottom: CGFloat {
         let window = scrollWindowHeight
         return coverVisibleHeight > 0 ? min(coverVisibleHeight, window) : window
     }
@@ -301,7 +303,7 @@ extension GhosttyPaneScrollContainerView {
         return Self.alternateHeldPlacement(
             picture: CGSize(width: CGFloat(rows.frame.width) / scale, height: CGFloat(rows.frame.height) / scale),
             rows: GhosttyScreenRows(bottom: rows.screenBottom ?? rows.usedBottom, count: rows.screenRows),
-            window: CGSize(width: viewport.width, height: scrollWindowHeight),
+            window: CGSize(width: viewport.width, height: heldPictureWindow().height),
             live: GhosttyScreenRows(
                 bottom: Self.heldLiveRowsBottom(
                     followed: heldRowsBottom(lift: lift), alternateFloor: alternateScreenFloor(for: surface)
