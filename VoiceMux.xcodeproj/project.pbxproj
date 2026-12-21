@@ -63,6 +63,7 @@
 		B16014406720AAA1FF6E0544 /* AgentSettingsFieldsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D73736D5D76CF70D5594D9A /* AgentSettingsFieldsAppTests.swift */; };
 		682037C766B87248C2DBCFB5 /* AgentLinksAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B27952963E35A1667FE24BA9 /* AgentLinksAppTests.swift */; };
 		C37EFC3C1F2CFF46CFFFD3AB /* ListEditingAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 638A8300FCA46AD641D9D56F /* ListEditingAppTests.swift */; };
+		D4C3EACA52F6A7FCCA173F0A /* EditSessionServerRowLargeTextAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B8B110E56B189330562F3D /* EditSessionServerRowLargeTextAppTests.swift */; };
 		54E93C0FEB101649CEBB1F6E /* ShortcutPaletteAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6ED594682E96742C77035228 /* ShortcutPaletteAppTests.swift */; };
 		1E55548064D76D2B7050505A /* ShortcutSettingsLifecycleAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3819A31D92B86E909DEE2F6E /* ShortcutSettingsLifecycleAppTests.swift */; };
 		97578579502687A5DCB0B466 /* ShortcutPaletteWorkflowAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57E34F9D17145392467A9A33 /* ShortcutPaletteWorkflowAppTests.swift */; };
@@ -223,7 +224,6 @@
 		1A0287549788C0A86001312F /* SSHTmuxInboundFlowTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 92700CBF72D837273249607D /* SSHTmuxInboundFlowTests.swift */; };
 		125FE1421A03B99C00FEB580 /* SetupPreviewPartsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = CA33636260413A10D9565977 /* SetupPreviewPartsTests.swift */; };
 		1265AE797108C34949F233F6 /* AgentKeypadKeyTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 56B13CE6FE1131ADE1A5E222 /* AgentKeypadKeyTests.swift */; };
-		12A0320A03E7C058D25BC4C1 /* EditSessionServerRowLargeTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3F0F5ED277913B7D52C07D /* EditSessionServerRowLargeTextUITests.swift */; };
 		12C721EAB3051E3043892EB3 /* ShellHistorySetUpView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6306EB75C4ABD930B16CE1EB /* ShellHistorySetUpView.swift */; };
 		12F5E9EE30D3E76B878FE488 /* ControlsChoicesUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 71954F509AB9B8BFE666D491 /* ControlsChoicesUITests.swift */; };
 		13B3027DA0011934CBBF95F8 /* ElevenLabsUITestFakes.swift in Sources */ = {isa = PBXBuildFile; fileRef = 14B4C771C20FFCC0F5B3C734 /* ElevenLabsUITestFakes.swift */; };
@@ -1883,6 +1883,7 @@
 		4D73736D5D76CF70D5594D9A /* AgentSettingsFieldsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSettingsFieldsAppTests.swift; sourceTree = "<group>"; };
 		B27952963E35A1667FE24BA9 /* AgentLinksAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentLinksAppTests.swift; sourceTree = "<group>"; };
 		638A8300FCA46AD641D9D56F /* ListEditingAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ListEditingAppTests.swift; sourceTree = "<group>"; };
+		19B8B110E56B189330562F3D /* EditSessionServerRowLargeTextAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditSessionServerRowLargeTextAppTests.swift; sourceTree = "<group>"; };
 		6ED594682E96742C77035228 /* ShortcutPaletteAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutPaletteAppTests.swift; sourceTree = "<group>"; };
 		3819A31D92B86E909DEE2F6E /* ShortcutSettingsLifecycleAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutSettingsLifecycleAppTests.swift; sourceTree = "<group>"; };
 		57E34F9D17145392467A9A33 /* ShortcutPaletteWorkflowAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutPaletteWorkflowAppTests.swift; sourceTree = "<group>"; };
@@ -2255,7 +2256,6 @@
 		3CEED81006F0AD1CA6B2670B /* TmuxSessionControllerPumpTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxSessionControllerPumpTests.swift; sourceTree = "<group>"; };
 		CEB6D4E47A5D2693CA4A4075 /* DebugShareSwitchUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugShareSwitchUITests.swift; sourceTree = "<group>"; };
 		3D198A854914B752C1F9A61C /* AgentActionPhraseTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentActionPhraseTests.swift; sourceTree = "<group>"; };
-		3D3F0F5ED277913B7D52C07D /* EditSessionServerRowLargeTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = EditSessionServerRowLargeTextUITests.swift; sourceTree = "<group>"; };
 		3D6FC4539F2AA3C9286453C6 /* GhosttyTerminalCoverPhase.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyTerminalCoverPhase.swift; sourceTree = "<group>"; };
 		3D7ED7E98B531600CC4D58B9 /* GhosttyKeyboardViewportTransitionCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyKeyboardViewportTransitionCoordinator.swift; sourceTree = "<group>"; };
 		3D9EB63F0B62B004C037BBE1 /* AgentApprovalCoordinator.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentApprovalCoordinator.swift; sourceTree = "<group>"; };
@@ -3932,7 +3932,6 @@
 				712F5ACE89608AC44CF8175A /* ConnectionFormAccessibilityUITests.swift */,
 				85D2A298E0C304D2C28B3362 /* ControlsButtonsUITests.swift */,
 				71954F509AB9B8BFE666D491 /* ControlsChoicesUITests.swift */,
-				3D3F0F5ED277913B7D52C07D /* EditSessionServerRowLargeTextUITests.swift */,
 				BC9CEE604C8A7BAD0C086660 /* ElevenLabsLogPrivacyUITests.swift */,
 				29B06D677D33E2230E0AB1E2 /* ElevenLabsPromptEditorUITests.swift */,
 				4EC2BD34D9E90F9A64717107 /* ElevenLabsPromptRowLargeTextUITests.swift */,
@@ -4280,6 +4279,7 @@
 				4D73736D5D76CF70D5594D9A /* AgentSettingsFieldsAppTests.swift */,
 				B27952963E35A1667FE24BA9 /* AgentLinksAppTests.swift */,
 				638A8300FCA46AD641D9D56F /* ListEditingAppTests.swift */,
+				19B8B110E56B189330562F3D /* EditSessionServerRowLargeTextAppTests.swift */,
 				6ED594682E96742C77035228 /* ShortcutPaletteAppTests.swift */,
 				3819A31D92B86E909DEE2F6E /* ShortcutSettingsLifecycleAppTests.swift */,
 				57E34F9D17145392467A9A33 /* ShortcutPaletteWorkflowAppTests.swift */,
@@ -7245,6 +7245,7 @@
 				B16014406720AAA1FF6E0544 /* AgentSettingsFieldsAppTests.swift in Sources */,
 				682037C766B87248C2DBCFB5 /* AgentLinksAppTests.swift in Sources */,
 				C37EFC3C1F2CFF46CFFFD3AB /* ListEditingAppTests.swift in Sources */,
+				D4C3EACA52F6A7FCCA173F0A /* EditSessionServerRowLargeTextAppTests.swift in Sources */,
 				54E93C0FEB101649CEBB1F6E /* ShortcutPaletteAppTests.swift in Sources */,
 				1E55548064D76D2B7050505A /* ShortcutSettingsLifecycleAppTests.swift in Sources */,
 				97578579502687A5DCB0B466 /* ShortcutPaletteWorkflowAppTests.swift in Sources */,
@@ -7363,7 +7364,6 @@
 				864134340DE38F6195FA36BF /* ConnectionFormAccessibilityUITests.swift in Sources */,
 				CD205BB98197B611000BBB12 /* ControlsButtonsUITests.swift in Sources */,
 				12F5E9EE30D3E76B878FE488 /* ControlsChoicesUITests.swift in Sources */,
-				12A0320A03E7C058D25BC4C1 /* EditSessionServerRowLargeTextUITests.swift in Sources */,
 				B1E0B8BCB1E5CD38FA949798 /* ElevenLabsLogPrivacyUITests.swift in Sources */,
 				4FF8C5F7862A6BC7A39728ED /* ElevenLabsPromptEditorUITests.swift in Sources */,
 				C7B390FE0596F18282CDBFEE /* ElevenLabsPromptRowLargeTextUITests.swift in Sources */,
