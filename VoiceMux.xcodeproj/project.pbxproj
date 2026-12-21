@@ -44,6 +44,7 @@
 		6C568D952AB7D01189BAC861 /* AgentActivityAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C410B806D1595B4A651C4A7C /* AgentActivityAppTests.swift */; };
 		DE7FE765341B707A881AD292 /* SetupVoiceAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */; };
 		BAA8B7DCB3F0A2557D20B674 /* SettingsSwitchesAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */; };
+		DB5975176B024A140710BE21 /* ComposerSpeechModelPickAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 182EAD4F5F984CF6BB227A28 /* ComposerSpeechModelPickAppTests.swift */; };
 		B2EB55730B288ECD9D39F5BB /* LibraryServerMenuAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */; };
 		1C36B632A75A920135B16FED /* AgentChatLogAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5816F6BE247189B63D17535A /* AgentChatLogAppTests.swift */; };
 		B16014406720AAA1FF6E0544 /* AgentSettingsFieldsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4D73736D5D76CF70D5594D9A /* AgentSettingsFieldsAppTests.swift */; };
@@ -1831,6 +1832,7 @@
 		C410B806D1595B4A651C4A7C /* AgentActivityAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentActivityAppTests.swift; sourceTree = "<group>"; };
 		7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupVoiceAppTests.swift; sourceTree = "<group>"; };
 		7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSwitchesAppTests.swift; sourceTree = "<group>"; };
+		182EAD4F5F984CF6BB227A28 /* ComposerSpeechModelPickAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerSpeechModelPickAppTests.swift; sourceTree = "<group>"; };
 		27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LibraryServerMenuAppTests.swift; sourceTree = "<group>"; };
 		5816F6BE247189B63D17535A /* AgentChatLogAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentChatLogAppTests.swift; sourceTree = "<group>"; };
 		4D73736D5D76CF70D5594D9A /* AgentSettingsFieldsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSettingsFieldsAppTests.swift; sourceTree = "<group>"; };
@@ -4211,6 +4213,7 @@
 				C410B806D1595B4A651C4A7C /* AgentActivityAppTests.swift */,
 				7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */,
 				7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */,
+				182EAD4F5F984CF6BB227A28 /* ComposerSpeechModelPickAppTests.swift */,
 				27E6C1D13E00EE57F1DE9294 /* LibraryServerMenuAppTests.swift */,
 				5816F6BE247189B63D17535A /* AgentChatLogAppTests.swift */,
 				4D73736D5D76CF70D5594D9A /* AgentSettingsFieldsAppTests.swift */,
@@ -7141,6 +7144,7 @@
 				6C568D952AB7D01189BAC861 /* AgentActivityAppTests.swift in Sources */,
 				DE7FE765341B707A881AD292 /* SetupVoiceAppTests.swift in Sources */,
 				BAA8B7DCB3F0A2557D20B674 /* SettingsSwitchesAppTests.swift in Sources */,
+				DB5975176B024A140710BE21 /* ComposerSpeechModelPickAppTests.swift in Sources */,
 				B2EB55730B288ECD9D39F5BB /* LibraryServerMenuAppTests.swift in Sources */,
 				1C36B632A75A920135B16FED /* AgentChatLogAppTests.swift in Sources */,
 				B16014406720AAA1FF6E0544 /* AgentSettingsFieldsAppTests.swift in Sources */,

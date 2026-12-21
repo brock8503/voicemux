@@ -1,33 +1,8 @@
 import XCTest
 
-/// Settings' "Speech model (experimental)": Apple's recogniser by default, and a pick that is kept.
+/// Settings' "Speech model (experimental)" at the largest text size. The pick that is kept is
+/// ComposerSpeechModelPickAppTests.
 final class ComposerSpeechModelUITests: VoiceMuxUITestCase {
-    func testTheSpeechModelRowOpensTheListAndKeepsAPick() {
-        let row = openSpeechModelRow()
-        XCTAssertTrue(row.label.contains("Now:"), "row: \(row.label)")
-        attach("settings row")
-        row.tap()
-
-        let apple = app.buttons["settings.speechModel.apple"]
-        let withWords = app.buttons["settings.speechModel.appleWithWords"]
-        XCTAssertTrue(withWords.waitToExist(timeout: 3), "the list didn't open")
-        // The simulator keeps an earlier run's pick, so start from Apple, the default.
-        apple.tap()
-        XCTAssertTrue(apple.isSelected)
-        attach("list, Apple")
-        withWords.tap()
-        XCTAssertTrue(withWords.isSelected)
-        XCTAssertFalse(apple.isSelected)
-        attach("list, with words")
-
-        app.navigationBars.buttons.element(boundBy: 0).tap()
-        XCTAssertTrue(row.waitToExist(timeout: 3))
-        XCTAssertTrue(row.label.contains("Apple with terminal words"), "row: \(row.label)")
-        row.tap()
-        XCTAssertTrue(apple.waitToExist(timeout: 3))
-        apple.tap()
-    }
-
     /// The row and the list at the largest text size (AX5): titles and details wrap rather than cut.
     func testTheRowAndListReadAtTheLargestTextSize() {
         app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXXXL"]
