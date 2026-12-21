@@ -12,6 +12,7 @@ final class SimulatedSessionChanges: @unchecked Sendable {
 
     func make(_ name: String) { lock.withLock { made.append(name); killed.remove(name) } }
     func kill(_ name: String) { lock.withLock { _ = killed.insert(name) } }
+    func resetForInProcessTests() { lock.withLock { made = []; killed = [] } }
 
     /// `names` and the sessions made since, less those killed.
     func applied(to names: [String]) -> [String] {

@@ -27,6 +27,11 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
     /// The width each pane on its alternate screen last had: its full-screen program repaints when tmux changes it
     /// (`repaintAlternateScreensForNewWidths`).
     var alternateWidths: [UInt64: Int] = [:]
+    /// The connection history's reset count when this connection was made (`ConnectionHistory.generation`): what it
+    /// scheduled does nothing to the shared state of a later in-process launch once the history was reset.
+    var historyGeneration = 0
+    /// The first connection's scheduled drop (`dropAfter`), cancelled when the client closes the connection.
+    var scheduledDrop: Task<Void, Never>?
     /// The first pane's shell has been set to run a command and bump `@voicemux-hist` (`historyBump`).
     private var historyBumpScheduled = false
     /// The link's state (`SimulatedTmuxServer.network`): what is on its way, each with when it arrives, and when the
@@ -128,6 +133,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
 
     func close(disposition: TmuxControlTransportCloseDisposition) async {
         finished = true
+        scheduledDrop?.cancel()
         continuation.finish()
     }
 
@@ -140,7 +146,7 @@ actor SimulatedTmuxControlTransport: TmuxControlTransport {
         historyBumpScheduled = true
         Task {
             try? await Task.sleep(for: bump.after)
-            guard !self.finished else { return }
+            guard !self.finished, self.isCurrent else { return }
             SimulatedShellHistoryLog.shared.append(bump.command)
             self.yield(
                 "%subscription-changed \(TmuxShellHistoryMonitor.subscriptionName) $42 @\(window.id) \(window.index) "
