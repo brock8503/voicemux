@@ -62,14 +62,4 @@ final class ElevenLabsPromptEditorUITests: AgentUITestCase {
         reopen()
         XCTAssertEqual(firstMessage.value as? String, "Ready. Which session?", "Discard saved the edit")
     }
-
-    func testWithoutAKeyTheRowSaysSo() {
-        launchWithAgentScript("echo", opensTerminal: false)
-        app.buttons["library.settings"].tap()
-        XCTAssertTrue(settingsForm.waitToExist(timeout: 20), "Settings didn't open")
-        let row = app.buttons["elevenlabs.settings.prompt"]
-        XCTAssertTrue(scrollSettings { isTappableInSettings(row) }, "the Agent Prompt row isn't on screen")
-        XCTAssertFalse(row.isEnabled, "the row opens without a key")
-        XCTAssertTrue(row.label.contains("Needs a key"), row.label)
-    }
 }
