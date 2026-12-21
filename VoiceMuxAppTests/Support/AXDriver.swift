@@ -133,12 +133,18 @@ enum AXDriver {
 
     /// The labels of the elements inside `element`, as XCUITest's `staticTexts` of an element lists them.
     static func labels(inside element: NSObject) -> [String] {
-        var result: [String] = []
+        elements(inside: element).compactMap(\.accessibilityLabel)
+    }
+
+    /// The labelled elements inside `element`, in the order `labels(inside:)` reads them: an element's own texts,
+    /// as XCUITest's `staticTexts` of it are, never a neighbour that overlaps it.
+    static func elements(inside element: NSObject) -> [NSObject] {
+        var result: [NSObject] = []
         var seen = Set<ObjectIdentifier>()
         func walk(_ node: NSObject) {
             guard seen.insert(ObjectIdentifier(node)).inserted else { return }
-            if node !== element, node.isAccessibilityElement, let label = node.accessibilityLabel {
-                result.append(label)
+            if node !== element, node.isAccessibilityElement, node.accessibilityLabel != nil {
+                result.append(node)
             }
             children(of: node).forEach(walk)
         }
