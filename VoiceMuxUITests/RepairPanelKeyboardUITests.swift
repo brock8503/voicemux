@@ -1,8 +1,9 @@
 import XCTest
 
-/// The Disconnected card sits above the composer and rides up with the keyboard, and its Reconnect is always
-/// tappable: neither the composer nor the keyboard takes the tap. The simulated server breaks the control protocol a
-/// while after the attach, which ends the session with "Something went wrong"; a reconnect comes up as usual.
+/// With the keyboard up, the Disconnected card rides up above the composer and the keyboard, and its Reconnect is
+/// tappable: neither takes the tap. The simulated server breaks the control protocol a while after the attach, which
+/// ends the session with "Something went wrong"; a reconnect comes up as usual. The keyboard-down case is the in-app
+/// twin RepairPanelKeyboardAppTests.
 final class RepairPanelKeyboardUITests: VoiceMuxUITestCase {
     func testReconnectWorksWithTheKeyboardUp() {
         let (panel, field) = openComposerOnABrokenSession()
@@ -10,16 +11,6 @@ final class RepairPanelKeyboardUITests: VoiceMuxUITestCase {
         XCTAssertTrue(waitForKeyboard(), "the keyboard didn't come up")
         RunLoop.current.run(until: Date().addingTimeInterval(1))
         attach("keyboard-up")
-
-        assertAboveTheComposerAndKeyboard(panel, field: field)
-        tapReconnectAndWaitForTheSession(panel)
-    }
-
-    func testReconnectWorksWithTheKeyboardDown() {
-        let (panel, field) = openComposerOnABrokenSession()
-        hideKeyboard()
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        attach("keyboard-down")
 
         assertAboveTheComposerAndKeyboard(panel, field: field)
         tapReconnectAndWaitForTheSession(panel)
