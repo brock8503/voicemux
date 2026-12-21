@@ -39,7 +39,10 @@ final class UnreachableRetryTimerTests: XCTestCase {
     func testStoppingDropsTheWaitAndStartsTheCountAgain() async {
         timer.failed(id)
         timer.failed(id)
-        _ = await clock.waitForPendingSleepers(1)
+        // As below: the first failure's cancelled wait still starts, so wait for both before reading the count.
+        guard await clock.waitForStartedSleeps(2), await clock.waitForPendingSleepers(1) else {
+            return XCTFail("the second failure didn't wait")
+        }
         timer.stop()
         let ended = await clock.waitForPendingSleepers(0)
         XCTAssertTrue(ended, "the wait went on after stop")
@@ -49,7 +52,9 @@ final class UnreachableRetryTimerTests: XCTestCase {
         XCTAssertFalse(timer.isWaiting)
 
         timer.failed(id)
-        _ = await clock.waitForPendingSleepers(1)
+        guard await clock.waitForStartedSleeps(3), await clock.waitForPendingSleepers(1) else {
+            return XCTFail("the failure after the stop didn't wait")
+        }
         clock.advance(by: .seconds(2))
         await waitForRetries(1)
         XCTAssertEqual(retried, [id], "after a stop the first failure didn't wait 2 s again")
@@ -64,10 +69,8 @@ final class UnreachableRetryTimerTests: XCTestCase {
         // Each failure starts a wait and cancels the one before. A cancelled wait still starts and ends at once, so
         // one wait in progress can be a cancelled one: advance only once all three have started and only the other
         // session's is left, or the advance lands before its wait begins and it never ends.
-        let started = await clock.waitForStartedSleeps(3)
-        XCTAssertTrue(started, "the three failures didn't each start a wait")
-        let waiting = await clock.waitForPendingSleepers(1)
-        XCTAssertTrue(waiting, "the other session's failure didn't wait")
+        guard await clock.waitForStartedSleeps(3) else { return XCTFail("the three failures didn't each start a wait") }
+        guard await clock.waitForPendingSleepers(1) else { return XCTFail("the other session's failure didn't wait") }
         clock.advance(by: .seconds(2))
         await waitForRetries(1)
         XCTAssertEqual(retried, [other], "the other session's first failure didn't retry after 2 s alone")

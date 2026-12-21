@@ -36,8 +36,9 @@ final class ManualClock: Clock {
         return pendingSleepers == count
     }
 
-    /// Returns once `count` waits have ever started. A wait that was cancelled before it began still starts, so a
-    /// test that made `count` of them knows the last one is waiting once this returns.
+    /// Returns once `count` waits have ever started. A wait that was cancelled before it began still starts (and
+    /// ends at once), so a test that made `count` of them knows they have all started, not which is still waiting:
+    /// it then waits for the number in progress.
     func waitForStartedSleeps(_ count: Int, timeout: Duration = .seconds(10)) async -> Bool {
         let limit = ContinuousClock.now + timeout
         while startedSleeps < count, ContinuousClock.now < limit {
