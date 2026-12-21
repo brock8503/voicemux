@@ -1,8 +1,9 @@
 import XCTest
 
 /// Setup's tmux plugin step against the fake server answers (`VOICEMUX_UI_TEST_SETUP_TMUX_PLUGIN`), on the seeded
-/// server: the confirmation, the result, a failure, an installed plugin, and the focused wizard's installed badge. The
-/// change a server without TPM gets is a unit test: TmuxPluginSetupPlanTests.
+/// server: the confirmation, the result, an installed plugin, and the focused wizard's installed badge. A failed
+/// install is an in-app test: SetupTmuxPluginFailureAppTests. The change a server without TPM gets is a unit test:
+/// TmuxPluginSetupPlanTests.
 final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
     private var header: XCUIElement { app.staticTexts["setup.header"] }
     private var primary: XCUIElement { app.buttons["setup.primary"] }
@@ -62,16 +63,6 @@ final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
         XCTAssertFalse(change.exists, "showed a change for an installed plugin")
         let status = app.descendants(matching: .any)["setup.tmuxPlugin.status"].firstMatch
         XCTAssertTrue(status.label.contains("tmux-voicemux-plugin installed"), "read \(status.label)")
-    }
-
-    func testAFailedInstallKeepsThePageAndOffersTryAgain() {
-        launch("failed")
-        waitForPrimary("Install plugin")
-        installAndConfirm()
-        waitForPrimary("Try Again")
-        XCTAssertEqual(app.buttons["setup.secondary"].label, "Not now")
-        let failure = app.descendants(matching: .any)["setup.tmuxPlugin.failure"].firstMatch
-        XCTAssertTrue(failure.label.contains("Your config is unchanged."), "read \(failure.label)")
     }
 
     func testFocusedWizardFromSettingsShowsInstalledAfterward() {
