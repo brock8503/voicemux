@@ -3,6 +3,7 @@ import Network
 import XCTest
 
 /// Two shakes open Report a Problem over the screen (the first only hints), and Send posts the report to the relay.
+/// One shake's hint alone is an in-app test: FeedbackShakeHintAppTests.
 final class FeedbackReportUITests: VoiceMuxUITestCase {
     private static let shakeNotification = "io.github.brock8503.voicemux.debug.shake"
 
@@ -316,35 +317,6 @@ final class FeedbackReportUITests: VoiceMuxUITestCase {
             region.size.height = toolbar.frame.minY - region.minY
         }
         return region
-    }
-
-    /// One shake over a terminal with the keyboard up shows a hint and opens nothing; the keyboard stays, and the
-    /// hint goes once the window for a second shake has passed.
-    @MainActor
-    func testASingleShakeShowsTheHintAndOpensNothing() {
-        app.launchEnvironment = ["VOICEMUX_UI_TEST_TMUX_OPTIONS": "{}"]
-        launchSeededSimulatorTerminal()
-        let toggle = app.buttons["terminal.composer.toggle"]
-        XCTAssertTrue(toggle.waitToExist(timeout: 10))
-        toggle.tap()
-        let composer = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(composer.waitToExist(timeout: 5), "the composer didn't open")
-        composer.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5), "no keyboard before the shake")
-
-        shake()
-
-        XCTAssertTrue(shakeHint.waitToExist(timeout: 2), "no hint after one shake")
-        let picture = XCTAttachment(screenshot: XCUIScreen.main.screenshot())
-        picture.name = "feedback-shake-hint"
-        picture.lifetime = .keepAlways
-        add(picture)
-        XCTAssertEqual(shakeHint.label, "Shake again to report a problem")
-        let sheet = app.descendants(matching: .any)["feedback.sheet"].firstMatch
-        XCTAssertFalse(sheet.exists, "one shake opened the report")
-        XCTAssertTrue(app.keyboards.firstMatch.exists, "the hint put the keyboard away")
-        XCTAssertTrue(shakeHint.waitForNonExistence(timeout: 5), "the hint stayed up")
-        XCTAssertFalse(sheet.exists, "the report opened after the hint")
     }
 
     private var shakeHint: XCUIElement {
