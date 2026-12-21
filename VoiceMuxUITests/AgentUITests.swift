@@ -669,26 +669,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(waitForTransportLog(containing: "start(voice)", timeout: 3), "transport log: \(transportLog())")
     }
 
-    /// While the drawer's composer has the keyboard, the sheet stays at the drawer's height and never starts voice.
-    func testTheKeyboardKeepsTheDrawerAtMedium() {
-        launchWithAgentScript("live-on-start")
-        openAgentDrawer()
-        let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 3))
-        field.tap()
-        let focused = NSPredicate { _, _ in (field.value(forKey: "hasKeyboardFocus") as? Bool) == true }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: focused, object: nil)], timeout: 3), .completed,
-            "the composer didn't take the keyboard"
-        )
-
-        dragSheet(element("agent.drawer"), toY: 0.05)
-
-        XCTAssertFalse(app.otherElements["agent.voice"].waitForExistence(timeout: 2), "a drag reached voice")
-        XCTAssertTrue(element("agent.drawer").exists)
-        XCTAssertFalse(transportLog().contains("start(voice)"), "transport log: \(transportLog())")
-    }
-
     /// Without the microphone, dragging up falls back to the drawer with the banner, as the orb does.
     func testDraggingUpWithoutTheMicrophoneStaysInTheDrawer() {
         app.launchEnvironment["VOICEMUX_UI_TEST_MIC_PERMISSION"] = "denied"

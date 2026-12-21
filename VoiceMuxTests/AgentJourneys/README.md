@@ -59,7 +59,6 @@ test gets one or the other.
 | `AgentUITests.testDraggingTheDrawerUpStartsVoice` | The drag's detent change reaching voice is `AgentDrawerView`'s private handling; `AgentSheetDetentsTests` pins only the decision. |
 | `AgentUITests.testDraggingUpWithoutTheMicrophoneStaysInTheDrawer` | The same private drag handling moves the sheet back to the drawer's height. |
 | `AgentUITests.testDrawerSendWithNoAgentSaysSetUpAndKeepsTheText` | The drawer blocks Send in the view; the session path a twin could call is never reached. |
-| `AgentUITests.testTheKeyboardKeepsTheDrawerAtMedium` | The composer's focus, which keeps the drawer at medium, is view state. |
 | `AgentUITests.testOnlyOneLocationRowShowsAtEachHeight` | Breaking `AgentSheetChromeFade` turned only its unit test red: the sheet's height following is view code. |
 | `AgentUITests.testFocusingAnotherWindowsHiddenPaneNeverShowsItsActivePane` | A twin needs the harness to record tmux commands over a zoomed window; not written yet. |
 
