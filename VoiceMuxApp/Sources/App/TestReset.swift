@@ -20,7 +20,8 @@ import Foundation
         "VoiceMuxWorkspaceShell.hasCheckedFirstRun",
         "VoiceMuxRootModel.launchedForInProcessTests",
         "ComposerHistoryStore.shared",
-        "GhosttyScrollFrameProbe.isEnabled"
+        "GhosttyScrollFrameProbe.isEnabled",
+        "ElevenLabsAccess.shared"
     ]
 
     /// Run before each in-process launch, after the test has set the process environment.
@@ -36,6 +37,7 @@ import Foundation
         VoiceMuxRootModel.launchedForInProcessTests = nil
         ComposerHistoryStore.reloadForInProcessTests()
         GhosttyScrollFrameProbe.reloadForInProcessTests()
+        ElevenLabsAccess.reloadForInProcessTests()
     }
 }
 #endif
