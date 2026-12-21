@@ -1,31 +1,15 @@
 import XCTest
 
-/// The setup wizard's shell: first launch, and the focused and full wizards from Settings over a terminal. Skip, Back,
-/// Done and that no other UI test meets the wizard are unit tests: SetupRunTests, SetupDonePageTests and
-/// SetupLaunchPolicyTests.
+/// The setup wizard's shell: the focused and full wizards from Settings over a terminal. The first launch is an in-app
+/// test: SetupWizardFirstLaunchAppTests. Skip, Back, Done and that no other UI test meets the wizard are unit tests:
+/// SetupRunTests, SetupDonePageTests and SetupLaunchPolicyTests.
 final class SetupWizardUITests: VoiceMuxUITestCase {
     private var wizard: XCUIElement { app.descendants(matching: .any)["setup.wizard"].firstMatch }
     private var header: XCUIElement { app.staticTexts["setup.header"] }
 
-    private func launchFirstRun() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_SETUP"] = "firstLaunch"
-        launchSimulatorApp()
-        XCTAssertTrue(app.descendants(matching: .any)["setup.page.welcome"].firstMatch.waitToExist(timeout: 10))
-    }
-
     private func assertHeader(_ label: String, file: StaticString = #filePath, line: UInt = #line) {
         XCTAssertTrue(header.waitToExist(timeout: 3), "no header", file: file, line: line)
         XCTAssertTrue(header.waitForLabel(containing: label, timeout: 3), "header read \(header.label)", file: file, line: line)
-    }
-
-    func testFirstLaunchShowsWelcomeAndISetItUpMyselfGoesHome() {
-        launchFirstRun()
-        XCTAssertTrue(app.staticTexts["Welcome to VoiceMux"].exists)
-        XCTAssertEqual(app.buttons["setup.secondary"].label, "I'll set it up myself")
-
-        app.buttons["setup.secondary"].tap()
-        XCTAssertTrue(wizard.waitForNonExistence(timeout: 5), "the wizard stayed up")
-        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
     }
 
     /// Settings shown as a sheet over a terminal presents the wizard itself: a group's row opens its focused wizard
