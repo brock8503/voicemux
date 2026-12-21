@@ -36,13 +36,9 @@ final class PaneFirstFrameAppTests: XCTestCase {
     /// is shown once the pane is slow, logged as `pane.firstFrameMismatch`, and the pane takes input, before and past
     /// the fail deadline (shortened to 6 s), with no repair panel.
     func testAFirstFrameARowOffShowsThePaneAndTakesTyping() throws {
-        let start = RedrawAppProbe.mark()
-        AppHarness.launch(AppHarness.seededServerEnvironment.merging([
-            "VOICEMUX_UI_TEST_INPUT_READY": "1",
-            "VOICEMUX_UI_TEST_FIRST_FRAME_HEIGHT_SKEW_PX": "48",
-            "VOICEMUX_UI_TEST_FIRST_FRAME_FAIL_MS": "6000"
-        ]) { $1 })
-        XCTAssertTrue(AXDriver.tap("library.session.resume", timeout: 15), "the library never showed its resume row")
+        let start = PaneFirstFrameAppLaunch.openSession([
+            "VOICEMUX_UI_TEST_FIRST_FRAME_HEIGHT_SKEW_PX": "48", "VOICEMUX_UI_TEST_FIRST_FRAME_FAIL_MS": "6000"
+        ])
 
         guard AXDriver.waitFor("terminal.input.ready", timeout: 8) != nil else {
             return XCTFail("the pane never took input: \(loggedEvents(since: start))")
