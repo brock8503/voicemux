@@ -2,19 +2,13 @@ import XCTest
 
 /// A problem that stays until it is fixed shows as a Notice where it belongs: the server page, the add-server form
 /// and the agent's drawer. Each is photographed in a dark and a light theme. The server page's unreachable notice
-/// and its largest-text layout are NoticeAppTests, the agent's microphone notice AgentMicrophoneNoticeAppTests.
+/// and its largest-text layout are NoticeAppTests, its local network hint NoticeLocalNetworkAppTests, the agent's
+/// microphone notice AgentMicrophoneNoticeAppTests.
 final class NoticeUITests: AgentUITestCase {
     private static let themes = ["dracula", "voicemuxLight"]
 
     private func element(_ identifier: String) -> XCUIElement {
         app.descendants(matching: .any)[identifier].firstMatch
-    }
-
-    private func openFirstServer() {
-        let server = app.descendants(matching: .any).matching(identifier: "library.server.row").firstMatch
-        XCTAssertTrue(server.waitToExist(timeout: 5))
-        if !server.isHittable { app.swipeUp() }
-        server.coordinate(withNormalizedOffset: CGVector(dx: 0.78, dy: 0.5)).tap()
     }
 
     private func attach(_ name: String, theme: String) {
@@ -23,29 +17,6 @@ final class NoticeUITests: AgentUITestCase {
         attachment.name = "\(name)-\(theme)"
         attachment.lifetime = .keepAlways
         add(attachment)
-    }
-
-    /// A server on the local network that doesn't answer may be blocked by a refused Local Network permission:
-    /// the notice says so and opens Settings, in place of Edit Server. A server elsewhere isn't told that.
-    func testAnUnreachableLocalServerPointsAtLocalNetworkInSettings() {
-        let cases = [("192.168.1.20", "dracula"), ("192.168.1.20", "voicemuxLight"), ("example.com", "dracula")]
-        for (host, theme) in cases {
-            let isLocal = host != "example.com"
-            app.terminate()
-            app.launchEnvironment = Self.seededServerEnvironment
-            app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = theme
-            app.launchEnvironment["VOICEMUX_DEBUG_SERVER_HOST"] = host
-            app.launchEnvironment["VOICEMUX_UI_TEST_SERVER_FAILURE"] = "unreachable"
-            app.launch()
-            openFirstServer()
-            XCTAssertTrue(app.buttons["library.server.retry"].waitToExist(timeout: 5), "no notice for \(host)")
-            let line = element("library.server.check-failed.line").label
-            XCTAssertEqual(line.contains("Allow Local Network for VoiceMux in Settings"), isLocal, "\(host): \(line)")
-            let settings = app.buttons["library.server.check-failed.settings"]
-            XCTAssertEqual(settings.exists, isLocal, "Open Settings, \(host)")
-            XCTAssertEqual(app.buttons["library.server.check-failed.edit"].exists, !isLocal, "Edit Server, \(host)")
-            if isLocal { attach("server-unreachable-local", theme: theme) }
-        }
     }
 
     /// A failed check keeps the form, says why at its top, and goes once a field is edited.
