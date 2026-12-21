@@ -35,6 +35,7 @@
 		035D36458FE6B9C218244144 /* UIEvent+KIFAdditions.m in Sources */ = {isa = PBXBuildFile; fileRef = C43BB320BE9684A7A1DCF2FD /* UIEvent+KIFAdditions.m */; };
 		7548AA5214F8D3FF05970650 /* AppHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = FCC0A4FF5EC57E914B49DED4 /* AppHarness.swift */; };
 		70697856E1A50FBAB5810507 /* ComposerEmptyEnterAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DD797FCF9C0327EBC5BD5CE6 /* ComposerEmptyEnterAppTests.swift */; };
+		5898E9592E9340DF08E8D222 /* ComposerEditWhileDictatingAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 5C3CED2A20C710C92BEF6154 /* ComposerEditWhileDictatingAppTests.swift */; };
 		95140D07965A1B0E770D89B2 /* IOHIDEvent+KIF.m in Sources */ = {isa = PBXBuildFile; fileRef = BD7D26FF15D65EF0CF9AA56F /* IOHIDEvent+KIF.m */; };
 		F00F00BEB62A7335EAD96348 /* ErrorStatesAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */; };
 		107FC1BB0157D2E39F89FFE0 /* ElevenLabsPromptRowAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 018931AF761AEF5CF7864C20 /* ElevenLabsPromptRowAppTests.swift */; };
@@ -965,7 +966,6 @@
 		5B541A921FC2E19B12FE3830 /* ReopenLaunchLookUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C169DDDA2E23812139A1C5B4 /* ReopenLaunchLookUITests.swift */; };
 		864134340DE38F6195FA36BF /* ConnectionFormAccessibilityUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 712F5ACE89608AC44CF8175A /* ConnectionFormAccessibilityUITests.swift */; };
 		8678A30976B5617770F64A67 /* SetupSettingsRows.swift in Sources */ = {isa = PBXBuildFile; fileRef = B1EB3C5165ED2F106F5CEFB2 /* SetupSettingsRows.swift */; };
-		868FB73AD9096ABE8A9AFF0B /* ComposerEditWhileDictatingUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6CACE1AA9436A809EA40E234 /* ComposerEditWhileDictatingUITests.swift */; };
 		869AB00F1A686E6059FBC833 /* claude-code-50x83.jsonl in Resources */ = {isa = PBXBuildFile; fileRef = 932534DE72EFE5DD1498F487 /* claude-code-50x83.jsonl */; };
 		86A3296CAF7DE9BB31E9CFBF /* VoiceMuxCloseFailureLogTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C6120C9BEE59B901C0D04A4 /* VoiceMuxCloseFailureLogTests.swift */; };
 		86E8A38D3BAE2A8F46DA1AD7 /* AgentApprovalCardStoreTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48931AEC77126FB5B96C3A53 /* AgentApprovalCardStoreTests.swift */; };
@@ -1845,6 +1845,7 @@
 		0931D06DC6FD70E2D4CE4919 /* GhosttyComposerRoutedDictationBackend.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyComposerRoutedDictationBackend.swift; sourceTree = "<group>"; };
 		0969C95FFBBD5560D961D457 /* VoiceMuxRootModel+TmuxConfig.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "VoiceMuxRootModel+TmuxConfig.swift"; sourceTree = "<group>"; };
 		DD797FCF9C0327EBC5BD5CE6 /* ComposerEmptyEnterAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerEmptyEnterAppTests.swift; sourceTree = "<group>"; };
+		5C3CED2A20C710C92BEF6154 /* ComposerEditWhileDictatingAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerEditWhileDictatingAppTests.swift; sourceTree = "<group>"; };
 		F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ErrorStatesAppTests.swift; sourceTree = "<group>"; };
 		018931AF761AEF5CF7864C20 /* ElevenLabsPromptRowAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ElevenLabsPromptRowAppTests.swift; sourceTree = "<group>"; };
 		99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = NoticeAppTests.swift; sourceTree = "<group>"; };
@@ -2520,7 +2521,6 @@
 		6BDDE71E4A6988C235F97336 /* GhosttySwitchReprintPolicy.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttySwitchReprintPolicy.swift; sourceTree = "<group>"; };
 		6C97EB040AC5047E24B497CE /* TmuxEscapeHatchPolicy+Refusals.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxEscapeHatchPolicy+Refusals.swift"; sourceTree = "<group>"; };
 		6C9B6C32B5634048005A9797 /* ComposerDictationBackspaceTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerDictationBackspaceTests.swift; sourceTree = "<group>"; };
-		6CACE1AA9436A809EA40E234 /* ComposerEditWhileDictatingUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerEditWhileDictatingUITests.swift; sourceTree = "<group>"; };
 		6CCDDF502EE4DA05AF27CC7D /* VoiceMuxSessionLiveForwardTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxSessionLiveForwardTests.swift; sourceTree = "<group>"; };
 		6CDCCB1027C9C4E38D19CFC5 /* GhosttyPaneSlideUnderBarsTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyPaneSlideUnderBarsTests.swift; sourceTree = "<group>"; };
 		6D20866430B823271DCCA182 /* SetupTmuxPluginUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupTmuxPluginUITests.swift; sourceTree = "<group>"; };
@@ -3897,7 +3897,6 @@
 				B13B2553C4B2473A578446D5 /* MixedServersUITests.swift */,
 				FE4D1FD98D07AEDAE726E4DC /* ComposerAccessibilityAuditUITests.swift */,
 				BEF6595B29AEBE6FD1A6F1CA /* ComposerDraftUITests.swift */,
-				6CACE1AA9436A809EA40E234 /* ComposerEditWhileDictatingUITests.swift */,
 				1A3AA835AB3609060A60B1E6 /* ComposerHistoryProblemUITests.swift */,
 				5673295590C51166072A0FDC /* ComposerHistoryUITests.swift */,
 				C759EB5D468F5D20132CCB53 /* ComposerImagePasteMenuUITests.swift */,
@@ -4241,6 +4240,7 @@
 			isa = PBXGroup;
 			children = (
 				DD797FCF9C0327EBC5BD5CE6 /* ComposerEmptyEnterAppTests.swift */,
+				5C3CED2A20C710C92BEF6154 /* ComposerEditWhileDictatingAppTests.swift */,
 				F645B3FAAD376A784D3BC0AE /* ErrorStatesAppTests.swift */,
 				018931AF761AEF5CF7864C20 /* ElevenLabsPromptRowAppTests.swift */,
 				99CF6BE07E1D5FB403236E28 /* NoticeAppTests.swift */,
@@ -7191,6 +7191,7 @@
 				5B352E6ED8EC3493F70BE863 /* AccessibilityEnabler.swift in Sources */,
 				7548AA5214F8D3FF05970650 /* AppHarness.swift in Sources */,
 				70697856E1A50FBAB5810507 /* ComposerEmptyEnterAppTests.swift in Sources */,
+				5898E9592E9340DF08E8D222 /* ComposerEditWhileDictatingAppTests.swift in Sources */,
 				F00F00BEB62A7335EAD96348 /* ErrorStatesAppTests.swift in Sources */,
 				107FC1BB0157D2E39F89FFE0 /* ElevenLabsPromptRowAppTests.swift in Sources */,
 				F03AB9A54D0885A55774435A /* NoticeAppTests.swift in Sources */,
@@ -7303,7 +7304,6 @@
 				4B23C9BE2CE1E0CE22A086D8 /* MixedServersUITests.swift in Sources */,
 				0F935063921DF1344048A2F7 /* ComposerAccessibilityAuditUITests.swift in Sources */,
 				8D1089591F2FA266136EF75B /* ComposerDraftUITests.swift in Sources */,
-				868FB73AD9096ABE8A9AFF0B /* ComposerEditWhileDictatingUITests.swift in Sources */,
 				AC6B02984A769E63C6661F7E /* ComposerHistoryProblemUITests.swift in Sources */,
 				2E0A725B8170E539102C8F4F /* ComposerHistoryUITests.swift in Sources */,
 				BA1065360CD86301EC872ADA /* ComposerImagePasteMenuUITests.swift in Sources */,
