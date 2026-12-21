@@ -43,7 +43,6 @@ test gets one or the other.
 | `AgentUITests.testSessionSwitcherDocksTheDrawerFirst` | The sheet presenters dock the drawer; the switcher is view state. |
 | `AgentUITests.testConnectionSetupDocksTheDrawerFirst` | The sheet presenters dock the drawer. |
 | `AgentUITests.testNewMessagesPillAppearsWhenScrolledUp` | A finger scroll; SwiftUI's scroll phase only follows a real drag. |
-| `AgentUITests.testAgentSettingsFieldsExist` | Scrolling the Settings form. |
 | `AgentUITests.testDebugWidgetLauncherAppearsWhenEnabled` | Launch arguments and the widget overlay. |
 | `AgentUITests.testDebugWidgetShowsSetupNoteWithoutAgentConfiguration` | Launch arguments and the widget overlay. |
 | `AgentUITests.testTapToReviewScrollsToTheCard` | Scroll position: the card on screen. |
