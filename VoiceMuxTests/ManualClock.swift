@@ -36,6 +36,16 @@ final class ManualClock: Clock {
         return pendingSleepers == count
     }
 
+    /// Returns once `count` waits have ever started. A wait that was cancelled before it began still starts, so a
+    /// test that made `count` of them knows the last one is waiting once this returns.
+    func waitForStartedSleeps(_ count: Int, timeout: Duration = .seconds(10)) async -> Bool {
+        let limit = ContinuousClock.now + timeout
+        while startedSleeps < count, ContinuousClock.now < limit {
+            try? await Task.sleep(for: .milliseconds(1))
+        }
+        return startedSleeps >= count
+    }
+
     func sleep(until deadline: ContinuousClock.Instant, tolerance: Duration? = nil) async throws {
         sleepers.withLock { $0.pending += 1; $0.started += 1 }
         defer { sleepers.withLock { $0.pending -= 1 } }

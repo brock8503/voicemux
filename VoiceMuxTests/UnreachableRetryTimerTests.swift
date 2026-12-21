@@ -61,7 +61,13 @@ final class UnreachableRetryTimerTests: XCTestCase {
         let other = SavedWorkspace.ID()
         timer.failed(other)
         XCTAssertEqual(timer.workspaceID, other)
-        _ = await clock.waitForPendingSleepers(1)
+        // Each failure starts a wait and cancels the one before. A cancelled wait still starts and ends at once, so
+        // one wait in progress can be a cancelled one: advance only once all three have started and only the other
+        // session's is left, or the advance lands before its wait begins and it never ends.
+        let started = await clock.waitForStartedSleeps(3)
+        XCTAssertTrue(started, "the three failures didn't each start a wait")
+        let waiting = await clock.waitForPendingSleepers(1)
+        XCTAssertTrue(waiting, "the other session's failure didn't wait")
         clock.advance(by: .seconds(2))
         await waitForRetries(1)
         XCTAssertEqual(retried, [other], "the other session's first failure didn't retry after 2 s alone")
