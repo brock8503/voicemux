@@ -69,7 +69,9 @@ final class PreviewDrawerAppTests: XCTestCase {
             return XCTFail("no preview content")
         }
         var page: UIScrollView?
-        let loaded = AppHarness.spin(timeout: 5) {
+        // The first web preview in a run waits for WebKit's content process to start, which took 6 s on a loaded
+        // M4 (t6b); the drag below is what's tested, not how soon the page loads.
+        let loaded = AppHarness.spin(timeout: 15) {
             page = pageScrollView()
             return page.map { $0.contentSize.height > $0.bounds.height * 2 } ?? false
         }
