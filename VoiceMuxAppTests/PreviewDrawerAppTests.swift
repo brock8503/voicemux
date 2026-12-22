@@ -193,14 +193,7 @@ final class PreviewDrawerAppTests: XCTestCase {
     private func launchWithAWrappedPath(
         wrapsItself: Bool, text: String? = nil, environment: [String: String] = [:]
     ) -> CGRect? {
-        let printed = text ?? Self.wrappedPathFolder + "/" + Self.wrappedPathName
-        AppHarness.launchSeededSimulatorTerminal(environment.merging([
-            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
-            "VOICEMUX_UI_TEST_TMUX_REDRAW": "",
-            "VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH": printed,
-            "VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF": wrapsItself ? "1" : "0",
-            "VOICEMUX_UI_TEST_PREVIEW_STUBS": "1"
-        ]) { $1 })
+        launchPreviewTerminal(wrapsItself: wrapsItself, text: text, environment: environment)
         AXDriver.textInput("terminal.screen")?.resignFirstResponder()
         guard let terminal = AXDriver.waitFor("terminal.screen", timeout: 10)?.accessibilityFrame else {
             XCTFail("no terminal screen")
@@ -213,6 +206,17 @@ final class PreviewDrawerAppTests: XCTestCase {
         }
         XCTAssertTrue(printedRows, "the top row never showed a copy: \(String(describing: RedrawAppProbe.rows()))")
         return terminal
+    }
+
+    private func launchPreviewTerminal(wrapsItself: Bool, text: String? = nil, environment: [String: String]) {
+        let printed = text ?? Self.wrappedPathFolder + "/" + Self.wrappedPathName
+        AppHarness.launchSeededSimulatorTerminal(environment.merging([
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#,
+            "VOICEMUX_UI_TEST_TMUX_REDRAW": "",
+            "VOICEMUX_UI_TEST_TMUX_WRAPPED_PATH": printed,
+            "VOICEMUX_UI_TEST_TMUX_WRAPS_PATH_ITSELF": wrapsItself ? "1" : "0",
+            "VOICEMUX_UI_TEST_PREVIEW_STUBS": "1"
+        ]) { $1 })
     }
 
     /// The server's tmux config names the theme, as a user's does.
@@ -276,5 +280,107 @@ final class PreviewDrawerAppTests: XCTestCase {
             guard abs(size.width - size.height) > 0.5 || size.width > 36.5 || size.width < 30 else { return nil }
             return "\(identifier) is \(size.width)x\(size.height) in the \(drawer) drawer"
         }
+    }
+}
+
+// MARK: PreviewDrawerScrollUITests
+
+extension PreviewDrawerAppTests {
+    /// The prompt rises above the partially open drawer, follows it back down, then returns to its resting place.
+    func testThePromptRisesAboveAPreviewAtHalfHeightAndTheHistoryStillScrolls() throws {
+        KeyboardAppProbe.install()
+        launchPreviewTerminal(wrapsItself: false, environment: ["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES": "200"])
+        XCTAssertTrue(AppHarness.spin(timeout: 10) { self.terminalMarker() != nil }, "no terminal marker")
+        XCTAssertNotNil(AXDriver.waitFor("terminal.pane.document", timeout: 10), "no pane document probe")
+        if KeyboardAppProbe.isUp {
+            let button = try XCTUnwrap(AXDriver.findAll { $0 == "terminal.keyboard" }.first {
+                $0.isAccessibilityElement && $0.accessibilityTraits.contains(.button)
+            }, "no keyboard button")
+            let frame = button.accessibilityFrame
+            TouchDriver.tap(at: CGPoint(x: frame.midX, y: frame.midY))
+            XCTAssertTrue(KeyboardAppProbe.waitForUp(false, timeout: 5), "the keyboard didn't go down")
+        }
+        AppHarness.spin(timeout: 2)
+        XCTAssertFalse(KeyboardAppProbe.isUp, "the keyboard must be down before measuring the pane")
+        let terminal = try XCTUnwrap(terminalMarker()).accessibilityFrame
+        let restingBottom = try contentBottomOnScreen()
+        AppHarness.attachScreenshot("before-the-preview", to: self)
+
+        TouchDriver.tap(at: point(in: terminal, x: 0.15, y: 0.20))
+        _ = try XCTUnwrap(AXDriver.waitFor(Self.title, timeout: 5), "no preview opened")
+        AppHarness.spin(timeout: 1.5)
+        XCTAssertGreaterThan(titleTop(), terminal.height * 0.3, "the drawer opens at half height")
+        XCTAssertGreaterThan(restingBottom, titleTop(), "the pane's bottom wasn't under the drawer to begin with")
+        try assertBottomAboveDrawer("the last row stays under the drawer")
+        XCTAssertGreaterThan(try document("slide"), 0, "the pane didn't slide")
+        AppHarness.attachScreenshot("prompt-above-the-drawer", to: self)
+
+        try scrollBackAndDown(terminal)
+
+        let bar = titleCenter()
+        FingerAppDriver.drag(from: bar, to: CGPoint(x: bar.x, y: bar.y - 500), duration: 1, hold: 0.5)
+        AppHarness.spin(timeout: 1.5)
+        let grown = titleTop()
+        AppHarness.attachScreenshot("drawer-grown", to: self)
+        let grownBar = titleCenter()
+        FingerAppDriver.drag(from: grownBar, to: CGPoint(x: grownBar.x, y: grownBar.y + 350), duration: 1, hold: 0.5)
+        AppHarness.spin(timeout: 1.5)
+        XCTAssertGreaterThan(titleTop(), grown + 100, "the drawer didn't come back down")
+        try assertBottomAboveDrawer("the last row didn't follow the drawer back down")
+        AppHarness.attachScreenshot("drawer-half-again", to: self)
+
+        let half = titleCenter()
+        TouchDriver.drag(from: half, to: CGPoint(x: half.x, y: half.y + 600), hold: 0.05)
+        XCTAssertTrue(AXDriver.waitForAbsence(Self.title, timeout: 5), "the drawer didn't close")
+        AppHarness.spin(timeout: 1.5)
+        XCTAssertEqual(try document("slide"), 0, "the pane stayed slid with the drawer gone")
+        XCTAssertEqual(try contentBottomOnScreen(), restingBottom, accuracy: 1, "the terminal didn't go back")
+        AppHarness.attachScreenshot("drawer-closed", to: self)
+    }
+
+    /// The clear Terminal marker queried as an other element, not a control sharing its identifier.
+    private func terminalMarker() -> NSObject? {
+        AXDriver.findAll { $0 == "terminal.screen" }.first { element in
+            element.isAccessibilityElement && element.accessibilityLabel == "Terminal"
+                && !(element is UIControl) && !(element is UITextInput)
+                && element.accessibilityTraits.isDisjoint(with: [.button, .adjustable, .link, .staticText, .image])
+        }
+    }
+
+    /// The first part of the drag takes the slide back down. The rest scrolls the terminal's history.
+    private func scrollBackAndDown(_ terminal: CGRect) throws {
+        let liftedOffset = try document("offsetY")
+        let above = point(in: terminal, x: 0.5, y: 0.10)
+        for _ in 0..<2 {
+            FingerAppDriver.drag(from: above, to: CGPoint(x: above.x, y: above.y + 330), duration: 1, hold: 0.15)
+            AppHarness.spin(timeout: 1)
+        }
+        XCTAssertLessThan(try document("offsetY"), liftedOffset - 400, "a drag above the drawer didn't scroll back")
+        AppHarness.attachScreenshot("scrolled-back", to: self)
+        let lower = point(in: terminal, x: 0.5, y: 0.32)
+        for _ in 0..<3 {
+            FingerAppDriver.drag(from: lower, to: CGPoint(x: lower.x, y: lower.y - 300), duration: 1, hold: 0.15)
+            AppHarness.spin(timeout: 1)
+        }
+        try assertBottomAboveDrawer("back at the bottom the last row is under the drawer")
+        AppHarness.attachScreenshot("back-at-the-bottom", to: self)
+    }
+
+    private func document(_ key: String) throws -> CGFloat {
+        CGFloat(try XCTUnwrap(RedrawAppProbe.document()[key], "no \(key) in pane document"))
+    }
+
+    private func contentBottomOnScreen() throws -> CGFloat {
+        try document("screenY") + document("surfaceY") - document("offsetY") + document("contentBottom")
+    }
+
+    private func assertBottomAboveDrawer(_ message: String, file: StaticString = #filePath, line: UInt = #line) throws {
+        let deadline = Date().addingTimeInterval(5)
+        var bottom = try contentBottomOnScreen()
+        while bottom > titleTop() + 1, Date() < deadline {
+            AppHarness.spin(timeout: 0.2)
+            bottom = try contentBottomOnScreen()
+        }
+        XCTAssertLessThanOrEqual(bottom, titleTop() + 1, message, file: file, line: line)
     }
 }
