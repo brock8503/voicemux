@@ -57,17 +57,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         add(attachment)
     }
 
-    func testSettingsUsableAtAccessibilityTextSize() {
-        app.launchArguments += ["-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL"]
-        launchSimulatorApp()
-        app.buttons["library.settings"].tap()
-        XCTAssertTrue(settingsForm.waitToExist(timeout: 2))
-        // Below the setup rows at the top of Settings.
-        let useDefault = app.switches["settings.use-default-font"]
-        XCTAssertTrue(scrollSettings { isTappableInSettings(useDefault) }, "Use default size isn't reachable")
-        XCTAssertTrue(useDefault.isHittable)
-    }
-
     /// At the largest text size the theme is a menu, the app's own like Typeface's, read as its title and the
     /// theme in use, and it still changes the theme.
     func testThemeIsAMenuAtTheLargestTextSize() {
@@ -102,18 +91,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             "the value is beside its title: \(typeface.frame)"
         )
         XCTAssertEqual(typeface.label, "Typeface, JetBrains Mono (default)")
-    }
-
-    /// The typeface menu reads as the picker it replaced: its title, then the face in use.
-    func testTypefaceMenuNamesTheFaceInUse() {
-        launchSimulatorApp()
-        app.buttons["library.settings"].firstMatch.tap()
-        let typeface = app.buttons["settings.typeface"]
-        XCTAssertTrue(settingsForm.waitToExist(timeout: 3))
-        XCTAssertTrue(scrollSettings { isTappableInSettings(typeface) }, "Typeface isn't reachable")
-        XCTAssertEqual(typeface.label, "Typeface, JetBrains Mono (default)")
-        typeface.tap()
-        XCTAssertTrue(app.buttons["JetBrains Mono (default)"].waitToExist(timeout: 2), "the menu didn't open")
     }
 
     func testCreatesSSHServerThenStartsFirstSessionWithSimulatorTransport() {
@@ -407,26 +384,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(
             XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: inView, object: nil)], timeout: 3), .completed,
             "Advanced's path isn't in view: \(executable.frame)"
-        )
-    }
-
-    /// Terminals stay alive behind Home. Home draws its colors from the default terminal theme (dark by
-    /// default), not from the system appearance, so it stays dark under a light system.
-    func testHomeFollowsTheDefaultThemeNotTheSystemAppearance() {
-        XCUIDevice.shared.appearance = .light
-        launchSeededSimulatorTerminal()
-        XCTAssertLessThan(
-            averageLuminance(app.screenshot()) ?? 1,
-            0.5,
-            "The terminal should show its default dark theme."
-        )
-
-        openHomeFromTerminal()
-        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
-        XCTAssertLessThan(
-            averageLuminance(app.screenshot()) ?? 1,
-            0.5,
-            "Home should follow the default dark theme, not the light system appearance."
         )
     }
 
@@ -1536,25 +1493,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "export-logs-share-sheet")
         XCTAssertTrue(sheetOrCopy, "no share sheet")
         XCTAssertEqual(export.value as? String, "VoiceMux logs; launch")
-    }
-
-    func testSettingsOpenShortcutCollections() {
-        launchSimulatorApp()
-        XCTAssertTrue(app.buttons["library.settings"].waitToExist(timeout: 5))
-        app.buttons["library.settings"].tap()
-
-        // Wholly on screen: Settings is long enough now that the row can exist half under the bottom edge, where a
-        // tap lands on the home indicator.
-        let shortcuts = app.buttons["settings.shortcuts"]
-        XCTAssertTrue(scrollSettings { shortcuts.exists && settingsForm.frame.contains(shortcuts.frame) }, "\(shortcuts.frame)")
-        shortcuts.tap()
-
-        XCTAssertTrue(app.navigationBars["Shortcuts"].waitToExist(timeout: 2))
-        XCTAssertTrue(app.staticTexts["Collections"].waitToExist(timeout: 2))
-        XCTAssertTrue(app.buttons["Edit"].exists)
-        XCTAssertTrue(app.buttons["Add Collection"].exists)
-        XCTAssertFalse(app.buttons["Close Shortcuts"].exists)
-        attachScreenshot(named: "settings-shortcuts-shared-chrome")
     }
 
     func testToolbarKeyPagesSwipeArmAndOpenShortcuts() {
@@ -5381,25 +5319,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             distinctColors: colorCounts.count,
             nonBackgroundPixels: pixelCount - dominantCount
         )
-    }
-
-    /// Mean luminance of a screenshot, from 0 (black) to 1 (white).
-    private func averageLuminance(_ screenshot: XCUIScreenshot) -> Double? {
-        guard let cgImage = screenshot.image.cgImage,
-              let snapshot = renderedPixels(
-                  cgImage: cgImage,
-                  crop: CGRect(x: 0, y: 0, width: cgImage.width, height: cgImage.height)
-              )
-        else {
-            return nil
-        }
-        var total = 0.0
-        for offset in stride(from: 0, to: snapshot.pixels.count, by: 4) {
-            total += 0.2126 * Double(snapshot.pixels[offset])
-                + 0.7152 * Double(snapshot.pixels[offset + 1])
-                + 0.0722 * Double(snapshot.pixels[offset + 2])
-        }
-        return total / Double(snapshot.width * snapshot.height) / 255
     }
 
     private func renderedPixels(
