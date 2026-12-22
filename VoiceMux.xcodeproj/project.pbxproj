@@ -87,6 +87,7 @@
 		1E55548064D76D2B7050505A /* ShortcutSettingsLifecycleAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3819A31D92B86E909DEE2F6E /* ShortcutSettingsLifecycleAppTests.swift */; };
 		97578579502687A5DCB0B466 /* ShortcutPaletteWorkflowAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 57E34F9D17145392467A9A33 /* ShortcutPaletteWorkflowAppTests.swift */; };
 		9A365FAABEDD54ED187EDBC7 /* AgentToolRunAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FD0F3F23E9A01E194A05CEB6 /* AgentToolRunAppTests.swift */; };
+		05952C6B3C57B5D48F43B101 /* AgentSheetLocationRowAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8BE30B37103D79D8D74D73B4 /* AgentSheetLocationRowAppTests.swift */; };
 		0483CF6C1D6FAE0947CE09A7 /* AgentHighlightStillsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 91BC83817DEC6B4898573614 /* AgentHighlightStillsAppTests.swift */; };
 		CFD327A50BBD15EC3DBBB176 /* AgentConfigurationUnreadableAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */; };
 		0762B703000FD53DBB93F08B /* AgentDockAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = BAAF8284E19D92641F03AACB /* AgentDockAppTests.swift */; };
@@ -472,7 +473,6 @@
 		347D54F8A17116BBB6A08EE5 /* AgentPaneModeInputTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 32DBBF0D4FE320D22841C987 /* AgentPaneModeInputTests.swift */; };
 		34BAB211B9FCEE9CCD5AF6E0 /* AgentOrb.swift in Sources */ = {isa = PBXBuildFile; fileRef = F351599D4A3889138D8ED46C /* AgentOrb.swift */; };
 		34DC93140E493E2976BC8694 /* GhosttyViewportCallbacks.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70E98735DF9A9DFC3620B400 /* GhosttyViewportCallbacks.swift */; };
-		34ED3BBD18A255E4F84FD09F /* AgentSheetLocationRowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 6285EA1F50FD2E0E37888341 /* AgentSheetLocationRowUITests.swift */; };
 		C9E08E86082A821F8496EB77 /* TerminalTitleLongWindowUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F65D2EF9256BB6FD78D19CDA /* TerminalTitleLongWindowUITests.swift */; };
 		35AB131F1A4A98B02724B574 /* RedrawSmoothnessUITests+AlternateRotation.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3950256E606293EFDBC5D12D /* RedrawSmoothnessUITests+AlternateRotation.swift */; };
 		351873C0D20DCBA7D1B34939 /* GhosttyTerminalSurfaceInteractionOutcome.swift in Sources */ = {isa = PBXBuildFile; fileRef = B5A38587D51DED2161BEBD0F /* GhosttyTerminalSurfaceInteractionOutcome.swift */; };
@@ -1915,6 +1915,7 @@
 		3819A31D92B86E909DEE2F6E /* ShortcutSettingsLifecycleAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutSettingsLifecycleAppTests.swift; sourceTree = "<group>"; };
 		57E34F9D17145392467A9A33 /* ShortcutPaletteWorkflowAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ShortcutPaletteWorkflowAppTests.swift; sourceTree = "<group>"; };
 		FD0F3F23E9A01E194A05CEB6 /* AgentToolRunAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentToolRunAppTests.swift; sourceTree = "<group>"; };
+		8BE30B37103D79D8D74D73B4 /* AgentSheetLocationRowAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSheetLocationRowAppTests.swift; sourceTree = "<group>"; };
 		91BC83817DEC6B4898573614 /* AgentHighlightStillsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHighlightStillsAppTests.swift; sourceTree = "<group>"; };
 		8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentConfigurationUnreadableAppTests.swift; sourceTree = "<group>"; };
 		BAAF8284E19D92641F03AACB /* AgentDockAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentDockAppTests.swift; sourceTree = "<group>"; };
@@ -2513,7 +2514,6 @@
 		61E0264113A647B1D0116C95 /* WideTerminalUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = WideTerminalUITests.swift; sourceTree = "<group>"; };
 		6250330F8F2DFE660AD78C77 /* SetupLaunchPolicyTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupLaunchPolicyTests.swift; sourceTree = "<group>"; };
 		62771D2FA21617055D0160FD /* TerminalPreviewCandidateTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalPreviewCandidateTests.swift; sourceTree = "<group>"; };
-		6285EA1F50FD2E0E37888341 /* AgentSheetLocationRowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSheetLocationRowUITests.swift; sourceTree = "<group>"; };
 		F65D2EF9256BB6FD78D19CDA /* TerminalTitleLongWindowUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalTitleLongWindowUITests.swift; sourceTree = "<group>"; };
 		6299C6BE779D958DA4AA81BA /* GhosttyAttachmentImageCoding.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = GhosttyAttachmentImageCoding.swift; sourceTree = "<group>"; };
 		629BC37B35664C9F657C258C /* VoiceMuxBadgeTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxBadgeTests.swift; sourceTree = "<group>"; };
@@ -3917,7 +3917,6 @@
 				6FF0F1D574A88DCA871C66E0 /* AgentLiveTranscriptUITests.swift */,
 				3F2E386F17E0B9A383710B60 /* AgentMemoryClearUITests.swift */,
 				E63BEC4C7034A9F4DAEAFC5B /* AgentSettingsAutosaveUITests.swift */,
-				6285EA1F50FD2E0E37888341 /* AgentSheetLocationRowUITests.swift */,
 				F65D2EF9256BB6FD78D19CDA /* TerminalTitleLongWindowUITests.swift */,
 				0862E7E83611E2BC59F0A004 /* AgentStatusActivityUITests.swift */,
 				450BE5708919D082F37CA054 /* AgentToolsLiveExploreUITests.swift */,
@@ -4309,6 +4308,7 @@
 				3819A31D92B86E909DEE2F6E /* ShortcutSettingsLifecycleAppTests.swift */,
 				57E34F9D17145392467A9A33 /* ShortcutPaletteWorkflowAppTests.swift */,
 				FD0F3F23E9A01E194A05CEB6 /* AgentToolRunAppTests.swift */,
+				8BE30B37103D79D8D74D73B4 /* AgentSheetLocationRowAppTests.swift */,
 				91BC83817DEC6B4898573614 /* AgentHighlightStillsAppTests.swift */,
 				8E77F327393F3D334841645A /* AgentConfigurationUnreadableAppTests.swift */,
 				BAAF8284E19D92641F03AACB /* AgentDockAppTests.swift */,
@@ -7305,6 +7305,7 @@
 				C5A11C0E0000000000000001 /* ComposerLayoutChecker.swift in Sources */,
 				C5A11C0E0000000000000002 /* ComposerFieldCap.swift in Sources */,
 				9A365FAABEDD54ED187EDBC7 /* AgentToolRunAppTests.swift in Sources */,
+				05952C6B3C57B5D48F43B101 /* AgentSheetLocationRowAppTests.swift in Sources */,
 				0483CF6C1D6FAE0947CE09A7 /* AgentHighlightStillsAppTests.swift in Sources */,
 				CFD327A50BBD15EC3DBBB176 /* AgentConfigurationUnreadableAppTests.swift in Sources */,
 				0762B703000FD53DBB93F08B /* AgentDockAppTests.swift in Sources */,
@@ -7384,7 +7385,6 @@
 				D156154B920DF56CEEB24276 /* AgentLiveTranscriptUITests.swift in Sources */,
 				3CAB1D5692A319DBB63EF732 /* AgentMemoryClearUITests.swift in Sources */,
 				1755CCE5A67AEF0E0AB923E1 /* AgentSettingsAutosaveUITests.swift in Sources */,
-				34ED3BBD18A255E4F84FD09F /* AgentSheetLocationRowUITests.swift in Sources */,
 				C9E08E86082A821F8496EB77 /* TerminalTitleLongWindowUITests.swift in Sources */,
 				D919A702734B7073E52DF376 /* AgentStatusActivityUITests.swift in Sources */,
 				00AC33AB7D10E3B3A93DAC64 /* AgentToolsLiveExploreUITests.swift in Sources */,
