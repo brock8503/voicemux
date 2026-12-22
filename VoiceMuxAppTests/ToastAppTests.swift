@@ -3,8 +3,7 @@ import XCTest
 @testable import VoiceMux
 
 /// Something that just failed and may work on another try shows as one toast at the top, and goes by itself (was
-/// ToastUITests' split test). The Settings save's stays in ToastUITests: Settings opens from a toolbar button,
-/// which accessibility can't activate in process.
+/// ToastUITests' split test). ToastMoreAppTests covers a failed Settings save.
 @MainActor
 final class ToastAppTests: XCTestCase {
     override func tearDown() async throws {

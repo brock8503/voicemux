@@ -3,40 +3,6 @@ import XCTest
 /// Something that just failed and may work on another try shows as one toast at the top, and goes by itself. The
 /// failed split's toast is ToastAppTests.
 final class ToastUITests: VoiceMuxUITestCase {
-    private func attach(_ name: String) {
-        let attachment = XCTAttachment(screenshot: app.screenshot())
-        attachment.name = name
-        attachment.lifetime = .keepAlways
-        add(attachment)
-    }
-
-    /// A failed save is a toast over Settings with Try Again, not an alert; Try Again saves the change.
-    func testAFailedSettingsSaveIsAToastWithTryAgain() {
-        app.launchEnvironment["VOICEMUX_UI_TESTING"] = "1"
-        app.launchEnvironment["VOICEMUX_UI_TEST_SETTINGS_SAVE_FAILS"] = "once"
-        app.launch()
-        let settings = app.buttons["library.settings"]
-        XCTAssertTrue(settings.waitToExist(timeout: 5))
-        settings.tap()
-        XCTAssertTrue(settingsForm.waitToExist(timeout: 3))
-        let toggle = app.switches["settings.predict-typing"]
-        scrollSettings { toggle.exists && toggle.isHittable }
-        toggle.switches.firstMatch.tap()
-
-        let action = app.buttons["toast.action"].firstMatch
-        XCTAssertTrue(action.waitToExist(timeout: 5), "no toast")
-        XCTAssertEqual(action.label, "Try Again")
-        XCTAssertEqual(app.staticTexts["toast.text"].firstMatch.label, "Settings weren’t saved")
-        XCTAssertFalse(app.alerts.firstMatch.exists, "an alert showed too")
-        attach("settings-save-failed")
-
-        // The store fails once: Try Again saves, and no second failure follows.
-        action.tap()
-        let toast = app.descendants(matching: .any)["toast"].firstMatch
-        XCTAssertTrue(toast.waitForNonExistence(timeout: 3), "Try Again left the toast")
-        XCTAssertFalse(toast.waitForExistence(timeout: 2), "Try Again failed too")
-    }
-
     /// The toast's window takes touches only on the toast: a control beside it, under its row, still works while it
     /// shows.
     func testTouchesBesideTheToastReachTheControlsUnderIt() {
