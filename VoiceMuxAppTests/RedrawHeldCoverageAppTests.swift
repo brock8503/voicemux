@@ -2,6 +2,165 @@ import UIKit
 import XCTest
 @testable import VoiceMux
 
+/// The keyboard doesn't resize tmux. A held picture is optional, but a missing probe isn't.
+@MainActor
+final class KeyboardHeldCoverageAppTests: XCTestCase {
+    private typealias Probe = RedrawAppProbe
+    private typealias Coverage = HeldCoverageAppProbe.Coverage
+
+    override func tearDown() async throws {
+        await MainActor.run { AppHarness.tearDown() }
+    }
+
+    func testTheKeyboardsHeldFramesCoverThePane() throws {
+        try launch()
+        XCTAssertNil(KeyboardDriver.frame, "the keyboard started up")
+        let rise = try sample(raising: true)
+        let fall = try sample(raising: false)
+        HeldCoverageAppProbe.assertCover([("keyboard_up", rise), ("keyboard_down", fall)], mustHold: false, in: self)
+    }
+
+    private func launch() throws {
+        var environment = AppHarness.seededServerEnvironment
+        environment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
+        environment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
+            #"[{"id":0,"index":0,"name":"window-0","panes":[0],"zoomed":false}]"#
+        environment["VOICEMUX_UI_TEST_TMUX_REDRAW"] = "reprint_on_resize"
+        environment["VOICEMUX_UI_TEST_TMUX_SCROLLBACK_LINES"] = "300"
+        AppHarness.launch(environment)
+        XCTAssertTrue(TouchDriver.tap("library.session.resume", timeout: 15))
+        _ = try XCTUnwrap(Sched2.button("terminal.toolbar-key.0", timeout: 15))
+        _ = try XCTUnwrap(waitForInput(), "terminal input failed or was not ready within 10 seconds")
+        if KeyboardDriver.frame != nil {
+            try tapKeyboard()
+            XCTAssertTrue(KeyboardDriver.waitForHidden(timeout: 5))
+        }
+        try checkTerminalMarker()
+        let window = try XCTUnwrap(AppHarness.root)
+        AppHarness.spin(timeout: 4)
+        if window.bounds.width > window.bounds.height {
+            XCTAssertTrue(AppHarness.rotate(to: .portrait, timeout: 5))
+            AppHarness.spin(timeout: 4)
+        }
+        XCTAssertGreaterThan(window.bounds.height, window.bounds.width, "the terminal isn't upright")
+        XCTAssertNotNil(AXDriver.waitFor("terminal.log.events", timeout: 5))
+        XCTAssertNotNil(AXDriver.find("terminal.pane.rows"))
+        XCTAssertTrue(AppHarness.spin(timeout: 5) { (Probe.rows()?.maxRow ?? 0) > 0 }, "no scrollback")
+        XCTAssertNotNil(AXDriver.find("terminal.pane.document"))
+    }
+
+    private func waitForInput() -> NSObject? {
+        let started = Date()
+        let deadline = started.addingTimeInterval(10)
+        while Date() < deadline {
+            if let input = AXDriver.find("terminal.input.ready") { return input }
+            if AXDriver.find("terminal.status.failed") != nil { return nil }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        // Like the UI test, watch a late readiness for diagnostics only. It cannot pass the test.
+        let readyStatus = AXDriver.find("terminal.status.ready") != nil
+        let lateDeadline = Date().addingTimeInterval(30)
+        var late: TimeInterval?
+        while Date() < lateDeadline {
+            if AXDriver.find("terminal.input.ready") != nil {
+                late = Date().timeIntervalSince(started)
+                break
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.5))
+        }
+        AppHarness.attachScreenshot("input-not-ready", to: self)
+        let events = Probe.keptEvents().map { "\($0.number) \($0.name)" }.joined(separator: "\n")
+        let log = XCTAttachment(string: "statusReady=\(readyStatus) late=\(String(describing: late))\n\(events)")
+        log.name = "input-not-ready-log-events"
+        log.lifetime = .keepAlways
+        add(log)
+        return nil
+    }
+
+    // GhosttyTerminalScreenAccessibilityMarker is the plain "Terminal" element, not text or a control.
+    private func checkTerminalMarker() throws {
+        let marker = try XCTUnwrap(AXDriver.waitFor("terminal.screen", timeout: 10))
+        XCTAssertTrue(marker.isAccessibilityElement)
+        XCTAssertEqual(marker.accessibilityLabel, "Terminal")
+        let otherRoles: UIAccessibilityTraits = [.button, .staticText, .image, .link, .adjustable, .searchField]
+        XCTAssertTrue(marker.accessibilityTraits.isDisjoint(with: otherRoles))
+        XCTAssertFalse(marker is UIControl || marker is UITextView)
+    }
+
+    private func tapKeyboard() throws {
+        _ = try XCTUnwrap(Sched2.button("terminal.keyboard", timeout: 5))
+        XCTAssertTrue(TouchDriver.tap("terminal.keyboard"))
+    }
+
+    private func sample(raising: Bool) throws -> [Coverage] {
+        let before = try geometry()
+        try tapKeyboard()
+        if raising {
+            _ = try XCTUnwrap(KeyboardDriver.waitForShown(timeout: 8))
+        } else {
+            XCTAssertTrue(KeyboardDriver.waitForHidden(timeout: 5))
+        }
+        return try observe(before: before, raising: raising)
+    }
+
+    // As in sampleHeldCoverage, the three seconds start after the keyboard has risen or fallen.
+    private func observe(before: [String: Double], raising: Bool) throws -> [Coverage] {
+        let height = KeyboardDriver.frame?.height ?? 0
+        let start = ProcessInfo.processInfo.systemUptime
+        let end = Date().addingTimeInterval(3)
+        var samples: [Coverage] = []
+        let cursorBefore = try XCTUnwrap(before["cursorBottom"])
+        let picturesBefore = try XCTUnwrap(before["heldPicture"])
+        var heldCursorY: [Double] = []
+        var polls = 0
+        while Date() < end, samples.count < 6 {
+            let rows = try XCTUnwrap(Probe.rows(), "unreadable pane rows during keyboard transition")
+            polls += 1
+            if rows.isHeld {
+                let during = try geometry()
+                // The hold can end between the rows and geometry reads.
+                if during["heldY"] != -1 {
+                    if let first = samples.first?.picture, during["heldPicture"] != first { break }
+                    let sample = Coverage(before: before, during: during)
+                    samples.append(sample)
+                    let hasCursor = during["heldAlternate"] != 1 && cursorBefore >= 0
+                    heldCursorY.append(hasCursor ? sample.heldY + cursorBefore : -1)
+                }
+            }
+            RunLoop.current.run(until: Date().addingTimeInterval(0.01))
+        }
+        RunLoop.current.run(until: end)
+        let elapsed = ProcessInfo.processInfo.systemUptime - start
+        XCTAssertGreaterThan(polls, 0)
+        XCTAssertEqual(KeyboardDriver.frame != nil, raising, "keyboard state changed during sampling")
+        let after = try geometry()
+        let cursor = try XCTUnwrap(after["cursorBottom"])
+        let surfaceY = try XCTUnwrap(after["surfaceY"])
+        let offsetY = try XCTUnwrap(after["offsetY"])
+        let liveY = cursor < 0 ? -1 : cursor + surfaceY - offsetY
+        let report = XCTAttachment(string: "height=\(height) polls=\(polls) seconds=\(elapsed) liveCursorY=\(liveY) "
+            + "picturesBefore=\(picturesBefore) heldCursorY=\(heldCursorY)")
+        report.name = raising ? "keyboard_up" : "keyboard_down"
+        report.lifetime = .keepAlways
+        add(report)
+        return samples
+    }
+
+    private func geometry() throws -> [String: Double] {
+        let document = Probe.document()
+        for key in ["contentHeight", "window", "surfaceHeight", "cellHeight"] {
+            XCTAssertGreaterThan(try XCTUnwrap(document[key], key), 0, key)
+        }
+        var keys = ["surfaceY", "offsetY", "heldPicture", "heldY"]
+        if document["heldY"] != -1 {
+            keys += ["heldShownTop", "heldShownBottom", "heldCoverTop", "heldCoverBottom", "heldAlternate", "heldCause"]
+        }
+        for key in keys { _ = try XCTUnwrap(document[key], key) }
+        XCTAssertTrue(document.values.allSatisfy(\.isFinite))
+        return document
+    }
+}
+
 /// The held-frame coverage check over a reconnect and a full-screen program's entry (was
 /// RedrawSmoothnessHeldCoverageUITests'): a frame held over either shows the rows the pane showed and covers its
 /// window. A transition that holds no frame passes; its report says so. Read in process, on every turn of the run

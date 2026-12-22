@@ -4,15 +4,6 @@ import XCTest
 // held over any of them shows the rows the pane showed and covers its window. A transition that holds no frame passes;
 // its report says so.
 extension RedrawSmoothnessUITests {
-    /// The keyboard up and down: tmux isn't resized, so nothing should be held, and anything held covers the pane.
-    @MainActor
-    func testTheKeyboardsHeldFramesCoverThePane() throws {
-        launch(redraw: "reprint_on_resize", scrollback: 300)
-        let rise = try sampleHeldCoverage(for: 3) { showKeyboard() }
-        let fall = try sampleHeldCoverage(for: 3) { hideKeyboard() }
-        assertHeldFramesCover([("keyboard_up", rise), ("keyboard_down", fall)], mustHold: false)
-    }
-
     /// A reconnect while scrolled up with a spinner: a frame held over the restored place covers the pane.
     @MainActor
     func testAReconnectsHeldFrameCoversThePane() throws {
