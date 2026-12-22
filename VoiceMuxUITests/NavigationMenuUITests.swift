@@ -102,50 +102,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
         XCTAssertLessThanOrEqual(menu.frame.maxY, key.frame.minY, "menu \(menu.frame) overlaps the toolbar \(key.frame)")
     }
 
-    /// Rename on a pane's grid titles the pane on the simulated tmux server: Save waits for a name tmux takes, and
-    /// after it the menu stays on the pane's grid, whose header shows the new name.
-    func testRenamePaneFromItsGrid() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] =
-            #"[{"id":0,"index":0,"name":"window-0","panes":[0,1]}]"#
-        launchSeededSimulatorTerminal()
-        openWindowsMenu()
-        let window = app.buttons["terminal.navigation.window.window-0"]
-        XCTAssertTrue(window.waitToExist(timeout: 3), "no window in the menu")
-        window.tap()
-        let rows = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'terminal.navigation.pane.' AND NOT identifier ENDSWITH '.connect'"
-        ))
-        XCTAssertTrue(rows.firstMatch.waitToExist(timeout: 3), "no panes in the menu")
-        rows.element(boundBy: 0).tap()
-        let rename = app.buttons["terminal.navigation.pane-action.rename"]
-        XCTAssertTrue(rename.waitToExist(timeout: 3), "no pane grid")
-        XCTAssertTrue(rename.isEnabled, "Rename is off for a tmux pane")
-        rename.tap()
-
-        let alert = app.alerts["Rename Pane"]
-        XCTAssertTrue(alert.waitToExist(timeout: 3), "Rename didn't ask for a name")
-        // An alert's text field loses its identifier; it's the alert's only one. Save shows as a button in a button.
-        let field = alert.textFields.firstMatch
-        let save = alert.buttons["terminal.navigation.rename.save"].firstMatch
-        XCTAssertTrue(field.waitToExist(timeout: 2))
-        XCTAssertEqual(field.value as? String, "zsh", "the field doesn't start from the pane's name")
-        field.tap()
-        let current = (field.value as? String) ?? ""
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
-        XCTAssertFalse(save.isEnabled, "Save is on with no name")
-        field.typeText("api logs")
-        XCTAssertTrue(save.isEnabled, "Save is off with a name")
-        save.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
-
-        let header = app.descendants(matching: .any)["terminal.navigation.menu.header"]
-        let renamed = NSPredicate { _, _ in header.label.contains("api logs") }
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: renamed, object: nil)], timeout: 8), .completed,
-                       "the header still reads \(header.label)")
-        XCTAssertTrue(app.buttons["terminal.navigation.pane-action.close"].exists, "the menu left the pane's grid")
-        XCTAssertTrue(waitForKeyboard(owner: nil, terminalFirstResponder: false), "the terminal took a keyboard it didn't have")
-    }
-
     /// With the terminal's keyboard up, Rename's alert takes the keyboard for its field, so what's typed names the
     /// pane and never reaches the shell; Cancel and Save each give the keyboard back to the terminal.
     func testTheRenameAlertTakesTheKeyboardAndGivesItBack() {
@@ -202,50 +158,6 @@ final class NavigationMenuUITests: VoiceMuxUITestCase {
             return owner.map { value.hasPrefix("owner=\($0);") } ?? true
         }
         return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: matches, object: nil)], timeout: timeout) == .completed
-    }
-
-    /// Opens the menu on the sessions and the session on screen's grid, from its row's Edit.
-    private func openTheCurrentSessionsGrid() {
-        openWindowsMenu()
-        XCTAssertTrue(app.buttons["terminal.navigation.new-window"].waitToExist(timeout: 3))
-        app.buttons["terminal.navigation.back"].tap()
-        let row = app.buttons.matching(NSPredicate(
-            format: "identifier BEGINSWITH 'terminal.navigation.session.' AND NOT identifier ENDSWITH '.connect' AND NOT identifier ENDSWITH '.edit'"
-        )).firstMatch
-        XCTAssertTrue(row.waitToExist(timeout: 3), "no session rows")
-        row.swipeLeft()
-        let edit = app.buttons["\(row.identifier).edit"]
-        XCTAssertTrue(edit.waitToExist(timeout: 3), "a swipe left didn't show Edit")
-        edit.tap()
-        XCTAssertTrue(app.buttons["terminal.navigation.session-action.rename"].waitForExistence(timeout: 3), "no session grid")
-    }
-
-    /// Rename on the session's grid renames it in tmux; the grid's header and the title's session take the new name.
-    func testRenameSessionFromItsGrid() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_WINDOWS"] = #"[{"id":0,"index":0,"name":"window-0","panes":[0]}]"#
-        launchSeededSimulatorTerminal()
-        openTheCurrentSessionsGrid()
-        app.buttons["terminal.navigation.session-action.rename"].tap()
-
-        let alert = app.alerts["Rename Session"]
-        XCTAssertTrue(alert.waitToExist(timeout: 3), "Rename didn't ask for a name")
-        let field = alert.textFields.firstMatch
-        XCTAssertTrue(field.waitToExist(timeout: 2))
-        field.tap()
-        let current = (field.value as? String) ?? ""
-        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: current.count))
-        field.typeText("work")
-        alert.buttons["terminal.navigation.rename.save"].firstMatch.tap()
-        XCTAssertTrue(alert.waitForNonExistence(timeout: 3))
-
-        let header = app.descendants(matching: .any)["terminal.navigation.menu.header"]
-        let renamed = NSPredicate { _, _ in header.label == "work" }
-        XCTAssertEqual(XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: renamed, object: nil)], timeout: 8), .completed,
-                       "the header still reads \(header.label)")
-        XCTAssertTrue(app.buttons["terminal.navigation.session-action.close"].exists, "the menu left the session's grid")
-        attach(app.screenshot(), name: "session-renamed")
-        app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.7)).tap()
-        XCTAssertEqual(app.buttons["terminal.navigation.title.session"].label, "work", "the title kept the old name")
     }
 
     /// Split on the panes of a window that isn't on screen goes to that window, so the split is seen. (The simulated

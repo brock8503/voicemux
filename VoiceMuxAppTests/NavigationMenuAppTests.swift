@@ -173,3 +173,144 @@ final class NavigationMenuAppTests: XCTestCase {
         XCTAssertNotNil(agentID, "Settings from a terminal has no Agent section")
     }
 }
+
+/// Rename through the pane and session grids on the simulated server (was NavigationMenuUITests).
+@MainActor
+final class NavigationGridRenameAppTests: XCTestCase {
+    private let saveID = "terminal.navigation.rename.save"
+
+    override func tearDown() async throws {
+        await MainActor.run {
+            AppHarness.root?.endEditing(true)
+            AppHarness.tearDown()
+        }
+    }
+
+    func testRenamePaneFromItsGrid() {
+        openWindowsMenu(panes: "0,1")
+        tapButton("terminal.navigation.window.window-0")
+        guard let row = firstRow("pane") else { return }
+        XCTAssertTrue(TouchDriver.tap(row))
+        let rename = "terminal.navigation.pane-action.rename"
+        guard let button = Sched2.button(rename) else { return }
+        XCTAssertTrue(AXDriver.isEnabled(button), "Rename is off for a tmux pane")
+        XCTAssertTrue(TouchDriver.tap(rename))
+        guard let field = clearField(in: "Rename Pane", initialName: "zsh") else { return }
+        XCTAssertTrue(AppHarness.spin(timeout: 2) { self.saveEnabled == false }, "Save is on with no name")
+        typeAndSave("api logs", in: field)
+
+        let renamed = AppHarness.spin(timeout: 8) { self.header.contains("api logs") }
+        XCTAssertTrue(renamed, "the header still reads \(header)")
+        Sched2.button("terminal.navigation.pane-action.close", timeout: 0)
+        XCTAssertTrue(Sched2.waitForTerminalFirstResponder(false), "the terminal took a keyboard it didn't have")
+    }
+
+    func testRenameSessionFromItsGrid() {
+        openWindowsMenu(panes: "0")
+        Sched2.button("terminal.navigation.new-window")
+        tapButton("terminal.navigation.back")
+        guard let row = firstRow("session") else { return }
+        XCTAssertTrue(TouchDriver.swipe(row, from: 0.9, to: 0.5))
+        tapButton("\(row).edit")
+        tapButton("terminal.navigation.session-action.rename")
+        guard let field = clearField(in: "Rename Session") else { return }
+        typeAndSave("work", in: field)
+
+        let renamed = AppHarness.spin(timeout: 8) { self.header == "work" }
+        XCTAssertTrue(renamed, "the header still reads \(header)")
+        Sched2.button("terminal.navigation.session-action.close", timeout: 0)
+        AppHarness.attachScreenshot("session-renamed", to: self)
+        guard let screen = AppHarness.root?.bounds else { return XCTFail("no window") }
+        TouchDriver.tap(at: CGPoint(x: screen.width * 0.2, y: screen.height * 0.7))
+        XCTAssertTrue(AXDriver.waitForAbsence("terminal.navigation.menu", timeout: 3), "the menu stayed open")
+        let title = Sched2.button("terminal.navigation.title.session")
+        XCTAssertEqual(title?.accessibilityLabel, "work", "the title kept the old name")
+    }
+
+    private var header: String { AXDriver.find("terminal.navigation.menu.header")?.accessibilityLabel ?? "" }
+
+    private func openWindowsMenu(panes: String) {
+        Sched2.watchKeyboard()
+        AppHarness.launchSeededSimulatorTerminal([
+            "VOICEMUX_UI_TEST_TMUX_WINDOWS": #"[{"id":0,"index":0,"name":"window-0","panes":[\#(panes)]}]"#
+        ])
+        Sched2.button("terminal.toolbar-key.0", timeout: 15)
+        tapButton("terminal.navigation.title", timeout: 5)
+    }
+
+    private func tapButton(_ key: String, timeout: TimeInterval = 3, line: UInt = #line) {
+        guard Sched2.button(key, timeout: timeout, line: line) != nil else { return }
+        XCTAssertTrue(TouchDriver.tap(key), line: line)
+    }
+
+    private func firstRow(_ kind: String) -> String? {
+        var row: NSObject?
+        AppHarness.spin(timeout: 3) {
+            row = AXDriver.findAll {
+                $0.hasPrefix("terminal.navigation.\(kind).") && !$0.hasSuffix(".connect") && !$0.hasSuffix(".edit")
+            }.first(where: Sched2.isButton)
+            return row != nil
+        }
+        let selector = NSSelectorFromString("accessibilityIdentifier")
+        guard let row, row.responds(to: selector),
+              let key = row.perform(selector)?.takeUnretainedValue() as? String else {
+            XCTFail("no \(kind) row among the menu buttons")
+            return nil
+        }
+        return key
+    }
+
+    /// SwiftUI rebuilds the alert actions as the name changes. Read the current action behind the identified
+    /// button each time: a missing button must not count as disabled.
+    private var saveEnabled: Bool? {
+        guard let alert = AXDriver.alert(timeout: 0), let save = AXDriver.find(where: { $0 == saveID }) else {
+            return nil
+        }
+        return alert.actions.first { $0.title == save.accessibilityLabel }?.isEnabled
+    }
+
+    private func clearField(in title: String, initialName: String? = nil) -> UITextField? {
+        guard let alert = AXDriver.alert(timeout: 3), alert.title == title,
+              AppHarness.spin(timeout: 2, until: { alert.textFields?.first != nil }),
+              let field = alert.textFields?.first else {
+            XCTFail("no text field in the \(title) alert")
+            return nil
+        }
+        if let initialName { XCTAssertEqual(field.text, initialName, "wrong initial pane name") }
+        AppHarness.waitForTransitions()
+        let frame = field.accessibilityFrame
+        TouchDriver.tap(at: CGPoint(x: frame.midX, y: frame.midY))
+        guard AppHarness.spin(timeout: 2, until: { field.isFirstResponder }), Sched2.waitForKeyboard() else {
+            XCTFail("the alert's field didn't take the keyboard")
+            return nil
+        }
+        // Match XCUI typeText's literal keys rather than applying the keyboard's automatic capitals or corrections.
+        field.autocapitalizationType = .none
+        field.autocorrectionType = .no
+        field.spellCheckingType = .no
+        field.inlinePredictionType = .no
+        field.reloadInputViews()
+        let keyboard = (NSClassFromString("UIKeyboardImpl") as AnyObject?)?
+            .perform(NSSelectorFromString("activeInstance"))?.takeUnretainedValue() as? NSObject
+        let delete = NSSelectorFromString("deleteFromInput")
+        guard let keyboard, keyboard.responds(to: delete) else {
+            XCTFail("no software keyboard delete key")
+            return nil
+        }
+        for _ in 0..<(field.text ?? "").count {
+            keyboard.perform(delete)
+            AppHarness.spin(timeout: 0.05)
+        }
+        XCTAssertEqual(field.text, "", "the delete key didn't clear the field")
+        return field
+    }
+
+    private func typeAndSave(_ name: String, in field: UITextField) {
+        Sched2.typeKeys(name)
+        XCTAssertEqual(field.text, name, "the keyboard changed what was typed")
+        XCTAssertTrue(AppHarness.spin(timeout: 2) { self.saveEnabled == true }, "Save is off with a name")
+        guard Sched2.button(saveID) != nil else { return }
+        XCTAssertTrue(TouchDriver.tap(saveID))
+        XCTAssertTrue(AppHarness.spin(timeout: 3) { AXDriver.alert(timeout: 0) == nil }, "the alert stayed open")
+    }
+}
