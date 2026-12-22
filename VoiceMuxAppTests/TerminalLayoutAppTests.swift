@@ -74,7 +74,7 @@ final class TerminalLayoutAppTests: XCTestCase {
 
     /// The terminal reaches the screen's bottom edge, and a row ends exactly on it (within 0.5 pt): the surface
     /// runs past it only by whole rows. The probe's value is the row height.
-    private static func aRowEndsOnTheEdge(screenBottom: CGFloat) -> Bool {
+    fileprivate static func aRowEndsOnTheEdge(screenBottom: CGFloat) -> Bool {
         guard let probe = AXDriver.find("terminal.surface.bottom"),
               let cell = probe.accessibilityValue.flatMap(Double.init), cell > 0
         else { return false }
@@ -165,5 +165,77 @@ final class TerminalLayoutAppTests: XCTestCase {
     private func goToPane(at index: Int) {
         RedrawAppProbe.goToPane(at: index)
         XCTAssertTrue(AXDriver.waitForAbsence("terminal.navigation.menu", timeout: 3), "the menu stayed open")
+    }
+}
+
+/// The terminal's last row and fade under the toolbar, agent drawer and compose bar (was AgentUITests).
+@MainActor
+final class TerminalBottomEdgeAppTests: XCTestCase {
+    override func tearDown() async throws {
+        await MainActor.run { AgentAppLaunch.tearDown() }
+    }
+
+    func testTheTerminalReachesTheScreensBottomEdge() {
+        startDocked()
+        XCTAssertNotNil(AXDriver.waitFor("terminal.surface.bottom", timeout: 5), "no surface bottom probe")
+        guard let screenBottom = AppHarness.root?.bounds.maxY else { return XCTFail("no terminal window") }
+        func expectEdge(_ what: String, line: UInt = #line) {
+            let reaches = AppHarness.spin(timeout: 3) {
+                TerminalLayoutAppTests.aRowEndsOnTheEdge(screenBottom: screenBottom)
+            }
+            let bottom = AXDriver.find("terminal.surface.bottom")?.accessibilityFrame.maxY ?? -1
+            XCTAssertTrue(reaches, "with \(what) the terminal ends at \(bottom), screen at \(screenBottom)", line: line)
+        }
+        expectEdge("the toolbar")
+        guard let drawer = openDrawer() else { return }
+        expectEdge("the drawer")
+        openComposerAfterDismissing(drawer)
+        expectEdge("the compose bar")
+    }
+
+    func testBottomFadeKeepsItsHeightWhateverIsAtTheBottom() {
+        startDocked()
+        let probe = "terminal.bottom-fade.top"
+        guard let screenBottom = AppHarness.root?.bounds.maxY,
+              let top = AXDriver.waitFor(probe, timeout: 5)?.accessibilityFrame.minY else {
+            return XCTFail("no bottom fade probe")
+        }
+        let height = screenBottom - top
+        XCTAssertLessThanOrEqual(height, 50, "the bottom fade reaches past the edge band: \(height)")
+        guard let drawer = openDrawer() else { return }
+        let fadeTop = { AXDriver.find(probe)?.accessibilityFrame.minY ?? .infinity }
+        XCTAssertEqual(screenBottom - fadeTop(), height, accuracy: 1, "the drawer moved the fade")
+        openComposerAfterDismissing(drawer)
+        XCTAssertEqual(screenBottom - fadeTop(), height, accuracy: 1, "the compose bar moved the fade")
+    }
+
+    private func startDocked() {
+        AgentAppLaunch.launch(script: "live-on-start")
+        Sched2.button("terminal.toolbar-key.0", timeout: 15)
+        Sched2.button("agent.dock", timeout: 5)
+        Sched2.startDocked()
+    }
+
+    private func openDrawer() -> CGRect? {
+        Sched2.button("agent.dock")
+        XCTAssertTrue(TouchDriver.tap("agent.dock"))
+        let drawer = AXDriver.waitForSettled("agent.drawer", timeout: 3)
+        XCTAssertNotNil(drawer, "no drawer")
+        return drawer?.accessibilityFrame
+    }
+
+    private func openComposerAfterDismissing(_ drawer: CGRect) {
+        guard let screen = AppHarness.root?.bounds else { return XCTFail("no terminal window") }
+        TouchDriver.drag(
+            from: CGPoint(x: drawer.midX, y: drawer.minY + 6), to: CGPoint(x: screen.midX, y: screen.height * 0.98),
+            hold: 0.1, steps: 20, stepDelay: 1.0 / 60
+        )
+        XCTAssertTrue(AXDriver.waitForAbsence("agent.drawer", timeout: 4), "the drawer stayed open")
+        let toggle = "terminal.composer.toggle"
+        let hittable = AppHarness.spin(timeout: 5) { AXDriver.find(toggle).map(AXDriver.isHittable) == true }
+        XCTAssertTrue(hittable, "the composer button isn't in reach")
+        Sched2.button(toggle)
+        XCTAssertTrue(TouchDriver.tap(toggle))
+        XCTAssertNotNil(AXDriver.waitFor("terminal.composer.bounds", timeout: 3), "the compose bar didn't open")
     }
 }
