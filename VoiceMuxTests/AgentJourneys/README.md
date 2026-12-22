@@ -36,10 +36,7 @@ test gets one or the other.
 | `AgentUITests.testDockStaysAboveKeyboardToolbar` | Layout over the keyboard. |
 | `AgentUITests.testSwipeDownHidesWithoutEnding` | A swipe on the drawer. |
 | `AgentUITests.testExpandedDrawerShowsToolCardsInOrder` | Layout: the cards' order on screen. |
-| `AgentUITests.testOnScreenReturnAddsLineAndSendButtonSends` | Typing on the keyboard. |
-| `AgentUITests.testTerminalStaysInteractiveBehindMediumDetent` | Hit-testing the terminal behind the sheet. |
 | `AgentUITests.testComposerDraftSurvivesDocking` | Typing, and a swipe to dock. |
-| `AgentUITests.testDrawerTakesTheKeyboardFromTheComposeBar` | Keyboard focus moving between text fields. |
 | `AgentUITests.testSessionSwitcherDocksTheDrawerFirst` | The sheet presenters dock the drawer; the switcher is view state. |
 | `AgentUITests.testConnectionSetupDocksTheDrawerFirst` | The sheet presenters dock the drawer. |
 | `AgentUITests.testNewMessagesPillAppearsWhenScrolledUp` | A finger scroll; SwiftUI's scroll phase only follows a real drag. |
@@ -50,7 +47,6 @@ test gets one or the other.
 | `AgentUITests.testHighlightDropsWhenPaneFrameDisappears` | The outline follows the pane's frame in the overlay. |
 | `AgentUITests.testOffscreenActionShowsChipAndJumps` | Layout of the off-screen chip. |
 | `AgentUITests.testOffscreenChipShowsInTheDrawerWithoutResizingTheTerminal` | Frames: the terminal's size under the drawer. |
-| `AgentUITests.testAgentOpensSessionFromHome` | Typing the question; the open itself is twinned by `HomeJourneyTests.testJ1OpenSessionFromHomeThenAskAboutIt`. |
 | `AgentUITests.testHomeAlertShowsAtOnceOverTheDrawer` | An alert's place over the drawer, and drags. |
 | `AgentE2ETests.testJ6VoiceModeCaptionsAndApprovalTap` | The Run button on screen after the drawer opens; the approval is twinned by `ApprovalJourneyTests.testApprovalInVoiceModeRequiresTap`. |
 | `AgentE2ETests.testJ8BackgroundEndsTextConversation` | The app going to the background and back. |
@@ -58,7 +54,6 @@ test gets one or the other.
 | `AgentE2ETests.testJ10ActionsAreHighlightedWhileTheyRun` | Typing, a swipe and outlines on screen; outlines are twinned by `HighlightJourneyTests`. |
 | `AgentUITests.testDraggingTheDrawerUpStartsVoice` | The drag's detent change reaching voice is `AgentDrawerView`'s private handling; `AgentSheetDetentsTests` pins only the decision. |
 | `AgentUITests.testDraggingUpWithoutTheMicrophoneStaysInTheDrawer` | The same private drag handling moves the sheet back to the drawer's height. |
-| `AgentUITests.testDrawerSendWithNoAgentSaysSetUpAndKeepsTheText` | The drawer blocks Send in the view; the session path a twin could call is never reached. |
 | `AgentUITests.testOnlyOneLocationRowShowsAtEachHeight` | Breaking `AgentSheetChromeFade` turned only its unit test red: the sheet's height following is view code. |
 | `AgentUITests.testFocusingAnotherWindowsHiddenPaneNeverShowsItsActivePane` | A twin needs the harness to record tmux commands over a zoomed window; not written yet. |
 
@@ -107,3 +102,12 @@ Each was deleted once its twin was mutation-proven (2026-12-19); the twin names 
 - `AgentUITests.testVoiceButtonInTheDrawerSwitchesToVoiceMode`
 - `AgentUITests.testVoiceModeShowsCaptionsAndTicker`
 - `AgentUITests.testVoiceTickerNamesTheTarget`
+
+These checks moved to `AgentDrawerComposerAppTests` in process, with the same method names:
+
+- `AgentUITests.testAgentOpensSessionFromHome`
+- `AgentUITests.testComposerStaysUsableWhenNotLive`
+- `AgentUITests.testDrawerSendWithNoAgentSaysSetUpAndKeepsTheText`
+- `AgentUITests.testDrawerTakesTheKeyboardFromTheComposeBar`
+- `AgentUITests.testOnScreenReturnAddsLineAndSendButtonSends`
+- `AgentUITests.testTerminalStaysInteractiveBehindMediumDetent`

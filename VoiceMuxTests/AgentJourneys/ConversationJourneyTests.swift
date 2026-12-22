@@ -101,8 +101,8 @@ final class ConversationJourneyTests: XCTestCase {
         XCTAssertEqual(userTexts(journey).count, 1, "\(userTexts(journey))")
     }
 
-    /// AgentUITests.testComposerStaysUsableWhenNotLive: once the conversation fails, a message from the drawer
-    /// starts a new one in text and goes in it.
+    /// Once the conversation fails, a message from the drawer starts a new one in text and goes in it (the twin of
+    /// the retired AgentUITests.testComposerStaysUsableWhenNotLive, now AgentDrawerComposerAppTests in process).
     func testSendingAfterAFailureStartsANewConversation() async throws {
         let journey = try await makeAgentJourney(script: "fail-on-text")
         await journey.openSession()

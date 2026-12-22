@@ -82,82 +82,6 @@ final class AgentUITests: AgentUITestCase {
 
     // MARK: - Expanded drawer
 
-    /// Once the conversation is no longer live the composer still takes text, to send in the next one.
-    func testComposerStaysUsableWhenNotLive() {
-        launchWithAgentScript("fail-on-text")
-        openAgentDrawer()
-        let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 3))
-        triggerScriptedText("boom")
-        XCTAssertTrue(app.buttons["agent.drawer.voice"].waitForValue("ended", timeout: 3))
-
-        XCTAssertTrue(field.isEnabled)
-        field.tap()
-        XCTAssertTrue(app.keyboards.firstMatch.waitToExist(timeout: 5))
-        field.typeText("next")
-        XCTAssertEqual(field.value as? String, "next")
-        XCTAssertTrue(app.buttons["agent.composer.send"].isEnabled)
-    }
-
-    /// The on-screen keyboard's Return adds a line rather than sending; the send button sends the whole text
-    /// and empties the field. XCUITest can't press a hardware Return on iOS (`typeKey` delivers only the
-    /// modifier), so Return and Shift-Return from a hardware keyboard are covered by `AgentComposerKeyTests`.
-    func testOnScreenReturnAddsLineAndSendButtonSends() {
-        launchWithAgentScript("echo")
-        openAgentDrawer()
-        let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 3))
-        field.tap()
-        field.typeText("first\nsecond")
-        XCTAssertEqual(field.value as? String, "first\nsecond")
-        XCTAssertFalse(transportLog().contains { $0.hasPrefix("send(") }, "Return sent: \(transportLog())")
-
-        app.buttons["agent.composer.send"].tap()
-        XCTAssertTrue(waitForTransportLog(containing: "send(first\nsecond)", timeout: 3), "log: \(transportLog())")
-        let cleared = NSPredicate { _, _ in (field.value as? String ?? "").isEmpty }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: cleared, object: nil)], timeout: 3),
-            .completed,
-            "field: \(String(describing: field.value))"
-        )
-        XCTAssertTrue(app.descendants(matching: .any)["agent.bubble.local-user-1"].firstMatch.waitForExistence(timeout: 3))
-    }
-
-    /// At the medium detent the terminal above the drawer still takes touches. A tap there gives the terminal
-    /// the keyboard and docks the drawer, so the keyboard never lifts the drawer over the terminal. The
-    /// composer's own keyboard stays its own: the terminal doesn't take it back.
-    func testTerminalStaysInteractiveBehindMediumDetent() {
-        launchWithAgentScript("live-on-start")
-        openAgentDrawer()
-        let drawer = app.descendants(matching: .any)["agent.drawer"].firstMatch
-        let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 3))
-        XCTAssertTrue(waitForTerminalFirstResponder(false), "the terminal had the keyboard before the tap")
-
-        let terminal = app.otherElements["terminal.screen"]
-        let tapPoint = terminal.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.1))
-        XCTAssertLessThan(tapPoint.screenPoint.y, field.frame.minY - 200, "terminal \(terminal.frame) field \(field.frame)")
-        tapPoint.tap()
-
-        XCTAssertTrue(waitForTerminalFirstResponder(true), "the tap above the drawer did not reach the terminal")
-        XCTAssertTrue(drawer.waitForNonExistence(timeout: 3), "the terminal's keyboard didn't dock the drawer")
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitToExist(timeout: 3))
-        XCTAssertTrue(terminal.isHittable)
-        XCTAssertGreaterThan(terminal.frame.height, 100, "terminal \(terminal.frame)")
-
-        // Back up, the drawer takes the keyboard from the terminal, and its composer keeps it.
-        dock.tap()
-        XCTAssertTrue(drawer.waitToExist(timeout: 3))
-        XCTAssertTrue(waitForTerminalFirstResponder(false), "the terminal kept the keyboard under the drawer")
-        field.tap()
-        XCTAssertTrue(waitForKeyboardFocus(field, true), "the composer did not take the keyboard")
-        RunLoop.current.run(until: Date().addingTimeInterval(1))
-        XCTAssertEqual(field.value(forKey: "hasKeyboardFocus") as? Bool, true, "the terminal took the keyboard back")
-        XCTAssertTrue(waitForTerminalFirstResponder(false))
-        XCTAssertTrue(drawer.exists)
-    }
-
     /// The drawer's sheet goes each time it docks; the draft in its composer comes back with it.
     func testSwipeUpOnTheAgentComposerBringsUpTheKeyboard() {
         launchWithAgentScript("live-on-start")
@@ -294,34 +218,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.buttons["agent.composer.send"].isEnabled)
     }
 
-    /// The compose bar's keyboard would lift the drawer over the terminal, so the drawer coming up takes it.
-    func testDrawerTakesTheKeyboardFromTheComposeBar() {
-        launchWithAgentScript("live-on-start")
-        startAgentDocked()
-        let dock = app.buttons["agent.dock"]
-        XCTAssertTrue(dock.waitToExist(timeout: 3))
-        app.buttons["terminal.composer.toggle"].tap()
-        let composeField = app.textViews["terminal.composer.field"]
-        XCTAssertTrue(composeField.waitToExist(timeout: 3))
-        composeField.tap()
-        XCTAssertTrue(waitForKeyboardFocus(composeField, true), "the compose bar didn't take the keyboard")
-
-        XCTAssertTrue(dock.waitToExist(timeout: 3))
-        dock.tap()
-        XCTAssertTrue(app.descendants(matching: .any)["agent.drawer"].firstMatch.waitToExist(timeout: 3))
-        // The compose bar is hidden under the drawer, out of VoiceOver's reach, so the keyboard's owner says
-        // whether it let go.
-        XCTAssertTrue(composeField.waitForNonExistence(timeout: 3), "the compose bar is reachable under the drawer")
-        let continuity = app.otherElements["terminal.keyboard.continuity"]
-        let released = NSPredicate { _, _ in (continuity.value as? String)?.hasPrefix("owner=none;") == true }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: released, object: nil)], timeout: 3),
-            .completed,
-            "the compose bar kept the keyboard under the drawer: \(continuity.value ?? "")"
-        )
-        XCTAssertTrue(waitForTerminalFirstResponder(false))
-    }
-
     /// A presentation from the terminal docks the drawer first, so the two sheets never race, and the drawer
     /// stays docked once that presentation closes.
     func testSessionSwitcherDocksTheDrawerFirst() {
@@ -438,14 +334,6 @@ final class AgentUITests: AgentUITestCase {
             "late \(late.exists) \(late.frame) transcript \(transcript.frame) pill \(pill.exists)"
         )
         XCTAssertTrue(pill.waitForNonExistence(timeout: 2))
-    }
-
-    private func waitForTerminalFirstResponder(_ expected: Bool, timeout: TimeInterval = 5) -> Bool {
-        let marker = app.otherElements["terminal.keyboard.continuity"]
-        let predicate = NSPredicate { _, _ in
-            (marker.value as? String)?.contains("firstResponder=\(expected);") == true
-        }
-        return XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: predicate, object: nil)], timeout: timeout) == .completed
     }
 
     private func waitForKeyboardFocus(_ element: XCUIElement, _ focused: Bool, timeout: TimeInterval = 3) -> Bool {
@@ -770,21 +658,6 @@ final class AgentUITests: AgentUITestCase {
         app.buttons["agent.composer.send"].tap()
     }
 
-    func testAgentOpensSessionFromHome() {
-        // The seeded server's session attaches once opened.
-        app.launchEnvironment["VOICEMUX_UI_TEST_INPUT_READY"] = "1"
-        launchWithAgentScript("open-session-from-home", seedServer: true, opensTerminal: false)
-        app.buttons["agent.ask-bar.text"].tap()
-        let field = app.textViews["agent.composer.field"]
-        // Generous caps: opening the session and docking the conversation have taken seconds on a busy runner.
-        XCTAssertTrue(waitForKeyboardFocus(field, true, timeout: 5), "the composer didn't take the keyboard")
-        field.typeText("open my ui-test session")
-        app.buttons["agent.composer.send"].tap()
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 15))
-        XCTAssertTrue(app.buttons["agent.dock"].waitForExistence(timeout: 8), "the conversation didn't dock in the terminal")
-        XCTAssertFalse(element("agent.drawer").exists, "the drawer stayed up over the terminal")
-    }
-
     /// Home stays usable above the drawer at its medium height, and an alert Home presents from there (here,
     /// the server delete confirmation) shows at once: the drawer goes down to the Ask bar for it and stays
     /// down after, and the alert's choices still act.
@@ -915,39 +788,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(agentID.waitToExist(timeout: 5), "Settings didn't open at the agent's section")
         XCTAssertTrue(agentID.isHittable, "the agent's section is off screen")
         XCTAssertFalse(app.otherElements["agent.drawer"].exists, "the drawer stayed up")
-    }
-
-    /// With no agent set up, Send says why it can't send, and the typed text stays.
-    func testDrawerSendWithNoAgentSaysSetUpAndKeepsTheText() {
-        app.launchEnvironment.merge(Self.seededServerEnvironment, uniquingKeysWith: { _, new in new })
-        app.launch()
-        let bar = app.buttons["agent.ask-bar.text"]
-        XCTAssertTrue(bar.waitToExist(timeout: 5))
-        bar.tap()
-        let field = app.textViews["agent.composer.field"]
-        XCTAssertTrue(field.waitToExist(timeout: 3))
-        field.tap()
-        field.typeText("hello")
-        app.buttons["agent.composer.send"].tap()
-
-        // The cue sits on the banner's button, which reports a value to the tests; it stays up about a second.
-        let open = app.buttons["agent.setup.open"]
-        let cue = "Send needs the agent set up"
-        XCTAssertTrue(waitUntil(3) { open.value as? String == cue }, "Send didn't point at the banner")
-        XCTAssertTrue(app.otherElements["agent.setup"].exists, "the set-up banner went")
-        XCTAssertFalse(app.staticTexts["agent.drawer.status"].exists, "the drawer said it twice")
-        XCTAssertEqual(field.value as? String, "hello", "the typed text went")
-
-        XCTAssertTrue(waitUntil(8) { open.value as? String != cue }, "the cue never cleared")
-    }
-
-    private func waitUntil(_ seconds: TimeInterval, _ condition: () -> Bool) -> Bool {
-        let end = Date().addingTimeInterval(seconds)
-        while Date() < end {
-            if condition() { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.1))
-        }
-        return condition()
     }
 
     /// With no agent set up, the voice screen says so with a button to the agent's settings, as the drawer does.
