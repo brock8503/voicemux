@@ -14,6 +14,51 @@ final class AgentVoiceWindowOutlineAppTests: XCTestCase {
         await MainActor.run { AgentAppLaunch.tearDown() }
     }
 
+    /// The voice sheet owns the location row at full height. After the drag, the drawer has no row of
+    /// its own and the terminal's button above it must accept touches again.
+    func testOnlyOneLocationRowShowsAtEachHeight() {
+        var options = AgentAppLaunch.Options()
+        options.controlReplies = ["readPane": ["pane": "%0", "text": "GET /health 200", "truncated": false]]
+        AgentAppLaunch.launch(script: "voice-captions", recordControl: true, options: options)
+        guard let orb = AXDriver.waitForSettled("agent.dock.voice", timeout: 5) else {
+            return XCTFail("no voice button")
+        }
+        XCTAssertTrue(orb.accessibilityTraits.contains(.button))
+        XCTAssertTrue(TouchDriver.tap("agent.dock.voice"))
+        guard let sheet = AXDriver.waitForSettled("agent.voice", timeout: 3), let window = AppHarness.root else {
+            return XCTFail("no voice sheet")
+        }
+        AppHarness.waitForTransitions()
+        let voice = "agent.voice.navigation"
+        let terminal = "terminal.navigation"
+        XCTAssertTrue(AppHarness.spin(timeout: 3) { self.hasHittableButton(voice) }, "no tappable voice row")
+        // Check every copy: a hidden accessibility host must not mask a second, reachable button.
+        XCTAssertTrue(AppHarness.spin(timeout: 3) { !self.hasHittableButton(terminal) }, "both rows are tappable")
+
+        let top = sheet.accessibilityFrame
+        TouchDriver.drag(
+            from: CGPoint(x: top.midX, y: top.minY + 6), to: CGPoint(x: top.midX, y: window.bounds.height * 0.6),
+            hold: 0.1, steps: 12, stepDelay: 0.01
+        )
+        XCTAssertNotNil(AXDriver.waitForSettled("agent.drawer", timeout: 4), "the swipe didn't reach the drawer")
+        AppHarness.waitForTransitions()
+        XCTAssertTrue(AXDriver.waitForAbsence(voice, timeout: 3), "the voice row stayed with the drawer")
+        XCTAssertTrue(AppHarness.spin(timeout: 3) { self.hasHittableButton(terminal) }, "no tappable terminal row")
+        // An accessibility hit can still resolve to a transparent row. Prove the button takes a real touch
+        // above the drawer, without first docking it to expose the terminal.
+        let menu = "terminal.navigation.menu"
+        XCTAssertNil(AXDriver.find(menu))
+        XCTAssertTrue(TouchDriver.tap(terminal))
+        XCTAssertNotNil(AXDriver.waitFor(menu, timeout: 3), "the terminal row didn't open its menu")
+        XCTAssertNotNil(AXDriver.find("agent.drawer"), "the tap docked the drawer")
+    }
+
+    private func hasHittableButton(_ key: String) -> Bool {
+        AXDriver.findAll { $0 == key }.contains { element in
+            element.accessibilityTraits.contains(.button) && AXDriver.isHittable(element)
+        }
+    }
+
     func testAnApprovalInAnotherWindowMarksTheVoiceScreensButton() {
         launch()
         AgentAppLaunch.startDocked()

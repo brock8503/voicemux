@@ -54,7 +54,6 @@ test gets one or the other.
 | `AgentE2ETests.testJ10ActionsAreHighlightedWhileTheyRun` | Typing, a swipe and outlines on screen; outlines are twinned by `HighlightJourneyTests`. |
 | `AgentUITests.testDraggingTheDrawerUpStartsVoice` | The drag's detent change reaching voice is `AgentDrawerView`'s private handling; `AgentSheetDetentsTests` pins only the decision. |
 | `AgentUITests.testDraggingUpWithoutTheMicrophoneStaysInTheDrawer` | The same private drag handling moves the sheet back to the drawer's height. |
-| `AgentUITests.testOnlyOneLocationRowShowsAtEachHeight` | Breaking `AgentSheetChromeFade` turned only its unit test red: the sheet's height following is view code. |
 | `AgentUITests.testFocusingAnotherWindowsHiddenPaneNeverShowsItsActivePane` | A twin needs the harness to record tmux commands over a zoomed window; not written yet. |
 
 ## Retired originals
@@ -67,6 +66,7 @@ Each was deleted once its twin was mutation-proven (2026-12-19); the twin names 
 - `AgentE2ETests.testJ4DenyAndTypeFreely`
 - `AgentE2ETests.testJ5SwitchSessionsKeepsConversation`
 - `AgentE2ETests.testJ7TransportDropAndRelaunch`
+- `AgentUITests.testOnlyOneLocationRowShowsAtEachHeight` (in process: `AgentVoiceWindowOutlineAppTests`, including a real tap above the drawer)
 - `AgentUITests.testApprovalInVoiceModeRequiresTap`
 - `AgentUITests.testApproveRunsTheCommand`
 - `AgentUITests.testAskBarOrbStartsVoiceMode`
