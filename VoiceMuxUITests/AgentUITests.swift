@@ -334,13 +334,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(element("agent.drawer").waitToExist(timeout: 4), "swiping voice down showed no drawer")
     }
 
-    /// Swipes the voice screen down to the drawer, then the drawer down to the dock (the Ask bar on Home).
-    private func swipeVoiceToTheDock() {
-        swipeVoiceToTheDrawer()
-        dragSheet(element("agent.drawer"), toY: 0.98)
-        XCTAssertTrue(element("agent.drawer").waitForNonExistence(timeout: 4), "swiping the drawer down kept it")
-    }
-
     /// Choosing another window in the menu over the voice sheet switches the terminal underneath, and the sheet
     /// stays up at its height.
     func testChoosingAWindowFromTheSheetsMenuKeepsTheSheet() {
@@ -360,21 +353,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(voice.exists, "choosing a window took the sheet down")
         XCTAssertEqual(voice.frame.minY, sheetTop, accuracy: 2, "choosing a window moved the sheet")
         XCTAssertFalse(transportLog().contains("end"))
-    }
-
-    /// Carrying a docked text conversation into voice from the bar's orb opens the voice screen at its own, full
-    /// height, as starting voice fresh does, not at the drawer's.
-    func testCarryingAConversationIntoVoiceOpensAtFullHeight() {
-        launchWithAgentScript("voice-captions")
-        startAgentDocked()
-        startVoiceFromDock()
-        let voice = app.otherElements["agent.voice"]
-        XCTAssertTrue(voice.waitToExist(timeout: 4))
-        let atFullHeight = NSPredicate { _, _ in voice.frame.minY < self.app.frame.height * 0.25 }
-        XCTAssertEqual(
-            XCTWaiter().wait(for: [XCTNSPredicateExpectation(predicate: atFullHeight, object: nil)], timeout: 3),
-            .completed, "the voice screen opened at \(voice.frame.minY), not at full height"
-        )
     }
 
     /// Taps each part of a location row and the navigation button: the terminal's menu opens right there, over
@@ -499,24 +477,6 @@ final class AgentUITests: AgentUITestCase {
         XCTAssertTrue(app.otherElements["agent.voice"].waitToExist(timeout: 3))
     }
 
-    /// Swiping the voice screen all the way down on Home goes back to the Ask bar: no terminal, no dock.
-    func testSwipingDownOnHomeReturnsToTheAskBar() {
-        launchWithAgentScript("voice-go-home")
-        startVoiceMode()
-        XCTAssertTrue(app.staticTexts["agent.voice.caption"].waitForLabel(containing: "home screen", timeout: 4))
-
-        swipeVoiceToTheDock()
-
-        XCTAssertTrue(app.otherElements["agent.voice"].waitForNonExistence(timeout: 3))
-        XCTAssertTrue(app.otherElements["agent.ask-bar"].waitToExist(timeout: 3))
-        XCTAssertTrue(app.otherElements["agent.ask-bar"].isHittable, "Home isn't on screen")
-        XCTAssertFalse(terminalIsInFront, "the terminal opened")
-        let dock = app.buttons["agent.dock"]
-        XCTAssertFalse(dock.exists && dock.isHittable, "the dock shows on Home")
-        XCTAssertFalse(element("agent.drawer").exists)
-        XCTAssertFalse(transportLog().contains("end"), "leaving the voice screen ended the conversation")
-    }
-
     // MARK: Live activity
 
     /// The simulated server's windows for the live activity tests: `window-0` with panes %0 and %1 side by
@@ -558,12 +518,6 @@ final class AgentUITests: AgentUITestCase {
     }
 
     // MARK: Home
-
-    /// Whether a terminal is in front: one kept behind Home is in the tree but can't be tapped.
-    private var terminalIsInFront: Bool {
-        let key = app.buttons["terminal.toolbar-key.0"]
-        return key.exists && key.isHittable
-    }
 
     /// Types to the agent from Home's Ask bar.
     private func askFromHome(_ text: String) {
