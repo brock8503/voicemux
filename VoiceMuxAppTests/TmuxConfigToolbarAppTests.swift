@@ -5,8 +5,8 @@ import XCTest
 /// The tmux config's collections in the shortcut palette and its menus on the toolbar, over the simulated tmux
 /// server through the real controller and transport, pressed by touch where the UI tests press. Replaces
 /// TmuxConfigToolbarUITests' testPaletteTmuxCollectionRunsItsAlias, testPaletteAliasShowsWhatItSends,
-/// testDuplicateToIPhoneCopiesWithoutOpeningTheAliasList and testTmuxMenuChevronTurnsUpWhileOpen, each proven by
-/// mutation.
+/// testDuplicateToIPhoneCopiesWithoutOpeningTheAliasList, testTmuxMenuChevronTurnsUpWhileOpen and
+/// testTmuxMenuOpensAboveTheKeyboard.
 @MainActor
 final class TmuxConfigToolbarAppTests: XCTestCase {
     private static let gitMenu = [
@@ -153,6 +153,51 @@ final class TmuxConfigToolbarAppTests: XCTestCase {
         XCTAssertNotNil(AXDriver.waitFor("tmuxAliases.alias.x", timeout: 5), "the row didn't open its aliases")
     }
 
+    /// With the software keyboard up, both menu buttons must be reachable above it. A touch on diff sends
+    /// exactly its alias to the simulated server, not the other entry or extra input.
+    func testTmuxMenuOpensAboveTheKeyboard() {
+        launch(Self.gitMenu)
+        defer { AppHarness.root?.endEditing(true) }
+        Sched2.button("terminal.toolbar-key.0", timeout: 15)
+        let key = "terminal.toolbar-key.1"
+        guard Sched2.button(key, timeout: 10) != nil else { return }
+        let labelled = AppHarness.spin(timeout: 10) { AXDriver.find(key)?.accessibilityLabel == "git" }
+        XCTAssertTrue(labelled, "the toolbar has no git menu")
+        guard let toggle = Sched2.button("terminal.keyboard", timeout: 5) else { return }
+        if toggle.accessibilityLabel == "Show keyboard controls" { XCTAssertTrue(TouchDriver.tap("terminal.keyboard")) }
+        guard KeyboardDriver.waitForShown(timeout: 8) != nil else { return }
+        continuePastKeyboardTutorial()
+
+        XCTAssertTrue(TouchDriver.tap(key))
+        guard let diff = AXDriver.waitForSettled("\(key).entry.2", timeout: 5) else {
+            return XCTFail("the menu didn't open")
+        }
+        guard let keyboard = KeyboardDriver.frame, KeyboardDriver.isSoftwareKeyboard(keyboard) else {
+            return XCTFail("opening the menu put the keyboard away")
+        }
+        for (index, label) in [(0, "status"), (2, "diff")] {
+            guard let entry = Sched2.button("\(key).entry.\(index)", timeout: 0) else { continue }
+            XCTAssertEqual(entry.accessibilityLabel, label, "\(label) isn't in the menu")
+            XCTAssertTrue(AppHarness.root?.bounds.contains(entry.accessibilityFrame) == true, "\(label) is off screen")
+            XCTAssertTrue(AXDriver.isHittable(entry), "\(label) can't be tapped")
+            XCTAssertLessThanOrEqual(entry.accessibilityFrame.maxY, keyboard.minY, "\(label) draws under the keyboard")
+        }
+        AppHarness.attachScreenshot("toolbar-menu-over-keyboard", to: self)
+        let frame = diff.accessibilityFrame
+        TouchDriver.tap(at: CGPoint(x: frame.midX, y: frame.midY))
+        let ran = AppHarness.spin(timeout: 5) { self.sent == #"git diff\r"# }
+        XCTAssertTrue(ran, "tmux received \(sent), not git diff\\r")
+    }
+
+    private func continuePastKeyboardTutorial() {
+        guard let button = AXDriver.waitForSettled("Continue", timeout: 1), Sched2.isButton(button) else { return }
+        let selector = NSSelectorFromString("accessibilityIdentifier")
+        let id = button.responds(to: selector) ? button.perform(selector)?.takeUnretainedValue() as? String : nil
+        guard id?.hasPrefix("setup.") != true else { return }
+        let frame = button.accessibilityFrame
+        TouchDriver.tap(at: CGPoint(x: frame.midX, y: frame.midY))
+    }
+
     /// A tmux menu's chevron turns up while its dropdown is open: VoiceOver reads the key as "Open" then, and as
     /// nothing once a pick or a tap outside closes it.
     func testTmuxMenuChevronTurnsUpWhileOpen() {
@@ -167,6 +212,7 @@ final class TmuxConfigToolbarAppTests: XCTestCase {
         XCTAssertTrue(TouchDriver.tap(key))
         XCTAssertNotNil(AXDriver.waitForSettled("diff", timeout: 5), "the menu didn't open")
         waitForValue(of: key, "Open", "the chevron didn't turn up while the menu is open")
+        XCTAssertEqual(Sched2.button("\(key).entry.0")?.accessibilityLabel, "status", "the status entry is missing")
         XCTAssertEqual(
             AXDriver.find("\(key).entry.2")?.accessibilityLabel, "diff", "the entry isn't found by its identifier"
         )
