@@ -1476,36 +1476,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "toolbar-touch-targets")
     }
 
-    /// The keys' glass is only as wide as its keys, at the leading edge, in portrait and
-    /// landscape: the keys' widths, the gaps between them and the group's padding (compact keys are 40 points with
-    /// 1-point gaps and 3 points of padding, regular ones 44, 2 and 5).
-    func testToolbarKeyGroupHugsItsKeysAtTheLeadingEdge() {
-        app.launchEnvironment["VOICEMUX_UI_TEST_TMUX_OPTIONS"] = "{}"
-        launchSeededSimulatorTerminal()
-        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
-            XCUIDevice.shared.orientation = orientation
-            let group = app.otherElements["terminal.toolbar-key-group"]
-            XCTAssertTrue(group.waitToExist(timeout: 5))
-            Thread.sleep(forTimeInterval: 1)
-            let keys = app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.toolbar-key.'"))
-                .allElementsBoundByIndex
-            XCTAssertEqual(keys.count, 5, "the default keys")
-            // A middle key takes touches over its width and half of each gap: 41 compact, 46 regular.
-            let isCompact = keys[1].frame.width < 43.5
-            let (keyWidth, spacing, padding): (CGFloat, CGFloat, CGFloat) = isCompact ? (40, 1, 3) : (44, 2, 5)
-            let expected = keyWidth * 5 + spacing * 4 + padding * 2
-            XCTAssertEqual(group.frame.width, expected, accuracy: 1, "\(orientation.rawValue): the keys' glass doesn't hug them")
-            // At the leading edge: on screen, and well left of where a centred group would start.
-            let screen = app.windows.firstMatch.frame
-            XCTAssertGreaterThanOrEqual(group.frame.minX, screen.minX, "\(orientation.rawValue): the keys run off the screen")
-            XCTAssertLessThan(
-                group.frame.minX, screen.midX - expected / 2 - 40, "\(orientation.rawValue): the keys aren't at the leading edge"
-            )
-            attachScreenshot(named: "toolbar-key-group-\(orientation.rawValue)")
-        }
-        XCUIDevice.shared.orientation = .portrait
-    }
-
     /// The agent's group (composer and orb) stacked over the toolbar's composer and keyboard group is that group's
     /// width, compact or regular alike, in portrait and landscape: each button over the one under it, as wide.
     func testTheAgentsGroupIsAsWideAsTheToolbarsButtonGroup() {

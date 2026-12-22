@@ -30,6 +30,7 @@
 		0278ABC6C9366ED2B02BCDEB /* TmuxVoiceMuxConfigParseOrderTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D63A7E1AE750D36521CBB53E /* TmuxVoiceMuxConfigParseOrderTests.swift */; };
 		02A51A4EB6C52C090110D0E0 /* LiveSSHHarness.swift in Sources */ = {isa = PBXBuildFile; fileRef = 326585B32BF26CD3CC290D2D /* LiveSSHHarness.swift */; };
 		458A393597AC7F80D4D0F5BC /* TouchDriverAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 813C3DB69E96218AD49E39B3 /* TouchDriverAppTests.swift */; };
+		82C9C857092744DDA8A4EDB4 /* ToolbarKeyGroupAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = A44B9776DC634E759E9B50CA /* ToolbarKeyGroupAppTests.swift */; };
 		AD0440974C851AF3DF22D8D8 /* ToolbarKeysSettingsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B24FF8F8407CB06967FD3813 /* ToolbarKeysSettingsAppTests.swift */; };
 		3F02499702FFAA9716157FE4 /* TouchDriver.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3E71DF724B9D10F1964EA60D /* TouchDriver.swift */; };
 		2CE7758E13B1715B609D34B3 /* UITouch-KIFAdditions.m in Sources */ = {isa = PBXBuildFile; fileRef = 246564DB1EDA331760F81DCA /* UITouch-KIFAdditions.m */; };
@@ -1818,6 +1819,7 @@
 		03627449EF946D4ED1DE1D3D /* VoiceMuxProcessEnvironment.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = VoiceMuxProcessEnvironment.swift; sourceTree = "<group>"; };
 		B2AEFDADE662B027142B9E84 /* IOKit.framework */ = {isa = PBXFileReference; lastKnownFileType = wrapper.framework; name = IOKit.framework; path = System/Library/Frameworks/IOKit.framework; sourceTree = SDKROOT; };
 		813C3DB69E96218AD49E39B3 /* TouchDriverAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TouchDriverAppTests.swift; sourceTree = "<group>"; };
+		A44B9776DC634E759E9B50CA /* ToolbarKeyGroupAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarKeyGroupAppTests.swift; sourceTree = "<group>"; };
 		B24FF8F8407CB06967FD3813 /* ToolbarKeysSettingsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ToolbarKeysSettingsAppTests.swift; sourceTree = "<group>"; };
 		8061BCD0B9EA3D343390B85F /* UIEvent+KIFAdditions.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = "UIEvent+KIFAdditions.h"; sourceTree = "<group>"; };
 		72B34CF6A2C2CAA392A1A1AD /* LoadableCategory.h */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.h; path = LoadableCategory.h; sourceTree = "<group>"; };
@@ -4398,6 +4400,7 @@
 				B3E779EE7EBB2619143A5BF8 /* ServerHostPortAppTests.swift */,
 				45B79127F3B0F4D8952180E9 /* Support */,
 				813C3DB69E96218AD49E39B3 /* TouchDriverAppTests.swift */,
+				A44B9776DC634E759E9B50CA /* ToolbarKeyGroupAppTests.swift */,
 				B24FF8F8407CB06967FD3813 /* ToolbarKeysSettingsAppTests.swift */,
 			);
 			path = VoiceMuxAppTests;
@@ -7420,6 +7423,7 @@
 				2CE7758E13B1715B609D34B3 /* UITouch-KIFAdditions.m in Sources */,
 				035D36458FE6B9C218244144 /* UIEvent+KIFAdditions.m in Sources */,
 				458A393597AC7F80D4D0F5BC /* TouchDriverAppTests.swift in Sources */,
+				82C9C857092744DDA8A4EDB4 /* ToolbarKeyGroupAppTests.swift in Sources */,
 				AD0440974C851AF3DF22D8D8 /* ToolbarKeysSettingsAppTests.swift in Sources */,
 				3F02499702FFAA9716157FE4 /* TouchDriver.swift in Sources */,
 				95140D07965A1B0E770D89B2 /* IOHIDEvent+KIF.m in Sources */,
