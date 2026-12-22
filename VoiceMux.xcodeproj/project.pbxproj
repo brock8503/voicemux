@@ -51,6 +51,8 @@
 		4D30BEDB2B41870ABAC98868 /* AgentHighlightDropAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 468081F34B61133E71E96D0E /* AgentHighlightDropAppTests.swift */; };
 		3A3F96DDF8E9059B79D5B73E /* AgentMicrophoneNoticeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 53E32099F3FBF8BC2969652B /* AgentMicrophoneNoticeAppTests.swift */; };
 		F7B092770328A62B6D403CC8 /* AgentVoiceWindowOutlineAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 201B0AC0E80B069977DCA516 /* AgentVoiceWindowOutlineAppTests.swift */; };
+		C09C503E862E7A56351D4D24 /* AgentSettingsAutosaveAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8A5C00EEF126D419667783F2 /* AgentSettingsAutosaveAppTests.swift */; };
+		C63463C1ACD66EA58F886B8F /* AgentSched2Support.swift in Sources */ = {isa = PBXBuildFile; fileRef = 54E7048BE5470C184BCF4F57 /* AgentSched2Support.swift */; };
 		6C568D952AB7D01189BAC861 /* AgentActivityAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C410B806D1595B4A651C4A7C /* AgentActivityAppTests.swift */; };
 		DE7FE765341B707A881AD292 /* SetupVoiceAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */; };
 		B639D78B1336C4618C26DA60 /* SetupTmuxPluginFailureAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 70900AB8A73B2D3B9B31A9AC /* SetupTmuxPluginFailureAppTests.swift */; };
@@ -1870,6 +1872,8 @@
 		468081F34B61133E71E96D0E /* AgentHighlightDropAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHighlightDropAppTests.swift; sourceTree = "<group>"; };
 		53E32099F3FBF8BC2969652B /* AgentMicrophoneNoticeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentMicrophoneNoticeAppTests.swift; sourceTree = "<group>"; };
 		201B0AC0E80B069977DCA516 /* AgentVoiceWindowOutlineAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentVoiceWindowOutlineAppTests.swift; sourceTree = "<group>"; };
+		8A5C00EEF126D419667783F2 /* AgentSettingsAutosaveAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSettingsAutosaveAppTests.swift; sourceTree = "<group>"; };
+		54E7048BE5470C184BCF4F57 /* AgentSched2Support.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentSched2Support.swift; sourceTree = "<group>"; };
 		C410B806D1595B4A651C4A7C /* AgentActivityAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentActivityAppTests.swift; sourceTree = "<group>"; };
 		7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupVoiceAppTests.swift; sourceTree = "<group>"; };
 		70900AB8A73B2D3B9B31A9AC /* SetupTmuxPluginFailureAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupTmuxPluginFailureAppTests.swift; sourceTree = "<group>"; };
@@ -4263,6 +4267,8 @@
 				468081F34B61133E71E96D0E /* AgentHighlightDropAppTests.swift */,
 				53E32099F3FBF8BC2969652B /* AgentMicrophoneNoticeAppTests.swift */,
 				201B0AC0E80B069977DCA516 /* AgentVoiceWindowOutlineAppTests.swift */,
+				8A5C00EEF126D419667783F2 /* AgentSettingsAutosaveAppTests.swift */,
+				54E7048BE5470C184BCF4F57 /* AgentSched2Support.swift */,
 				C410B806D1595B4A651C4A7C /* AgentActivityAppTests.swift */,
 				7FE9DCBA0713A6829A9D6D52 /* SetupVoiceAppTests.swift */,
 				70900AB8A73B2D3B9B31A9AC /* SetupTmuxPluginFailureAppTests.swift */,
@@ -7233,6 +7239,8 @@
 				4D30BEDB2B41870ABAC98868 /* AgentHighlightDropAppTests.swift in Sources */,
 				3A3F96DDF8E9059B79D5B73E /* AgentMicrophoneNoticeAppTests.swift in Sources */,
 				F7B092770328A62B6D403CC8 /* AgentVoiceWindowOutlineAppTests.swift in Sources */,
+				C09C503E862E7A56351D4D24 /* AgentSettingsAutosaveAppTests.swift in Sources */,
+				C63463C1ACD66EA58F886B8F /* AgentSched2Support.swift in Sources */,
 				6C568D952AB7D01189BAC861 /* AgentActivityAppTests.swift in Sources */,
 				DE7FE765341B707A881AD292 /* SetupVoiceAppTests.swift in Sources */,
 				B639D78B1336C4618C26DA60 /* SetupTmuxPluginFailureAppTests.swift in Sources */,
