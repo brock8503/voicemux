@@ -1,7 +1,7 @@
 import XCTest
 
-/// The Agent Prompt page inside Settings opened over a terminal, as a sheet: pulling the sheet down with an edit leaves
-/// the way Back does, saving first. Pulls during a conflict run in ElevenLabsPromptSheetPullAppTests.
+/// Settings must still pull closed after leaving the Agent Prompt page without saving. Pulls during a conflict
+/// and with a savable edit run in ElevenLabsPromptSheetPullAppTests and ElevenLabsPromptEditedPullAppTests.
 final class ElevenLabsPromptSheetPullUITests: AgentUITestCase {
     private var promptText: XCUIElement { app.textViews["elevenlabs.prompt.text"] }
     private var firstMessage: XCUIElement { app.textFields["elevenlabs.prompt.firstMessage"] }
@@ -36,15 +36,6 @@ final class ElevenLabsPromptSheetPullUITests: AgentUITestCase {
         let bar = app.navigationBars.firstMatch
         let top = bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5))
         top.press(forDuration: 0.1, thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.95)))
-    }
-
-    func testPullingSettingsDownWithAnEditSavesAndClosesIt() {
-        openEditedFromTerminal(agent: "ok")
-        pullSheetDown()
-        XCTAssertTrue(promptText.waitForNonExistence(timeout: 10), "the page is still there")
-        XCTAssertTrue(settingsForm.waitForNonExistence(timeout: 5), "Settings didn't close")
-        openSettingsFromTerminal()
-        XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.", "the pull didn't save")
     }
 
     /// Back on Settings after the page let go of its sheet in the same moment it was popped: Settings' own pull works.
