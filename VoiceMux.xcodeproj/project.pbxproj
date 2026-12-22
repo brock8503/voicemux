@@ -133,6 +133,7 @@
 		87330149E5C943CBE8256946 /* PaneFirstFrameDeadlineAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = DBC794EB292DB1EF022F059A /* PaneFirstFrameDeadlineAppTests.swift */; };
 		067BC3300F6A62F668441631 /* LocalNetworkHintAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EB1FD1A5D1EE51C6E4BE613E /* LocalNetworkHintAppTests.swift */; };
 		BB3E7B2226958F70392679B5 /* RedrawHeldCoverageAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8D255ABE193A01D095768874 /* RedrawHeldCoverageAppTests.swift */; };
+		DF690FCD788348FF9967C9B1 /* RedrawLateClientSizeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FB7A6B1892914B9C9E015243 /* RedrawLateClientSizeAppTests.swift */; };
 		7C67F9C94C885F020FED0E5D /* RedrawScreenAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 27F0D61C7ABCD30B9DDC507A /* RedrawScreenAppTests.swift */; };
 		2BC80E66F11ECC31626A2B4C /* RepairPanelLargestTextAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F5ABC82E05889C013C4F5DAA /* RepairPanelLargestTextAppTests.swift */; };
 		C54A5B273A7FC42BBFFA92A9 /* RepairPanelKeyboardAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 19B1CFE4566525B477096E5B /* RepairPanelKeyboardAppTests.swift */; };
@@ -1962,6 +1963,7 @@
 		DBC794EB292DB1EF022F059A /* PaneFirstFrameDeadlineAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = PaneFirstFrameDeadlineAppTests.swift; sourceTree = "<group>"; };
 		EB1FD1A5D1EE51C6E4BE613E /* LocalNetworkHintAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = LocalNetworkHintAppTests.swift; sourceTree = "<group>"; };
 		8D255ABE193A01D095768874 /* RedrawHeldCoverageAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawHeldCoverageAppTests.swift; sourceTree = "<group>"; };
+		FB7A6B1892914B9C9E015243 /* RedrawLateClientSizeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawLateClientSizeAppTests.swift; sourceTree = "<group>"; };
 		27F0D61C7ABCD30B9DDC507A /* RedrawScreenAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawScreenAppTests.swift; sourceTree = "<group>"; };
 		F5ABC82E05889C013C4F5DAA /* RepairPanelLargestTextAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepairPanelLargestTextAppTests.swift; sourceTree = "<group>"; };
 		19B1CFE4566525B477096E5B /* RepairPanelKeyboardAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RepairPanelKeyboardAppTests.swift; sourceTree = "<group>"; };
@@ -4348,6 +4350,7 @@
 				DBC794EB292DB1EF022F059A /* PaneFirstFrameDeadlineAppTests.swift */,
 				EB1FD1A5D1EE51C6E4BE613E /* LocalNetworkHintAppTests.swift */,
 				8D255ABE193A01D095768874 /* RedrawHeldCoverageAppTests.swift */,
+				FB7A6B1892914B9C9E015243 /* RedrawLateClientSizeAppTests.swift */,
 				27F0D61C7ABCD30B9DDC507A /* RedrawScreenAppTests.swift */,
 				F5ABC82E05889C013C4F5DAA /* RepairPanelLargestTextAppTests.swift */,
 				19B1CFE4566525B477096E5B /* RepairPanelKeyboardAppTests.swift */,
@@ -7359,6 +7362,7 @@
 				87330149E5C943CBE8256946 /* PaneFirstFrameDeadlineAppTests.swift in Sources */,
 				067BC3300F6A62F668441631 /* LocalNetworkHintAppTests.swift in Sources */,
 				BB3E7B2226958F70392679B5 /* RedrawHeldCoverageAppTests.swift in Sources */,
+				DF690FCD788348FF9967C9B1 /* RedrawLateClientSizeAppTests.swift in Sources */,
 				7C67F9C94C885F020FED0E5D /* RedrawScreenAppTests.swift in Sources */,
 				2BC80E66F11ECC31626A2B4C /* RepairPanelLargestTextAppTests.swift in Sources */,
 				C54A5B273A7FC42BBFFA92A9 /* RepairPanelKeyboardAppTests.swift in Sources */,
