@@ -1,7 +1,7 @@
 import XCTest
 
 /// The Agent Prompt page inside Settings opened over a terminal, as a sheet: pulling the sheet down with an edit leaves
-/// the way Back does, saving first and asking during a conflict, then closes Settings.
+/// the way Back does, saving first. Pulls during a conflict run in ElevenLabsPromptSheetPullAppTests.
 final class ElevenLabsPromptSheetPullUITests: AgentUITestCase {
     private var promptText: XCUIElement { app.textViews["elevenlabs.prompt.text"] }
     private var firstMessage: XCUIElement { app.textFields["elevenlabs.prompt.firstMessage"] }
@@ -45,18 +45,6 @@ final class ElevenLabsPromptSheetPullUITests: AgentUITestCase {
         XCTAssertTrue(settingsForm.waitForNonExistence(timeout: 5), "Settings didn't close")
         openSettingsFromTerminal()
         XCTAssertEqual(firstMessage.value as? String, "Ready. Which session? Go.", "the pull didn't save")
-    }
-
-    func testPullingSettingsDownDuringAConflictStaysThenAsks() {
-        openEditedFromTerminal(agent: "conflict")
-        pullSheetDown()
-        XCTAssertTrue(app.staticTexts["elevenlabs.prompt.conflict"].waitToExist(timeout: 5), "no conflict")
-        XCTAssertTrue(promptText.exists, "Settings closed on a conflict")
-        pullSheetDown()
-        let discard = app.buttons["elevenlabs.prompt.leave.discard"].firstMatch
-        XCTAssertTrue(discard.waitToExist(timeout: 3), "a pull during a conflict didn't ask")
-        discard.tap()
-        XCTAssertTrue(settingsForm.waitForNonExistence(timeout: 5), "Settings didn't close after Discard")
     }
 
     /// Back on Settings after the page let go of its sheet in the same moment it was popped: Settings' own pull works.
