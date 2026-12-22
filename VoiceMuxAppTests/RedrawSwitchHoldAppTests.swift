@@ -236,3 +236,59 @@ final class RedrawSwitchHoldAppTests: XCTestCase {
         add(attachment)
     }
 }
+
+extension RedrawSwitchHoldAppTests {
+    /// tmux 3.8 unzooms, switches and zooms again in one write. The app must never show the intermediate split,
+    /// even for a frame, or size the client for it (was RedrawSmoothnessUITests).
+    func testSwitchesBetweenZoomedPanesNeverShowTheWindowSplit() {
+        Probe.launch(redraw: "ink_box=30", panes: [0, 1], environment: Self.zoomed)
+        Sched2.button("terminal.toolbar-key.0", timeout: 15)
+        var split: [String] = []
+        for (step, index) in [1, 0, 1, 0].enumerated() {
+            let mark = Probe.mark()
+            choosePane(at: index)
+            _ = Probe.waitForEvent("redraw.settled", since: mark, timeout: 10)
+            XCTAssertEqual(choosePane(at: nil), index, "the switch didn't make pane \(index) current")
+            let events = Probe.events(since: mark)
+            let switched = events.filter { $0.name == "pane.switched" }.map { "zoomed=\($0["zoomed"] ?? "?")" }
+            let policies = events.filter { $0.name == "clientSize.policy" }.map { "split=\($0["split"] ?? "?")" }
+            attach((switched + policies).joined(separator: "\n"), named: "switch-\(step)-to-\(index)")
+            XCTAssertEqual(switched.count, 1, "switch \(step) logged \(switched.count) pane switches")
+            let shownSplit = switched.filter { $0 != "zoomed=true" } + policies.filter { $0 != "split=0" }
+            if !shownSplit.isEmpty { split.append("switch \(step) to \(index): \(shownSplit)") }
+            AppHarness.spin(timeout: 1)
+        }
+        XCTAssertEqual(split, [], "switches that showed the window split")
+    }
+
+    /// Touch the pane's Go To button. For a readback, find the row marked Current and touch its own Go To
+    /// to close the menu without switching again, just as the UI test did.
+    @discardableResult
+    private func choosePane(at requested: Int?) -> Int? {
+        let title = "terminal.navigation.title"
+        let window = "terminal.navigation.window.window-0"
+        guard Sched2.button(title, timeout: 5) != nil, TouchDriver.tap(title),
+              Sched2.button(window) != nil, TouchDriver.tap(window) else { return nil }
+        func buttons(connect: Bool) -> [NSObject] {
+            AXDriver.findAll { $0.hasPrefix("terminal.navigation.pane.") && $0.hasSuffix(".connect") == connect }
+                .filter(Sched2.isButton)
+        }
+        var selected: Int?
+        var previous = CGRect.null
+        let ready = AppHarness.spin(timeout: 3) {
+            selected = requested ?? buttons(connect: false).firstIndex { $0.accessibilityValue == "Current" }
+            let targets = buttons(connect: true)
+            guard let selected, targets.indices.contains(selected) else { return false }
+            let frame = targets[selected].accessibilityFrame
+            defer { previous = frame }
+            return !frame.isEmpty && frame == previous
+        }
+        guard ready else {
+            XCTFail("no settled Go To button for the requested or current pane")
+            return nil
+        }
+        TouchDriver.tap(at: CGPoint(x: previous.midX, y: previous.midY))
+        XCTAssertTrue(AXDriver.waitForAbsence("terminal.navigation.menu", timeout: 3), "pane menu stayed open")
+        return selected
+    }
+}
