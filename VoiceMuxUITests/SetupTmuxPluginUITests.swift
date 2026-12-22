@@ -27,66 +27,11 @@ final class SetupTmuxPluginUITests: VoiceMuxUITestCase {
         XCTAssertEqual(primary.label, label, file: file, line: line)
     }
 
-    /// Install plugin, then the confirmation's Back Up and Install.
-    private func installAndConfirm() {
-        primary.tap()
-        // The dialog can list its button twice (a sheet and its popover); either works.
-        let confirm = app.buttons.matching(
-            NSPredicate(format: "identifier == %@ OR label == %@", "setup.tmuxPlugin.confirm", "Back Up and Install")
-        ).firstMatch
-        XCTAssertTrue(confirm.waitToExist(timeout: 3), "no confirmation")
-        confirm.tap()
-    }
-
-    func testWithTPMShowsTheLineConfirmsAndFinishes() {
-        launch("tpm")
-        XCTAssertTrue(header.label.contains("Setup · 5 of 6"), "header read \(header.label)")
-        waitForPrimary("Install plugin")
-        XCTAssertTrue(change.label.contains("set -g @plugin 'brock8503/tmux-voicemux-plugin'"), "read \(change.label)")
-        XCTAssertTrue(change.label.contains("install_plugins"), "read \(change.label)")
-
-        installAndConfirm()
-        let result = app.descendants(matching: .any)["setup.tmuxPlugin.result"].firstMatch
-        XCTAssertTrue(result.waitToExist(timeout: 5), "no result")
-        XCTAssertTrue(result.label.contains("Installed."), "read \(result.label)")
-        waitForPrimary("Continue")
-        primary.tap()
-
-        XCTAssertTrue(app.descendants(matching: .any)["setup.page.done"].firstMatch.waitToExist(timeout: 5))
-        let row = app.descendants(matching: .any)["setup.done.row.tmuxPlugin"].firstMatch
-        XCTAssertEqual(row.value as? String, "done")
-    }
-
     func testAlreadyInstalledOffersContinue() {
         launch("installed")
         waitForPrimary("Continue")
         XCTAssertFalse(change.exists, "showed a change for an installed plugin")
         let status = app.descendants(matching: .any)["setup.tmuxPlugin.status"].firstMatch
         XCTAssertTrue(status.label.contains("tmux-voicemux-plugin installed"), "read \(status.label)")
-    }
-
-    func testFocusedWizardFromSettingsShowsInstalledAfterward() {
-        launch("tpm", focused: true)
-        XCTAssertTrue(header.label.contains("tmux plugin · 1 of 3"), "header read \(header.label)")
-        waitForPrimary("Next")
-        primary.tap()
-        XCTAssertTrue(header.waitForLabel(containing: "tmux plugin · 2 of 3", timeout: 3), "header read \(header.label)")
-        waitForPrimary("Install plugin")
-        installAndConfirm()
-        waitForPrimary("Next")
-        primary.tap()
-        XCTAssertTrue(header.waitForLabel(containing: "tmux plugin · 3 of 3", timeout: 3), "header read \(header.label)")
-        waitForPrimary("Done")
-        primary.tap()
-        XCTAssertTrue(
-            app.descendants(matching: .any)["setup.wizard"].firstMatch.waitForNonExistence(timeout: 5),
-            "the wizard stayed up"
-        )
-
-        app.buttons["library.settings"].tap()
-        XCTAssertTrue(settingsForm.waitToExist(timeout: 5))
-        let row = app.descendants(matching: .any)["settings.setup.tmux"].firstMatch
-        XCTAssertTrue(scrollSettings { isTappableInSettings(row) }, "no Install the plugin row")
-        XCTAssertEqual(row.value as? String, "installed")
     }
 }
