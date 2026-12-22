@@ -787,26 +787,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         XCTAssertEqual(composer.frame.width, composerWidth, accuracy: 1)
     }
 
-    /// On a tmux session the Tabs sheet covers the terminal, which gives up the keyboard under it and gets it
-    /// back when the sheet closes. A responder left under a sheet has UIKit bring its keyboard back over the
-    /// sheet for anything there that reloads input views, as a menu's list does.
-    /// The navigation menu floats over the terminal's head, so the keyboard stays up under it and after it.
-    func testTheNavigationMenuLeavesTheKeyboardUp() {
-        launchSeededSimulatorTerminal()
-        let terminal = app.otherElements["terminal.screen"]
-        XCTAssertTrue(terminal.waitToExist(timeout: 5))
-        terminal.tap()
-        XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard before the menu"))
-
-        openWindowsMenu()
-        let menu = app.descendants(matching: .any)["terminal.navigation.menu"]
-        XCTAssertTrue(menu.waitToExist(timeout: 3))
-        app.buttons.matching(NSPredicate(format: "identifier BEGINSWITH 'terminal.navigation.window.' AND identifier ENDSWITH '.connect'")).firstMatch.tap()
-        XCTAssertTrue(menu.waitForNonExistence(timeout: 3))
-        XCTAssertNotNil(waitForKeyboardPresence(true, label: "terminal keyboard after the menu"))
-        XCTAssertTrue(waitForTerminalFirstResponder(true), "The terminal lost the keyboard to the menu.")
-    }
-
     func testSwipeUpOnTheComposerBringsBackTheKeyboard() {
         launchSeededSimulatorTerminal()
 
@@ -1489,37 +1469,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
             RunLoop.current.run(until: Date().addingTimeInterval(0.1))
         }
         return query.count == count
-    }
-
-    func testCanKeepMultipleSimulatorSessionsActive() {
-        launchSeededSimulatorTerminal(attachesTmux: false)
-        openHomeFromTerminal()
-
-        let firstOpenSession = activeSessionRows.firstMatch
-        XCTAssertTrue(firstOpenSession.waitToExist(timeout: 5))
-        if firstOpenSession.isHittable {
-            firstOpenSession.tap()
-        } else {
-            firstOpenSession.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
-        XCTAssertTrue(app.otherElements["terminal.screen"].waitToExist(timeout: 5))
-        openHomeFromTerminal()
-
-        openNewSessionFromLibrary()
-
-        let sessionName = app.textFields["connection.session"]
-        XCTAssertTrue(sessionName.waitToExist(timeout: 2))
-        XCTAssertFalse(app.textFields["connection.name"].waitForExistence(timeout: 0.5))
-        XCTAssertFalse(app.secureTextFields["connection.password"].exists)
-        sessionName.tap()
-        typeTextAndConfirm("logs", into: sessionName)
-        app.swipeUp()
-        XCTAssertTrue(app.buttons["connection.save"].waitToExist(timeout: 2))
-        saveConnectionAndWaitForTerminal()
-        openHomeFromTerminal()
-
-        let runningSessions = activeSessionRows
-        XCTAssertTrue(runningSessions.element(boundBy: 1).waitToExist(timeout: 5))
     }
 
     /// The terminal reaches the screen's bottom edge, and a row ends exactly on it (within 0.5 pt): the surface
@@ -4648,17 +4597,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return nil
     }
 
-    /// Whether the terminal holds first responder, as the screen's keyboard marker reports it.
-    private func waitForTerminalFirstResponder(_ expected: Bool, timeout: TimeInterval = 5) -> Bool {
-        let marker = app.otherElements["terminal.keyboard.continuity"]
-        let deadline = Date().addingTimeInterval(timeout)
-        repeat {
-            if let value = marker.value as? String, value.contains("firstResponder=\(expected);") { return true }
-            RunLoop.current.run(until: Date().addingTimeInterval(0.05))
-        } while Date() < deadline
-        return false
-    }
-
     private func waitForKeyboardContinuity(
         owner expectedOwner: String,
         timeout: TimeInterval = 3,
@@ -5726,24 +5664,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
     private func firstExistingElement(in query: XCUIElementQuery) -> XCUIElement? {
         let element = query.firstMatch
         return element.exists ? element : nil
-    }
-
-    private func openNewSessionFromLibrary() {
-        let detailButton = app.buttons["library.server.new-session.toolbar"]
-        if detailButton.waitToExist(timeout: 1) {
-            detailButton.tap()
-            return
-        }
-
-        openFirstServerDetail()
-
-        let serverButton = app.buttons["library.server.new-session.toolbar"]
-        XCTAssertTrue(serverButton.waitToExist(timeout: 2))
-        if serverButton.isHittable {
-            serverButton.tap()
-        } else {
-            serverButton.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).tap()
-        }
     }
 
     private func installSystemPromptMonitor() {

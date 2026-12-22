@@ -84,6 +84,8 @@
 		C32A050E1CB544CA45B89A6C /* AgentKeyboardDrawerAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 48976475CA4B050EE139927E /* AgentKeyboardDrawerAppTests.swift */; };
 		4213765EC9C61AC57E96BB59 /* AgentStopAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */; };
 		01872A1E2F55A3AEC83C1257 /* AgentAppLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3E4B2360463806F172432E /* AgentAppLaunch.swift */; };
+		1600484E2D8FFBBA46287491 /* MultipleSimulatorSessionsAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 0503763788324EBC99DB8F4C /* MultipleSimulatorSessionsAppTests.swift */; };
+		9FA58B1C61572B69220FDF47 /* KeyboardUpMenusAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 8F160E85A629B5E552179A60 /* KeyboardUpMenusAppTests.swift */; };
 		B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */; };
 		8A70E339FD77BBC1D1562C86 /* RedrawReconnectAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B343BB2F7CED91AB9C1398C3 /* RedrawReconnectAppTests.swift */; };
 		CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */; };
@@ -1907,6 +1909,8 @@
 		48976475CA4B050EE139927E /* AgentKeyboardDrawerAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentKeyboardDrawerAppTests.swift; sourceTree = "<group>"; };
 		35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentStopAppTests.swift; sourceTree = "<group>"; };
 		3D3E4B2360463806F172432E /* AgentAppLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAppLaunch.swift; sourceTree = "<group>"; };
+		0503763788324EBC99DB8F4C /* MultipleSimulatorSessionsAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = MultipleSimulatorSessionsAppTests.swift; sourceTree = "<group>"; };
+		8F160E85A629B5E552179A60 /* KeyboardUpMenusAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = KeyboardUpMenusAppTests.swift; sourceTree = "<group>"; };
 		2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestResetAppTests.swift; sourceTree = "<group>"; };
 		B343BB2F7CED91AB9C1398C3 /* RedrawReconnectAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawReconnectAppTests.swift; sourceTree = "<group>"; };
 		F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalChromeAppTests.swift; sourceTree = "<group>"; };
@@ -4298,6 +4302,8 @@
 				48976475CA4B050EE139927E /* AgentKeyboardDrawerAppTests.swift */,
 				35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */,
 				3D3E4B2360463806F172432E /* AgentAppLaunch.swift */,
+				0503763788324EBC99DB8F4C /* MultipleSimulatorSessionsAppTests.swift */,
+				8F160E85A629B5E552179A60 /* KeyboardUpMenusAppTests.swift */,
 				2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */,
 				B343BB2F7CED91AB9C1398C3 /* RedrawReconnectAppTests.swift */,
 				F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */,
@@ -7281,6 +7287,8 @@
 				C32A050E1CB544CA45B89A6C /* AgentKeyboardDrawerAppTests.swift in Sources */,
 				4213765EC9C61AC57E96BB59 /* AgentStopAppTests.swift in Sources */,
 				01872A1E2F55A3AEC83C1257 /* AgentAppLaunch.swift in Sources */,
+				1600484E2D8FFBBA46287491 /* MultipleSimulatorSessionsAppTests.swift in Sources */,
+				9FA58B1C61572B69220FDF47 /* KeyboardUpMenusAppTests.swift in Sources */,
 				B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */,
 				8A70E339FD77BBC1D1562C86 /* RedrawReconnectAppTests.swift in Sources */,
 				CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */,
