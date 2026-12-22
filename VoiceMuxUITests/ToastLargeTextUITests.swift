@@ -17,12 +17,6 @@ final class ToastLargeTextUITests: VoiceMuxUITestCase {
         XCTAssertEqual(clipped.items, [], "the toast's text is clipped")
     }
 
-    func testTheActionStaysBesideTheTextAtTheDefaultSize() {
-        let (text, action) = showMicrophoneDeniedToast(shot: "default")
-        XCTAssertGreaterThanOrEqual(action.frame.minX, text.frame.maxX - 1, "text \(text.frame) action \(action.frame)")
-        XCTAssertLessThan(action.frame.minY, text.frame.maxY, "text \(text.frame) action \(action.frame)")
-    }
-
     private func showMicrophoneDeniedToast(shot name: String) -> (XCUIElement, XCUIElement) {
         app.launchEnvironment["VOICEMUX_DEBUG_DICTATION_MIC_DENIED"] = "1"
         launchSeededSimulatorTerminal(attachesTmux: false)
