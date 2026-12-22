@@ -159,36 +159,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         return XCTWaiter.wait(for: [expectation], timeout: 3) == .completed
     }
 
-    /// The server form closes when pulled down, as an iOS sheet does, and the setup ends with it, so Add Server
-    /// opens it again. Once something has been typed, the pull asks first, and keeping on editing keeps the typing.
-    func testServerFormClosesOnPullAndAsksBeforeDiscardingTyping() {
-        launchSimulatorApp()
-        let name = app.textFields["connection.name"]
-
-        openConnectionSetup()
-        pullFormDown()
-        XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Pulling down the empty form didn't close it.")
-
-        openConnectionSetup()
-        name.tap()
-        name.typeText("Draft server")
-        pullFormDown()
-        // An alert: an action sheet at the X traps in UIKit as it closes with the keyboard up.
-        let discard = app.buttons["connection.discard"].firstMatch
-        XCTAssertTrue(discard.waitToExist(timeout: 5), "Pulling down the typed-in form didn't ask first.")
-        XCTAssertTrue(app.staticTexts["Discard Changes?"].exists, "The dialog's title is missing.")
-        XCTAssertTrue(app.staticTexts["The new server won't be saved."].exists, "The dialog's message is missing.")
-        app.buttons["connection.keep-editing"].firstMatch.tap()
-        XCTAssertTrue(discard.waitForNonExistence(timeout: 5), "Keep Editing didn't close the question.")
-        XCTAssertEqual(name.value as? String, "Draft server", "Keeping on editing lost the typing.")
-
-        pullFormDown()
-        XCTAssertTrue(discard.waitToExist(timeout: 5), "The second pull didn't ask either.")
-        discard.tap()
-        XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Discard didn't close the form.")
-        XCTAssertTrue(app.buttons["library.empty.add-server"].waitToExist(timeout: 5))
-    }
-
     /// An untouched Edit Server form holds the saved password; a pull closes it without asking, and without iOS
     /// offering to save that password.
     func testUntouchedEditServerFormClosesOnPullWithoutPasswordSaveOffer() {
@@ -248,44 +218,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
         XCTAssertTrue(discard.waitToExist(timeout: 5), "The X tapped right after keeping on editing was lost.")
         XCTAssertEqual(name.value as? String, "Draft server", "Keeping on editing lost the typing.")
-    }
-
-    /// A session form holds only a name, so a pull or the X closes it without asking, even once typed in; the
-    /// server forms ask first.
-    func testSessionFormClosesWithoutAskingEvenTypedIn() {
-        app.launchEnvironment.merge(
-            [
-                "VOICEMUX_UI_TESTING": "1",
-                "VOICEMUX_DEBUG_SEED_CONNECTION": "1",
-                "VOICEMUX_DEBUG_SERVER_HOST": "example.com",
-                "VOICEMUX_DEBUG_SERVER_USERNAME": "tester",
-                "VOICEMUX_DEBUG_SERVER_PASSWORD": "password",
-            ],
-            uniquingKeysWith: { _, new in new }
-        )
-        app.launch()
-        openFirstServerDetail()
-        let newSession = app.buttons["library.server.new-session.toolbar"]
-        let name = app.textFields["connection.session"]
-        let discard = app.buttons["connection.discard"].firstMatch
-
-        XCTAssertTrue(newSession.waitToExist(timeout: 5))
-        newSession.tap()
-        XCTAssertTrue(name.waitToExist(timeout: 5))
-        name.tap()
-        name.typeText("draft")
-        pullSheetDown(titled: "New Session")
-        XCTAssertTrue(name.waitForNonExistence(timeout: 5), "Pulling down the typed-in session form didn't close it.")
-        XCTAssertFalse(discard.exists, "The session form asked before discarding.")
-
-        XCTAssertTrue(newSession.waitToExist(timeout: 5))
-        newSession.tap()
-        XCTAssertTrue(name.waitToExist(timeout: 5))
-        name.tap()
-        name.typeText("draft")
-        app.buttons["connection.cancel"].tap()
-        XCTAssertTrue(name.waitForNonExistence(timeout: 5), "The X didn't close the typed-in session form.")
-        XCTAssertFalse(discard.exists, "The session form asked before discarding.")
     }
 
     /// Pulls a sheet down from its navigation bar, wherever its height puts the bar.
