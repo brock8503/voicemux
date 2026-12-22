@@ -18,30 +18,6 @@ final class RepairPanelLargestTextUITests: VoiceMuxUITestCase {
         super.tearDown()
     }
 
-    @MainActor
-    func testTheRepairPanelWrapsItsTitleAndGrowsItsMessageAtTheLargestTextSize() {
-        let largest = panelText(size: Self.largest, tag: "ax5")
-        let standard = panelText(size: "UICTContentSizeCategoryL", tag: "standard")
-        guard let largest, let standard else { return }
-
-        // One line of the title at the largest size is 59 pt tall; cut short, it stays one line.
-        XCTAssertGreaterThan(largest.title.height, 59 * 1.5, "the title stayed on one line at \(largest.title)")
-        XCTAssertGreaterThan(
-            largest.message.height, standard.message.height * 1.5,
-            "the message didn't grow: \(largest.message) at the largest size, \(standard.message) at the standard"
-        )
-        XCTAssertLessThan(standard.title.height, 30, "the title took more than one line at \(standard.title)")
-        // Title (title3) and message (body) both follow the terminal-matched scale, so a message line is 17/20 of
-        // the title's one line, and the message is a whole number of those lines however long it is. Footnote's
-        // smaller lines (13/20) land between whole numbers.
-        let line = standard.title.height * 17 / 20
-        let lines = max((standard.message.height / line).rounded(), 1)
-        XCTAssertEqual(
-            standard.message.height, lines * line, accuracy: line * 0.2,
-            "the message isn't body-sized at the standard size: \(standard.message), title \(standard.title)"
-        )
-    }
-
     /// The longest message, for a server on the home network, still leaves every button on screen and hittable at
     /// the largest text size, upright and on its side.
     @MainActor
