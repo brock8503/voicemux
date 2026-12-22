@@ -92,21 +92,4 @@ final class ControlsChoicesUITests: VoiceMuxUITestCase {
         XCTAssertTrue(theme.exists, "no theme picker")
         XCTAssertFalse(app.segmentedControls["settings.theme"].exists, "segments shrink their labels at AX5")
     }
-
-    func testTheShortcutActionIsASegmentedPicker() {
-        launchSeededSimulatorTerminal()
-        let control = app.buttons["terminal.toolbar-key.0"]
-        control.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(forDuration: 1.2)
-        let favorites = app.buttons.matching(identifier: "terminal.shortcuts.tab.favorites").firstMatch
-        XCTAssertTrue(favorites.waitToExist(timeout: 3), "no palette")
-        favorites.tap()
-        app.buttons["terminal.shortcuts.add"].tap()
-        XCTAssertTrue(app.navigationBars["New Shortcut"].waitToExist(timeout: 3))
-
-        let action = app.segmentedControls.firstMatch
-        XCTAssertTrue(action.waitToExist(timeout: 3), "the Action picker isn't segmented")
-        XCTAssertEqual(action.buttons.allElementsBoundByIndex.map { $0.label }, ["Text", "Ctrl", "Key"])
-        action.buttons["Ctrl"].tap()
-        XCTAssertTrue(action.buttons["Ctrl"].isSelected)
-    }
 }
