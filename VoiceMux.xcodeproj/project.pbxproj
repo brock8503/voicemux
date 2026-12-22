@@ -82,6 +82,7 @@
 		4213765EC9C61AC57E96BB59 /* AgentStopAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */; };
 		01872A1E2F55A3AEC83C1257 /* AgentAppLaunch.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3D3E4B2360463806F172432E /* AgentAppLaunch.swift */; };
 		B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */; };
+		8A70E339FD77BBC1D1562C86 /* RedrawReconnectAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B343BB2F7CED91AB9C1398C3 /* RedrawReconnectAppTests.swift */; };
 		CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */; };
 		13B957B1A1F4EB3958E73096 /* RedrawScrollAppTests+Finger.swift in Sources */ = {isa = PBXBuildFile; fileRef = F53B756256974D8F6F0E875E /* RedrawScrollAppTests+Finger.swift */; };
 		50E433FB47AFF9938DEA8702 /* RedrawScrollAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = FA2A93F503B2C36813DBB797 /* RedrawScrollAppTests.swift */; };
@@ -1396,7 +1397,6 @@
 		D06F03786E8ABCFA026EF993 /* AgentSheetChromeFade.swift in Sources */ = {isa = PBXBuildFile; fileRef = B360AB97E9183E5D1447F58B /* AgentSheetChromeFade.swift */; };
 		D07C8EB10E56C63884C8A056 /* RepairPanelKeyboardUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 04BC41794FFFCE5AA377DCBF /* RepairPanelKeyboardUITests.swift */; };
 		D11059D052EEA6F76302F0A9 /* AgentSecretRedactor.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F62C337ED143E53F5E818F7 /* AgentSecretRedactor.swift */; };
-		0193301CD0D173B572C24075 /* ReconnectLocationTitleUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = EDA2A29C6BA8C6929C49FA9A /* ReconnectLocationTitleUITests.swift */; };
 		20BE6C12FB7A0F670E2E242B /* TmuxOutsideRenameLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 35D31B76B44D74CEE75AEB28 /* TmuxOutsideRenameLiveUITests.swift */; };
 		4EC88CC0C7027AFA200F514F /* DebugStreamLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = E4693144E629E91CBCB824CC /* DebugStreamLiveUITests.swift */; };
 		D31FDAB088C92EEBBA5FA067 /* TmuxOutsideSwitchLiveUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2309AFB0D4DB8DD7B8F3C170 /* TmuxOutsideSwitchLiveUITests.swift */; };
@@ -1904,6 +1904,7 @@
 		35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentStopAppTests.swift; sourceTree = "<group>"; };
 		3D3E4B2360463806F172432E /* AgentAppLaunch.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentAppLaunch.swift; sourceTree = "<group>"; };
 		2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TestResetAppTests.swift; sourceTree = "<group>"; };
+		B343BB2F7CED91AB9C1398C3 /* RedrawReconnectAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawReconnectAppTests.swift; sourceTree = "<group>"; };
 		F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TerminalChromeAppTests.swift; sourceTree = "<group>"; };
 		F53B756256974D8F6F0E875E /* RedrawScrollAppTests+Finger.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "RedrawScrollAppTests+Finger.swift"; sourceTree = "<group>"; };
 		FA2A93F503B2C36813DBB797 /* RedrawScrollAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = RedrawScrollAppTests.swift; sourceTree = "<group>"; };
@@ -2485,7 +2486,6 @@
 		4CBF02B8C2309A8C5AC1F806 /* TmuxTerminalSessionShutdownDrainTests+ClearChunkWake.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+ClearChunkWake.swift"; sourceTree = "<group>"; };
 		BFA279BBFCB3ADB22EEE652D /* TmuxTerminalSessionShutdownDrainTests+ClearSyncHold.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = "TmuxTerminalSessionShutdownDrainTests+ClearSyncHold.swift"; sourceTree = "<group>"; };
 		617569C54FEC260D1CE2315A /* TmuxBindingActionTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxBindingActionTests.swift; sourceTree = "<group>"; };
-		EDA2A29C6BA8C6929C49FA9A /* ReconnectLocationTitleUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ReconnectLocationTitleUITests.swift; sourceTree = "<group>"; };
 		35D31B76B44D74CEE75AEB28 /* TmuxOutsideRenameLiveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxOutsideRenameLiveUITests.swift; sourceTree = "<group>"; };
 		E4693144E629E91CBCB824CC /* DebugStreamLiveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = DebugStreamLiveUITests.swift; sourceTree = "<group>"; };
 		2309AFB0D4DB8DD7B8F3C170 /* TmuxOutsideSwitchLiveUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxOutsideSwitchLiveUITests.swift; sourceTree = "<group>"; };
@@ -4010,7 +4010,6 @@
 				2F88BB1E560CEC5D5B2779E6 /* VoiceMuxAppUITests.swift */,
 				CFDD499CEA52FE93AD73CB02 /* VoiceMuxAppUITests+ComposerTyping.swift */,
 				FD0BADF9290B9397B4DA08F9 /* VoiceMuxAppUITests+PhotoPicker.swift */,
-				EDA2A29C6BA8C6929C49FA9A /* ReconnectLocationTitleUITests.swift */,
 				35D31B76B44D74CEE75AEB28 /* TmuxOutsideRenameLiveUITests.swift */,
 				E4693144E629E91CBCB824CC /* DebugStreamLiveUITests.swift */,
 				2309AFB0D4DB8DD7B8F3C170 /* TmuxOutsideSwitchLiveUITests.swift */,
@@ -4299,6 +4298,7 @@
 				35F0B0C8AD091887922609DE /* AgentStopAppTests.swift */,
 				3D3E4B2360463806F172432E /* AgentAppLaunch.swift */,
 				2C2A036DAB82E44429E8C602 /* TestResetAppTests.swift */,
+				B343BB2F7CED91AB9C1398C3 /* RedrawReconnectAppTests.swift */,
 				F68EADF7106B9B74AC00AE75 /* TerminalChromeAppTests.swift */,
 				F53B756256974D8F6F0E875E /* RedrawScrollAppTests+Finger.swift */,
 				FA2A93F503B2C36813DBB797 /* RedrawScrollAppTests.swift */,
@@ -7276,6 +7276,7 @@
 				4213765EC9C61AC57E96BB59 /* AgentStopAppTests.swift in Sources */,
 				01872A1E2F55A3AEC83C1257 /* AgentAppLaunch.swift in Sources */,
 				B258D90A0C8F2941A3640884 /* TestResetAppTests.swift in Sources */,
+				8A70E339FD77BBC1D1562C86 /* RedrawReconnectAppTests.swift in Sources */,
 				CF39C1AF5A95F23B88181F58 /* TerminalChromeAppTests.swift in Sources */,
 				13B957B1A1F4EB3958E73096 /* RedrawScrollAppTests+Finger.swift in Sources */,
 				50E433FB47AFF9938DEA8702 /* RedrawScrollAppTests.swift in Sources */,
@@ -7461,7 +7462,6 @@
 				A077495641AD7473B9254FF8 /* LiveSSHLaunch.swift in Sources */,
 				287621F238405415F6DE9222 /* VoiceMuxUITestCase.swift in Sources */,
 				2C75FF49471F00AB90E66734 /* WideTerminalUITests+SizeSend.swift in Sources */,
-				0193301CD0D173B572C24075 /* ReconnectLocationTitleUITests.swift in Sources */,
 				20BE6C12FB7A0F670E2E242B /* TmuxOutsideRenameLiveUITests.swift in Sources */,
 				4EC88CC0C7027AFA200F514F /* DebugStreamLiveUITests.swift in Sources */,
 				D31FDAB088C92EEBBA5FA067 /* TmuxOutsideSwitchLiveUITests.swift in Sources */,
