@@ -74,6 +74,7 @@
 		8762AC4272B7F5A9A99A55B2 /* SetupWizardFirstLaunchAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = D750B278541F2AA9F3D511E9 /* SetupWizardFirstLaunchAppTests.swift */; };
 		46982B6CCF8E9240D6B6C409 /* SetupTourLargeTextAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AF71FBB49760E99C787B5EF2 /* SetupTourLargeTextAppTests.swift */; };
 		BAA8B7DCB3F0A2557D20B674 /* SettingsSwitchesAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */; };
+		22524C4946B5DCFD949B4E37 /* ThemePreviewLargeTextAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = AD6D6BA25C53855225668AFB /* ThemePreviewLargeTextAppTests.swift */; };
 		D8DFF3618F8EEEA036065D38 /* SettingsRowTitleAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 625344AB093EC6D88CB130A0 /* SettingsRowTitleAppTests.swift */; };
 		9CBE3413268E391ACDBE4C79 /* SettingsSetupRowSparkleAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 98FD2F597447E5E6B459731B /* SettingsSetupRowSparkleAppTests.swift */; };
 		E44F93316FE3BB9AEE100178 /* SettingsAccessibilitySizeLayoutAppTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = C9E98D49E402360306582E51 /* SettingsAccessibilitySizeLayoutAppTests.swift */; };
@@ -1426,7 +1427,6 @@
 		D27BE105EA5B74AEEA6B0340 /* GhosttyComposerGrabber.swift in Sources */ = {isa = PBXBuildFile; fileRef = A5CF29815B813FBC2B5DE021 /* GhosttyComposerGrabber.swift */; };
 		DCA76CE735B83E7ED05D837E /* SetupHitAreaUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 3C48ABCBB5187E2005EC3266 /* SetupHitAreaUITests.swift */; };
 		DCC637FFB56314A76DBB543D /* ProgressiveTranscriptOverlapTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = B043838FDE47F09B8AF1470E /* ProgressiveTranscriptOverlapTests.swift */; };
-		9A698DEE684BA09BE370F68E /* ThemePreviewLargeTextUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 85ED6DD5BC3BEB822E69E35E /* ThemePreviewLargeTextUITests.swift */; };
 		95E83072C21302985841417A /* SwitchStackUITests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 9C196F3438189CBBE45C91E4 /* SwitchStackUITests.swift */; };
 		961CE9B2713FD5A0C7620A1F /* ComposerDictationWordsTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 649642D9841D797628199D1F /* ComposerDictationWordsTests.swift */; };
 		C5F1D21DEA4B7964B5479202 /* RootModelShellHistoryLimitTests.swift in Sources */ = {isa = PBXBuildFile; fileRef = 029A9097CCB81772E6F7A93C /* RootModelShellHistoryLimitTests.swift */; };
@@ -1843,7 +1843,6 @@
 		BD7D26FF15D65EF0CF9AA56F /* IOHIDEvent+KIF.m */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.c.objc; path = "IOHIDEvent+KIF.m"; sourceTree = "<group>"; };
 		C848B512613BE1E1B79E614B /* ComposerMicLevelMeterTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ComposerMicLevelMeterTests.swift; sourceTree = "<group>"; };
 		3C48ABCBB5187E2005EC3266 /* SetupHitAreaUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupHitAreaUITests.swift; sourceTree = "<group>"; };
-		85ED6DD5BC3BEB822E69E35E /* ThemePreviewLargeTextUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemePreviewLargeTextUITests.swift; sourceTree = "<group>"; };
 		9C196F3438189CBBE45C91E4 /* SwitchStackUITests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SwitchStackUITests.swift; sourceTree = "<group>"; };
 		05C88F85A2C6634118828DD3 /* TmuxClientSizeDebouncer.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = TmuxClientSizeDebouncer.swift; sourceTree = "<group>"; };
 		0605BD3C4AE81E299EC3563F /* AgentHistoryReaderTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = AgentHistoryReaderTests.swift; sourceTree = "<group>"; };
@@ -1903,6 +1902,7 @@
 		D750B278541F2AA9F3D511E9 /* SetupWizardFirstLaunchAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupWizardFirstLaunchAppTests.swift; sourceTree = "<group>"; };
 		AF71FBB49760E99C787B5EF2 /* SetupTourLargeTextAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SetupTourLargeTextAppTests.swift; sourceTree = "<group>"; };
 		7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSwitchesAppTests.swift; sourceTree = "<group>"; };
+		AD6D6BA25C53855225668AFB /* ThemePreviewLargeTextAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ThemePreviewLargeTextAppTests.swift; sourceTree = "<group>"; };
 		625344AB093EC6D88CB130A0 /* SettingsRowTitleAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsRowTitleAppTests.swift; sourceTree = "<group>"; };
 		98FD2F597447E5E6B459731B /* SettingsSetupRowSparkleAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsSetupRowSparkleAppTests.swift; sourceTree = "<group>"; };
 		C9E98D49E402360306582E51 /* SettingsAccessibilitySizeLayoutAppTests.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = SettingsAccessibilitySizeLayoutAppTests.swift; sourceTree = "<group>"; };
@@ -4001,7 +4001,6 @@
 				1399174DDC1E5ACCDD9D90BD /* TerminalImageLiveUITests.swift */,
 				C49AA74E3A5FADC2D1FBF16E /* TerminalViewportComposerMatrixUITests.swift */,
 				3C48ABCBB5187E2005EC3266 /* SetupHitAreaUITests.swift */,
-				85ED6DD5BC3BEB822E69E35E /* ThemePreviewLargeTextUITests.swift */,
 				9C196F3438189CBBE45C91E4 /* SwitchStackUITests.swift */,
 				EFF231D59C6C6138DFFF8904 /* TmuxKeyBindingsUITests.swift */,
 				5CD15719E5A9DA8BBCB663C8 /* ToastLargeTextUITests.swift */,
@@ -4291,6 +4290,7 @@
 				D750B278541F2AA9F3D511E9 /* SetupWizardFirstLaunchAppTests.swift */,
 				AF71FBB49760E99C787B5EF2 /* SetupTourLargeTextAppTests.swift */,
 				7F90707A29A43E80A3EF3D89 /* SettingsSwitchesAppTests.swift */,
+				AD6D6BA25C53855225668AFB /* ThemePreviewLargeTextAppTests.swift */,
 				625344AB093EC6D88CB130A0 /* SettingsRowTitleAppTests.swift */,
 				98FD2F597447E5E6B459731B /* SettingsSetupRowSparkleAppTests.swift */,
 				C9E98D49E402360306582E51 /* SettingsAccessibilitySizeLayoutAppTests.swift */,
@@ -7292,6 +7292,7 @@
 				8762AC4272B7F5A9A99A55B2 /* SetupWizardFirstLaunchAppTests.swift in Sources */,
 				46982B6CCF8E9240D6B6C409 /* SetupTourLargeTextAppTests.swift in Sources */,
 				BAA8B7DCB3F0A2557D20B674 /* SettingsSwitchesAppTests.swift in Sources */,
+				22524C4946B5DCFD949B4E37 /* ThemePreviewLargeTextAppTests.swift in Sources */,
 				D8DFF3618F8EEEA036065D38 /* SettingsRowTitleAppTests.swift in Sources */,
 				9CBE3413268E391ACDBE4C79 /* SettingsSetupRowSparkleAppTests.swift in Sources */,
 				E44F93316FE3BB9AEE100178 /* SettingsAccessibilitySizeLayoutAppTests.swift in Sources */,
@@ -7485,7 +7486,6 @@
 				942C71FC0169D25C10736EB3 /* TerminalImageLiveUITests.swift in Sources */,
 				0DAFB9CAF3E94B4C2CB1D34B /* TerminalViewportComposerMatrixUITests.swift in Sources */,
 				DCA76CE735B83E7ED05D837E /* SetupHitAreaUITests.swift in Sources */,
-				9A698DEE684BA09BE370F68E /* ThemePreviewLargeTextUITests.swift in Sources */,
 				95E83072C21302985841417A /* SwitchStackUITests.swift in Sources */,
 				B9DB44802D97E72A5856D72E /* TmuxKeyBindingsUITests.swift in Sources */,
 				CE6FEC106E090A1F39FB1BBB /* ToastLargeTextUITests.swift in Sources */,
