@@ -51,7 +51,88 @@ final class AgentVoiceSheetAppTests: XCTestCase {
         XCTAssertFalse(calls.contains("end"), "leaving the voice screen ended the conversation")
     }
 
-    private func launchTerminal(script: String) {
+    func testTheMenuOverTheVoiceScreenDimsItAndATapOnTheShadeClosesIt() throws {
+        launchTerminal(script: "voice-captions", recordPaneRead: true)
+        tapButton("agent.dock.voice")
+        let window = try XCTUnwrap(AppHarness.root)
+        let voice = try XCTUnwrap(waitForContainer("agent.voice", timeout: 3))
+        let navigation = "agent.voice.navigation"
+        let menu = "terminal.navigation.menu"
+        let button = try XCTUnwrap(AXDriver.waitForSettled(navigation, timeout: 3))
+        XCTAssertTrue(Sched2.isButton(button))
+        // Keep the same patch of glow, clear of the menu, for all three measurements.
+        let frame = voice.accessibilityFrame
+        XCTAssertTrue(frame.isFiniteFrame && !frame.isEmpty)
+        let probe = CGRect(x: frame.minX + 24, y: frame.midY - 20, width: 80, height: 40)
+        AppHarness.spin(timeout: 0.5)
+        let before = try luminance(of: probe, in: capture(window))
+        XCTAssertGreaterThan(before, 0)
+
+        let target = button.accessibilityFrame
+        TouchDriver.tap(at: CGPoint(x: target.midX, y: target.midY))
+        XCTAssertNotNil(AXDriver.waitFor(menu, timeout: 3), "the menu didn't open")
+        AppHarness.spin(timeout: 0.6)
+        let image = try capture(window)
+        let dimmed = try luminance(of: probe, in: image)
+        let screenshot = XCTAttachment(image: image)
+        screenshot.name = "voice-menu-shade"
+        screenshot.lifetime = .keepAlways
+        add(screenshot)
+        XCTAssertLessThan(dimmed, before * 0.8, "no shade behind the menu: \(before) then \(dimmed)")
+
+        TouchDriver.tap(at: CGPoint(x: window.bounds.width * 0.15, y: window.bounds.height * 0.75))
+        XCTAssertTrue(AXDriver.waitForAbsence(menu, timeout: 3), "a tap on the shade didn't close the menu")
+        XCTAssertNotNil(container("agent.voice"), "a tap on the shade took the voice screen down")
+        AppHarness.spin(timeout: 0.6)
+        let after = try luminance(of: probe, in: capture(window))
+        XCTAssertEqual(after, before, accuracy: before * 0.1, "the shade stayed after the menu closed")
+    }
+
+    // Draw the same app windows as AppHarness.screenshot, without its additional 0.3 s settling delay.
+    private func capture(_ window: UIWindow) throws -> UIImage {
+        let scene = try XCTUnwrap(window.windowScene)
+        let overlays = scene.windows.filter {
+            $0 !== window && !$0.isHidden && $0.windowLevel >= window.windowLevel
+                && !String(describing: Swift.type(of: $0)).contains("Keyboard")
+        }.sorted { $0.windowLevel < $1.windowLevel }
+        var complete = true
+        let image = UIGraphicsImageRenderer(bounds: window.bounds).image { _ in
+            for layer in [window] + overlays {
+                let rect = layer.convert(layer.bounds, to: window)
+                if !layer.drawHierarchy(in: rect, afterScreenUpdates: true) { complete = false }
+            }
+        }
+        return try XCTUnwrap(complete ? image : nil, "incomplete voice screen capture")
+    }
+
+    private func luminance(of rect: CGRect, in image: UIImage) throws -> Double {
+        let bitmap = try XCTUnwrap(image.cgImage)
+        let scale = CGFloat(bitmap.width) / image.size.width
+        let crop = rect.applying(CGAffineTransform(scaleX: scale, y: scale)).integral
+        let bounds = CGRect(x: 0, y: 0, width: bitmap.width, height: bitmap.height)
+        let valid = crop.isFiniteFrame && !crop.isEmpty && bounds.contains(crop)
+        let region = try XCTUnwrap(valid ? bitmap.cropping(to: crop) : nil, "invalid glow crop")
+        XCTAssertEqual(CGFloat(region.width), crop.width)
+        XCTAssertEqual(CGFloat(region.height), crop.height)
+        let width = region.width, height = region.height
+        let context = try XCTUnwrap(CGContext(
+            data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: width * 4,
+            space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
+        ))
+        context.draw(region, in: CGRect(x: 0, y: 0, width: width, height: height))
+        defer { withExtendedLifetime(context) {} }
+        let pixels = try XCTUnwrap(context.data).assumingMemoryBound(to: UInt8.self)
+        var total = 0.0
+        for offset in stride(from: 0, to: width * height * 4, by: 4) {
+            total += 0.2126 * Double(pixels[offset]) + 0.7152 * Double(pixels[offset + 1])
+                + 0.0722 * Double(pixels[offset + 2])
+        }
+        let mean = total / Double(width * height) / 255
+        XCTAssertTrue(mean.isFinite)
+        return mean
+    }
+
+    private func launchTerminal(script: String, recordPaneRead: Bool = false) {
         // Only restore a stored preference, not a fallback from the registration domain.
         let key = AgentCheckInSettingsRow.isEnabledKey
         let previous = Bundle.main.bundleIdentifier.flatMap {
@@ -61,8 +142,13 @@ final class AgentVoiceSheetAppTests: XCTestCase {
             AgentAppLaunch.tearDown()
             if let previous { UserDefaults.standard.set(previous, forKey: key) }
         }
+        var options = AgentAppLaunch.Options()
+        if recordPaneRead {
+            options.controlReplies = ["readPane": ["pane": "%0", "text": "GET /health 200", "truncated": false]]
+        }
         AgentAppLaunch.launch(
-            script: script, opensTerminal: false, environment: ["VOICEMUX_UI_TEST_INPUT_READY": "1"]
+            script: script, recordControl: recordPaneRead, opensTerminal: false, options: options,
+            environment: ["VOICEMUX_UI_TEST_INPUT_READY": "1"]
         )
         XCTAssertTrue(TouchDriver.tap("library.session.resume", timeout: 15), "no Resume row")
         Sched2.button("terminal.toolbar-key.0", timeout: 15)
