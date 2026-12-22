@@ -3,8 +3,7 @@ import XCTest
 @testable import VoiceMux
 
 /// With the agent's configuration unreadable, the voice screen says it couldn't read it, not that the agent isn't
-/// set up (was AgentConfigurationUnreadableUITests' voice test; the drawer's stays there, as it types into Agent
-/// Settings).
+/// set up (was AgentConfigurationUnreadableUITests' voice test; the drawer's is AgentUnreadableDrawerAppTests).
 @MainActor
 final class AgentConfigurationUnreadableAppTests: XCTestCase {
     override func tearDown() async throws {
