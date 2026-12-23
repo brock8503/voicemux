@@ -1446,30 +1446,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         attachScreenshot(named: "toolbar-touch-targets")
     }
 
-    /// The agent's group (composer and orb) stacked over the toolbar's composer and keyboard group is that group's
-    /// width, compact or regular alike, in portrait and landscape: each button over the one under it, as wide.
-    func testTheAgentsGroupIsAsWideAsTheToolbarsButtonGroup() {
-        launchSeededSimulatorTerminal()
-        for orientation in [UIDeviceOrientation.portrait, .landscapeLeft] {
-            XCUIDevice.shared.orientation = orientation
-            let pairs = [
-                (app.buttons["agent.dock"], app.buttons["terminal.composer.toggle"].firstMatch),
-                (app.buttons["agent.dock.voice"], app.buttons["terminal.keyboard"]),
-            ]
-            for (upper, lower) in pairs {
-                XCTAssertTrue(upper.waitToExist(timeout: 5), "\(orientation.rawValue): no \(upper)")
-                XCTAssertTrue(lower.waitToExist(timeout: 5), "\(orientation.rawValue): no \(lower)")
-            }
-            Thread.sleep(forTimeInterval: 1)
-            for (upper, lower) in pairs {
-                let name = "\(orientation.rawValue): \(upper.identifier) over \(lower.identifier)"
-                XCTAssertEqual(upper.frame.minX, lower.frame.minX, accuracy: 0.5, name)
-                XCTAssertEqual(upper.frame.width, lower.frame.width, accuracy: 0.5, name)
-            }
-        }
-        XCUIDevice.shared.orientation = .portrait
-    }
-
     /// The first time the keys have a second page they glide toward it and back, or stay still under Reduce Motion
     /// (VOICEMUX_EXPECT_REDUCE_MOTION=1, with Reduce Motion set on the simulator beforehand).
     func testToolbarFirstTimeGlide() {
