@@ -388,36 +388,6 @@ final class VoiceMuxAppUITests: VoiceMuxUITestCase {
         }
     }
 
-    /// A field's caret is the theme's accent, not the system's blue (0, 136, 255): Dracula's purple and Mocha's blue
-    /// (Latte's blue is too near the system's to tell apart in a screenshot).
-    func testAFieldsCaretIsTheThemesAccent() throws {
-        for theme in [("dracula", [0xBD, 0x93, 0xF9]), ("voicemuxDark", [0x89, 0xB4, 0xFA])] {
-            app.launchEnvironment["VOICEMUX_UI_TEST_THEME"] = theme.0
-            launchSimulatorApp()
-            openConnectionSetup()
-            let name = app.textFields["connection.name"]
-            name.tap()
-            name.typeText("x")
-            // The caret blinks: look for it in shots a tenth of a second apart, over two blinks.
-            var caret: [Int]?
-            var last: XCUIScreenshot?
-            for _ in 0..<24 where caret == nil {
-                let shot = app.screenshot()
-                last = shot
-                caret = ScreenshotPixels(shot.image, region: name.frame)?.ink(near: theme.1)
-                if caret == nil { RunLoop.current.run(until: Date().addingTimeInterval(0.1)) }
-            }
-            if let last {
-                let attachment = XCTAttachment(screenshot: last)
-                attachment.name = "\(theme.0)-caret"
-                attachment.lifetime = .keepAlways
-                add(attachment)
-            }
-            XCTAssertNotNil(caret, "no caret in \(theme.0)'s accent in the Name field")
-            app.terminate()
-        }
-    }
-
     /// The composer underlines a misspelling but not shell words. Tapping the word brings a row of
     /// replacements onto the keyboard, between the composer and the keys; picking one puts it in place of the
     /// word and takes the row away. The row is never wider than the screen, has no Ignore, and scrolls when
