@@ -1,7 +1,7 @@
 import XCTest
 
 /// Edit Session has no Save: a rename is saved when the form closes, by the X or a pull (the user's call of
-/// 2026-12-14). Edit Server's close is an in-app test: EditFormsSaveOnCloseAppTests.
+/// 2026-12-14). The pull is in EditSessionPullAppTests, Edit Server's close in EditFormsSaveOnCloseAppTests.
 final class EditFormsSaveOnCloseUITests: VoiceMuxUITestCase {
     private var discard: XCUIElement { app.buttons["connection.discard"].firstMatch }
 
@@ -16,23 +16,6 @@ final class EditFormsSaveOnCloseUITests: VoiceMuxUITestCase {
                 "VOICEMUX_DEBUG_SERVER_PASSWORD": "password"
             ],
             uniquingKeysWith: { _, new in new }
-        )
-    }
-
-    func testEditSessionSavesARenameWhenPulledDown() {
-        let (session, name) = renameTheSeededSession()
-        let bar = app.navigationBars["Edit Session"]
-        bar.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.5)).press(
-            forDuration: 0.05,
-            thenDragTo: app.coordinate(withNormalizedOffset: CGVector(dx: 0.5, dy: 0.98)),
-            withVelocity: XCUIGestureVelocity(900),
-            thenHoldForDuration: 0
-        )
-        XCTAssertTrue(name.waitForNonExistence(timeout: 10), "Edit Session didn't close.")
-        XCTAssertFalse(discard.exists, "Edit Session asked before saving.")
-        XCTAssertTrue(
-            waitForLabel(of: session, containing: "-renamed"),
-            "The session's new name wasn't saved: \(session.label)"
         )
     }
 
